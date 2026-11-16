@@ -491,6 +491,22 @@ export const AUTO_TURN_DIGEST_DOMAIN =
 export const AUTO_TURN_DIGEST_DOMAIN_ENG =
   "[System reminder: auto-turn — background async subagents finished while there was no user message, and this turn runs automatically to digest their reports (the finished-report reminders above). No one is waiting for this reply, so organize only: 1) summarize each finished report's key points into this conversation for the user to read later; 2) (engineering mode: the task tool is disabled — no task-list update is expected this turn; the batch record + ledger are the tracking authority and are updated in real user turns); 3) write decision points with a suggested next step as text — do not execute it. FORBIDDEN this turn (mechanically enforced): modifying files, bash/execute/verify, spawning subagents, asking questions — those need a real user message. End the turn once the summaries are written.]"
 
+/** AUTO-tier auto-turn digest domain (approvals bypassed for the whole session — mode variant =
+ *  AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG below): same scope as the manual-tier text, different
+ *  ground for stopping. No permission handler runs in an AUTO session, so the manual tier's
+ *  "mechanically enforced" would be a false statement here — the stop is this turn's purpose.
+ *  Mechanism = AGENT-LOOP-ASYNC-POOL.md §8.6. Injected per AUTO-tier digest run; the up-stream and
+ *  timer wake turns keep their own texts unchanged (no observed scene for AUTO there yet). */
+export const AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE =
+  "[System reminder: auto-turn — background async subagents finished while there was no user message, and this turn runs automatically to digest their reports (the finished-report reminders above). No one is waiting for this reply, so organize only: 1) summarize each finished report's key points into this conversation for the user to read later; 2) update the task list with the task tool (allowed) to mark finished work done; 3) write decision points with a suggested next step as text — do not execute it. Approvals are bypassed in this session, so nothing below is mechanically blocked — the limit is this turn's purpose, not a permission: do not modify files, run bash/execute/verify, spawn subagents or ask questions here; those belong to a real user message. End the turn once the summaries are written.]"
+
+/** Engineering-mode AUTO-tier auto-turn digest domain variant (mode = `agent.config.agent.engineering`;
+ *  clause 2 drops the task-tool pointer — the task tool is disabled in engineering mode, the batch
+ *  record + ledger are the tracking authority). Only clause 2 differs from
+ *  AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE. Mechanism = AGENT-LOOP-ASYNC-POOL.md §8.6. */
+export const AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG =
+  "[System reminder: auto-turn — background async subagents finished while there was no user message, and this turn runs automatically to digest their reports (the finished-report reminders above). No one is waiting for this reply, so organize only: 1) summarize each finished report's key points into this conversation for the user to read later; 2) (engineering mode: the task tool is disabled — no task-list update is expected this turn; the batch record + ledger are the tracking authority and are updated in real user turns); 3) write decision points with a suggested next step as text — do not execute it. Approvals are bypassed in this session, so nothing below is mechanically blocked — the limit is this turn's purpose, not a permission: do not modify files, run bash/execute/verify, spawn subagents or ask questions here; those belong to a real user message. End the turn once the summaries are written.]"
+
 /** Up-stream wake-turn domain (AGENT-LOOP-UPSTREAM.md §6.27.12.8): a running subagent sent
  *  an in-flight message and is waiting for the reply — the digest domain's "No one is waiting
  *  for this reply" is the opposite of the truth, so the wake turn gets its own text.
@@ -507,13 +523,14 @@ export const UPSTREAM_TURN_DOMAIN =
 export const TIMER_TURN_DOMAIN =
   "[System reminder: auto-turn — a timer you set earlier has expired (reminder above). No user message is waiting. Act on what the timer was for now: pull the data or run the check rather than continuing to reason in the abstract. Stay within the work that was in flight when the timer was set; do not open unrelated new work. Wrap up as soon as the action is done or blocked.]"
 
-/** Digest-accounting requirement line (AGENT-LOOP-ASYNC-POOL.md §6.31.3 · batch digest-accounting ·
+/** Digest-accounting requirement line (AGENT-LOOP-ASYNC-POOL.md §8.2 · batch digest-accounting ·
  *  2026-10-05)：消化轮账目要求——两档同发（手动 / AUTO）；manual 域文本只覆盖手动档 ⇒ 要求行
- *  独立常量承载，避免 AUTO 轮无要求。`<ids>` = 未销账 id 清单占位（动态拼 = digest-account.mjs
- *  `digestAccountRequirement`）；注入面 = transient（机器线独有）。Verbatim from the mechanism doc
+ *  独立常量承载，避免 AUTO 轮无要求。两个占位 = 未销账 id 清单 `<ids>` ∥ 未签收上限 `<limit>`
+ *  （动态代换 = digest-account.mjs `digestAccountRequirement`；上限数的一处真身 = 该档 `DA_MISS_LIMIT`——
+ *  本档反向 import 它成环）；注入面 = transient（机器线独有）。Verbatim from the mechanism doc
  *  (single line — no newlines). Content basis = the mechanism doc; landing = eng-coder. */
 export const DIGEST_ACCOUNT_DOMAIN =
-  "[System reminder: digest accounting — for every report listed below as not yet accounted, emit exactly one line: \"[digest-ack #<id>] digested — <key points>\" (handled) or \"[digest-ack #<id>] deferred — <reason>\" (not handled). Not yet accounted: <ids>. Do not omit any.]"
+  "[System reminder: digest accounting — for each report listed below as still open, emit exactly one line: \"[digest-ack #<id>] digested — <key points>\" (handled) or \"[digest-ack #<id>] deferred — <reason>\" (not handled). Only \"digested\" closes the account. \"deferred\" leaves it open: the report is delivered again in the next system turn, and each digest round that still leaves it unhandled counts toward escalation — after <limit> such rounds it is escalated with a visible reminder and one final delivery. Still open: <ids>. Do not omit any.]"
 
 /** Engineering-mode status injection — one reminder on EVERY transition (2026-08-25:
  *  OFF is announced too — the model must know the gates lifted; silence after /eng-off

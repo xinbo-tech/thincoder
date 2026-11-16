@@ -1,21 +1,23 @@
 /**
- * agent/digest-account.mjs — 消化账务单件（AGENT-LOOP-ASYNC-POOL.md §6.31 · 批 digest-accounting ·
- * 台账 #930；批 digest-retry-amplify · 台账 #1850：投递恒一次）：投递 ≠ 销账——报告不许无声消失。
+ * agent/digest-account.mjs — 消化账务单件（AGENT-LOOP-ASYNC-POOL.md §8 · 批 digest-accounting ·
+ * 台账 #930；批 digest-retry-amplify · 台账 #1850：投递恒一次——唯一例外 = 模型明写 `deferred`，
+ * 见账后复位投递账、下一系统轮重投）：投递 ≠ 销账——报告不许无声消失。
  *
- * 三角色（§6.31.2）：**投递**（注入但留容器——每条恒一次）/ **见账**（消化轮收尾逐条机检账目覆盖）/
+ * 三角色（§8.1）：**投递**（注入但留容器——每条恒一次）/ **见账**（消化轮收尾逐条机检账目覆盖）/
  * **销账**（覆盖才离容器 + 释放 report；未覆盖计一个未签收轮，达 `DA_MISS_LIMIT` ⇒ 升级）。本档承载：
- * 常量（`DA_MISS_LIMIT`）/ 回合分类（`isDigestRound`）/ 投递门控（`shouldDeliverEntry`）/ 账目合同
- * （`coversDigestId` 解析 ∥ `digestAccountRequirement` 要求行）/ 见账 pass（`accountDigestRound`——
- * 销账 ∥ 未签收轮 ∥ 升级四步含终局披露）/ 读面（`unsettledRows` · `unsettledRow` · `unsettledCount`）/
- * 落痕清位 ∕ 取件助手（`armAccountRound` · `harvestAccountOutput`）。
+ * 常量（`DA_MISS_LIMIT`）/ 回合分类（`isDigestRound`）/ 投递门控（`shouldDeliverEntry`）/
+ * 账目合同（`digestDisposition` 处置词解析 ∥ `coversDigestId` 薄壳 ∥ `digestAccountRequirement` 要求行）/
+ * 见账 pass（`accountDigestRound`——销账 ∥ 未签收轮 ∥ 升级四步含终局披露）/
+ * 读面（`unsettledRows` · `unsettledRow` · `unsettledCount`）/ 落痕清位 ∕ 取件助手
+ * （`armAccountRound` · `harvestAccountOutput`）。
  *
- * 载体（§6.31.2）：`_daSession`（会话标记——挂起会话置 / 复位，`agent/suspension.mjs`）与
+ * 载体（§8.1）：`_daSession`（会话标记——挂起会话置 / 复位，`agent/suspension.mjs`）与
  * `_unsettledDigests`（升级账本——经 `async-settle.mjs` 写助手）；账目态挂条目字段
  * （`_daDelivered` / `_daMissRounds`）。**fallback 面**（无 `_daSession`——headless /
  * 直连 `runAgent`）零账目动作（不销账 / 不计未签收轮 / 不升级）：缺省条逐字沿用取尽语义（先离容后注入）；
- * 已投递未销账条同判据跳过且留容器（§6.31 出口缝② · 父侧裁定 2026-10-05）。
+ * 已投递未销账条同判据跳过且留容器（§8 出口缝② · 父侧裁定 2026-10-05）。
  *
- * 边界（§6.31.12）：不做处理质量机检（只保「不许无声」）；升级账本无 TTL（会话期面——
+ * 边界（§8.2）：不做处理质量机检（只保「不许无声」）；升级账本无 TTL（会话期面——
  * 中止清、idle 存续）。
  */
 import { logEvent, errText } from "../log.mjs"
@@ -23,13 +25,13 @@ import { pushReal } from "../context.mjs"
 import { carrierField, releaseSettledEntry, appendUnsettledDigest } from "../agent-tools/async-settle.mjs"
 import { DIGEST_ACCOUNT_DOMAIN } from "./helpers.mjs"
 
-/** 同条未签收上限（§6.31.5 KD-DA11）：积满 DA_MISS_LIMIT 个未签收消化轮 ⇒ 升级（离容器 + 账本 + 提醒 + 终局披露一次）。
+/** 同条未签收上限（§8.3）：积满 DA_MISS_LIMIT 个未签收消化轮 ⇒ 升级（离容器 + 账本 + 提醒 + 终局披露一次）。
  *  依据 = 「连空 3 轮仍须在容器、第 4 轮补签仍能销账」的**下界**（N = 4——无额外余量；可复算；不取观测值——
  *  修前观测受「总投递 ≤3」删失）。 */
 export const DA_MISS_LIMIT = 4
 
 /**
- * 回合分类单点（§6.31.2）：账目只属**消化轮**（autoTurn ∧ 非上行唤醒轮 ∧ 非 timer 轮）——
+ * 回合分类单点（§8.1）：账目只属**消化轮**（autoTurn ∧ 非上行唤醒轮 ∧ 非 timer 轮）——
  * timer / 上行轮投递不销账（其账目在后续消化轮）。
  */
 export function isDigestRound(opts) {
@@ -37,10 +39,11 @@ export function isDigestRound(opts) {
 }
 
 /**
- * 投递门控（§6.31.4 单点谓词 · 批 digest-retry-amplify 收为单门）：`!_daDelivered` ∧ 本回合 = 系统轮
+ * 投递门控（§9.1 单点谓词 · 批 digest-retry-amplify 收为单门）：`!_daDelivered` ∧ 本回合 = 系统轮
  * （`autoTurn`）⇒ 投（首次投递——**用户回合零投递**）；`_daDelivered` 已置 ⇒ 恒跳过（**每条只投一次**——
- * 重投回路退场，§6.31.5 KD-DA4）。注入抛错 ⇒ `_daDelivered` 未置 ⇒ 下一系统轮重试注入
- * （注入失败的再试，不属投递回路）。
+ * 无界重投回路退场，§9.1）。**唯一重投路径** = 见账 pass 收到显式 `deferred` 后复位投递账（§9.1 的例外，
+ * 有界：仍计未签收轮、到期照旧升级）——本谓词只认 `_daDelivered`，不新增第二判据。
+ * 注入抛错 ⇒ `_daDelivered` 未置 ⇒ 下一系统轮重试注入（注入失败的再试，不属投递回路）。
  * 注：`autoTurn` 判据由调用方（`run-start.mjs` 会话态支）传入；回退面（非会话态支）不经本谓词。
  */
 export function shouldDeliverEntry(entry, autoTurn) {
@@ -48,42 +51,71 @@ export function shouldDeliverEntry(entry, autoTurn) {
   return autoTurn === true
 }
 
-/** 账目要求行（§6.31.3）：核常量（helpers.mjs）+ 未销账 id 清单动态拼（`<ids>` 占位替换）。 */
+/** 账目要求行（§8.2）：核常量（helpers.mjs）+ 两个占位动态代换——未销账 id 清单 `<ids>` ∥
+ *  未签收上限 `<limit>`（数的一处真身 = 本档 `DA_MISS_LIMIT`；helpers 反向 import 本档成环）。 */
 export function digestAccountRequirement(ids) {
-  return DIGEST_ACCOUNT_DOMAIN.replace("<ids>", ids.map((id) => `#${id}`).join(", "))
+  return DIGEST_ACCOUNT_DOMAIN
+    .replace("<ids>", ids.map((id) => `#${id}`).join(", "))
+    .replace("<limit>", String(DA_MISS_LIMIT))
 }
 
 /**
- * 账目覆盖机检（§6.31.3）：输出文本内**存在一行**同时含标记 `[digest-ack` 与 `#<id>`
- * （id 词界 = 后随非数字）⇒ 该条覆盖；disposition / 要点 / 原因**不参与机检**。
- * 无标记 / 无 id / 部分覆盖各按本条判（零工具轮可满足——纯文本判据）。
+ * 处置词解析单点（§8.2）：输出文本内**存在一行**同时含标记 `[digest-ack` 与 `#<id>`
+ * （id 词界 = 后随非数字）⇒ 读标记方括号后第一个词：`digested` 归「已处理」、
+ * `deferred` 归「本轮未处理」；别的词 ∥ 缺词 ⇒ null（与零痕迹同判：计轮、不重投）。
+ * 要点 ∥ 原因仍是散文，不参与机检。
+ * 多行 ∥ 同一行多处同 id 出现：任一处 `deferred` ⇒ deferred（两个相反信号只能取保守侧，
+ * 机检读不到散文）；否则任一处 `digested` ⇒ digested；否则 null。
+ * 词形按 ACK 约定的原样小写比对——大小写变体落到 null 一侧（不销账，保守）；
+ * 零工具轮可满足（纯文本判据）。
  * 注：行内扫**全部**出现位（长 id 首现不吻合不弃行——如 id=1 行内先见 `#12` 后见 `#1`）。
  */
-export function coversDigestId(output, id) {
+export function digestDisposition(output, id) {
   const key = `#${id}`
+  let digested = false
   for (const line of String(output ?? "").split(/\r?\n/)) {
     const marker = line.indexOf("[digest-ack")
     if (marker < 0) continue
     for (let from = marker; ;) {
       const at = line.indexOf(key, from)
       if (at < 0) break
+      from = at + 1 // 无论判成与否都续扫下一出现位（同长 id 前缀不吞后随正例）
       const after = line[at + key.length]
-      if (after === undefined || !/[0-9]/.test(after)) return true
-      from = at + 1 // 词界不吻合 ⇒ 续扫下一出现位（同长 id 前缀不吞后随正例）
+      if (after !== undefined && /[0-9]/.test(after)) continue
+      const word = dispositionWord(line, at + key.length)
+      if (word === "deferred") return "deferred"
+      if (word === "digested") digested = true
     }
   }
-  return false
+  return digested ? "digested" : null
+}
+
+/** 处置词取词（§8.2）：标记 `]`（自 id 之后最近的那一个）之后第一个词；不是两个词之一 ⇒ null。 */
+function dispositionWord(line, from) {
+  const close = line.indexOf("]", from)
+  if (close < 0) return null
+  const word = /^[A-Za-z]+/.exec(line.slice(close + 1).trimStart())?.[0]
+  return word === "digested" || word === "deferred" ? word : null
+}
+
+/** 账目覆盖机检（§8.2 薄壳）：处置词为 `digested` 才算覆盖——导出名与签名照旧，
+ *  三值语义由 `digestDisposition` 承载。当前无生产调用者（见账 pass 直调 `digestDisposition`）：
+ *  保留导出只为导出面兼容，不为新增调用点。 */
+export function coversDigestId(output, id) {
+  return digestDisposition(output, id) === "digested"
 }
 
 /**
- * 见账 pass（§6.31.5——消化轮收尾 `finalizeAgentTurn` 单点调用；调用方已判 `isDigestRound ∧
+ * 见账 pass（§8.3——消化轮收尾 `finalizeAgentTurn` 单点调用；调用方已判 `isDigestRound ∧
  * `_daSession` ∧ 非会话停止径）：
- * - 投递账 = pending ∩ `_daDelivered`；覆盖 ⇒ 离容器（splice）+ `releaseSettledEntry`（含 report 释放）；
- * - 未覆盖（空回合 ∥ 有输出未签收——同判同计）⇒ `_daMissRounds += 1`；< `DA_MISS_LIMIT` ⇒ 条留容器、
- *   **零投递动作**；达上限 ⇒ **升级**（四步固定先后：账本 → 提醒 → 离容器 → 终局披露）。
- * 缺痕（output == null——抛错 / 撞帽 / 未收口 / 整 run 零非空正文）⇒ 按未签收判（与「有输出未签收」同出口）。
+ * - 投递账 = pending ∩ `_daDelivered`；处置词 `digested` ⇒ 离容器（splice）+ `releaseSettledEntry`（含 report 释放）；
+ * - `deferred` ⇒ `_daMissRounds += 1` + 投递账复位（`_daDelivered = false`）⇒ 下一系统轮重投（§9.1 唯一例外）；
+ * - 无处置词 ∥ 缺痕（output == null——抛错 / 撞帽 / 未收口 / 整 run 零非空正文）⇒ `_daMissRounds += 1`、
+ *   投递账不动 ⇒ 零重投。
+ * 未覆盖支 < `DA_MISS_LIMIT` ⇒ 条留容器、**零投递动作**；达上限 ⇒ **升级**
+ * （四步固定先后：账本 → 提醒 → 离容器 → 终局披露），与处置词无关。
  *
- * async（§6.31.5 升级支 ④）：披露复用首投注入器 ⇒ pass 变 async——唯一调用点 = `run-stages.mjs` 的
+ * async（§8.3 升级支 ④）：披露复用首投注入器 ⇒ pass 变 async——唯一调用点 = `run-stages.mjs` 的
  * finalize 单点（已 await）。披露逐条 try/catch：判据 = **披露失败不得使报告离开可见面**
  * （账本 + 提醒 + status 面 `preview` 已在披露之前落定，失败降级可见性、留痕不静默）。
  */
@@ -95,8 +127,11 @@ export async function accountDigestRound(carrier) {
   const upgraded = []
   for (const entry of [...pending]) {
     if (entry?._daDelivered !== true) continue
-    if (output != null && coversDigestId(output, entry.id)) { covered.push(entry); continue }
+    const disposition = output == null ? null : digestDisposition(output, entry.id)
+    if (disposition === "digested") { covered.push(entry); continue }
     entry._daMissRounds = (entry._daMissRounds ?? 0) + 1
+    // 显式 `deferred` = §9.1 的唯一例外：投递账复位 ⇒ 下一系统轮重投；沉默 ∥ 无处置词不动账（零重投）。
+    if (disposition === "deferred") entry._daDelivered = false
     if (entry._daMissRounds >= DA_MISS_LIMIT) upgraded.push(entry)
   }
   for (const entry of covered) {
@@ -105,7 +140,7 @@ export async function accountDigestRound(carrier) {
     releaseSettledEntry(entry)
   }
   if (upgraded.length === 0) return { covered: covered.length, unsettled: 0 }
-  // 升级四步固定先后（§6.31.5——纯内存的两面先落、披露最后：披露是本 pass 唯一的 I/O，
+  // 升级四步固定先后（§8.3——纯内存的两面先落、披露最后：披露是本 pass 唯一的 I/O，
   // 抛错会中断余下条目判定并越过 `run-stages.mjs` 的 `_inAutoTurn = false` 与 guard 快照）。
   // ① 入账本（纯内存）：账本记录 = **快照**，只喂 status 面与 `preview`——被注入的对象是原条目（见 ④）。
   for (const entry of upgraded) {
@@ -147,13 +182,13 @@ export async function accountDigestRound(carrier) {
   return { covered: covered.length, unsettled: upgraded.length }
 }
 
-/** 升级提醒行（§6.31.5——含 n / 轮数（恒 = `DA_MISS_LIMIT`，升级只在第 N 个未签收轮发生）/ id 清单与接手指引）。 */
+/** 升级提醒行（§8.3——含 n / 轮数（恒 = `DA_MISS_LIMIT`，升级只在第 N 个未签收轮发生）/ id 清单与接手指引）。 */
 export function unsettledReminder(n, ids) {
   return `[System reminder: ${n} background report(s) were delivered but never accounted after ${DA_MISS_LIMIT} digest rounds — they are marked UNSETTLED: ${ids.map((id) => `#${id}`).join(", ")}. Their content was delivered once in this conversation and is re-delivered once right below as the final delivery — if that copy is missing, the delivery failed and the full text stays readable via subagent action:'status'. Process it there or re-spawn the work.]`
 }
 
 /**
- * 读面（§6.31.6——status 段 ∥ 端面残余行共用单点）：行 = `{ id, role, state, attempts }`；
+ * 读面（§8.4——status 段 ∥ 端面残余行共用单点）：行 = `{ id, role, state, attempts }`；
  * state ∈ `awaiting-digest`（在途未投递 ∥ 已投递未判 = `attempts == 0`）/ `unaccounted`（判过未签收 =
  * `attempts > 0`）/ `unsettled`（已升级——随携 `preview` ≤400 字符）；`attempts` = 未签收轮数 `_daMissRounds`。
  */
@@ -182,13 +217,13 @@ export function unsettledRows(carrier) {
   return rows
 }
 
-/** 单查 id 同解析（§6.31.6 单查序第三 / 四站）：命中 pending / 升级账本 ⇒ 行形同上；未命中 ⇒ null。 */
+/** 单查 id 同解析（§8.4 单查序第三 / 四站）：命中 pending / 升级账本 ⇒ 行形同上；未命中 ⇒ null。 */
 export function unsettledRow(carrier, id) {
   const key = String(id)
   return unsettledRows(carrier).find((row) => row.id === key) ?? null
 }
 
-/** 端面残余行判据（§6.31.6）：pending 中 `_daMissRounds > 0` 条数（与状态面 `unaccounted` 同判据；
+/** 端面残余行判据（§8.4）：pending 中 `_daMissRounds > 0` 条数（与状态面 `unaccounted` 同判据；
  *  升级条已离容器——由升级提醒承载）。 */
 export function unsettledCount(carrier) {
   const pending = carrierField(carrier, "_pendingAsyncResults")
@@ -197,17 +232,17 @@ export function unsettledCount(carrier) {
   return n
 }
 
-/** 落痕清位（§6.31.5——`run-start.mjs` 会话态起跑即清；fallback 零动作）：父字段 ∥ history 双清。
+/** 落痕清位（§8.3——`run-start.mjs` 会话态起跑即清；fallback 零动作）：父字段 ∥ history 双清。
  *  注：核内写点落**父字段**（`turn-loop.mjs` 的 `agent._lastRunOutput`——逐轮追加，本批 #939
  *  收正；抗 `history` 整体替换——`context.mjs` `applyCompression`）；`history` 级为兼容读形
- *  （`harvestAccountOutput` 回退分支）——该痕不属跨 run 字段集，§6.31.5 边界句。 */
+ *  （`harvestAccountOutput` 回退分支）——该痕不属跨 run 字段集，§8.3 边界句。 */
 export function armAccountRound(carrier) {
   if (!carrier || typeof carrier !== "object") return
   carrier._lastRunOutput = null
   if (carrier.history && typeof carrier.history === "object") carrier.history._lastRunOutput = null
 }
 
-/** 落痕取件（§6.31.5——载体吸收读：父字段优先 / 回退 `history`）；读值 = 本 run 多轮累积文本（#939）；
+/** 落痕取件（§8.3——载体吸收读：父字段优先 / 回退 `history`）；读值 = 本 run 多轮累积文本（#939）；
  *  缺痕（本 run 零输出落痕——零模型轮 / 起跑即断 / 每轮正文皆空）⇒ null。 */
 export function harvestAccountOutput(carrier) {
   const own = carrier?._lastRunOutput

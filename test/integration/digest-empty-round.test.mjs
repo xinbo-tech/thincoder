@@ -1,15 +1,18 @@
 /**
- * digest-empty-round.test.mjs — 集成用例档：RTM 故事 18「一条后台报告只投递一次，未签收时才升级」
- * （`test/RTM.md` 行 18-1；机制权威 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §6.31.5 / §6.31.11
- * A-DA3 · A-DA9；需求回指 = `docs/core/requirements/AGENT-LOOP.md` §4.15 F-DA3）。
+ * digest-empty-round.test.mjs — 集成用例档：RTM 故事 18「一条后台报告只投递一次，显式声明未处理时有界重投、到期升级」
+ * （`test/RTM.md` 行 CLI 18；用例 18-1 ∥ 18-2；机制权威 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`
+ * §8.3 升级 / §9.1 规则；需求回指 = `docs/core/requirements/AGENT-LOOP.md` §4.3）。
  *
  * 业务可观察结果：一条后台报告在会话里出现一次之后**不再被注入**；连续几个空消化轮里它既不丢也不提醒；
  * 到上限才升级——升级那一刻正文再出现一次（终局披露）+ 一条 UNSETTLED 提醒，此后零自动投递。
- * 修前：空回合被记成「读了却没签收」⇒ 每个空回合再推一遍（正文 3 次）、第 3 轮即升级。
+ * 唯一例外（18-2）：模型明写「本轮未处理」（`deferred`）时该条下一系统轮重投，每次重投计一个未签收轮，
+ * 积满上限即升级——重投是有界的，沉默仍零重投。
+ * 修前：空回合被记成「读了却没签收」⇒ 每个空回合再推一遍（正文 3 次）、第 3 轮即升级；
+ * 而 `deferred` 被记成「已处理」⇒ 第 1 轮就销账，永远走不到升级。
  *
  * 驱动 = 真会话链路（`createAgent` + `runAgent`，一次 `runAgent` = CLI 里一个消化轮）；模型侧 = 本机假
- * OpenAI SSE 端点（先例 `test/integration/empty-response-retry.test.mjs:96-110`）——零外网、零 `fetch` 全局桩。
- * 空回合的现实形 = 恒空提供端（`thincoder-core/agent/completion.mjs:51-61`：空响应重试两次后抛
+ * OpenAI SSE 端点（先例 = `test/integration/empty-response-retry.test.mjs` 的空响应重试桩）——零外网、零 `fetch` 全局桩。
+ * 空回合的现实形 = 恒空提供端（`thincoder-core/agent/completion.mjs` 的空响应重试支：空响应重试两次后抛
  * `LLM returned empty response` ⇒ 该 run 零非空正文 ⇒ `output == null`）。
  */
 import { after, test } from "node:test"
@@ -22,7 +25,7 @@ import { join } from "node:path"
 import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent, runAgent } from "../../thincoder-core/agent.mjs"
-import { unsettledCount } from "../../thincoder-core/agent/digest-account.mjs"
+import { DA_MISS_LIMIT, unsettledCount } from "../../thincoder-core/agent/digest-account.mjs"
 import { _resetLogsDirForTest, _setLogsDirForTest } from "../../thincoder-core/log.mjs"
 
 // ---------- 夹具 ----------
@@ -155,6 +158,46 @@ test("CLI 18-1 一条后台报告只投递一次：连空 3 个消化轮不丢�
   assert.equal(r5.ok, true, `提供端恢复 ⇒ 本轮回正文、正常收尾，实读：${r5.e?.message ?? r5.v}`)
   assert.equal(r5.v, "background report processed", "第 5 轮拿到正文答复（用户可见的业务结果）")
   assert.equal(injections(agent), 2, "零新注入——总数仍 = 首投 1 + 终局披露 1")
+  assert.equal(reminders(agent), 1, "零新提醒")
+  assert.equal(agent._unsettledDigests.length, 1, "账本不被重写")
+})
+
+// ---------- 故事 18 行 18-2 ----------
+
+/** 消化轮的模型正文：明写「本轮未处理」（`deferred`）——首投一次的唯一例外（设计 §9.1）。 */
+const DEFERRED_REPLY = "[digest-ack #26] deferred — 等附件需求定了再核这一批"
+
+test("CLI 18-2 显式 deferred：下一系统轮重投，积满上限升级后零投递", { timeout: 120_000 }, async (t) => {
+  const { agent, entry, state } = await session(t)
+  state.content = DEFERRED_REPLY // 每个消化轮的模型正文都是「明说没处理」
+
+  // —— 第 1–3 轮：每轮重投一次（有界例外），条留容器、零升级 ——
+  for (const round of [1, 2, 3]) {
+    const r = await digestRound(agent)
+    assert.equal(r.ok, true, `第 ${round} 轮收到正文，实读：${r.e?.message ?? r.v}`)
+    assert.equal(injections(agent), round, `第 ${round} 轮结束后正文出现 ${round} 次（deferred ⇒ 下一轮重投）`)
+    assert.equal(entry._daMissRounds, round, `第 ${round} 轮未签收轮数 = ${round}`)
+    assert.ok(agent._pendingAsyncResults.includes(entry), `第 ${round} 轮条仍在容器（不丢）`)
+    assert.equal(entry._daDelivered, false, `第 ${round} 轮见账后投递账复位`)
+    assert.equal(reminders(agent), 0, `第 ${round} 轮零 UNSETTLED 提醒`)
+    assert.equal((agent._unsettledDigests ?? []).length, 0, `第 ${round} 轮零升级`)
+  }
+
+  // —— 第 4 轮：达上限 ⇒ 升级四步；本轮先投第 4 次，见账 pass 里终局披露第 5 次 ——
+  const r4 = await digestRound(agent)
+  assert.equal(r4.ok, true, `第 4 轮收到正文，实读：${r4.e?.message ?? r4.v}`)
+  assert.equal(agent._unsettledDigests.length, 1, "升级账本恰一条")
+  assert.equal(agent._unsettledDigests[0].id, "26")
+  assert.equal(agent._unsettledDigests[0].missRounds, DA_MISS_LIMIT, "账本携未签收轮数 = 上限")
+  assert.equal(reminders(agent), 1, "UNSETTLED 提醒恰一条")
+  assert.equal(injections(agent), DA_MISS_LIMIT + 1, "正文总数 = 首投 1 + 重投 3 + 终局披露 1")
+  assert.equal(agent._pendingAsyncResults.includes(entry), false, "升级 ⇒ 离容器")
+  assert.equal(unsettledCount(agent), 0, "端面残余行清零")
+
+  // —— 第 5 轮：条目已离容器 ⇒ 零新投递、零新提醒 ——
+  const r5 = await digestRound(agent)
+  assert.equal(r5.ok, true, `第 5 轮正常收尾，实读：${r5.e?.message ?? r5.v}`)
+  assert.equal(injections(agent), DA_MISS_LIMIT + 1, "零新注入（此后不可投）")
   assert.equal(reminders(agent), 1, "零新提醒")
   assert.equal(agent._unsettledDigests.length, 1, "账本不被重写")
 })

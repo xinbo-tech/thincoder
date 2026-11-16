@@ -42,14 +42,15 @@
 | 16-1 | CLI 端恢复一个**带 `estimateSample`** 的会话（`num` / `den` ⇒ 比 > 1，如 1473 / 1000），读状态行的 `context X%` 段，同一回合再调 `context` 工具的 `stats` | 状态行显示的 X = 核 `historyReading(合并后机读线, provider, `sampleRatio` 出的比).pct`（与未校准读数不同）；`stats` 第 6 行同值——两处一个数 | — | `test/integration/context-percent-calibrated.test.mjs` |
 | 16-2 | 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），手上有一段越过压缩线仍在硬上限之内的历史，再发一条消息 | 派生链：`limit` 262,144 ∥ 压缩线 212,144（两线间距 = 注入余量 50,000）；状态行百分比的分母是 262,144（`limit`）而不是 327,680（窗口），越过 212,144 时该段带告警色；`context overflow` 不出现，回合请求发得出去且压后估算 ≤ `limit` | — | `test/integration/context-window-derivation.test.mjs` |
 
-## CLI 18. 一条后台报告只投递一次，未签收时才升级
+## CLI 18. 一条后台报告只投递一次，显式声明未处理时有界重投、到期升级
 
-> 目的：一条后台报告在会话里出现一次之后**不再被注入**——空回合不把它再推一遍；未签收累积到上限才升级（终局披露一次 + 一条 UNSETTLED 提醒），此后零自动投递。
-> 节注：回指 = `docs/core/requirements/AGENT-LOOP.md`「消化账务」；机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`「三阶段」∥「升级」；交互组件 = 会话链路（`createAgent` + `runAgent` 消化轮）⟷ 见账 pass（`accountDigestRound`——含升级终局披露）⟷ 会话流与 status 面；进入口 = CLI 会话里一条后台报告被投递之后的连续消化轮；三态（行序）= 18-1 正常。
+> 目的：一条后台报告在会话里出现一次之后**不再被注入**——空回合不把它再推一遍；唯一例外是模型显式写 `deferred`（本轮未处理）：该条下一系统轮重投，每次重投计一个未签收轮，积到上限即升级（终局披露一次 + 一条 UNSETTLED 提醒），此后零自动投递。
+> 节注：回指 = `docs/core/requirements/AGENT-LOOP.md`「消化账务」；机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`「三阶段」∥「升级」∥「规则」；交互组件 = 会话链路（`createAgent` + `runAgent` 消化轮）⟷ 见账 pass（`accountDigestRound`——含升级终局披露）⟷ 会话流与 status 面；进入口 = CLI 会话里一条后台报告被投递之后的连续消化轮；两态（行序）= 18-1 正常 · 18-2 边界。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 18-1 | CLI 会话里一条后台报告被投递之后的连续消化轮：置 `_daSession`，把一条**未投递**条目放进 `_pendingAsyncResults`（report = 可检索标记串，不预置 `_daDelivered`），逐轮 `runAgent(agent, "", {}, { autoTurn: true })`——前 4 轮桩恒回空响应（该轮抛 `LLM returned empty response`，调用面 catch 后继续），第 5 轮桩回任意正文 | 第 1 轮后报告正文出现 1 次（首投）；第 1–3 轮后会话流零 UNSETTLED 提醒、条仍在容器、注入计数 = 1、`report` 未释放；第 4 轮后 `_unsettledDigests` 恰 1 条（`missRounds = 4`）、UNSETTLED 提醒恰 1 条、正文出现 2 次（首投 + 终局披露）、`unsettledCount === 0`（条已离容器）；第 5 轮后零新注入。**修前红**：第 2、3 轮各再注入一次（正文出现 3 次）、第 3 轮即出 UNSETTLED 提醒 | — | `test/integration/digest-empty-round.test.mjs` |
+| 18-2 | 同一夹具（`createAgent` + 逐轮 `runAgent(agent, "", {}, { autoTurn: true })`，条目 id = 26）：桩由恒空改为恒回一段含 `[digest-ack #26] deferred — …` 的正文（模型明写「本轮未处理」） | 第 k 轮后正文出现次数 = k（k = 1..3），未签收轮数同为 k、条留容器、投递账复位、零提醒零升级；第 4 轮达 `DA_MISS_LIMIT` ⇒ `_unsettledDigests` 恰 1 条（`missRounds = 4`）+ UNSETTLED 提醒恰 1 条 + 正文总数 5（首投 1 + 重投 3 + 终局披露 1）= `DA_MISS_LIMIT + 1`、条离容器、`unsettledCount === 0`；第 5 轮起零新投递、零新提醒。**修前红**：`deferred` 被记成已处理 ⇒ 第 1 轮就销账，正文恒 1 次、永不升级 | — | `test/integration/digest-empty-round.test.mjs` |
 
 ## CLI 19. 首 token 慢的长上下文请求不再被当断流
 
