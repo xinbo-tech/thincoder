@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-11-18 · 来源 = 来源 = 用户 2026-11-18 14:58 原话「把 SUMMARIZE_PROMPT 整个去掉，不要注入了。走流程就走流程。」。
 > 台账 = #2533（core · 归批）。前情 = 无（独立批）。
 ## §1 讨论（主 agent）
-**状态行**：进行中
+**状态行**：已收口 2026-11-18
 批起 sha = 1c0f6990d3af4765d68b77a812af54e8bde34446
 <§1 模板占位：本批条目 / 关键判据 / 授权口径>
 
@@ -366,3 +366,37 @@ VERDICT: pass
 **改动档清单**：`thincoder-core/context.mjs`（实际项目根 `D:\teamcode\thincoder` 下；spawn 声明的 `D:\teamcode\thincoder-core\context.mjs` 不在盘，与 §七 上抛项 2 同一件事）。无清单外改动。
 
 ## §6 验证与收口（父代理）
+
+### 验收读数
+
+| 判据 | 改前 | 改后 | 怎么跑的 |
+|---|---|---|---|
+| A1 提示词逐字比对 | `DIFF 1780 2425` | `SAME 1744 1744` | `git show 16d5882a:thincoder-core/context.mjs` 提 `SUMMARIZE_PROMPT` 与工作区逐字节比 |
+| `WORK STILL IN FLIGHT` | 1 行命中 | 0 | grep `thincoder-core/context.mjs` |
+| 设计档反向指针 | 7 处 | 0 | grep `批档 §2` ∥ `施工地图` |
+| 上一轮七处无回归 | — | 0 命中 | grep `两条载体` ∥ `WORK STILL IN FLIGHT` ∥ `stripWorkStateReinjection` ∥ `只做三件事` ∥ `消费者表` |
+| 集成测试集 | — | `tests 230 · pass 230 · fail 0` | 仓库根 `node test/run.mjs`（`test/integration/*.test.mjs` 67 档），126.4 s |
+
+A1 改前是红的（多 625 字符），改后转 `SAME`——判据有失败侧，这个绿不是自证。
+
+### 落地核对
+
+§5 记「§6.1『不落槽』段末句与本次落地不符」：原句「摘要正文里的指针也还在」在本批回退后不成立。处置 = **改设计档**，不是改代码回去——回退正是本批的目的。已落 `1bb62a7e`，现文「摘要不携带指针（上文『摘要不承担这条』），块的来源是机制回注，不在摘要正文里」。
+
+### 文档检查门
+
+`doc_check(mode:"gate", docs:["docs/core/design/CONTEXT-COMPACTION.md"])` → `DOC-CHECK GATE: PASS`。
+
+### 台账
+
+`#2533` 在途 → 待核销 → 已核销。
+
+### 本批新债 1 条
+
+`#2534`「代码注释表名与设计档不一致（消费者表 ∥ 消费点表）」——`thincoder-core/context.mjs` 与 `thincoder-core/compaction-work-state.mjs` 两处注释，`trigger = 条件`，`resume_when` = 下次改动该两档的批次同笔修正。本批曾派实施席收，被设计令牌封印拒绝（评审过完后设计档又改过两轮，令牌与被审字节绑定），故未落。
+
+### 提交
+
+- `6f24f3d2` 代码面：提示词两处回退 + `compressIfNeeded` 头注死指针收正 + 删陈旧单测
+- `1bb62a7e` 设计档 §6.1 七处陈旧句收正
+- `a0054678` 设计档七处反向指针删除
