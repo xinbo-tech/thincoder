@@ -4,7 +4,7 @@
 > 最近先例：`ADVISOR-GUARDS.md` 的可用窗口预算、`SESSION.md` §2 的槽写面与恢复次序、`turn-projection.mjs` 的跨轮成形（成形面在 `turn-projection.mjs`，工具过程保留族在 `turn-tool-process.mjs`，轮事实账本与任务状态组装在 `turn-task-state.mjs`）。对齐 = 同源预算、记录不丢、一个面一处实现；「同源预算」的射程不含 advisor 的评审预算，那是 §2.1 的明确排除。
 > 勘察证据：已读触发、切割、降级、context 工具、预算和恢复决策；轮取形两面（验证面成员 `VERIFICATION_TOOLS`、原文通道 `capText`）与槽机读线的落盘 ∥ 装回（`saveSession` ∥ `applySession`——落的是那条线本身，装回逐条原文，两向都不按 `turns` 重投影）。相关 = 当前 context 工具三动作、轮取形两面。
 > 另读：读数族（`token-window.mjs` 的 `contextUsage` ∥ `historyReading` ∥ `historyPercent` ∥ `tokenRatioOf`、`agent-tools/context.mjs` 的 `statsReport`）∥ 四个有 agent 的消费面（CLI `render-loop.mjs` 的 `ctxCacheOf`、`statsReport`、Desktop `agent-host.mjs` 的 `ev:usage`、VSC `specs.mjs` ∥ `panel-callbacks.mjs` 的 `onUsage`）∥ 真值落点（`agent/turn-loop.mjs` 的 `_ctxBasis` ∥ `usage.prompt_tokens`、`session-lifecycle.mjs` 的打开态读数）∥ 注入面（`context-push.mjs` 的 `pushReal` ∥ `pushRecord`、`compaction-work-state.mjs` 的回注块生成 `workStateBlock`）∥ 轮坐标写点与三个读者（`turn-projection.mjs` 的 `retireTurnToolProcess` ∥ `coveredTurnCount`、`turn-tool-process.mjs` 的 `retentionWindowStart`）。
-> 读面收全 = 核内 `.mjs` 全扫、三条判据各量一次（读 `agent.history` ∥ `history.length` 作水位 ∥ `history[i]` 取下标）；命中的读点收敛进 §1.1「读面」一节的判据，逐处清单记在批档 §2「施工地图」；其余是注释、人读线读点与已被写入面规则覆盖的写点。
+> 读面收全 = 核内 `.mjs` 全扫、三条判据各量一次（读 `agent.history` ∥ `history.length` 作水位 ∥ `history[i]` 取下标）；命中的读点收敛进 §1.1「读面」一节的判据；其余是注释、人读线读点与已被写入面规则覆盖的写点。
 
 ## 1. 双线与安全点
 
@@ -97,7 +97,7 @@ A 与 C 的载体里装的就是消息：A 一格一条 `{ role: "user", content
 
 `turn` 退场后留在表里无害：本设计不往消息上加这个字段，表里多剥一项不改变任何一条消息的形态。
 
-「这是哪一条」因此不由消息上的字段给出，而由它占的那一格（A）或那个名字（C）给出。摘旧版本于是不再需要扫描：写那一格即覆盖旧值，不比字符串、不扫线上消息。靠线上消息维持的那批机制随之退场（逐处清单与处置在批档 §2「施工地图」六，本节只留规则）。
+「这是哪一条」因此不由消息上的字段给出，而由它占的那一格（A）或那个名字（C）给出。摘旧版本于是不再需要扫描：写那一格即覆盖旧值，不比字符串、不扫线上消息。靠线上消息维持的那批机制随之退场（本节只留规则）。
 
 换掉旧条照既有写法，不发明：`agent/setup-reminders.mjs` 的 `pushManifestStateReminder` 已经是这个模式——生产者持自己那条的活体引用（`agent._manifestLine`），值变了摘旧的落新的。本设计把它收成「固定次序里占定一格」：换就是覆盖那一格，任何一方都不比对消息上的字段。
 
@@ -215,8 +215,6 @@ messages = [
 
 三段互斥，没有第四类：A 经 `setInject` 写进那一格，B 经 `pushInject` 进待发队，C 经 `retain` 按名字进累积。`thincoder-core/agent-tools/subagent-run.mjs` 的子代理 user 回合不是注入——那是对话，进 `pushReal`。
 
-逐处的施工清单（哪个文件的哪一处落哪一段）记在批档 §2「施工地图」；本节只定上面这条规则。
-
 本节的函数名与字段按三问逐个回答：
 
 - `assembleRequestMessages` · `none found:` 查过 `thincoder-core/agent/chat-call.mjs`（两处内联构造，无函数面）∥ `thincoder-core/context-push.mjs`（`pushReal` ∥ `pushRecord` 管消息怎么进线，不管怎么出线）——「三段载体 + 嵌套 history → 请求消息」没有现成面。
@@ -234,7 +232,7 @@ messages = [
 
 状态快照被当成状态存进 history，于是长出一批靠线上消息维持的机制——按前缀摘旧版本、按内容相等去重、扫一遍线才敢决定要不要注入。载体按固定次序占格之后，这批机制不是改成扫另一个数组，而是不再需要扫描。
 
-规则一条：**写那一格即覆盖旧值，读只在载体里读——线上一条不比字符串、不扫前缀、不按内容相等去重。** 谁写哪一格由「注入的三段」的格位表给出；哪一处机制随之退场、退到哪一步，逐处清单在批档 §2「施工地图」六。
+规则一条：**写那一格即覆盖旧值，读只在载体里读——线上一条不比字符串、不扫前缀、不按内容相等去重。** 谁写哪一格由「注入的三段」的格位表给出；哪一处机制随之退场、退到哪一步，都按这一条规则判——写那一格即覆盖旧值，读不再扫线。
 
 ### agent.mjs 的绝对下标
 
@@ -278,7 +276,7 @@ messages = [
 
 `normalizeSlotTurns` 白名单仍是四项（`userRequest` ∥ `finalResponse` ∥ `taskState` ∥ `toolProcess`）；新结构不往 `turns` 里加任何位置键。
 
-轮界的每次变动都只碰结构本身：切轮是把元素移出外层，切轮内是把内层数组重拼，装回是整体换上。逐个改写点（压缩重建、回注、切点、收缩、蒸馏射程、配对修复、装回、双写）的施工清单在批档 §2「施工地图」，本节只留规则。
+轮界的每次变动都只碰结构本身：切轮是把元素移出外层，切轮内是把内层数组重拼，装回是整体换上。逐个改写点（压缩重建、回注、切点、收缩、蒸馏射程、配对修复、装回、双写）都按这一条改，本节只留规则。
 
 不用对象身份、不用下标账、不用消息上的字段：轮界由外层位置给，一轮的界限就是它自己的内层数组。
 
@@ -291,7 +289,7 @@ messages = [
 - **只收一个数组、当场用完的**：签名不动，调用方传 `flattenHistory(agent.history)`——它们不跨调用存位置，拍平一份即弃。
 - **跨调用留水位的**（投递锚点、计划提醒、digest 轮记账）：水位换位置 `{ turn, msg }`，读时由 `flatIndexOf` 换一次。水位留在拍平条数上时，压缩砍一次头部它就退到线头，取到的是最早那一份。
 
-一次性读点与跨调用水位两种收法见上，没有第三类；逐个读点的施工清单在批档 §2「施工地图」。
+一次性读点与跨调用水位两种收法见上，没有第三类。
 
 判据是「谁按拍平消息读它」：收 `history` 参数、在内部按条数 ∥ 下标 ∥ 逐条扫的一律要收；拿 `_fullHistory` ∥ 槽里的 `history` 键 ∥ 记录存储读的（人读线窗口 `history-window.mjs`、`read-history.mjs`、槽摘要与并发追加判据）不在其列，那条线不动。
 
@@ -299,7 +297,7 @@ messages = [
 
 判据只有一条：一处机制一个档，一件只有一个写点。只挪位置、只改措辞的不算精简。
 
-逐档的处置（换 ∥ 合 ∥ 删 ∥ 留）与各档的结构动作是这一批的活，记在批档 §2「施工地图」；本节留判据与它读得出的三条结论：
+逐档的处置（换 ∥ 合 ∥ 删 ∥ 留）与各档的结构动作按上面那条判据逐档定；本节留判据与它读得出的三条结论：
 
 1. `agent.history` 的写点只有 `context-push.mjs` 一处（`flattenHistory` 是只读投影，不算写点）。
 2. A 段的「摘旧版本」没有字符串匹配：按固定次序覆盖那一格。
