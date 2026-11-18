@@ -173,7 +173,15 @@ messages = [
 - 位置 → 拍平下标 = `flatIndexOf(history, pos)`——喂 `splitHistory` 的 `protectFrom`（下「保留窗与跨轮清理」）。
 - 拍平下标 → 位置 = `positionOf(history, flatIndex)`——`applyCompression` 收的仍是 `headEnd` ∥ `tailStart` 两个整数（签名不动），函数体开头用它换算一次，此后只碰结构。`applyCompression` 自己不校整数，它只有 `assertWorkState` 那条契约检查；整数守卫在 `splitHistory` 的第四参 `protectFrom`（`thincoder-core/token-window.mjs`：「`if (!Number.isInteger(protectFrom) || protectFrom < 0)` ⇒ 抛并点名该参数」）。`positionOf` 三档：`0` ⇒ `{ turn: 0, msg: 0 }`；等于拍平总条数 ⇒ 线尾 `{ turn: 外层轮元素数, msg: 0 }`（与「取不到起点传拍平条数」同形）；小于 0 或大于总条数 ⇒ 抛并点名该参数，不夹到边界——夹一下就把越界算成合法切点。
 
-摘要正文写进 `_compactCheckpoint`（`{ note, turnsCovered }`）。`applyCompression` 因此只做三件事：切外层元素（含 `turn` 那一轮的内层头段）、写检查点、调 `reinjectAfterCompaction(agent, workState)` 回注（§6.1 的三段各写自己那一格）。第三件是调用而不是内联：回注三段各有自己的格与生成方，收在那一处函数里，`applyCompression` 只管按序调它一次。
+摘要正文写进 `_compactCheckpoint`（`{ note, turnsCovered }`）。`applyCompression` 因此只做这几件事：
+
+- 切外层元素（含 `turn` 那一轮的内层头段）；
+- 写 `note` 格（`setInject(agent, "note", note)`）；
+- 写检查点；
+- 调 `reinjectAfterCompaction(agent, workState)` 回注（§6.1 的三段各写自己那一格）；
+- 按 §3.1 重定实测基线（`rebaseMeasured`）。
+
+回注是调用而不是内联：回注三段各有自己的格与生成方，收在那一处函数里，`applyCompression` 只管按序调它一次。`workState` 的契约检查在函数体开头（`assertWorkState`，§6.1「契约」）。
 
 在途轮不需要重定：它就是外层最后一个元素，而切点取的是尾，在途轮落在尾里。切点落在它内层中部时，它留下的那截仍在同一个元素里。
 
@@ -1002,7 +1010,7 @@ Check the batch record's §1 decided rulings and the ledger's open rows for any 
 
 回注条不是对话：三段都进 `agent._inject`、不进 `agent.history`（§1.1 的注入三段，A 段）。三处各是 `_inject` 固定次序里的一格（`tasks` ∥ `plan` ∥ `work-state`），写进那一格即覆盖旧条——摘旧版本是按格覆盖，不是字符串前缀扫描（§1.1「注入的三段：按存活期分」），`_inject` 里不堆历史版本。
 
-**不落槽**：回注块只随机读线走，不进 `compactCheckpoint`（那里只有 `{ note, turnsCovered }`，§6）。重启后摘要还在、块不在——块的内容由批档与台账现读得出，下一次压缩重新生成即可；落一份副本就是给同一批事实开第二个事实源，而它与盘上的批档、台账必然分叉。这一处不要紧：块缺席不等于工作消失，批档与台账都在盘上，摘要正文里的指针也还在。
+**不落槽**：回注块只随机读线走，不进 `compactCheckpoint`（那里只有 `{ note, turnsCovered }`，§6）。重启后摘要还在、块不在——块的内容由批档与台账现读得出，下一次压缩重新生成即可；落一份副本就是给同一批事实开第二个事实源，而它与盘上的批档、台账必然分叉。这一处不要紧：块缺席不等于工作消失，批档与台账都在盘上，下一次压缩会重新生成同一块。摘要不携带指针（上文「摘要不承担这条」），块的来源是机制回注，不在摘要正文里。
 
 **块的形状**（`WORK_STATE_REINJECT_PREFIX` 起头，`user` 角色）：
 
@@ -1083,10 +1091,10 @@ Continue from where you left off; read the batch record before acting on these.]
 
 - `WORK_STATE_REINJECT_PREFIX`（`thincoder-core/compaction-work-state.mjs`）——回注块的前缀常量，生成块用；摘旧版本由 `agent._inject` 固定次序上的那一格接手，不再按前缀过滤。
 - `workStateBlock({ cwd, boundary })` → `Promise<string | null>`：成功给整块文本，降级给 `null`；**不抛**（抛就是把可选事实源的失败升级成压缩失败）。
-- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression` 的末尾（切元素、写检查点之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。
+- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression`（切完元素、写好 `note` 格之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。
 - `applyCompression(agent, headEnd, tailStart, note, workState)`——`workState: string | null` **必填、无默认**：非字符串且非 `null` 即抛并点名该参数。默认值等于替调用方决定「这一格要不要指针」，与「压缩面一处拼装」相反。
   它是导出面，`workState` 这条契约就住在这个函数上（`compressFallback` 的入参由它的调用方备好，见下表）：不导出就只剩经 `compressFallback` 间接触达一条路，而那条路上 `workState` 已经不是它自己的参数。
-- `compressFallback(agent, workState)`——同一条契约，`workState` 必填无默认。它在 `thincoder-server/src/agent/chat-compact.mjs` 只有转口、零调用点（装载期 `assertCoreFace(mod, ["compressIfNeeded", "compressFallback"], "context")` 校验加 face 绑定）；唯一调用点是 `context.mjs` 的 `if (compressFallback(agent)) return true`，在核内，补参只发生在那一处。`compressIfNeeded` 的 server 调用点（`core.compressIfNeeded(compactPad, threshold, …)`）签名不变——`workState` 是它在核内自己算的。
+- `compressFallback(agent, workState)`——同一条契约，`workState` 必填无默认。它在 `thincoder-server/src/agent/chat-compact.mjs` 只有转口、零调用点（装载期 `assertCoreFace(mod, ["compressIfNeeded", "compressFallback"], "context")` 校验加 face 绑定）；唯一调用点是 `context.mjs` 的 `if (compressFallback(agent, workState)) return true`，在核内，`workState` 是 `compressIfNeeded` 自己算好的那个值。`compressIfNeeded` 的 server 调用点（`core.compressIfNeeded(compactPad, threshold, …)`）签名不变——`workState` 是它在核内自己算的。
 
 `workState` 谁算、用哪两个坐标（与 §2.3 那张消费点表同形）：
 
@@ -1103,10 +1111,10 @@ Continue from where you left off; read the batch record before acting on these.]
 
 **本节的函数与常量三问**：
 
-- `compaction-work-state.mjs` · `existing:` 回注块的家就是这一档（`workStateBlock` ∥ `WORK_STATE_*` 三个常量住在这里，`thincoder-core/context.mjs` 静态引它）；档内删 `stripWorkStateReinjection`、头注同改，不新立模块、不搬家。放别处不成面：`thincoder-core/context-echo.mjs` 只收固定文本、零 I/O；`thincoder-core/context.mjs` 是压缩面本体，读盘 ∥ 开库 ∥ 收窄混进去会把动态 import 的注意义务漏给每个 import 它的面。
-- `WORK_STATE_REINJECT_PREFIX` · `existing:` `thincoder-core/compaction-work-state.mjs` 已导出这个前缀常量，沿用、只把角色收成「生成块用」——摘旧版本交给 `agent._inject` 固定次序上的那一格，任务表那条前缀过滤器同批退场（§1.1「连带面」）；不新立常量、不改名。
+- `compaction-work-state.mjs` · `existing:` 回注块的家就是这一档（`workStateBlock` ∥ `WORK_STATE_*` 三个常量住在这里，`thincoder-core/context.mjs` 静态引它）；块文本只在这一档生成，摘旧由 `agent._inject` 的格位覆盖接手，因此不新立模块、不搬家。放别处不成面：`thincoder-core/context-echo.mjs` 只收固定文本、零 I/O；`thincoder-core/context.mjs` 是压缩面本体，读盘 ∥ 开库 ∥ 收窄混进去会把动态 import 的注意义务漏给每个 import 它的面。
+- `WORK_STATE_REINJECT_PREFIX` · `existing:` `thincoder-core/compaction-work-state.mjs` 已导出这个前缀常量，沿用、角色收成「生成块用」——摘旧版本交给 `agent._inject` 固定次序上的那一格；线上已无按前缀扫旧版本的读取，任务表那段同样写格（§1.1「连带面」）；不新立常量、不改名。
 - `workStateBlock` · `none found:` 查过 `thincoder-core/agent-tools/batch-lifecycle.mjs`（`findInFlightBatch(cwd, bases)` 只回答「唯一在飞批档」，多本在飞即抛）∥ `thincoder-core/agent-tools/batch-ledger-link.mjs`（`resolveBatchLedgerLink` 只回答「某本批档还有没有未结行」，是本档要问的反向）∥ `thincoder-core/ledger-cmd.mjs`（`ledgerQuery` 只出行，不与批档关联）。「在飞批档 + 未结台账行 → 一段文本」没有现成面。
-- `reinjectAfterCompaction` · `existing but unusable:` 现成写法是三段相邻 push 内联在 `applyCompression` 里（任务表那条带 `TASK_REINJECT_PREFIX` 的滤旧行，plan 那条是裸 push），没有可复用的函数体。抽出 = 三段逐字搬家、顺序不变，换到的是「回注顺序」这件事有了单一出处。不复用 `pushReal` ∥ `pushRecord`（`thincoder-core/context-push.mjs`）：那两个写真实消息与轮记录，回注条是机制产物、进 `agent._inject`、不进 `_fullHistory`。
+- `reinjectAfterCompaction` · `existing:` 住 `thincoder-core/context.mjs`、档内不导出：三段各写 A 段自己那一格（`tasks` ∥ `plan` ∥ `work-state`），顺序写死，`workState` 由调用方给、它不读盘；唯一调用点 = 同档 `applyCompression`。不复用 `pushReal` ∥ `pushRecord`（`thincoder-core/context-push.mjs`）：那两个写真实消息与轮记录，回注条是机制产物、进 `agent._inject`、不进 `_fullHistory`。
 
 `postCompactionTotal` 的 `NOTE_ESTIMATE` 不含回注块——与任务表回注的既有残余同向（`context.mjs` 头注「同向低估…不会把本该压的格拦下」）：块有上限，低估有界，守卫面仍抛三实数。
 
