@@ -88,6 +88,16 @@
 
 - **已定决定**：`ANCHOR-DEBT-REPAIR.md` 的有效条款移入 `DOC-DISCIPLINE.md` 归位，其余删除 · 用户原话：「你读那个名字就是个一次性工作的文档。把其中有效的条款移出来归位，剩下的删掉。」 · 时间：2026-11-16 11:25
 
+### 收尾修复（2026-11-18 14:04 · 用户裁「先修」）
+
+补做设计评审 轮次 1 结论 = changes-required（🔴2 · 🟡5 · 🔵2），两条 🔴 经核为真缺陷，先修再收口。
+
+- **🔴1 · E3 地图同步未做**：`docs/README.md` 的文档地图仍登记 `core/design/ANCHOR-DEBT-REPAIR.md`，而该档全仓已不存在。修法 = 删该行；判据 = 地图表无「锚点债务修复」行、该表其余行不动。
+- **🔴2 · D11 提示词面镜像缺口**：`thincoder-core/prompts/discipline-engineering.md` 的 D 清单仍是 `D1–D22`、计数词仍是 `Twenty-two`，没有 D23 条目；而 `docs/core/design/DOC-DISCIPLINE.md` 已是 `D1–D23`。修法 = 同轮三处改齐（补 D23 的一句话可执行规则 ∥ 改标题枚举 ∥ 改计数词）。
+- **两条均由实施席落笔**（两处同属产品面）。**§2 由设计席补这两项施工条目与判据**，本席不写 §2。
+- **🟡 与 🔵 本轮不修**：轮次 1 的 5 条 🟡 与 2 条 🔵 均为对已交付批次的追溯性意见（验收切分 ∥ E4 目标 ∥ 先例行 ∥ D1 写者表 ∥ D13 到期条件 ∥ E1 自指 ∥ 调研位置），改动它们等于重写一份已完成的账；收口时在 §6 逐条写明「不修 + 理由」，不让它们静默消失。
+- **授权**：用户原话：「评审，先修，继续。」 · 时间：2026-11-18 14:03
+
 ## §2 批次任务与设计（eng-designer）
 **状态行**：设计完成
 
@@ -144,18 +154,21 @@ D23 分三层，一层对应 §1 裁定表的一类搬入项：
 | `docs/core/design/DOC-DISCIPLINE.md` | 增 D23，§1 标题枚举 D1–D22 → D1–D23 | 文档面（设计） | eng-designer |
 | `docs/core/design/ANCHOR-DEBT-REPAIR.md` | 整档删除（E1 落盘回读之后） | 文档面（设计） | eng-designer |
 | `docs/README.md` | 删地图表「锚点债务修复」一行 | 产品面 | eng-coder |
+| `thincoder-core/prompts/discipline-engineering.md` | 补第 23 条 · 节标题枚举 D1–D22 → D1–D23 · 计数词 Twenty-two → Twenty-three | 产品面（提示词） | eng-coder |
 
-本批零代码档、零单测档：三份都是 `.md`，没有源码面改动，故无单元测试档，「受影响文件（机读清单）」表内没有数据行。
+本批零代码档、零单测档：四份都是 `.md`（三份文档面 + 一份提示词面），没有源码面改动，故无单元测试档，「受影响文件（机读清单）」表内没有数据行。
 
-**集成影响**：`test/RTM.md` 现有用例没有一条断言这两份档的存在、节号或正文，删档与增条都不改变任何业务可观察结果，故集成 delta = 零行：不改写、不删除、不新增用例。
+**集成影响**：`test/RTM.md` 现有用例没有一条断言这几处档的存在、节号或正文，删档、增条与提示词补条都不改变任何业务可观察结果，故集成 delta = 零行：不改写、不删除、不新增用例。
 
-## 验收对照（对 §1 四条）
+## 验收对照（对 §1 四条 + 两条 🔴 补做）
 
 | 条目 | 验收读法（读者读到什么算对） |
 |---|---|
 | E1 条款归位 | 读 `DOC-DISCIPLINE.md` §1 D23：11 条搬入项按上表逐条能对上；四行表与四条纪律无缺项；§1 标题写 D1–D23 |
 | E2 删档 | `docs/core/design/ANCHOR-DEBT-REPAIR.md` 不在盘；全仓活文档（`docs/batches/**` 与日志除外）不再有指向它的引用——`docs/README.md` 那一行由 E3 处理 |
 | E3 地图同步 | `docs/README.md` 地图表无「锚点债务修复」行，且该表其余行未动 |
+| E3 补做（🔴1） | 施工条目见本段「R1」：读 `docs/README.md` §4.2 表，无「锚点债务修复」行、该表其余行逐行未动；`doc_check` gate 面首行 PASS |
+| D11 镜像（🔴2） | 施工条目见本段「R2」：读 `thincoder-core/prompts/discipline-engineering.md` 该节，标题 `D1–D23` ∥ 计数句 `Twenty-three` ∥ 末条 `23.` 三处同数；条目自足、不指回本档；gate 面首行 PASS |
 | E4 判据源转移 | 台账 `#2483` · `#2484` · `#2490` 的 evidence 里「形态判据取 `ANCHOR-DEBT-REPAIR.md`」改指 D23 的对应行（主 agent） |
 
 文档面验收的跑法：`doc_check` 取 `mode` = `report` 判改动档（D21：诊断面判整份档）；改动区由 gate 面判。
@@ -177,19 +190,77 @@ D23 分三层，一层对应 §1 裁定表的一类搬入项：
 | 档 | 分拆方案 | 行数 |
 |---|---|---|
 
-本批改动面零码档：三份都是 `.md`，没有源档与单测档，故表内无数据行，也没有行数读数义务。
+本批改动面零码档：四份都是 `.md`，没有源档与单测档，故表内无数据行，也没有行数读数义务。
 
-## 上抛项
+## 上抛项（无待裁 · 一项已裁）
 
-- **[上抛·待裁] D23 的提示词面镜像缺口（D11）**：`DOC-DISCIPLINE.md` §1 D11 写着「同一条 D 在两处各有一份，改一条就同轮改两处」，另一处是 `thincoder-core/prompts/discipline-engineering.md` 的「Doc update discipline（D1–D22）」清单。D23 落盘后那份清单缺一条，且它的标题闭枚举还写着 D1–D22。
-- **为什么本席没动它**：它是提示词面 = 产品代码 = eng-coder 的笔，不在 §1 的批形态表里；且它此刻正被 `2026-11-16-prompt-reference-scope` 批改着（`git status` 单独一行 ` M thincoder-core/prompts/discipline-engineering.md`），同轮写会撞车。
-- **两条路**：① 本批加派 eng-coder 落 D23 的一句话规则（该清单形态自足、不指回本档），收口前满足 D11；② 本批不碰它，另起一批或并入 prompt 批收口后处理。选 ② 则 D23 落地那一刻 D11 处于未满足状态，须父侧明写接受并记一条台账到期条件。
+- **D23 的提示词面镜像（原待裁项 · 已裁）**：§1「收尾修复」的 🔴2 裁定本批同轮补齐提示词面三处，施工条目见本段「R2」。
+
+  原先记的「另一批正改该档、同轮写会撞车」已不成立：本轮 `git status --porcelain -- thincoder-core/prompts/discipline-engineering.md` 无输出，`git diff --stat` 该档无行。
 
 ## Leads（不在本批射程）
 
 - 仓根 `_doccheck-cli-vsc.log` 与 `_doccheck-cli-vsc-post.log` 里仍印着已删档的路径。它们是日志不是文档，是否清理由下一轮定。
 
+## 收尾修复施工（轮次 1 · 两条 🔴）
+
+轮次 1 的两条 🔴 经 §1「收尾修复」裁为真缺陷，本轮由实施席落笔。两条同属产品面（`docs/README.md` 与 `thincoder-core/prompts/**` 都不在任何 `docRoot` 键下，fail-closed），席位 = eng-coder。
+
+### R1 · 删 `docs/README.md` 的地图行（对 E3 / 评审 🔴1）
+
+依据 `docs/README.md`「| 锚点债务修复 | — | `core/design/ANCHOR-DEBT-REPAIR.md` |」——该行住在 §4.2「文档、测试与工程流程」表内，而它指向的档全仓已不存在（本轮 `glob **/ANCHOR-DEBT-REPAIR.md` → no matches）。
+
+**改什么**：删掉该行整行。表头、分隔行与其余各行一字不动。
+
+**判据**：读 `docs/README.md` §4.2 表——无「锚点债务修复」行，且表内其余行与改前逐行相同；`doc_check(mode:"gate", docs=["docs/README.md"])` 首行 `DOC-CHECK GATE: PASS`，不再报「core/design/ANCHOR-DEBT-REPAIR.md 这个档不存在」。
+
+### R2 · 提示词面补 D23（对 D11 镜像 / 评审 🔴2）
+
+依据 `docs/core/design/DOC-DISCIPLINE.md` §1 D11「提示词面 `thincoder-core/prompts/discipline-engineering.md` 的 D 清单写可执行的一句话规则，且不指回本档——提示词面必须自足」。
+
+同一条 D 的另半句是「同一条 D 在两处各有一份，改一条就同轮改两处」。本档这一侧已是 `## 1. 文档更新纪律（D1–D23）`，D23 已落盘；提示词面仍是 `### Doc update discipline (D1–D22)` 与 `Twenty-two doc-update disciplines:`，清单止于 `22.`。
+
+**改什么（同一档三处，同轮改齐）**：
+
+1. 节标题 `### Doc update discipline (D1–D22)` ⇒ `### Doc update discipline (D1–D23)`。
+2. 计数句 `Twenty-two doc-update disciplines:` ⇒ `Twenty-three doc-update disciplines:`。
+3. 清单末条之后、`### Docs must be human-readable` 之前补第 23 条：内容 = 下面围栏里的两行，字面不改。
+
+它写 D23 的可执行形（认语义目标、改到真路径或现在负责该规则的档、不以转绿为准）；四行处置表与四条操作纪律的详述留在本档 D23，单源在那里，提示词面不复述，也不指回本档。
+
+```text
+23. **D23 a broken reference is mended by its meaning** — read the citing sentence, the target document and the section it names, then point it at the true current path or at the document that now owns the rule; a pointer reworded until the checker goes green is not mended.
+    Why: a reworded sentence matches in shape while sending the reader somewhere else, and a false green is harder to find than a red.
+```
+
+该面按行判段：两行各是一段，首行一句话读完，末行是它的 Why；断行按该面既有的「句读处断行」办，字面不动。
+
+**判据**：读该档该节——标题 `D1–D23`、计数句 `Twenty-three`、清单末条 `23.`，三处同数；同档其余条目一字未动；`doc_check(mode:"gate", docs=["thincoder-core/prompts/discipline-engineering.md"])` 首行 `DOC-CHECK GATE: PASS`。
+
+### 施工顺序与已落部分
+
+R1 与 R2 互相独立，先后不论。已落：E1（D23 在 `DOC-DISCIPLINE.md` §1，标题已 `D1–D23`）· E2（`ANCHOR-DEBT-REPAIR.md` 全仓已无，`glob` 零命中）。两条 🔴 落完，父侧再跑收口。
+
 ## §3 设计评审（评审子代理）
+
+### 轮次 1（评审子代理）
+
+**结算**：未签发（no-valid-echo）· 2026-11-18
+
+    | # | Severity | Status | Evidence |
+    |---|----------|--------|----------|
+    | 1 | 🔴 | New | `docs/README.md` §4.2 「锚点债务修复」 row ∥ glob `**/ANCHOR-DEBT-REPAIR.md` = no matches ∥ `doc_check report`: 「docs/README.md core/design/ANCHOR-DEBT-REPAIR.md 这个档不存在」 ∥ 批档 §2 E3 验收对照 |
+    | 2 | 🔴 | New | `thincoder-core/prompts/discipline-engineering.md` 「### Doc update discipline (D1–D22)」/「Twenty-two doc-update disciplines:」 vs `DOC-DISCIPLINE.md` §1 「文档更新纪律（D1–D23）」 ∥ D11 「改一条就同轮改两处」 |
+    | 3 | 🟡 | New | 批档 §2 E2 验收对照 「`docs/README.md` 那一行由 E3 处理」 ∥ §1 「活文档引用只 1 处」 |
+    | 4 | 🟡 | New | 批档 §2 边界 「D23 不新增任何形态规则」 vs E4 验收对照 「改指 D23 的对应行」 |
+    | 5 | 🟡 | New | 批档 §2 「现状与既有形态」 carries only 「现成可用」 D21; no precedent-batch line |
+    | 6 | 🟡 | New | `DOC-DISCIPLINE.md` D1 writer table has no map row ∥ 批档 §1 「按面判定落产品面（fail-closed）」 |
+    | 7 | 🟡 | New | 批档 §2 「[上抛·待裁] D23 的提示词面镜像缺口（D11）」 ∥ D13 三件 |
+    | 8 | 🔵 | New | 批档 §2 E1 验收对照 「11 条搬入项按上表逐条能对上」 + 「顺序不可倒」 |
+    | 9 | 🔵 | New | 批档 §1 「库内 = 已查」 / 「库外 = B 类 … 外部断言 = 零」 |
+    本轮未回显有效 token（评审回执不完整）
+    计数：🔴 2 · 🟡 5 · 🔵 2 · 未标 0
+
 ## §4 用户批准（主 agent）
 ## §5 实施记录（eng-coder）
 ## §6 验证与收口（父代理）

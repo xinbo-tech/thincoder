@@ -42,7 +42,7 @@
  * `../log.mjs`——叶子向、无环。
  */
 import { carrierField, getAsyncPool, parentAborted, writeTombstone } from "./async-settle.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { escapeXml } from "../agent/helpers.mjs"
 import { logEvent } from "../log.mjs"
 // #9（后台 bash 任务族——收尾档②）：杀单点（树杀）经 `bash-async.mjs` 落面。
@@ -127,7 +127,12 @@ function discardRole(parent, spec, ctx) {
   // `pushReal`（机器 + 人读双线）；**history 数组本体形**（VSC 挂起载体——池挂数组）无注入目标 ⇒
   // 跳过（与对侧 VSC copy 的 `parent?.history` 守卫同判；§6.20.1「carrier 形无注入目标」先例）
   // ——墓碑与 `ev:discarded` 照发，仅模型可见提醒缺席（数组形无人读线可达面）。
-  if (parent?.history) pushReal(parent, { role: "user", content: spec.reminder(out.discarded.length, escapeXml(list)) })
+  if (parent?.history) {
+    const msg = { role: "user", content: spec.reminder(out.discarded.length, escapeXml(list)) }
+    // B 段：一次性投递走待发队，持久写入只落人读线。
+    pushInject(parent, msg)
+    pushRecord(parent, msg)
+  }
   logEvent("ev:discarded", { n: out.discarded.length, ids: out.discarded.map((d) => `${d.role}#${d.id}`).join(", ") })
   return out
 }

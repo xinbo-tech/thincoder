@@ -1,11 +1,14 @@
 import { C } from "./ansi.mjs"
+import { flattenHistory } from "@thincoder/core/context.mjs"
 
 /** /distill command: extract candidates from current session, confirm each y/n, then save to memory.
  *  Extracted from index.mjs.
  *  ctx: { agent, state, pushLine, render, askPermission, distillOpts } */
 export async function runDistill(ctx) {
   const { agent, state, pushLine, render, askPermission, distillOpts } = ctx
-  if (agent.history.length === 0) {
+  // 判空按拍平条数（数外层轮数会把「起过一轮、一条消息没有」判成有）。
+  const flat = flattenHistory(agent.history)
+  if (flat.length === 0) {
     pushLine("[distill] Current session is empty, nothing to extract", C.dim)
     return
   }
@@ -15,7 +18,7 @@ export async function runDistill(ctx) {
   try {
     const { extractCandidates, historyToTranscript, saveCandidate } = await import("../distill.mjs")
     pushLine("[distill] Analyzing session...", C.tool)
-    const candidates = await extractCandidates(agent.provider, historyToTranscript(agent.history))
+    const candidates = await extractCandidates(agent.provider, historyToTranscript(flat))
     if (candidates.length === 0) {
       pushLine("[distill] No knowledge worth saving from this session", C.dim)
       return

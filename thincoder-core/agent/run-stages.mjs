@@ -9,6 +9,16 @@
  */
 
 import { compressIfNeeded } from "../context.mjs"
+// 写面单点（CONTEXT-COMPACTION §1.1）：B 段一次性事件一律 `pushInject`（不落机读线）；
+// 计划提醒 cadence 的跨调用水位换位置 `{ turn, msg }`。
+import { pushInject, flattenHistory, flatIndexOf } from "../context.mjs"
+
+/** 线尾位置（外层最后一个轮元素 + 它内层的长度）——跨调用水位的写法；空线 ⇒ 线头。 */
+function endPositionOf(history) {
+  const last = Array.isArray(history) ? history.at(-1) : null
+  if (!last) return { turn: 0, msg: 0 }
+  return { turn: history.length - 1, msg: Array.isArray(last.messages) ? last.messages.length : 0 }
+}
 // §6.17/D-CC32 溢出守卫（兜底，非主修）：预算面单源 `policyBudget`（有效窗口）∥ 再估面 contextUsage（与压缩判定同一函数）
 import { policyBudget, resolveWorkMode } from "../config.mjs"
 import { contextUsage } from "../token-window.mjs"
@@ -48,7 +58,7 @@ export function injectResponseReminders(agent, response) {
   // warnings so the model sees them before its next response.
   if (response._warnings?.length) {
     const deDuplicated = [...new Map(response._warnings.map(w => [w.name || w.pattern, w])).values()]
-    agent.history.push({
+    pushInject(agent, {
       role: "user",
       content: `[System reminder — stream rule warnings from your last response:\n${deDuplicated.map(w => `- ${w.name || w.pattern}: ${w.message}`).join("\n")}]`,
     })
@@ -58,7 +68,7 @@ export function injectResponseReminders(agent, response) {
   // ⇒ 不得静默当正常——同面异常提醒注入 + `ev:finish-missing` 留痕；partial / interrupted /
   // ruleTriggered 径零触（网络断流既有 `_warnings` 已覆盖；ruleTriggered 在调用点之前分流）。
   if (response.finishReason == null && !response.partial && !response.interrupted) {
-    agent.history.push({ role: "user", content: FINISH_MISSING_REMINDER })
+    pushInject(agent, { role: "user", content: FINISH_MISSING_REMINDER })
     logEvent("ev:finish-missing", { turn: agent._currentTurn ?? 0, auto: agent._inAutoTurn === true, child: agent._logId })
   }
 
@@ -70,7 +80,7 @@ export function injectResponseReminders(agent, response) {
       content_filter: "response blocked by provider content filtering",
     }
     const detail = reasonMap[response.finishReason] || `unknown reason "${response.finishReason}"`
-    agent.history.push({
+    pushInject(agent, {
       role: "user",
       content: `[System reminder: the previous turn ended abnormally — ${detail}. The assistant response that follows may be incomplete.]`,
     })
@@ -82,7 +92,10 @@ export function injectResponseReminders(agent, response) {
 /** 压缩成功记账：失败计数清零 / 计划提醒 cadence 复位 / 停滞检测计数复位 / 完成事件 / AUTO 提醒重注入。 */
 function bookkeepCompaction(agent, ctx) {
   agent._compressFailures = 0
-  agent._planReminderAtLen = 0 // After compression history shrinks, reset cadence so reminders resume
+  agent._planReminderAtLen = { turn: 0, msg: 0 } // After compression the line is cut, reset cadence so reminders resume
+  // 投递水位（`_advisorResponseAnchor` = 线尾位置）在砍过头部之后失去参照：
+  // 线上留下的每条都在那次投递之后 ⇒ 起点归线头（`{ turn: 0, msg: 0 }`），前向取首表（§1.1 读面）。
+  if (agent._advisorResponseAnchor !== undefined) agent._advisorResponseAnchor = { turn: 0, msg: 0 }
   ctx.recentCallSigs.length = 0 // After compression history is rebuilt, reset stall detection counter
   // Completion info (CONTEXT-COMPACTION §7 D-C2): { mode, tokensFreed, elapsedMs } —
   // the TUI panel renders it; callers that ignore the arg keep prior onCompress semantics.
@@ -128,9 +141,9 @@ export async function runCompactionCheck(agent, ctx) {
       const forced = contextUsage(agent, compactionOverhead)
       const budget = policyBudget(agent.provider, undefined, resolveWorkMode(agent.config?.agent))
       const note = forced.fixedFloor > budget.limit
-        ? compactOverheadNote(forced.fixedFloor, budget.limit, budget.window)
+        ? compactOverheadNote(forced, budget.limit, budget.window)
         : compactNoopNote()
-      agent.history.push({ role: "user", content: note, transient: true })
+      pushInject(agent, { role: "user", content: note })
       compacted = await compressIfNeeded(agent, threshold, callbacks, compactionOverhead, signal)
     }
     if (compacted) bookkeepCompaction(agent, ctx)
@@ -139,7 +152,7 @@ export async function runCompactionCheck(agent, ctx) {
     if (pending) {
       // 失败注记（§6.16.2 回执面②）：模型面告知缺口——既有失败链 / 面板面零改，仅补一行机器注记
       const { compactFailureNote } = await import("../agent-tools/context.mjs")
-      agent.history.push({ role: "user", content: compactFailureNote(errText(compressError), agent._compressFailures), transient: true })
+      pushInject(agent, { role: "user", content: compactFailureNote(errText(compressError), agent._compressFailures) })
     }
   }
 
@@ -165,9 +178,9 @@ export async function enforceContextFit(agent, ctx, { forceCompact = false } = {
   // 守卫与压缩线同一把尺，否则只降阈值不动 limit = 「早压缩但仍放行到模型窗口」，与上界相反。
   const budget = policyBudget(agent.provider, undefined, resolveWorkMode(agent.config?.agent))
   let usage = contextUsage(agent, compactionOverhead)
-  // 固定开销单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于固定开销 ⇒ 压缩无解，
-  // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）。
-  if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage.fixedFloor)
+  // 非对话面单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于那五项 ⇒ 压缩无解，
+  // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）；报文取五项分段（§5.2）。
+  if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)
   if (!forceCompact && !(usage.total > budget.limit)) return false
   // 强压一次：失败走与阈值面同一条记账链（不把摘要错误当回合错误直抛——
   // 记账后仍按「压后仍超」判：⑥ 的丢弃可能已把上下文压到线下）。
@@ -206,7 +219,7 @@ export async function preflightWindowFit(agent, ctx) {
   const budget = policyBudget(agent.provider, undefined, resolveWorkMode(agent.config?.agent))
   let usage = contextUsage(agent, compactionOverhead)
   if (!(usage.total > budget.limit)) return false
-  if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage.fixedFloor)
+  if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)
   try {
     const compacted = await compressIfNeeded(
       agent, threshold, callbacks, { ...compactionOverhead, force: true }, signal,
@@ -235,17 +248,21 @@ export async function injectTurnReminders(agent, ctx) {
   // Plan-mode reminder cadence: re-inject constraint reminders while plan mode is active
   // (sparse every 2 turns, full every 5 / on new user message) so the restriction never fades.
   if (agent.planMode) {
-    const lastMsg = agent.history.at(-1)
+    // 注入不在线上 ⇒ 「最后一条是用户输入」与改前同义（拍平视图的最后一条）。
+    const flat = flattenHistory(agent.history)
+    const lastMsg = flat.at(-1)
     const realUserMsg = lastMsg?.role === "user"
       && typeof lastMsg.content === "string"
       && !lastMsg.content.startsWith("[System reminder:")
       && !lastMsg.content.startsWith("[User interrupt:")
-    const newUserSince = realUserMsg && agent.history.length > (agent._planReminderAtLen ?? 0)
+    // 水位 = 位置 `{ turn, msg }`（上一次提醒落线处）；与当前线尾比拍平序。
+    const since = agent._planReminderAtLen ? flatIndexOf(agent.history, agent._planReminderAtLen) : 0
+    const newUserSince = realUserMsg && flat.length > since
     const { planReminderForTurn } = await import("../agent-tools/plan.mjs")
     const reminder = planReminderForTurn(agent, newUserSince)
     if (reminder) {
-      agent._planReminderAtLen = agent.history.length + 1
-      agent.history.push({ role: "user", content: reminder, transient: true })
+      agent._planReminderAtLen = endPositionOf(agent.history)
+      pushInject(agent, { role: "user", content: reminder })
     }
   }
 
@@ -267,6 +284,12 @@ export async function injectTurnReminders(agent, ctx) {
  */
 export async function finalizeAgentTurn(agent, ctx) {
   const { signal, autoTurn, upstreamTurn, timerTurn, suspDriven, thrownError, depth } = ctx
+  // B 段清场（CONTEXT-COMPACTION §1.1「注入的三段」）：一次性事件只活一个回合——清的是**投递副本**
+  // （`_pendingInject` 里那条消息），不动待处理账本 `agent._pendingAsyncResults`，也不动投递账
+  // （`_daDelivered` 维持真——内容已经给模型看过；重投欠账 `_daRedeliver` 的唯一写入方 = 见账 pass 收到
+  // 显式 `deferred` 那一支（`digest-account.mjs`），清副本不给自己发欠账——否则空回合也会重投，
+  // 与「投递恒一次」及用例 18-1 的条数相抵）。不在入队处清：整回合内每一次请求都要带它。
+  agent._pendingInject = []
   // R10 L3（MULTI-INSTANCE-COLLAB §2a.5 D-L3a）：回合末登记 flush——本回合写足迹整写
   // 一次（首行执行：收尾链后续任何异常都不吞登记）；无写入 → 跳过（hot 窗口自然衰减）。
   flushPeerDomains(agent)

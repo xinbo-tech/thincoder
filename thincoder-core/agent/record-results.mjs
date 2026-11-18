@@ -23,7 +23,8 @@
  *    (no code face — settle-side `failureVerdict` parity).
  *  - Mutations feed _touchedFiles and fire-and-forget memory reindex.
  */
-import { pushReal } from "../context.mjs"
+import { pushReal, pushInject, flattenHistory } from "../context.mjs"
+import { logEvent, errText } from "../log.mjs"
 import { specForModel } from "../config.mjs"
 import { FILE_MUTATORS, toolTouchPaths } from "./helpers.mjs"
 import { capHistoryImages } from "../provider/normalize.mjs"
@@ -51,7 +52,7 @@ export async function recordToolResults(agent, toolByName, results) {
   // Multimodal user messages (injected images / not-injected reminders) must NOT be pushed
   // between tool results of parallel calls — strict providers (DeepSeek) 400 when a tool
   // message does not immediately follow its assistant tool_calls. Defer to after the loop.
-  // real: image injections are real messages (pushReal → _fullHistory); reminders stay machine-only.
+  // real: image injections are real messages (pushReal → _fullHistory); reminders go to the pending queue.
   const deferredUserMsgs = []
 
   for (const { toolCall, result, ok } of results) {
@@ -184,13 +185,14 @@ export async function recordToolResults(agent, toolByName, results) {
             touched.push(abs)
             if (agent.memory) {
               // Fire-and-forget: don't block the agent loop on indexing.
-              // Reuses a single cached import; errors surface as pending reminders on next turn.
+              // Reuses a single cached import; a failure is logged, not injected into the
+              // conversation (injecting it as a reminder made the model chase an indexer hiccup).
               if (!_reindexFile) {
                 const mod = await import("../memory.mjs")
                 _reindexFile = mod.reindexFile
               }
               _reindexFile(agent.memory, agent.cwd, abs).catch((e) => {
-                agent._pendingReminders.push(`[System reminder: background indexing failed for ${toolCall.name} on ${abs}: ${e.message}. This does not affect your work — the code index will catch up on next reindex.]`)
+                logEvent("memory:reindex-failed", { tool: toolCall.name, path: abs, err: errText(e, 200) })
               })
             }
           }
@@ -204,8 +206,21 @@ export async function recordToolResults(agent, toolByName, results) {
   // All tool results committed — now safe to inject deferred multimodal user messages
   for (const { real, msg } of deferredUserMsgs) {
     if (real) pushReal(agent, msg)
-    else agent.history.push(msg)
+    else pushInject(agent, msg)
   }
   // #853 D-PR32：注入面同函数同预算——history 本体驱逐最老图片（防无界膨胀；发送前另有副本面同函数）。
-  if (deferredUserMsgs.some((d) => d.real)) agent.history = capHistoryImages(agent.history)
+  // 机读线按轮嵌套：预算作用在拍平视图上，按各轮内层长度切片写回（未命中的消息对象仍是原引用）。
+  if (deferredUserMsgs.some((d) => d.real)) {
+    const flat = flattenHistory(agent.history)
+    const capped = capHistoryImages(flat)
+    if (capped !== flat) {
+      let at = 0
+      agent.history = (Array.isArray(agent.history) ? agent.history : []).map((t) => {
+        const n = Array.isArray(t?.messages) ? t.messages.length : 0
+        const messages = capped.slice(at, at + n)
+        at += n
+        return { ...t, messages }
+      })
+    }
+  }
 }

@@ -117,7 +117,9 @@ test("CLI 23-1 正常：配了 OpenCode Go 的会话能发出话（上游带头�
 
   assert.equal(answer, REPLY, `用户拿到助手回复——修前这里是 400 MissingSessionID，实读：${answer}`)
   assert.equal(s.upstream.requests.length, 1, "一句话一次模型请求（没有重试链）")
+  // 机读线按轮嵌套：取消息在拍平视图上做（外层元素是轮，`role` 在轮元素上恒 undefined）。
   const assistantTexts = s.agent.history
+    .flatMap((t) => (Array.isArray(t?.messages) ? t.messages : []))
     .filter((m) => m.role === "assistant" && typeof m.content === "string" && !m.tool_calls)
     .map((m) => m.content)
   assert.deepEqual(assistantTexts, [REPLY], "回复同样落进会话历史（那一格对用户可见）")

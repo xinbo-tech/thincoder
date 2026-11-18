@@ -12,7 +12,7 @@
  * CURRENT state, so a mode/model flip shows up in the next turn's line.
  * git is NOT a field here (§6.11: CLI 不重复注入 clean|dirty 摘要) — the rich
  * git-context injection (branch/commits/uncommitted — helpers.mjs
- * collectGitContext, wired in setup.mjs) carries it.
+ * collectGitContext) 本批已暂停注入（设计档 §1.1「暂停注入」表）。
  * Peer awareness (R10 L1) rides the same per-turn transient channel:
  * pushPeerReminder injects the live co-cwd instance list when present.
  * Manifest state rides it too (#28 — `docs/core/design/MANIFEST.md` §2.6):
@@ -24,7 +24,7 @@
  * 无 ⇒ 报明行；无锚 ⇒ **零 I/O / 零报明**（KD-M1-27）。报明行构造 = `manifestReportLine` 四态。
  *
  * #113（S1 续轮第二批——VSC 侧并入 ④ 段）：`pushInjections`（机器行专用注入——编辑器上下文
- * 等端侧采集内容；同文去重）与 `appendImagePointer`（粘贴图指引——非多模态模型可见报错）
+ * 等端侧采集内容；N 条并成一条、写入 `editor` 格）与 `appendImagePointer`（粘贴图指引——非多模态模型可见报错）
  * 两档并入——内容由端采集 / 传入（核内零端名），核供注入纪律单点。
  */
 import { statSync } from "node:fs"
@@ -33,6 +33,9 @@ import { sessionEnd } from "../session-slots.mjs"
 import { peerInstances } from "../peer-instances.mjs"
 import { specForModel } from "../config.mjs"
 import { docRootPaths, manifestFilePath, readManifest, projectView } from "../manifest.mjs"
+// A 段当前状态的唯一写入口（CONTEXT-COMPACTION §1.1「注入的三段」）：本档四行都写 A 段格位，
+// 写即覆盖——不再扫 `agent.history` 摘旧行 / 按内容比同文。
+import { setInject } from "../context.mjs"
 
 /** env-state line builder — 对入参 + 进程端名确定（§6.20 端名缝 sessionEnd()；setSessionEnd 注入 ⇒ 单元测试可用）。
  *  §6.11（F1）：slot 字段入行——位置在 model 后 resumed 前（N3：无绑定 → 显式 null——
@@ -58,7 +61,8 @@ export function pushEnvStateReminder(agent) {
   const slot = agent._slot ?? null
   const resumed = agent._envResumed === true
   agent._envResumed = false
-  agent.history.push({ role: "user", content: envStateLine({ mode, model, slot, resumed }), transient: true })
+  // A 段：每回合覆写 `env` 格（当前状态一格）；行文本逐字不变。
+  setInject(agent, "env", envStateLine({ mode, model, slot, resumed }))
 }
 
 /** 情境行前缀——本行族识别符（摘旧行 / 会话重建认领同用；行形逐字见 manifestStateLine）。 */
@@ -150,12 +154,11 @@ function refreshManifest(agent) {
 /**
  * 情境行注入（#28——`docs/core/design/MANIFEST.md` §2.6 模块契约）：manifest 的
  * `phase` 逐回合进模型上下文（判据序 ①–⑥ + 取值前置步 ③b = §2.6 表；#34 起值变由盘面驱动；
- * 本批 + ③' 状态选行 / 报明行入口）。**自愈单活体**——同文活体在 → 幂等（零历史变更）；值变 →
- * 就地摘旧行 + 落新行（保 `history` 数组引用）；压缩 / 会话重建吞行 → 下一回合重推（不落 system
- * 槽——架构 E5.1 #5，`context.mjs` 压缩面零触碰）。`transient:true` ⇒ 不进人读线（`_fullHistory`）。
- * @param {object} agent 主 agent（`agent.manifest` / `agent.history` / `agent.cwd`——③'/③b）
+ * 本批 + ③' 状态选行 / 报明行入口）。落到 A 段 `manifest` 格：写即覆盖——同文幂等、值变换行、
+ * 会话重建后下一回合重推，三种情况在格位上是同一件事（不再扫 `history` 或保活体引用）。
+ * @param {object} agent 主 agent（`agent.manifest` / `agent.cwd`——③'/③b）
  * @param {{depth?: number}} [opts] 注入深度（仅 depth-0）
- * @returns {boolean} 是否落新行（测试断言用）
+ * @returns {boolean} 是否写入了新行（测试断言用）
  */
 export function pushManifestStateReminder(agent, { depth = 0 } = {}) {
   if (depth !== 0) return false // ① 仅 depth-0（子代理读任务书——架构 §2.4 M5 零 manifest 读面）
@@ -182,25 +185,9 @@ export function pushManifestStateReminder(agent, { depth = 0 } = {}) {
     }
   }
   if (!line) return false
-  const history = agent.history
-  // ④ 同文 user 行已在（活体）→ 幂等——零历史变更（同文口径 = pushInjections 的 history.some）
-  if (history.some((m) => m.content === line)) return false
-  // ⑤ 值已变 → 就地 splice 摘旧行（`role === "user"` 全匹配），保 history 数组引用。会话重建后
-  //    `_manifestLine` 不随历史回来 → 先按行族前缀从 history 认领现存活体（否则旧行残留 +
-  //    新行入列 = 双活体，违 §2.6 定案「单活体」）。相位行 ↔ 报明行**同族前缀**⇒ 互相换位同机制。
-  let old = agent._manifestLine
-  if (!old) {
-    for (const m of history) {
-      if (typeof m?.content === "string" && m.content.startsWith(MANIFEST_LINE_PREFIX)) old = m.content
-    }
-  }
-  if (old && old !== line) {
-    for (let i = history.length - 1; i >= 0; i--) {
-      if (history[i]?.role === "user" && history[i].content === old) history.splice(i, 1)
-    }
-  }
-  history.push({ role: "user", content: line, transient: true }) // ⑥ 落新行 + 记活体
-  agent._manifestLine = line
+  // A 段：`manifest` 格（活体引用与摘旧行随之退场——写即覆盖那一格，`history` 里没有这一行）。
+  // 值变 / 同文 / 重建后认领三种情况在这里是同一件事：最新行写进去，旧值消失。
+  setInject(agent, "manifest", line)
   return true
 }
 
@@ -222,29 +209,27 @@ export async function pushPeerReminder(agent) {
   } catch {
     return // 感知失败降级——不注入
   }
-  if (peers.length === 0) return
+  if (peers.length === 0) {
+    // A 段：无同伴 ⇒ 清空 `peer` 格（旧值必须消失——上一次的同伴列表不是当前状态）。
+    setInject(agent, "peer", null)
+    return
+  }
   const who = peers.map((p) => (p.end ? `${p.end} pid=${p.pid}` : `pid=${p.pid}`)).join("、")
-  agent.history.push({
-    role: "user",
-    content: `[System reminder: 本目录另有 ${peers.length} 个活跃 thincoder（${who}）——文件操作注意避让]`,
-    transient: true,
-  })
+  setInject(agent, "peer", `[System reminder: 本目录另有 ${peers.length} 个活跃 thincoder（${who}）——文件操作注意避让]`)
 }
 
 /**
  * 机器行专用注入单点（#113 VSC 侧并入——编辑器上下文等端侧采集内容）：`injections` =
- * 单条或数组，每条 `{ content }`。纪律与 CLI parity：只进机器行（transient——持久化层
- * 可丢；不进人读记录——自动上下文不得污染人读历史）；**同文去重**（幂等注入——history
- * 已有等文消息则跳过）。非法条目静默跳过（注入绝不打断回合）。内容由**端装配**采集并
- * 传入（核内零端名——④ 段）。
+ * 单条或数组，每条 `{ content }`。纪律与 CLI parity：只进 A 段 `editor` 格（进机器请求，
+ * 不进人读记录）；**N 条并成一条**（条间换行）——写即覆盖，同文去重退场。
+ * 本次一批零条 ⇒ **不调 `setInject`**（它对空 `content` 写 `null`，逐字照它实现就把这份上下文抹掉了）。
+ * 非法条目静默跳过（注入绝不打断回合）。内容由**端装配**采集并传入（核内零端名——④ 段）。
  */
-export function pushInjections(history, injections) {
+export function pushInjections(agent, injections) {
   const list = Array.isArray(injections) ? injections : (injections ? [injections] : [])
-  for (const inj of list) {
-    if (!inj || typeof inj.content !== "string") continue
-    if (history.some((m) => m.content === inj.content)) continue
-    history.push({ role: "user", content: inj.content, transient: true })
-  }
+  const lines = list.filter((inj) => inj && typeof inj.content === "string").map((inj) => inj.content)
+  if (lines.length === 0) return
+  setInject(agent, "editor", lines.join("\n"))
 }
 
 /**

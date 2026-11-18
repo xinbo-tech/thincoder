@@ -20,6 +20,7 @@ import { clearPlanMode } from "./plan.mjs"
 import { purgeExpiredDesignTokens } from "../token-ttl.mjs"
 import { resolveEngineeringManifest } from "../manifest.mjs"
 import { resolveWorkMode, setConfigWorkMode } from "../config.mjs"
+import { pushInject } from "../context.mjs"
 // 描述面 = `tool-docs/eng.md`（#15 描述外置统一——DESC 单一解析面，与内置工具族同径）
 import { DESC } from "../tools/shared.mjs"
 
@@ -64,8 +65,7 @@ export const engTool = {
       ctx.agent._advisorRuns = new Map()   // AGENT-LOOP-ASYNC-POOL.md §6.10 D-24b: per-review instances die with the mode (fresh cycles)
       ctx.agent._touchedFiles = []         // clear mutation tracking
       ctx.agent._lastEngState = false
-      ctx.agent._pendingReminders = ctx.agent._pendingReminders ?? []
-      ctx.agent._pendingReminders.push(ENG_OFF_REMINDER)
+      pushInject(ctx.agent, { role: "user", content: ENG_OFF_REMINDER })
       return "Engineering mode exited. Standard discipline now applies. You may edit files directly." + await mirrorNotice(ctx.agent.config.agent.mode, ctx)
     }
     if (args.action === "enter") {
@@ -95,8 +95,7 @@ export const engTool = {
       const cleared = purgeExpiredDesignTokens(ctx.agent)
       ctx.agent._advisorRuns = new Map() // §6.10 D-24b: per-review instances die with the mode (fresh cycles)
       ctx.agent._lastEngState = true
-      ctx.agent._pendingReminders = ctx.agent._pendingReminders ?? []
-      ctx.agent._pendingReminders.push(ENG_ON_REMINDER)
+      pushInject(ctx.agent, { role: "user", content: ENG_ON_REMINDER })
       let msg = "Engineering mode activated. Design-before-code enforced: write a design document first (location per your project's document conventions), run advisor with type='design', get user approval, then implement via eng-coder subagents."
       if (cleared > 0) {
         msg += ` Cleared ${cleared} expired design token${cleared === 1 ? "" : "s"} — 清 ${cleared} 个过期 token，有效 token 保留（TTL 内不重评）。`

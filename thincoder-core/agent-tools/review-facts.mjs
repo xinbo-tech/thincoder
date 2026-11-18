@@ -128,10 +128,16 @@ export function scopeAdvisorMirror(agent, run) {
   agent._advisorResponseAnchor = run.historyAnchorIdx ?? null
 }
 
-/** #949（② 投递水印）：响应表取件下界 = 投递刻 history 下标（消费面前向取首表）。
- *  调用点：async `injectAsyncResult`（pushReal 后）∥ sync record-results 记账块；
+/** #949（② 投递水印）：响应表取件下界 = 投递刻的线尾位置 `{ turn, msg }`（外层最后一个轮元素 + 它内层的长度；
+ *  消费面前向取首表）。位置形不存拍平下标——拍平下标在每次结构编辑后全部漂。
+ *  调用点：async `injectAsyncResult`（pushInject 后）∥ sync record-results 记账块；
  *  run 缺省 / 非对象（legacy 直调）⇒ 零写（回落全文倒扫）。 */
 export function noteReviewDelivered(agent, run) {
   if (!run || typeof run !== "object") return
-  run.historyAnchorIdx = Array.isArray(agent?.history) ? agent.history.length : 0
+  const h = Array.isArray(agent?.history) ? agent.history : []
+  const last = h.at(-1)
+  run.historyAnchorIdx = {
+    turn: h.length - 1,
+    msg: Array.isArray(last?.messages) ? last.messages.length : 0,
+  }
 }

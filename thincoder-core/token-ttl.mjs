@@ -394,7 +394,7 @@ export function persistEngTokens(agent) {
       // 会话级档位（#441③ 键齐——与 `newSlotData` 规范结构 / `saveSession` 携带面同源：
       // 实况有值携带、无则 `null`；老槽禁回填不适用——本分支只产全新槽）。
       effort: agent._slotEffort ?? null,
-      pendingReminders: agent._pendingReminders ?? [],
+      pendingInject: agent._pendingInject ?? [],
       sessionStart: agent._sessionStart ?? null,
       // 创建端（SLOT-END-PARAM 批 §6.20 判据句 4 写面——全新分支）：取值链已由守卫（上方
       // `guardForeignSlotFile`）解析入 `agent._slotCreatedBy`（文件不在盘 ⇒ 进程端名）。

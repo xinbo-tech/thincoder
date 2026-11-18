@@ -19,38 +19,49 @@ sessions 根使用 cwd 的完整 sha1：
 
 ## 2. 槽 JSON 与恢复
 
-version 2 含 history、contextHistory 与轮记录 turns。saveSession 写当前粘性槽并原子替换；saveLines 等端侧写者保留未知字段。
+version 2 含 history、contextHistory、轮记录 turns 与压缩检查点。saveSession 写当前粘性槽并原子替换；saveLines 等端侧写者保留未知字段。
 
-机读线在槽里按三段存，保存按同一投影产出，不写回完整工具过程：
+槽里两条线各一个键，谁也不从谁算：`history` 是人读线（slim 后，见 §5），`contextHistory` 是机读线本身——保存当刻内存里那条折叠过的线，逐条原文。
 
 | 键 | 内容 |
 |---|---|
-| `compactCheckpoint` = `{ note, turnsCovered }` | `note` = 压缩摘要注记原文；`turnsCovered` = 已覆盖的轮记录条数，`turns` 从它的下一项起投影。无压缩 ⇒ 键缺（不写 `null`、不写空对象） |
-| `turns` | 全部轮记录，含被摘要覆盖的那些（人读回查仍靠它） |
-| `activeRaw` | 在途 ∥ 异常段原文——没有轮记录可依的那一段，含未登记就结束的轮。`transient` 标记的消息落槽前丢弃（与 `contextHistory` 的过滤口径同一条） |
+| `history` | 人读线：slim 后的记录（§5）。端侧面板、`read_history` 与旧槽播种读它 |
+| `contextHistory` | 机读线本身：保存当刻 `agent.history` 的**嵌套数组**逐条原文（外层每元素一轮、内层这一轮自己的消息；机制注入一条都不在这条线上，三段去向见 `CONTEXT-COMPACTION.md` §1.1「注入的三段：按存活期分」），**唯一恢复来源** |
+| `turns` | 全部轮记录，含被摘要覆盖的那些（人读回查、VSC 端恢复 `_turns`、折叠续记）。不作机读线的恢复依据 |
+| `compactCheckpoint` = `{ note, turnsCovered }` | 压缩状态：`note` = 摘要注记原文；`turnsCovered` = 压缩当刻算出的已覆盖条数，判据按外层轮元素（`CONTEXT-COMPACTION.md` §6），不按运行期对象身份、也不按下标账。无压缩 ⇒ 键缺（不写 `null`、不写空对象） |
+| `pendingInject` | 待发队（B 段一次性事件的载体）：条目 = 消息 `{ role, content }`，发送时拼在 A 段之后（请求末尾）、**回合结束时**清空。清的是投递副本：待处理账本 `_pendingAsyncResults` 一条不动，清副本时置该条的 `_daRedeliver = true` 而 `_daDelivered` 维持真，重投由待处理账本在每个系统轮驱动直到模型销账。旧键名 `pendingReminders` 装回时也认一次，写只写新键（`CONTEXT-COMPACTION.md` §1.1 的写入面 ∥ 装配线） |
 
-`contextHistory` 仍是派生副本（三段按同一投影拼成，再丢弃 `transient` 标记的消息），留给旧读者与旧槽回退，恢复不再以它为权威。工具段随投影一起进副本，不另存一份。任务状态串已在 `turns` 里，发送层发送前也剥离 transient。投影出哪几条消息归 `CONTEXT-COMPACTION.md` §1.1。
+在途 ∥ 异常段不再单列键：它就是机读线的尾段，随 `contextHistory` 一起落盘、一起装回。
 
-在途段单列一键，不由 `contextHistory` 与投影长度的算术差推断：那份副本经过 transient 过滤，长度不等于投影长度；而按投影重建时整段消失，等于中途崩掉的轮在重启后凭据全无。
+`turns` 每项形如 `{ userRequest, finalResponse, taskState }`，保留窗内两轮另带 `toolProcess`（该轮工具段的裁剪副本，不展开进机读线）：轮记录供人读回查、覆盖账与 VSC 端 `_turns` 恢复读它，不参与机读线的成形，也不与嵌套数组的位置互读（两者关系见 `CONTEXT-COMPACTION.md` §1.1）。
 
-`turns` 每项形如 `{ userRequest, finalResponse, taskState }`，最近 2 轮另带 `toolProcess`（该轮的工具段；保留窗口、预算与标记归 `CONTEXT-COMPACTION.md` §1.1 ∥ §1.2）。`toolProcess` 缺键 = 该轮工具过程不在机读线上，与「已折叠」同义。机读线（`turns` 与 `contextHistory`）不经过 `slimForDisplay`，`toolProcess` 逐字落盘，只受 `CONTEXT-COMPACTION.md` §1.2 两条预算约束；截断面的射程见 §5。
+槽里这两个键——`contextHistory`（机读线本身）与 `turns`（轮记录）——都不经过 `slimForDisplay`；截断面的射程见 §5。
 
-读回槽时 `turns` 逐项归一，白名单保留 `toolProcess`——存下去的形状读不回来，等于没存。新增字段对旧 v2 槽是可选面：`turns` 非空才作权威源，空数组与缺键同视为没有——这类槽按以下回退恢复，不报错也不丢历史。
+读回槽时 `turns` 逐项归一，白名单保留 `toolProcess`——存下去的形状读不回来，等于没存。`contextHistory` 逐元素归一，白名单 `messages`（外层只有轮这一种元素）。
 
-applySession 的恢复权威顺序单点定义如下：
+applySession 的恢复权威顺序单点定义如下，三支按序判、命中即止：
 
-1. `turns` 非空 ⇒ 机读线 = 摘要注记（`compactCheckpoint` 在场时）+ 其后轮记录的投影 + `activeRaw`。装线前先做一次配对收口（尾部没有工具结果的调用、前面没有调用的结果都不装），规则与两支来由的单点在 `CONTEXT-COMPACTION.md` §6。
-2. 无 `turns` ⇒ 用 `contextHistory`。
-3. 两者皆缺 ⇒ 由 `history` 播种。
+1. `contextHistory` 非空且已是嵌套形态（外层每元素一轮）⇒ 机读线 = 它，**逐条原样装回**：不从 `turns` 重拼、不从 `history` 补。判据 = 与存进槽的那条线同层、同序、逐条同内容。
+2. `contextHistory` 非空但是带 `turn` 的旧扁平形态 ⇒ 按 `turn` 分组重建嵌套：同 `turn` 的连续消息成一轮元素的内层、无 `turn` 的消息（旧线里的注入）落进它前面那一轮的内层、顺序与文本一字不改；整条都没有 `turn` 时全部落进一个轮元素（数不出轮界，保留窗起点取不出、等价于不收紧）。装完把 `turn` 字段删掉——装回的线因此不与旧槽逐条同形。
+3. `contextHistory` 空 ⇒ 由 `history` 播种，`stripTruncatedToolArgs` 剥掉被 `slimForDisplay` 截断的 tool 参数（半截 `\uXXXX` 会毒化首个请求）。
 
-恢复也把压缩状态播种回 agent：只装回机读线而不播种，同一会话的第二次压缩只见到重启之后的轮，`turnsCovered` 被写小，被摘要的轮又整条投影回来。
+装线前过一次 `mergeAdjacentAssistantEchoes`（`CONTEXT-COMPACTION.md` §6 的 D-CC18 ∥ D-CC19，与 VSC 端同一口径）：干净输入返回同一引用，只有盘上带着病态相邻 `assistant` 的线会被归并——那是为一道实测 400 守的门，不是对线的再加工。
 
-- `agent._compactCheckpoint` = 槽里的 `compactCheckpoint`；键缺 ⇒ 不设，与「本会话还没压过」同义。
-- 折叠身份标记按恢复出的轮记录重建：机读线上每条轮记录的那几条消息对象登记为已折叠（载体见 `CONTEXT-COMPACTION.md` §6），下一回合的折叠与压缩按身份判覆盖时，看到的仍是整本账。
+打开态读数 `sessionReading` 按同一顺序选线（`contextHistory` 非空取之，否则由 `history` 播种），也同过这一道归并：同一个槽在打开时与恢复后读的是同一条线，状态行百分比不因换了消费者而换一条。
+
+恢复也把压缩状态播种回 agent：`agent._compactCheckpoint` = 槽里的 `compactCheckpoint`（键缺 ⇒ 不设，与「本会话还没压过」同义）；`agent._turns` = 归一后的轮记录。
+
+注记同时播进注入段：`agent._inject` 固定次序的第 1 格（`note`） = 槽里的 `note`——它已不落机读线，不播就丢了下一次请求的压缩上下文。
+
+除 `note` 外的 A 段各格都不落槽：环境 ∥ 时间 ∥ OS ∥ 项目状态 ∥ 模式 ∥ 域文本 ∥ 端采集编辑器上下文由各自的写入方在下一轮 `prepareRun` 重新拼，任务回注与工作状态块在下一次压缩重新生成（`CONTEXT-COMPACTION.md` §6.1）。B 段的待发队走槽键 `pendingInject`（上表），不在这句的射程里。
+
+保留窗起点不靠运行期的对象账，也不靠下标账：它由外层的轮元素位置给出（窗与起点的定义单源在 `CONTEXT-COMPACTION.md` §1.1「保留窗与跨轮清理」，此处不复述算式），`retentionWindowStart` 与跨轮清理都按这个位置读。线本身随槽走，位置随之恢复——不重扫线，也不重建身份表。
+
+重启因此不改变保留窗这条边界：压缩切点与 prune 保护尾照常收紧，更早轮次的调用与结果在轮登记那一刻照常离开线上。旧槽里那批注入消息随它所在的轮按原样装回，不筛、不丢弃；装着它们的那些轮自成一个元素之后，新轮登记便按新线自愈（`CONTEXT-COMPACTION.md` §1.1 的槽与迁移）。
 
 播种的键缺失等同没有：不报错，也不回写槽。
 
-`compactCheckpoint` 覆盖到第 N 条轮记录，机读线就从第 N+1 条起投影；被覆盖的那些仍在 `turns` 里供人读回查。摘要在何处切、覆盖条数怎么定，归 `CONTEXT-COMPACTION.md` §6。旧 v1 的截断 tool 参数按当前安全规则处理。
+旧 v1 的截断 tool 参数按当前安全规则处理。
 
 sessionStart、activeProvider、activeModel、effort、createdBy 等随当前字段契约保存。无有效 provider 时走 PROVIDER 的统一选择/提示。
 
@@ -74,9 +85,9 @@ switchToSlot 直接读目标槽；被活外人占用时按宿主当前拒绝或 
 
 ## 5. 记录 sidecar
 
-pushReal 在写双线时向绑定 recordStore 追加 slim 后人读条目。pushRecord 写 digest/subagent 记录但不进机读线。
+`pushRecord` 是人读线留档的单点（机读线零触）：digest ∥ subagent 记录与真实异步通知（异步结果、consult、子 → 父、中断提示）的持久写入都走它。`pushReal` 写对话时向绑定 recordStore 追加 slim 后人读条目，那一半与 `pushRecord` 同源（核内 `appendHumanLine`）。
 
-盘上这条人读线是 slim 后的形态：`tool` 内容截到 500 字符、`tool_calls.arguments` 截到 300 字符。截断面的射程 = 人读线：槽 JSON 的 `history` 键与记录 sidecar 都按 slim 存；机读线（槽里的 `turns` 与 `contextHistory`）逐字落盘，不在截断面上（预算见 `CONTEXT-COMPACTION.md` §1.2）。
+盘上这条人读线是 slim 后的形态：`tool` 内容截到 500 字符、`tool_calls.arguments` 截到 300 字符。截断面的射程 = 人读线：槽 JSON 的 `history` 键与记录 sidecar 都按 slim 存；槽里的 `contextHistory` 与 `turns` 两个键逐字落盘，不在截断面上。
 
 `history` 一词在这里有两个所指，读的时候先认它是哪一个：内存里的 `agent.history` 是机读线那一条（逐字），槽 JSON 的 `history` 键是人读线那一条（slim）。同一条工具结果在两个位置上长度不同，那不是矛盾，是两条线。
 
@@ -132,8 +143,13 @@ mode 是会话级 tiny/normal/engineering 权威值。新会话从 agent.mode �
 
 logEvent 记录当前 slot 写时点，不读路径刷屏。droppedDesignTokens 只度量离开当前生效集的未过期凭证。
 
-digest/subagent 记录经 pushRecord 追加，historyWindow 在 records:true 时读取；宿主按当前呈现契约重建。
+digest/subagent 记录经 `pushRecord` 追加（人读线留档单点，机读线零触），historyWindow 在 records:true 时读取；宿主按当前呈现契约重建。
 
 ## 10. 验证
 
-覆盖槽迁移、双线、并发占用、未知属主、认领释放、sidecar 身份/缺口/崩溃、列表预算、摘要拒写与自愈、索引增量/回退、偏好恢复、压缩检查点与在途段的落盘回读、检查点与折叠身份标记的恢复播种、在途段尾端配对，以及旧槽无新键的回退。
+验证面按面分组：
+
+- 槽：迁移、双线、并发占用、未知属主、认领释放、sidecar 身份 ∥ 缺口 ∥ 崩溃、列表预算、摘要拒写与自愈、索引增量 ∥ 回退、偏好恢复。
+- 线：机读线整条落槽与回读、重启装回的线与退出前逐条一致、无 `contextHistory` 的旧槽由 `history` 播种的回退、打开态读数与恢复选同一条线。
+- 轮界：跨轮清理只删调用块与配对结果（其余消息原对象原序、混合消息删调用块留文本、线上无机制合成的消息）；保留窗起点按外层轮元素位置读，重启前后同一套判据——起点、压缩切点与 prune 保护尾照常收紧，`shrinkOversized` 不碰保留窗；嵌套线整条落槽与装回同层同序（逐元素归一，外层只有轮这一种元素），带 `turn` 的旧扁平槽装回时重建一次嵌套、随后删掉字段、旧槽里的注入随它所在的轮按原样装回；线上每条都是真的用户输入 ∥ 模型回复 ∥ 工具结果。
+- 压缩检查点随槽播种。

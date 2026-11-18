@@ -216,13 +216,12 @@ async function runAgentTurnBody(ctx, text, opts) {
         if (decision === "stop") {
           if (reason?.interrupt) {
             // 无 message interrupt 的注入副作用回滚（Ctrl+C 首按停回合——key-handler abort({ interrupt: true })
-            // 不带 message；agent.mjs 中断三段无条件把 "[User interrupt: <msg>]" 落 history，对 message
-            // 存在性无守卫 ⇒ 无 message 时成为 "[User interrupt: undefined]" 垃圾上下文）。D-C2 agent.mjs
-            // 零改动约束下在回合层回滚尾部垃圾（确定性：中断注入恒为最后一条——break 前 history 不再追加）。
-            // partial 部分输出不回滚——interrupt 家族语义（§2 Ctrl+I 同款"提交部分输出"）；advisor round1 🟡
-            // 裁定：回滚需区分工具/子代理路径的既有完整消息（history 层不可靠）。
-            const h = agent.history
-            while (h?.length > 0 && String(h.at(-1)?.content ?? "") === "[User interrupt: undefined]") h.pop()
+            // 不带 message；中断提示现在走待发队（B 段，`[User interrupt: <msg>]`），线上不会有它 ⇒
+            // 回滚 = 从待发队摘掉那条，不碰机读线（在线上摘会丢掉整个轮元素）。
+            const q = Array.isArray(agent._pendingInject) ? agent._pendingInject : null
+            const bad = (m) => m?.role === "user" && String(m?.content ?? "").startsWith("[User interrupt:")
+              && String(m.content).includes("undefined")
+            if (q) agent._pendingInject = q.filter((m) => !bad(m))
           }
           pushLine(t("status.stopped"), C.warn)
           // #448② KD-6「显式撤销」：Ctrl+C 全停（`{ abortTrigger: "stop" }`——key-handler 二按语义）

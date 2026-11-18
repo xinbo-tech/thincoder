@@ -162,12 +162,12 @@ export async function tuiCommand(ctx) {
   if (agent._providerInvalid) validateProvider(agent)
   // MCP 连接失败在 TUI alt-buffer 下 stderr 不可见，注入为下一条 user 消息后的提醒
   if (agent._mcpWarnings?.length) {
-    agent._pendingReminders = agent._pendingReminders ?? []
-    agent._pendingReminders.push(
-      `[System reminder: ${agent._mcpWarnings.length} MCP server(s) failed to connect at startup:\n` +
-      agent._mcpWarnings.map((w) => `  - ${w}`).join("\n") +
-      `\nYou can try reconnecting with /mcp connect <name>.]`
-    )
+    pushInject(agent, {
+      role: "user",
+      content: `[System reminder: ${agent._mcpWarnings.length} MCP server(s) failed to connect at startup:\n` +
+        agent._mcpWarnings.map((w) => `  - ${w}`).join("\n") +
+        `\nYou can try reconnecting with /mcp connect <name>.]`,
+    })
   }
   const { startTUI } = await import("./tui.mjs")
   // F-LX3（批 2026-10-05-ledger-variant-db-notice · 台账 #935 · LEDGER.md §12.2）：变体键库首跑检测提示——

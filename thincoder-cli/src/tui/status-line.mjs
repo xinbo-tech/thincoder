@@ -14,6 +14,7 @@ import { t } from "@thincoder/core/i18n.mjs" // 停滞轻显形（TUI.md §7.7�
 import { resolveWorkMode } from "@thincoder/core/config.mjs" // 档名读取口归一单源（CONFIG §5.4——旧值 minimal 读成 tiny）
 import { isRealUserMsg } from "@thincoder/core/history-window.mjs" // B6 回退链：首条真实 user 消息谓词（纯件单源）
 import { isYesNoModal } from "./interaction.mjs" // X8 跟进①：y/n-only 族判据单源
+import { flattenHistory } from "@thincoder/core/context.mjs" // 回退支拍平视图（机读线按轮嵌套）
 
 /** 标题单行化（docs/cli/design/TUI.md §7.4 = 单源）：固定断行字符集命中 ⇒ 一个空格（一字符换一空格——
  *  宽度账逐个守恒）；具名导出——入口 / 回退 / status 行写出口三处同用。 */
@@ -76,7 +77,7 @@ export function renderStatus(state, agent, cols, slashCommands) {
  *  绑定态取槽摘要字段（`counters().firstMessage`——与 VSC `listSlots` 同字段）；未绑定回退内存人读线。 */
 function sessionTitleFallback(agent) {
   const fm = (agent?._recordStore?.counters?.().firstMessage ?? "")
-    || (agent?._fullHistory ?? agent?.history ?? []).find(isRealUserMsg)?.content
+    || (Array.isArray(agent?._fullHistory) ? agent._fullHistory : flattenHistory(agent?.history ?? [])).find(isRealUserMsg)?.content
   if (typeof fm !== "string" || fm === "") return "(empty)"
   // TUI.md §7.4：回退标题同规则单行化（`"(empty)"` 分支无控制字符，不处理）
   const title = singleLineTitle(fm)
@@ -143,7 +144,7 @@ function buildStatusLine(state, agent, { cols, slashCommands }) {
     : ""
   const statusText = state.processing ? `${state.status}${toolHint}${elapsed}${quietHint}` : state.status
   // 2026-09-02 Q1（SESSION.md §6.8）：provider 可为 null —— 核 `providerSpec(null)` 保守 128K 不抛错。
-  // 2026-09-02 §15 ∥ context-percent-parity：窗口 / 校准比 / 两值全在核 `historyReading` 内解析（`ctxCacheOf` 缓出）——
+  // 2026-09-02 §15 ∥ context-percent-parity：窗口 / 校准比 / 两值全在核 `contextReading` 内解析（`ctxCacheOf` 缓出）——
   // 本段零自算式，只格式化核读数的返回值；零值不显示门 `ctxPct > 0` 留在端侧（空历史口径已登记）。
   // CONTEXT-COMPACTION.md §2.5「显示与判定同基准」：分母 = `limit`（用户实际可填的量）；告警判据 = `tokens >= threshold`
   // （同一次读数带出的压缩线），不再用魔数 `ctxPct >= 80`——判定与显示读同一个数，端侧不各发明一档阈值。

@@ -7,6 +7,7 @@
  * user sends a new message — so the constraint never fades from context.
  */
 import { DESC } from "../tools/shared.mjs"
+import { pushInject } from "../context.mjs"
 
 const PLAN_FULL_REMINDER =
   "[System reminder: plan mode is ON. Workflow: (1) explore/read codebase with read-only tools, " +
@@ -35,12 +36,14 @@ const FULL_INTERVAL = 5
 export const PLAN_ENGINEERING_REFUSED =
   "plan mode is disabled in engineering mode — engineering mode already runs design-before-code (design → review → approval → implementation)."
 
-/** ENG-PLAN-EXCLUSION（FR31 ③ · KD10）：未注入 plan 提示语判据 = 三条 reminder 常量逐字组成员。 */
-const isPlanReminder = (r) => r === PLAN_FULL_REMINDER || r === PLAN_SPARSE_REMINDER || r === PLAN_EXIT_REMINDER
+/** ENG-PLAN-EXCLUSION（FR31 ③ · KD10）：未注入 plan 提示语判据 = 三条 reminder 常量逐字组成员。
+ *  待发队（B 段）里的条目已升级为消息对象 ⇒ 判据读 `content`（与 `history` 时代同一个逐字面）。 */
+const isPlanReminder = (content) => content === PLAN_FULL_REMINDER || content === PLAN_SPARSE_REMINDER || content === PLAN_EXIT_REMINDER
+const isPlanInject = (m) => isPlanReminder(m?.content)
 
 /**
  * ENG-PLAN-EXCLUSION（FR31 ③ / KD10——单点复用）：工程模式 ⇒ `planMode` 恒 false。
- * 清 `planMode` + 两 reminder 计数 + **未注入的 plan 提示语**（`_pendingReminders` 中的三条
+ * 清 `planMode` + 两 reminder 计数 + **未注入的 plan 提示语**（待发队 `_pendingInject` 中的三条
  * plan 提醒——否则排队的 `PLAN_EXIT_REMINDER`「Present your plan … wait for their explicit approval …」会在模式翻转后
  * 落地，与工程链条打架）。五个挂点复用本函数：三翻转（核 `eng` 工具 / CLI `/eng` / VSC 面板开关）
  * + 两恢复（CLI `applySession` / VSC `applySlotSessionState`）。
@@ -49,13 +52,13 @@ const isPlanReminder = (r) => r === PLAN_FULL_REMINDER || r === PLAN_SPARSE_REMI
  */
 export function clearPlanMode(agent) {
   if (!agent) return false
-  const queued = Array.isArray(agent._pendingReminders) ? agent._pendingReminders.filter(isPlanReminder).length : 0
+  const queued = Array.isArray(agent._pendingInject) ? agent._pendingInject.filter(isPlanInject).length : 0
   const had = agent.planMode === true || queued > 0
   agent.planMode = false
   agent._planTurnsSinceReminder = 0
   agent._planTurnsSinceSparse = 0
-  if (Array.isArray(agent._pendingReminders)) {
-    agent._pendingReminders = agent._pendingReminders.filter((r) => !isPlanReminder(r))
+  if (Array.isArray(agent._pendingInject)) {
+    agent._pendingInject = agent._pendingInject.filter((m) => !isPlanInject(m))
   }
   return had
 }
@@ -103,8 +106,7 @@ export const planTool = {
     if (args.action === "exit") {
       ctx.agent.planMode = false
       ctx.agent._planTurnsSinceReminder = 0
-      ctx.agent._pendingReminders = ctx.agent._pendingReminders ?? []
-      ctx.agent._pendingReminders.push(PLAN_EXIT_REMINDER)
+      pushInject(ctx.agent, { role: "user", content: PLAN_EXIT_REMINDER })
       return "Plan mode exited. Present your plan to the user and wait for their explicit approval before writing any code."
     }
     if (args.action !== "enter") {
@@ -112,8 +114,7 @@ export const planTool = {
     }
     ctx.agent.planMode = true
     ctx.agent._planTurnsSinceReminder = 0
-    ctx.agent._pendingReminders = ctx.agent._pendingReminders ?? []
-    ctx.agent._pendingReminders.push(PLAN_FULL_REMINDER)
+    pushInject(ctx.agent, { role: "user", content: PLAN_FULL_REMINDER })
     return "Plan mode activated. You are now restricted to READ-ONLY tools. Explore the codebase, understand the architecture, design a solution. Present your plan to the user for approval before writing any code."
   },
 }

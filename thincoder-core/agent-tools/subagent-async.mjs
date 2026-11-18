@@ -18,7 +18,7 @@ import {
   MIN_REPORT_CHARS, REPORT_CONTINUATION, DEFAULT_SUBAGENT_TURNS,
 } from "../agent.mjs"
 import { runWithContinue, TURN_CAP_MARK } from "../agent/spawn-child.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { offloadToolResult } from "../agent/helpers.mjs"
 import { logEvent } from "../log.mjs"
 import { digestBudgetOver, persistOverflowReport, _digestOffloadDirForTest } from "./digest-budget.mjs"
@@ -406,11 +406,14 @@ export async function injectAsyncResult(agent, entry) {
   } else {
     label = `[System reminder: async subagent #${entry.id} (${entry.role}) finished]\n${escapeXml(preview)}`
   }
-  pushReal(agent, {
+  const msg = {
     role: "user",
     content: label,
-  })
-  // #949：评审族投递水印落点（响应表取件下界 = 投递刻下标；非评审族零写）。
+  }
+  // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+  pushInject(agent, msg)
+  pushRecord(agent, msg)
+  // #949：评审族投递水印落点（响应表取件下界 = 投递刻线尾位置；非评审族零写）。
   if (entry.role === "advisor") noteReviewDelivered(agent, entry.run)
   // §6.9 D-SD5 终态墓碑：本函数是全部自动注入路径的共享形态（回合尾 collect + 挂起
   // digest 首行注入）——注入即消费（墓碑落注入时点——依赖满足判据不随销账后移）——容器侧：

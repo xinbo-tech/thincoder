@@ -1,6 +1,8 @@
 import { loadSkills, readSkill } from "../skills.mjs"
 import { escapeXml } from "../agent.mjs"
 import { DESC } from "../tools/shared.mjs"
+// C 段（累积内容）载体：按名字追加、同名替换——技能块每请求都在（`CONTEXT-COMPACTION.md` §1.1 注入三段）。
+import { retain } from "../context.mjs"
 
 // ─── skill loader 注入缝（#88——「同步 loader 面按核内结构归一」的端侧覆盖范围）──────────
 /**
@@ -41,9 +43,9 @@ export const skillTool = {
       return skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")
     }
     if (!args.name) return "Error: skill name required for 'load' action."
-    // Dedup: skip reloading if history already contains an <skill-loaded> block with the same name
-    // (history is the ledger; if it got compacted away we naturally won't find it here — correct behavior)
-    if (ctx.agent.history?.some((m) => typeof m.content === "string" && m.content.includes(`<skill-loaded name="${args.name}"`))) {
+    // 已加载判据按名字读 C 段（不扫机读线——注入不在线上）；压缩后找不到是原语义（块随累积段一直在，
+    // 本就与机读线无关）。
+    if (ctx.agent._retained?.some?.((e) => e?.name === args.name)) {
       return `Skill "${args.name}" is already loaded in this conversation — follow the instructions in the existing <skill-loaded> block above. Do not reload it.`
     }
     const content = await readSkillFn(ctx.agent.cwd, args.name)
@@ -51,11 +53,8 @@ export const skillTool = {
       const available = skills.map((s) => s.name).join(", ")
       return `Error: skill "${args.name}" not found. Available: ${available || "(none)"}`
     }
-    // Inject skill content into history (will appear as the next user message)
-    ctx.agent._pendingReminders = ctx.agent._pendingReminders ?? []
-    ctx.agent._pendingReminders.push(
-      `<skill-loaded name="${args.name}" source=".thincoder/skills/${args.name}.md">\n${escapeXml(content)}\n</skill-loaded>\n\nFollow the skill's instructions above for the current task.`
-    )
+    // 技能内容进 C 段累积载体（按名字追加、同名替换——装配时每请求都在）
+    retain(ctx.agent, args.name, `<skill-loaded name="${args.name}" source=".thincoder/skills/${args.name}.md">\n${escapeXml(content)}\n</skill-loaded>\n\nFollow the skill's instructions above for the current task.`)
     return `Skill "${args.name}" loaded. Instructions will appear in the next message.`
   },
 }

@@ -442,12 +442,13 @@ export function buildToolCallbacks(deps) {
         // returning to the TUI — without flushing, old thinking bleeds into
         // the next turn and the guard reminder is invisible.
         flushStream()
-        // Mirror the last system-reminder from agent.history so guard
-        // pushback messages appear in the conversation at the right spot.
-        const last = agent.history.at(-1)
+        // Mirror the last system-reminder from the待发队（B 段）——注入不在机读线上，`agent.history.at(-1)`
+        // 恒是轮壳（`.content` 为 undefined）。队列空 ⇒ 无镜像。
+        const pending = Array.isArray(agent._pendingInject) ? agent._pendingInject : []
+        const last = pending.at(-1)
         if (last?.role === "user" && typeof last.content === "string" && last.content.startsWith("[System reminder:")) {
           // Reminders can embed long prior tables — show only the first lines
-          // (the full text is in agent.history); 3 lines + ellipsis.
+          // (the full text is delivered in the request); 3 lines + ellipsis.
           const lines = last.content.split("\n")
           const shown = lines.length > REMINDER_CAP ? lines.slice(0, REMINDER_CAP).join("\n") + "\n…" : last.content
           pushLine(shown, C.warn)

@@ -84,6 +84,8 @@ const { applySession } = await import("@thincoder/core/session.mjs")
 const { TASK_STATE_MARK } = await import("@thincoder/core/agent/turn-projection.mjs")
 const { _setLogsDirForTest, _resetLogsDirForTest } = await import("@thincoder/core/log.mjs")
 const { agentState } = await import("../src/agent/run-helpers.mjs")
+// 机读线拍平投影（判据辅助用：线上外层是轮、内层才是消息）
+const { flattenHistory } = await import("@thincoder/core/context-push.mjs")
 const logs = join(work, "logs")
 mkdirSync(logs, { recursive: true })
 _setLogsDirForTest(logs)
@@ -152,7 +154,9 @@ test("B1 panel-callbacks.mjs 的 _saveLines·turnSlot（携 ...agentState）", (
   const panel = newPanel()
   pickDuringTurn(panel)
   const fullHistory = [USER_MSG]
-  const history = [{ role: "user", content: USER_MSG.content }]
+  // 机读线 = 外层轮数组（CONTEXT-COMPACTION §1.1）：夹具替身的是 `panel._activeLines()` 交出的那一形，
+  // 也是 `saveLines` 逐元素要求的形（扁平数组会在落槽口被拒）。
+  const history = [{ messages: [{ role: "user", content: USER_MSG.content }] }]
   const callbacks = buildPanelCallbacks(panel, callbackDeps(fullHistory, history))
 
   callbacks.onComplete("done", turnAgentState("engineering"))
@@ -168,7 +172,9 @@ test("B2 panel-callbacks.mjs 同函数·distillSlot（携 ...lastAgentState + �
   const panel = newPanel()
   pickDuringTurn(panel)
   const fullHistory = [USER_MSG]
-  const history = [{ role: "user", content: USER_MSG.content }]
+  // 机读线 = 外层轮数组（CONTEXT-COMPACTION §1.1）：夹具替身的是 `panel._activeLines()` 交出的那一形，
+  // 也是 `saveLines` 逐元素要求的形（扁平数组会在落槽口被拒）。
+  const history = [{ messages: [{ role: "user", content: USER_MSG.content }] }]
   const callbacks = buildPanelCallbacks(panel, callbackDeps(fullHistory, history))
 
   // 完成拍先落（`lastAgentState` 在 onComplete 写、onDistilled 读——闭包携带）
@@ -234,7 +240,7 @@ test("B4 panel-turn-stages.mjs 的 _saveLines·turnSlot（title 两形同断言�
     pickDuringTurn(panel)
     panel._generateTitle = async () => "fixture turn title"
     await finalizeTurn(panel, {
-      history: [{ role: "user", content: USER_MSG.content }],
+      history: [{ messages: [{ role: "user", content: USER_MSG.content }] }],
       fullHistory: [USER_MSG], slotStamp: SEED, turnSlot: SLOT, susp: null, skipSession: true,
     })
     const d = disk()
@@ -250,7 +256,7 @@ test("B4 panel-turn-stages.mjs 的 _saveLines·turnSlot（title 两形同断言�
     panel._saveLines([], [], { ...PICKED, title: "existing title" }, SLOT)
     panel._generateTitle = async () => null
     await finalizeTurn(panel, {
-      history: [{ role: "user", content: USER_MSG.content }],
+      history: [{ messages: [{ role: "user", content: USER_MSG.content }] }],
       fullHistory: [USER_MSG], slotStamp: SEED, turnSlot: SLOT, susp: null, skipSession: true,
     })
     const d = disk()
@@ -326,8 +332,9 @@ function providerStub(handler) {
  *
  * 驱动面：真核 `createAgent` ∥ `runAgent`（真模型调用打到本机假端点）+ 真 `ChatPanel._saveLines`——载荷逐字 =
  * `panel-callbacks.mjs` 的 onComplete：`{ seed, ...agentState(agent) }`（`panel-turn-loop.mjs` 就在
- * `await runAgent` 返回处调用它）。agent 取 VSC 载体形：`buildTopLevelAgent` 不播种五个轮载体（`_turns` 等），
- * 故先删掉——否则夹具会自带一张不属于本场景的账。
+ * `await runAgent` 返回处调用它）。agent 用真核 `createAgent` 构造（`thincoder-vscode/src/agent/setup.mjs` 的 `buildTopLevelAgent` 同样播）：
+ * 它自带两枚轮载体（`_turns` ∥ `_turnLedger`），而本用例要的是
+ * 「账由本例这一轮自己开」的载体形，故先删掉这两枚——否则夹具会自带一张不属于本场景的账。
  */
 test("B5 完成载荷 turns 含刚收尾那一轮；VSC 存槽 → 核 applySession 开：机读线带最近轮工具段、最后一轮在", { timeout: 120_000 }, async (t) => {
   const panel = newPanel()
@@ -349,12 +356,16 @@ test("B5 完成载荷 turns 含刚收尾那一轮；VSC 存槽 → 核 applySess
   agent.activeModel = "deepseek-flash"
   agent.history = history
   agent._fullHistory = fullHistory
-  for (const carrier of ["_turns", "_turnLedger", "_turnPending", "_turnStartLen", "_turnResponseEnd"]) delete agent[carrier]
+  for (const carrier of ["_turns", "_turnLedger"]) delete agent[carrier]
 
-  /** 一个用户回合 + 落槽（载荷形逐字 = onComplete）。 */
+  /** 一个用户回合 + 落槽（载荷形逐字 = onComplete）。
+   *  机读线参数取 `agent.history`（活线）：核 `prepareRun` 会重建外层数组（`agent.history = …map(…)`），
+   *  夹具手里那个初始数组随第一次 run 就成了旧引用——端侧真路径不是这样：面板的载体与
+   *  `agent.history` 是**同一个共享数组对象**（`bindCarrierFace` 的访问器就地写它，不换引用），
+   *  所以落盘取的恒是活线。 */
   const runTurn = async (input) => {
     await runAgent(agent, input)
-    panel._saveLines(fullHistory, history, { seed: SEED, ...agentState(agent) }, SLOT)
+    panel._saveLines(fullHistory, agent.history, { seed: SEED, ...agentState(agent) }, SLOT)
     return disk()
   }
   /** 跨端打开 = CLI 面核 `applySession` 读同一槽。 */
@@ -368,7 +379,9 @@ test("B5 完成载荷 turns 含刚收尾那一轮；VSC 存槽 → 核 applySess
   }
   const slotTurns = (d) => (Array.isArray(d.turns) ? d.turns : [])
   const wire = (msgs) => JSON.stringify(msgs ?? [])
-  const hasToolProcess = (msgs) => (msgs ?? []).some((m) => m?.role === "tool" || Array.isArray(m?.tool_calls))
+  // 判据语义一字不改（工具调用与结果还在），只把读面换成拍平投影：线上外层元素是一轮，
+  // 直接对它 `some(...)` 恒假——工具段住在每个轮元素的 `messages` 里。
+  const hasToolProcess = (history) => flattenHistory(history).some((m) => m?.role === "tool" || Array.isArray(m?.tool_calls))
 
   // ── 第一轮 ──
   const first = await runTurn(FIRST_TURN)
@@ -378,10 +391,10 @@ test("B5 完成载荷 turns 含刚收尾那一轮；VSC 存槽 → 核 applySess
   assert.ok(slotTurns(first)[0].taskState, "有工具活动 ⇒ 任务状态在场")
 
   const cli1 = openInCli(first)
-  assert.equal(hasToolProcess(cli1.history), true, `跨端打开后最近一轮的工具段随 toolProcess 进机读线（SESSION.md「turns 最近 2 轮另带 toolProcess」）：${wire(cli1.history).slice(0, 1200)}`)
+  assert.equal(hasToolProcess(cli1.history), true, `跨端打开后机读线就是退出前那条线（原消息），工具调用与结果还在：${wire(cli1.history).slice(0, 1200)}`)
   assert.ok(wire(cli1.history).includes(FIRST_TURN), `机读线带本轮的请求：${wire(cli1.history).slice(0, 1200)}`)
   assert.ok(wire(cli1.history).includes("answer 0"), "机读线带本轮的回复")
-  assert.ok(wire(cli1.history).includes(TASK_STATE_MARK), "机读线带任务状态")
+  assert.equal(wire(cli1.history).includes(TASK_STATE_MARK), false, "线上不出现机制合成的消息：任务状态只在轮记录副本里")
   assert.equal(cli1._turns.length, 1, "轮记录随槽恢复")
 
   // ── 第二轮：载荷里最新的仍是刚收尾那一轮（不是倒数第二轮）──
@@ -391,8 +404,8 @@ test("B5 完成载荷 turns 含刚收尾那一轮；VSC 存槽 → 核 applySess
   assert.equal(slotTurns(second).at(-1).finalResponse, "answer 1", "最新那一条的回复 = 本轮最终回复")
 
   const cli2 = openInCli(second)
-  assert.equal(hasToolProcess(cli2.history), true, `两轮都在保留窗内，工具段仍随 toolProcess 在：${wire(cli2.history).slice(0, 1200)}`)
-  assert.ok(wire(cli2.history).includes(FIRST_TURN) && wire(cli2.history).includes(SECOND_TURN), "两轮的请求都在机读线")
+  assert.equal(hasToolProcess(cli2.history), true, `两轮都在保留窗内，工具调用与结果原样在线上：${wire(cli2.history).slice(0, 1200)}`)
+  assert.ok(wire(cli2.history).includes(FIRST_TURN) && wire(cli2.history).includes(SECOND_TURN), `两轮的请求都在机读线：${wire(cli2.history).slice(0, 2000)}`)
   assert.ok(wire(cli2.history).includes("answer 0") && wire(cli2.history).includes("answer 1"), "两轮的回复都在机读线")
   assert.equal(cli2._turns.length, 2, "两轮记录随槽恢复")
 })

@@ -18,6 +18,7 @@ import { chat } from "./provider/core.mjs"
 import { specForModel } from "./config.mjs"
 // #860（AGENT-LOOP.md §6.1 ∥ §7 D-AL26）：off 形族的单一实现源（写面取形 + 有效 off 路径判据）
 import { thinkOffPath, thinkOffShape } from "./think-off.mjs"
+import { flattenHistory } from "./context-push.mjs"
 
 const CLASSIFY_PROMPT = `Classify this coding task's difficulty: low, medium, or high.
 
@@ -41,6 +42,8 @@ const warnedClassifyFailure = new Set()
  * Build classifier input from history: the latest real user message (reminders and
  * interrupt injections excluded), plus the previous user message as context when the
  * latest is too short to classify on its own (e.g. "继续" / "还有几个问题").
+ * 本函数只收一个消息数组（当场用完）——调用方传拍平视图 `flattenHistory(agent.history)`。
+ * 两条前缀判据留着：旧槽装回的注入仍在线上（已知边界），它们仍是真的过滤面。
  * Exported for tests.
  */
 export function buildClassifierInput(history) {
@@ -83,7 +86,7 @@ export async function classifyAndApply(agent, turn) {
     return null
   }
 
-  const prompt = buildClassifierInput(agent.history)
+  const prompt = buildClassifierInput(flattenHistory(agent.history))
   if (prompt == null) return null
 
   // Classification call: use same provider, minimal tokens, no tools, no streaming

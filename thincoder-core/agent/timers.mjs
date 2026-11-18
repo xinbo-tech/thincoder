@@ -19,6 +19,7 @@
  * `fireTimerWake` = 火策略（非空闲零动作 ∕ 零交付零开轮）。端面表壳留端（桌面键面 ∕ `ev:timer` 出词；
  * VSC ∕ CLI 自持副本已随 B3 迁移轮退场（2026-09-29——双写窗口收口），本档 = 单源）。
  */
+import { pushInject, pushRecord } from "../context.mjs"
 
 /** 在途条数帽（§6.30.3 门三件②成本闸）：超限 ⇒ timer 工具**显式拒**（不静默丢 / 不静默清；
  *  形态先例 = 队满「拒 + 提示 + 保留」）。与 CLI 排队容量 `QUEUED_MAX_ITEMS`（8）同值同形。 */
@@ -102,7 +103,9 @@ export function injectTimerReminders(agent, entries) {
   const lines = []
   for (const t of entries ?? []) {
     const line = `[System reminder: timer — ${t.message}]`
-    agent.history.push({ role: "user", content: line })
+    // 计时器提醒是 B 段：进待发队给模型看；持久写入只落人读线（机读线零触）。
+    pushInject(agent, { role: "user", content: line })
+    pushRecord(agent, { role: "user", content: line })
     lines.push(line)
   }
   return lines

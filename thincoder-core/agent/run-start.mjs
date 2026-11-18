@@ -1,12 +1,21 @@
 /**
  * agent/run-start.mjs — runAgent 起跑前段（2026-09-29 P2 三拆：agent.mjs runAgent 段 1
- * verbatim 迁入——distill 等待 ∕ pendingAsync 注入 ∕ prepareRun ∕ 复位块 ∕ 域文本 ∕ 授权注释块）。
+ * verbatim 迁入——distill 等待 ∥ pendingAsync 注入 ∥ prepareRun ∥ 复位块 ∥ 域文本 ∥ 授权注释块）。
+ * 2026-11-17 context-usage-reading 批：一个函数体装六件事 >> 折成五个具名步骤 + 一个编排体
+ * （`docs/core/design/CONTEXT-COMPACTION.md` §1.1「结构：留 ∥ 合 ∥ 删 ∥ 换」）。
  * 接口 = beginRun(agent, input, callbacks, opts) → 主循环装配面（`tools` 死绑定去——KD-8）。
+ *
+ * 七个函数内 `await import` 原样留在步骤内部：它们是真环，不是懒加载——`agent-tools/consult.mjs`
+ * 的 `import { createAgent, runAgent, excludeSubagentTools } from "../agent.mjs"` 经
+ * `agent.mjs → agent/run-start.mjs` 回到本档，提到档头就是静态环。
  */
 import { prepareRun } from "./setup.mjs"
-// 跨轮机读投影（CONTEXT-COMPACTION.md §1.1 ∥ SESSION.md §2 · 台账 #2395）：安全接缝 = 本档——
-// 蒸馏得到之后、注入异步结果与本轮输入之前先把上一完成轮折叠掉。
-import { applyTurnProjection, createTurnLedger, findTurnStartIndex } from "./turn-projection.mjs"
+// 轮元素起点（CONTEXT-COMPACTION §1.1）：外层每个元素是一轮，起点由本档在 run 入口起——
+// 与建账同一个位置、同一个条件，但写仍然走 `context-push.mjs` 的单点。
+import { beginTurn, pushInject, setInject } from "../context.mjs"
+// 轮记录的装配面（CONTEXT-COMPACTION.md §1.1：账本 ∥ 轮边界起点 ∥ 完成登记）：本档只用账本一个符号，
+// 跨轮清理挂在 `registerCompletedTurn`（轮完成登记那一刻，`agent.mjs`）。
+import { createTurnLedger } from "./turn-projection.mjs"
 import {
   restoreGuard, // digest D-S6 读侧单点（AGENT-LOOP-ASYNC-POOL.md §6.8；P2 机制层端差批 §2.18——键清单归核）
   AUTO_TURN_DIGEST_DOMAIN,
@@ -17,34 +26,28 @@ import {
   TIMER_TURN_DOMAIN, // §6.30.3 D-TW4：timer 唤醒轮域文本（第三变体——到期 timer 自动开轮）
 } from "./helpers.mjs"
 
-export async function beginRun(agent, input, callbacks, {
-  depth = 0, signal, overrideTurns, resume = false, autoTurn = false, upstreamTurn = false, timerTurn = false,
-  extraTools = null, injections = null, turnDomainText = null, toolDecorate = undefined,
-} = {}) {
-  // Previous run's async exploration distillation must settle before this run pushes
-  // input (SEND-STALL-DISTILL §2.2 N1) — await first, or its history replace wipes it.
-  if (agent._pendingDistill) {
-    const p = agent._pendingDistill
-    agent._pendingDistill = null
-    await p
-  }
-  // ── 跨轮机读投影（CONTEXT-COMPACTION.md §1.1 · 台账 #2395）──
-  // 安全接缝三条理由（设计 §2）：①上一轮已完成且已登记（`_turnPending`）⇒ 把它的原始机读过程
-  // 折叠为「用户请求 ∥ 最终回复 ∥ 任务状态」；②投影在 `await _pendingDistill` **之后**——蒸馏会
-  // 异步替换 `agent.history`，先等待才作用在最终数组上，不被后到的替换覆盖；③投影在注入异步结果
-  // 与本轮输入**之前**——本轮得到的工具过程原样完整（轮内第二次请求照旧看得见）。
-  applyTurnProjection(agent)
-  // 本轮原始段起点（续跑沿用链起点——链是同一轮）：**用户输入消息**所在位——输入之前的运行注入
-  // （环境行 ∥ 文档与记忆注入 ∥ 异步结果）属于上下文，不随折叠消失。尚未推到输入（续跑）⇒ 不动。
-  if (!resume) agent._turnStartLen = null
-  // 账本：续跑沿用同一本（链内各段一笔账）；新回合重开一本（中止 ∥ 异常后也不沿用旧账）。
-  // 自动 / 上行 / 定时轮不伪造用户请求（设计 §2；三类均无用户输入）。
+/** 步骤一：上一轮的异步探索蒸馏必须落地，再推本轮输入（SEND-STALL-DISTILL §2.2 N1）——
+ *  不 await 就会在 prepareRun 推输入之后被历史替换抹掉。 */
+async function settlePendingDistill(agent) {
+  if (!agent._pendingDistill) return
+  const p = agent._pendingDistill
+  agent._pendingDistill = null
+  await p
+}
+
+/** 步骤二：轮元素起点 ∥ 轮账本——轮界与账界是同一件事（同一个位置、同一个条件）。
+ *  新回合起一个轮元素；续跑沿用链上那一个；续跑而外层为空 ⇒ 入口同样起一个。
+ *  自动 / 上行 / 定时轮不伪造用户请求（设计 §2；三类均无用户输入），账本照建。 */
+function beginTurnRecord(agent, input, { resume, autoTurn }) {
+  if (!resume || !Array.isArray(agent.history) || agent.history.length === 0) beginTurn(agent)
   if (!resume) {
-    agent._turnLedger = createTurnLedger({ input, autoTurn: autoTurn || upstreamTurn || timerTurn, goal: agent.goal ?? null })
+    agent._turnLedger = createTurnLedger({ input, autoTurn, goal: agent.goal ?? null })
   }
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S3: suspension-settled async results inject before EVERY run's prepareRun
-  // (user + auto-turn); spliced = consumed. collectSettledAsync owns a different
-  // container, so no double-inject across the two consumption points.
+}
+
+/** 步骤三：已结算异步结果的投递（AGENT-LOOP-ASYNC-POOL.md §6.8 D-S3——每次 run 的 prepareRun 之前；
+ *  用户轮与自动轮同判）。 */
+async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn }) {
   // ASYNC-RESULT-CONTAINER.md D2 (2026-09-08)：pending 单容器 `_pendingAsyncResults`
   // +role——四族（subagent/advisor/escalate/consult）统一停靠；注入器按 role 分发
   // （consult → injectConsultResult；其余 → injectAsyncResult——族分支同 CONSULTATION.md §6.2 D-R17a/b）
@@ -52,7 +55,7 @@ export async function beginRun(agent, input, callbacks, {
   // §6.31 消化账务（批 digest-accounting · 2026-10-05 · 台账 #930）：**投递 ≠ 销账**——
   // 会话态（`_daSession`）投递留容器（覆盖才离容器 / 未见账计一个未签收轮、达 `DA_MISS_LIMIT` 升级——
   // 投递恒一次，无重投回路：批 digest-retry-amplify · 台账 #1850；唯一例外 = 见账 pass 收到显式
-  // `deferred` 后复位投递账 ⇒ 下一系统轮重投，仍计一个未签收轮、到期照旧升级（§9.1））；fallback
+  // `deferred` 后记一次重投欠账 ⇒ 下一系统轮重投、投成即清欠，仍计一个未签收轮、到期照旧升级（§9.1））；fallback
   // （headless / 直连 runAgent）缺省条逐字沿用取尽语义（先离容后注入 ∥ `releaseSettledEntry` 面；
   // 零账目动作——不销账 / 不重投），已投递未销账条同判据跳过且留容器（§6.31 出口缝② · 父侧裁定 2026-10-05）。
   const pendingAsync = agent._pendingAsyncResults
@@ -65,21 +68,23 @@ export async function beginRun(agent, input, callbacks, {
       const { injectConsultResult } = await import("../agent-tools/consult.mjs")
       const digestRound = isDigestRound({ autoTurn, upstreamTurn, timerTurn })
       // 投递门控单门（§6.31.4 · 投递恒一次）：首投**仅系统轮**（`autoTurn`——用户回合零注入），
-      // 已投递条恒跳过；注入后**留容器**（不 splice）。
-      // 注入抛错 ⇒ 未投条目（`_daDelivered` 未置）留容器待下轮——收窄既有「splice 先取尽」的丢失窗。
+      // 已投递且无欠账的条恒跳过；注入后**留容器**（不 splice）。
+      // 注入抛错 ⇒ 未投条目（`_daDelivered` 未置）或欠账未清（`_daRedeliver` 仍真）的条留容器待下轮——
+      // 收窄既有「splice 先取尽」的丢失窗。
       for (const e of [...pendingAsync]) {
         if (!shouldDeliverEntry(e, autoTurn)) continue
         if (e.role === "consult") await injectConsultResult(agent, e)
         else await injectAsyncResult(agent, e)
         e._daDelivered = true
+        e._daRedeliver = false // 清欠在注入成功之后——`deferred` 记的这一次投递至此兑现（§9.1）
         releaseChildHold(e) // 仅释放 `childAgent`——`report` 保留至销账 / 升级（升级终局披露需原文）
       }
       // 账目要求行（§6.31.3）：仅会话态消化轮且未销账清单非空时注入（先投递后拼清单——
-      // 含本回合首投）；两档同发（手动 / AUTO）；transient（机器线独有）。
+      // 含本回合首投）；两档同发（手动 / AUTO）；B 段一次性事件（进待发队，不落机读线）。
       if (digestRound) {
         const ids = pendingAsync.filter((e) => e._daDelivered === true).map((e) => e.id)
         if (ids.length > 0) {
-          agent.history.push({ role: "user", content: digestAccountRequirement(ids), transient: true })
+          pushInject(agent, { role: "user", content: digestAccountRequirement(ids) })
         }
       }
     }
@@ -105,88 +110,22 @@ export async function beginRun(agent, input, callbacks, {
       releaseSettledEntry(e)
     }
   }
-  agent._inAutoTurn = autoTurn // spawn gate for manual-tier digests (AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6/N3；上行唤醒轮同持 autoTurn——§6.27.12.4 ①)
-  // 投影段起点的搜索下界（台账 #2395）：本次 `prepareRun` 将要推入的区间起点——
-  // 只在本次推入的消息里找输入（不会误取上一轮的同文请求）。
-  const prePrepareLen = agent.history.length
-  const { maxTurns, threshold, toolSchemas, toolByName, systemPrompt } = await prepareRun(
-    // G1/G2（施工②）：prompt 装配收口 prepareRun 内部（assemblePrompt——prompt-overlays.mjs
-    // 槽位常量，与子代理角色常量同源——单一权威锚 D1）；本调用不再携带 prompt 常量。
-    agent, input, callbacks,
-    { depth, signal, overrideTurns, resume: resume || autoTurn, extraTools, injections, toolDecorate },
-  )
+}
 
-  // Exploration-distillation boundary (CONTEXT-COMPACTION §5): prepareRun already
-  // pushed input + injections — appended from here counts as "this run's" work.
-  agent._runStartHistoryLen = agent.history.length
-  // 跨轮机读投影的段起点（台账 #2395）：本轮输入消息的下标——`prepareRun` 已把输入与其后的
-  // 回合注入推进历史，投影的「本轮原始段」就从那条输入开始（输入之前的运行注入留在机读线）。
-  if (!Number.isInteger(agent._turnStartLen)) {
-    agent._turnStartLen = resume ? agent.history.length : findTurnStartIndex(agent.history, input, prePrepareLen)
-  }
-
-  // Per-run bookkeeping reset — PRESERVED on `resume` (ContinueError continuation):
-  // mutation/guard continuity and the convergence budget must survive a continuation.
-  // §2.3 链内段数（TURN-CAP-CONTINUE.md §4）：首段 1、每次续跑 +1——复位条件同 `_turnSeq`
-  // （链起点复位、续跑不回退）；消费面 = 检查点 ask 载荷 / 池条目留痕二元。
-  agent._continueSegments = resume ? (agent._continueSegments ?? 1) + 1 : 1
-  // #417（撞帽载荷「本段零落盘轮数」——只报数：零阈值常量 / 零自动动作）：段起点复位（首段 /
-  // 续跑新段——与 `_continueSegments` 同点）；段内累加，采集点在回合环（与 `_turnSeq` 同源面）。
-  agent._zeroWriteTurns = 0
-  agent._segmentTurns = 0 // #934 B 面读数分母（§6.32.4）：同点复位——同段同源（分子 ≤ 分母）
-  if (!resume) {
-    // 第 19 批（TURN-ACROSS-SEGMENTS——设计 TURN-CAP-CONTINUE.md §4）：链内累计编号
-    // 只在链起点复位——续跑（resume:true）不重置、不回退（编号帧公式见 helpers.mjs
-    // turnFrame）。与下方 mutation/guard 复位同条件同点（全档唯一复位点）。
-    agent._turnSeq = 0
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6: an auto-turn's guard marks are inherited by the next USER run (not
-    // reset) so auto-turn changes never escape the guard silently.
-    const g = agent._inheritedGuard
-    if (g) {
-      restoreGuard(agent, g)
-      agent._inheritedGuard = null
-    } else {
-      agent._mutatedThisRun = false
-      agent._verifiedThisRun = false
-      agent._verifyPassed = undefined
-      agent._calledAdvisorThisRun = false
-      agent._touchedFiles = []
-      // #934（零落笔看门狗——AGENT-LOOP-UPSTREAM.md §6.32.6 载体重置）：streak / 闩与
-      // `_touchedFiles = []`（本块）同点复位——链起点；续跑（resume）不执行 ⇒ 「连续」
-      // 跨段存活（锚与分支差别注见 §6.32.2 ①）。
-      agent._zeroWriteStreak = 0
-      agent._zeroWriteAlerted = false
-      agent._verifyRetries = 0
-      agent._advisorRound = 0
-      // ADVISOR-CONVERGENCE.md §6.4 B 复位点 1（穷举两处之一）：新用户回合起点 · 无继承时——回到完整预算。
-      // 「非自动回合」合取：digest / timer / upstream 三类自动回合同样不带 `resume`（同样进本块），
-      // 但它们落在周期中间而非起点——不清零，否则「用户回合 → 自动回合 → 用户回合」每段重新拿满 5 条，
-      // 上限被自动回合吃掉。自动回合留下的值经 `INHERITED_GUARD_KEYS` 回填（`if (g)` 支）。
-      if (!(autoTurn || upstreamTurn || timerTurn)) {
-        agent._advisorReminders = 0
-        agent._advisorHonestySent = false
-      }
-      agent._advisorSession = null // advisor session is per-run: discard when the task ends, next task starts fresh
-      agent._emptyRetries = 0 // empty-response retry budget is per-run: a fresh user turn restarts from zero
-      agent._compressFailures = 0 // compaction summary-failure counter is per-run: a fresh user turn restarts from zero
-      // §6.6（AGENT-LOOP.md）两个载体与 `_emptyRetries` 同点复位（链起点）：`wrote` 判据（`_batchWrites`）与注入帽计数
-      // （`_designTurnNotices`）均按整流累计读——续跑不重置，否则「已落过盘」与「已告知过」的痕迹会被抹掉。
-      agent._batchWrites = 0
-      agent._designTurnNotices = 0
-      // F-CC2（§6.16.2）：模型主动压缩的排队槽也是回合级——上一回合末尾未被安全点消费的请求不得跨回合生效
-      agent._pendingCompact = null
-    }
-  }
-  // digest D-S6 manual tier（AGENT-LOOP-ASYNC-POOL.md §8.6）: action-domain reminder (system-driven turn — organize only).
-  // §6.27.12.4 ②: an up-stream wake turn answers a RUNNING subagent waiting for the reply — it
-  // must not reuse the digest text ("no one is waiting" is the opposite of the truth).
-  // §6.30.3 D-TW4: timer wake turn (third auto-turn variant) — 到期 timer 自动开轮，仅作域文本选择
-  // （`upstreamTurn` 优先不回归：ask 轮是「有人在等回复」，比 timer 轮更紧）。
+/** 步骤四：域文本写 A 段 `turn-domain` 格——run 入口**无条件写一次**，无域文本写空值
+ *  （上一轮自动回合的域文本不得跟到这一轮）。
+ *  digest D-S6 manual tier（AGENT-LOOP-ASYNC-POOL.md §8.6）: action-domain reminder (system-driven turn — organize only).
+ *  §6.27.12.4 ②: an up-stream wake turn answers a RUNNING subagent waiting for the reply — it
+ *  must not reuse the digest text ("no one is waiting" is the opposite of the truth).
+ *  §6.30.3 D-TW4: timer wake turn (third auto-turn variant) —— 到期 timer 自动开轮，仅作域文本选择
+ *  （`upstreamTurn` 优先不回归：ask 轮是「有人在等回复」，比 timer 轮更紧）。 */
+async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText }) {
+  let text = null
   if ((autoTurn || upstreamTurn) && !agent.autoApprove) {
     // §2.5-A3（P4-I）：端壳经 `opts.turnDomainText` 供「核基座 + 端 overlay」组合串（组合点 =
     // 端 `turn-domains.mjs` composeTurnDomain）；缺省（null）⇒ 核基座逐字零变（选择序不变）。
     const domainBase = upstreamTurn ? UPSTREAM_TURN_DOMAIN : timerTurn ? TIMER_TURN_DOMAIN : (agent.config?.agent?.engineering === true ? AUTO_TURN_DIGEST_DOMAIN_ENG : AUTO_TURN_DIGEST_DOMAIN)
-    agent.history.push({ role: "user", content: turnDomainText ?? domainBase, transient: true })
+    text = turnDomainText ?? domainBase
   } else if (autoTurn && agent.autoApprove) {
     // AUTO 档消化轮域文本（设计 AGENT-LOOP-ASYNC-POOL.md §8.6）：审批全程放行 ⇒ 手动档文本里那句
     // 「机检拒」（mechanically enforced）在这一档是假话。换文本不丢文本：射程三句照旧，凭什么叫人收手
@@ -194,10 +133,89 @@ export async function beginRun(agent, input, callbacks, {
     // 无实测场景——本批不动（设计 §8.6 末句）。不取端组合串 `turnDomainText`：组合串里嵌着手动档基座。
     const { isDigestRound } = await import("./digest-account.mjs")
     if (isDigestRound({ autoTurn, upstreamTurn, timerTurn })) {
-      const autoBase = agent.config?.agent?.engineering === true ? AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG : AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE
-      agent.history.push({ role: "user", content: autoBase, transient: true })
+      text = agent.config?.agent?.engineering === true ? AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG : AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE
     }
   }
+  setInject(agent, "turn-domain", text)
+}
+
+/** 步骤五：每 run 记账复位——PRESERVED on `resume` (ContinueError continuation):
+ *  mutation/guard continuity and the convergence budget must survive a continuation. */
+function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn }) {
+  // §2.3 链内段数（TURN-CAP-CONTINUE.md §4）：首段 1、每次续跑 +1——复位条件同 `_turnSeq`
+  // （链起点复位、续跑不回退）；消费面 = 检查点 ask 载荷 / 池条目留痕二元。
+  agent._continueSegments = resume ? (agent._continueSegments ?? 1) + 1 : 1
+  // #417（撞帽载荷「本段零落盘轮数」——只报数：零阈值常量 / 零自动动作）：段起点复位（首段 /
+  // 续跑新段——与 `_continueSegments` 同点）；段内累加，采集点在回合环（与 `_turnSeq` 同源面）。
+  agent._zeroWriteTurns = 0
+  agent._segmentTurns = 0 // #934 B 面读数分母（§6.32.4）：同点复位——同段同源（分子 ≤ 分母）
+  if (resume) return
+  // 第 19 批（TURN-ACROSS-SEGMENTS——设计 TURN-CAP-CONTINUE.md §4）：链内累计编号
+  // 只在链起点复位——续跑（resume:true）不重置、不回退（编号帧公式见 helpers.mjs
+  // turnFrame）。与下方 mutation/guard 复位同条件同点（全档唯一复位点）。
+  agent._turnSeq = 0
+  // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6: an auto-turn's guard marks are inherited by the next USER run (not
+  // reset) so auto-turn changes never escape the guard silently.
+  const g = agent._inheritedGuard
+  if (g) {
+    restoreGuard(agent, g)
+    agent._inheritedGuard = null
+    return
+  }
+  agent._mutatedThisRun = false
+  agent._verifiedThisRun = false
+  agent._verifyPassed = undefined
+  agent._calledAdvisorThisRun = false
+  agent._touchedFiles = []
+  // #934（零落笔看门狗——AGENT-LOOP-UPSTREAM.md §6.32.6 载体重置）：streak / 闩与
+  // `_touchedFiles = []`（本块）同点复位——链起点；续跑（resume）不执行 ⇒ 「连续」
+  // 跨段存活（锚与分支差别注见 §6.32.2 ①）。
+  agent._zeroWriteStreak = 0
+  agent._zeroWriteAlerted = false
+  agent._verifyRetries = 0
+  agent._advisorRound = 0
+  // ADVISOR-CONVERGENCE.md §6.4 B 复位点 1（穷举两处之一）：新用户回合起点 · 无继承时——回到完整预算。
+  // 「非自动回合」合取：digest / timer / upstream 三类自动回合同样不带 `resume`（同样进本块），
+  // 但它们落在周期中间而非起点——不清零，否则「用户回合 → 自动回合 → 用户回合」每段重新拿满 5 条，
+  // 上限被自动回合吃掉。自动回合留下的值经 `INHERITED_GUARD_KEYS` 回填（`if (g)` 支）。
+  if (!(autoTurn || upstreamTurn || timerTurn)) {
+    agent._advisorReminders = 0
+    agent._advisorHonestySent = false
+  }
+  agent._advisorSession = null // advisor session is per-run: discard when the task ends, next task starts fresh
+  agent._emptyRetries = 0 // empty-response retry budget is per-run: a fresh user turn restarts from zero
+  agent._compressFailures = 0 // compaction summary-failure counter is per-run: a fresh user turn restarts from zero
+  // §6.6（AGENT-LOOP.md）两个载体与 `_emptyRetries` 同点复位（链起点）：`wrote` 判据（`_batchWrites`）与注入帽计数
+  // （`_designTurnNotices`）均按整流累计读——续跑不重置，否则「已落过盘」与「已告知过」的痕迹会被抹掉。
+  agent._batchWrites = 0
+  agent._designTurnNotices = 0
+  // F-CC2（§6.16.2）：模型主动压缩的排队槽也是回合级——上一回合末尾未被安全点消费的请求不得跨回合生效
+  agent._pendingCompact = null
+}
+
+export async function beginRun(agent, input, callbacks, opts = {}) {
+  const {
+    depth = 0, signal, overrideTurns, resume = false, autoTurn = false, upstreamTurn = false, timerTurn = false,
+    extraTools = null, injections = null, turnDomainText = null, toolDecorate = undefined,
+  } = opts
+  // ── 编排体：五步依次，先后在这里一眼读得出 ─────────────────────────────
+  await settlePendingDistill(agent)
+  beginTurnRecord(agent, input, { resume, autoTurn: autoTurn || upstreamTurn || timerTurn })
+  await deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
+  agent._inAutoTurn = autoTurn // spawn gate for manual-tier digests (AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6/N3；上行唤醒轮同持 autoTurn——§6.27.12.4 ①)
+  const { maxTurns, threshold, toolSchemas, toolByName, systemPrompt } = await prepareRun(
+    // G1/G2（施工②）：prompt 装配收口 prepareRun 内部（assemblePrompt——prompt-overlays.mjs
+    // 槽位常量，与子代理角色常量同源——单一权威锚 D1）；本调用不再携带 prompt 常量。
+    agent, input, callbacks,
+    { depth, signal, overrideTurns, resume: resume || autoTurn, extraTools, injections, toolDecorate },
+  )
+  // Exploration-distillation boundary (CONTEXT-COMPACTION §5): prepareRun already pushed input +
+  // injections — appended from here counts as "this run's" work。核侧不另立起点载体（§1.1）：
+  // 一次 run 就是外层最后一个轮元素，探索蒸馏的射程 = 那个元素的内层。
+  // 跨轮机读投影的段起点：本轮 = 外层最后一个轮元素（`registerCompletedTurn` 现读结构）——轮的位置由结构给出，
+  // 不另存一个下标载体。
+  resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn })
+  await pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText })
   // eng-coder authorization (_engDesignReviewed) is eng-coder-only: set by subagent-spawn.mjs
   // (spawn gate) / design-token.mjs (design review pass) BEFORE the child runAgent — the
   // depth-0 parent never reads or writes it (the parent gate reads anyLiveDesignSlot; the

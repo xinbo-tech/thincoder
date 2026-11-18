@@ -8,6 +8,7 @@ import { resolveEngineeringManifest } from "@thincoder/core/manifest.mjs"
 import { resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
 import { ENG_OFF_REMINDER } from "@thincoder/core/agent.mjs"
 import { clearPlanMode } from "@thincoder/core/agent-tools/plan.mjs"
+import { pushInject } from "@thincoder/core/context.mjs"
 
 async function selectWorkMode(ctx, target, command) {
   const { agent, pushLine, pushLabel } = ctx
@@ -40,8 +41,7 @@ async function selectWorkMode(ctx, target, command) {
   if (leavingEngineering) {
     agent._advisorRound = 0
     agent._touchedFiles = []
-    agent._pendingReminders ??= []
-    agent._pendingReminders.push(ENG_OFF_REMINDER)
+    pushInject(agent, { role: "user", content: ENG_OFF_REMINDER })
   }
   const clearedExpired = enteringEngineering ? purgeExpiredDesignTokens(agent) : 0
   agent._lastEngState = target === "engineering"

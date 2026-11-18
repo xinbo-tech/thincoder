@@ -64,7 +64,7 @@ import { withIdentityLine, scopeSummary } from "../advisor/notice.mjs"
 import { runAdvisorReview, resolveAdvisorProvider, ADVISOR_THINKING_PLACEHOLDER } from "../advisor/run.mjs"
 import { stripEventToken } from "../agent/spawn-child.mjs"
 import { escapeXml } from "../agent/helpers.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { logEvent } from "../log.mjs"
 import { deathLine } from "../abort-provenance.mjs"
 // ASYNC-RESULT-CONTAINER.md D3/D6：settle 公共收尾单点 + child signal 构建单点
@@ -109,10 +109,13 @@ export function cancelAsyncAdvisor(agent, id, onToken) {
     entry.status = "done"
     map.delete(key)
     writeTombstone(agent, key, "cancelled", "advisor")
-    pushReal(agent, {
+    const msg = {
       role: "user",
       content: `[System reminder: async advisor review #${escapeXml(String(entry.id))} cancelled — the review did not settle; token not issued (评审已取消——token 未签发)]`,
-    })
+    }
+    // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+    pushInject(agent, msg)
+    pushRecord(agent, msg)
     // 块面事件（零字段；relay 前缀 advisor#<id>/）——不发 ⟦ev⟧stopped（非 settle 通道）
     try { onToken?.(`${entry.relayPrefix}⟦ev⟧cancelled\x1e`) } catch { /* relay 失败不影响池状态 */ }
     logEvent("ev:cancelled", { id: `advisor#${key}` }) // 与 running 面同形（写点互斥 ⇒ 恰一条）

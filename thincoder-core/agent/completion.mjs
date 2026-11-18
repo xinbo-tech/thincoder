@@ -6,7 +6,7 @@
  * 子回合边界（#628）：六推回点各触 `callbacks.onSubTurnBreak?.()` —— 零参可选（缺省 no-op）；`onTurnEnd` 超集语义零改。
  */
 import { hasCodeMutations } from "../advisor/repos.mjs"
-import { pushReal } from "../context.mjs"
+import { pushReal, pushInject } from "../context.mjs"
 import { advisorReviewPending, effectiveAdvisorRound } from "../agent-tools/advisor-async.mjs"
 import { poolLive } from "./suspension.mjs"
 
@@ -53,7 +53,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     const retries = agent._emptyRetries ?? 0
     if (retries < MAX_EMPTY_RETRIES) {
       agent._emptyRetries = retries + 1
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: "[System reminder: your last response was empty — the provider returned no content (likely reasoning was exhausted or output was truncated). Respond again, continuing your work from where you left off.]",
       })
@@ -81,7 +81,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     agent._taskPushbacks = (agent._taskPushbacks ?? 0) + 1
     const pending = agent.tasks.filter((t) => t.status === "pending").map((t) => t.title).join(", ")
     pushReal(agent, { role: "assistant", content: response.content })
-    agent.history.push({
+    pushInject(agent, {
       role: "user",
       content: `[System reminder: you still have pending tasks: ${pending}. Update their status with the task tool before finishing — if they're done, mark them done; if they're not applicable, remove them. (This is your only reminder — if you choose not to, finish anyway.)]`,
     })
@@ -100,7 +100,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     if (agent._mutatedThisRun && !agent._verifiedThisRun && hasCodeMutations(agent) && guardPushbacks < MAX_VERIFY_PUSHBACKS) {
       guardPushbacks++
       pushReal(agent, { role: "assistant", content: response.content })
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: "[System reminder: you modified files in this run but have not verified the changes. Before finishing: run the project's verification yourself (per its AGENTS.md test method), then call verify declaring the outcome via verification.status. verify mechanically gates on your declaration. If verification is genuinely impossible here, say so explicitly in your reply.]",
       })
@@ -114,7 +114,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     if (agent._verifiedThisRun && agent._verifyPassed === false && agent._verifyRetries < MAX_VERIFY_RETRIES) {
       agent._verifyRetries++
       pushReal(agent, { role: "assistant", content: response.content })
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder: (retry ${agent._verifyRetries}/${MAX_VERIFY_RETRIES}) verify was not passed — either your verification declared failed, was skipped without a reason, or was not declared. Fix or complete your verification, then call verify again declaring the outcome. If you cannot fix after ${MAX_VERIFY_RETRIES} attempts, explain honestly what's blocking you.]`,
       })
@@ -130,7 +130,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
       }
       honestReminderInjected = true
       pushReal(agent, { role: "assistant", content: response.content })
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder: ${MAX_VERIFY_RETRIES} verify attempts exhausted. You have not passed verification. Either state explicitly that your verification could not be completed, or run verify again once it is. If your verification could not be completed, say so explicitly in your reply to the user — state what you tried and what you believe is blocking you, and do not present the work as complete; the user needs to know it is unfinished.]`,
       })
@@ -165,7 +165,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
       agent._advisorReminders = (agent._advisorReminders ?? 0) + 1
       advisorPushbacks++
       pushReal(agent, { role: "assistant", content: response.content })
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder: you changed code in this run and MUST get an advisor review before finishing (round ${rounds + 1}). Call the \`advisor\` tool now. This is required, not optional — do not skip it even if you believe the changes are trivial — the review will be quick either way. After the review, produce a response table for every issue found (see discipline rules for format).${
           agent._advisorReminders >= MAX_ADVISOR_REMINDERS
@@ -197,7 +197,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     ) {
       agent._advisorHonestySent = true
       pushReal(agent, { role: "assistant", content: response.content })
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder: ${agent._advisorReminders ?? 0} advisor reminders sent. You have not had this code reviewed. Either call the \`advisor\` tool now, or state explicitly in your reply that this code has not been reviewed — do not present the work as reviewed. The user needs to know it is unreviewed.]`,
       })

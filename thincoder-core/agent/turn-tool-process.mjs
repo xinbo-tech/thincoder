@@ -1,14 +1,16 @@
 /**
  * agent/turn-tool-process.mjs — 工具过程保留族（设计 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1 ∥ §1.2；
- * 批次 = `docs/batches/2026-11-14-tool-output-retention.md`；台账 #2431）。五个常量 ∥ 九个函数：保留窗口与两道
- * 预算、切片与整组移出、折叠提示的记账、窗口裁切的摘除、保留窗起点。
+ * 批次 = `docs/batches/2026-11-17-machine-line-snapshot.md`）。五个常量 ∥ 八个函数：保留窗口与两道
+ * 预算、切片与整段移出、折叠提示的记账、保留窗起点。
  *
- * 为什么单出一档：这一族与「折叠 ∥ 投影 ∥ 恢复」三面不同，同住 `turn-projection.mjs` 会把那档推过 500 内容行的
- * 档位线（标准 `docs/core/standards/CODE-TIER.md` §2.1）。拆档只动文件归属，不动一条判据——五个常量值、九个函数体、
- * 注释语义逐字照搬。先例 = `turn-task-state.mjs` 拆出时同形。
+ * 为什么单出一档：这一族与「轮记录成形 ∥ 计数 ∥ 装配接缝」三面不同，同住 `turn-projection.mjs` 会把那档推过 500 内容行的
+ * 档位线（标准 `docs/core/standards/CODE-TIER.md` §2.1）。拆档只动文件归属，不动一条判据。先例 = `turn-task-state.mjs` 拆出时同形。
  *
  * 依赖方向单向：`turn-projection.mjs` → 本档。本档只依赖 `buildDualEndPreview`（`./offload.mjs`）与
  * `estimateTokens`（`../token-window.mjs`），不 import 投影面——否则两档成环，拆了等于没拆。
+ *
+ * 这里的一切只落在轮记录的 `toolProcess` 份上（人读回查与端侧 `_turns` 的机器面），不改机读线原文；
+ * 线上的唯一动作是清理（`turn-projection.mjs` 的 `retireTurnToolProcess`）。
  *
  * 对外契约：搬走的符号在 `turn-projection.mjs` 原路径 re-export，既有 import 一字不改（三个导入方 =
  * `context.mjs` ∥ `context-degrade.mjs` ∥ `agent-tools/context.mjs`）。
@@ -30,8 +32,9 @@ export const TOOL_PROCESS_MSG_CHARS = 4000
 export const TOOL_PROCESS_TURN_TOKENS = 8000
 /** 折叠提示行的噪声门（§1.2）：真的丢掉量低于它，`folded` 整行不出现。 */
 export const FOLD_HINT_TOKENS = 1000
-/** 段首移出说明的标记（§1.2 载体）：`role: "user"` 不需要配对——`assistant` 文本会被 §6 的相邻归并吃掉，
- *  `tool` 会成为没有调用的孤儿结果、首个请求必 400。这一行给模型读，故不受 `FOLD_HINT_TOKENS` 门。 */
+/** 段首移出说明的标记（§1.2 载体）：它只活在副本里，读者是回查这条记录的人与端侧 `_turns` 的恢复面——
+ *  不进机读线（线上不出现任何机制合成的消息），模型读不到；因此不受 `FOLD_HINT_TOKENS` 门。
+ *  角色取 `user` 是记录面沿用既有形状（与压缩注记同形），不承担也不冲突任何配对语义。 */
 export const TOOL_PROCESS_DROP_MARK = "[Tool process trimmed]"
 
 /** 一条调用组的起点：`assistant(tool_calls)`——整组进出机读线的原子单位（§1.1）。 */
@@ -69,7 +72,7 @@ export function toolSliceOf(segment) {
 }
 
 /** 整段预算（§1.2）：越 `TOOL_PROCESS_TURN_TOKENS` 就从最旧调用组起整组移出——一条 `assistant(tool_calls)`
- *  与其全部 `tool` 结果同进同出（只动一边留下孤立配对，首个请求必 400）。
+ *  与其全部 `tool` 结果同进同出（只动一边留下孤立配对；发送面对两种半边各有归一，补出来的不是原始结果）。
  *  终止规则：只剩最新一组仍超限即停手——那一组保留完整、键仍在、段首那行报「已移出其余全部调用组」。
  *  预算量的是**留下的调用组**：段首那行说明（含它报的组数 ∥ 条数 ∥ token）在预算之外，它约几十 token，
  *  是这次移出的说明本身，不拿它去逼掉一整组真实结果。
@@ -134,35 +137,15 @@ export function foldHintOf(...sources) {
   return total.tokens < FOLD_HINT_TOKENS ? null : total
 }
 
-/** 窗口裁切的上机读线部分（§1.1）：把挤出去那一轮的工具段消息按**身份**摘除——压缩重建数组后下标会漂、
- *  身份不漂。身份账就是那条轮记录自己的 `toolProcess`（折叠时插进机读线的正是这几个对象），不另立账。 */
-export function dropToolProcessFromLine(agent, record) {
-  const gone = new Set(Array.isArray(record?.toolProcess) ? record.toolProcess : [])
-  if (gone.size === 0) return
-  const history = Array.isArray(agent?.history) ? agent.history : []
-  for (let i = history.length - 1; i >= 0; i--) if (gone.has(history[i])) history.splice(i, 1)
-}
-
 /**
- * 保留窗起点（§1.2 结构保护）：`turns` 里带 `toolProcess` 的轮记录，到 `agent._turnFoldMarks`
- * 取它登记的那批消息对象，按身份在当刻的 `history` 上查出下标——与在途段起点同一条重定规则。
- * 取全部保留轮里的**最小编号**：单个锚点被替换（压缩的归并支重写 `tail[0]`、`shrinkOversized`
- * 重建条目）就会漏掉它后面的真起点，一个不留就整个窗都不受保护。
- * 无保留窗（或那批消息已不在线上）⇒ `history.length`，等价于不收紧。
- * 消费面 = `splitHistory` 的第四参：压缩的中段 ∥ prune 的合格集 ∥ 尾部预算三处同源受益。
+ * 保留窗起点（§1.2 结构保护）：保留窗 = 最近 `TOOL_PROCESS_WINDOW` 轮（按外层轮元素数）。
+ * 返回位置 `{ turn, msg }`：`turn` = 外层轮元素数 − 窗宽，`msg` 恒 0（从那一轮的头开始）。
+ * 轮元素不足窗宽 ⇒ `null`（不收紧）：调用方拿到 `null` 就传拍平条数，不猜位置。
+ * 不返回拍平下标——位置与拍平序的换算只在调用方做一次（`flatIndexOf`），线上不存下标。
+ * 消费面 = `splitHistory` 的第四参（经一次换算）：压缩的中段 ∥ prune 的合格集 ∥ 尾部预算三处同源受益。
  */
 export function retentionWindowStart(agent) {
   const history = Array.isArray(agent?.history) ? agent.history : []
-  const turns = Array.isArray(agent?._turns) ? agent._turns : []
-  const marks = Array.isArray(agent?._turnFoldMarks) ? agent._turnFoldMarks : []
-  let earliest = -1
-  for (let i = 0; i < turns.length; i++) {
-    const tp = turns[i]?.toolProcess
-    if (!Array.isArray(tp) || tp.length === 0) continue
-    for (const m of Array.isArray(marks[i]) ? marks[i] : []) {
-      const k = history.indexOf(m)
-      if (k >= 0 && (earliest < 0 || k < earliest)) earliest = k
-    }
-  }
-  return earliest >= 0 ? earliest : history.length
+  if (history.length < TOOL_PROCESS_WINDOW) return null
+  return { turn: history.length - TOOL_PROCESS_WINDOW, msg: 0 }
 }

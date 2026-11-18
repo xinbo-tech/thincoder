@@ -28,7 +28,7 @@ import { createAgent, runAgent, excludeSubagentTools } from "../agent.mjs"
 import { deriveReadonlyTools } from "../agent/helpers.mjs"
 import { readonlyActionTest } from "../agent/dispatch-gates.mjs"
 import { resolveChildProvider } from "./subagent.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { offloadToolResult, escapeXml } from "../agent/helpers.mjs"
 import { logEvent, errText } from "../log.mjs"
 import { deathLine } from "../abort-provenance.mjs"
@@ -196,10 +196,13 @@ export async function injectConsultResult(agent, entry) {
   const over = digestBudgetOver(agent, raw.length)
   const saved = over ? await persistOverflowReport(raw, { tag: `consult-${entry?.id ?? "session"}` }) : null
   const preview = saved ? `${label}${saved}` : await offloadToolResult(full, `consult-${entry?.id ?? "session"}`)
-  pushReal(agent, {
+  const msg = {
     role: "user",
     content: escapeXml(preview),
-  })
+  }
+  // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+  pushInject(agent, msg)
+  pushRecord(agent, msg)
 }
 
 /** Per-child settle 路由（consult 同族收齐批 · 2026-09-30 · 台账 #748）：settle 一律发

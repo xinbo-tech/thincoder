@@ -14,7 +14,7 @@
  * so recomputing the frame each paint is cheap.
  */
 import { countConvLines, renderRows } from "./render-frame.mjs"
-import { historyReading, tokenRatioOf } from "@thincoder/core/token-window.mjs"
+import { contextReading, tokenRatioOf } from "@thincoder/core/token-window.mjs"
 import { resolveWorkMode, effectiveWindow } from "@thincoder/core/config.mjs"
 import { ansi, C } from "./ansi.mjs"
 import { isTuiActive } from "./tui-lifecycle.mjs" // F-2 渲染抑制守卫（RESIZE-MOUSE-LEAK-FIX）
@@ -22,30 +22,45 @@ import { isTuiActive } from "./tui-lifecycle.mjs" // F-2 渲染抑制守卫（RE
 const MIN_RENDER_INTERVAL_MS = 16
 
 /**
- * 上下文读数缓存（CONTEXT-COMPACTION.md §6.16.4 单源）：值全部来自核 `historyReading`，本档零自算式。
- * 失效键三项 = `history.length` · `ratio` · **有效窗口**——只按长度会留陈旧读数：校准比可在长度不变时变
- * （槽样本恢复 / 口径版本切换），窗口可在切模型 ∥ 改人工声明时变，**且切档位也变**（tiny 上限——
- * `CONTEXT-COMPACTION.md` §2.1）。键取模型窗口就会在切档后继续命中旧缓存：1M 模型切进 tiny 模型窗口不变，
- * `pct` 于是沿用旧分母，「切出即解除」在状态行这一格上不成立。三项全等 ⇒ **原引用**（零重算）；
- * 否则重取核读数。为何不每帧调核：`estimateTokens` 是全史线性扫描，每帧跑一次是渲染热路径的净开销。
- * **三项覆盖不到的一类变化（登记）**：内容变而长度不变——`pruneStaleToolOutputs` 原位换掉 tool 内容
- * （`thincoder-core/context-degrade.mjs:30`-35：数组长度不变、估算骤降）与 `applySession` 整体换机读线
- * （`thincoder-core/session-lifecycle.mjs:119`：长度可与前一会话巧合相等）。这两时刻状态行沿用变化前的
- * 百分比，直到下一次追回消息使 `len` 变；闭这项需要第四个内容版本键（机制变更，不自取）。
+ * 上下文读数缓存（CONTEXT-COMPACTION.md §2.5 单源）：值全部来自核 `contextReading`（整量、实测优先），本档零自算式。
+ * 失效键六项 = `history.length`（拍平条数）· `ratio` · **有效窗口** · `_lastPromptTokens` · `_usageAt` · **`_ctxBasis` 的有无**。
+ * 前三项只按长度会留陈旧读数：校准比可在长度不变时变（槽样本恢复 / 口径版本切换），窗口可在切模型 ∥
+ * 改人工声明时变，**且切档位也变**（tiny 上限——`CONTEXT-COMPACTION.md` §2.1）。后三项是实测支的失效面：
+ * `_lastPromptTokens` 每次调用后跳变、`_usageAt` 在结构编辑重定基线时变；`_ctxBasis` 在 run 入口落地而
+ * `_lastPromptTokens` 要等首个响应，两者之间读数会从仅对话的估算跳到整量，前三项全不变 ⇒ 不刷新。
+ * 六项全等 ⇒ **原引用**（零重算）；否则重取核读数。为何不每帧调核：`estimateTokens` 是全史线性扫描，
+ * 每帧跑一次是渲染热路径的净开销。
+ * **覆盖不到的一类变化（登记）**：内容变而长度不变——`pruneStaleToolOutputs` 原位换掉 tool 内容
+ * （`thincoder-core/context-degrade.mjs` 的 `pruneStaleToolOutputs`：数组长度不变、估算骤降）与
+ * `applySession` 整体换机读线（`thincoder-core/session-lifecycle.mjs` 的装回面）。这两时刻状态行沿用变化前的
+ * 百分比，直到下一次追回消息使 `len` 变；闭这项需要内容版本键（机制变更，不自取）。
  * 首帧：`state.ctxCache` 初值 `{ len: -1, tokens: 0 }`（`tui-state.mjs`）长度恒不等 ⇒ 必落重算支，
  * 由此补齐 `ratio` / `window` / `pct`；未补齐前 `pct` = `undefined` ⇒ 状态行显示门（`ctxPct > 0`）为假，该段不显。
  */
 export function ctxCacheOf(agent, prev) {
-  const history = agent?.history ?? []
+  // 拍平条数（数 `history.length` 数到的是轮数，不是消息数）。
+  const len = flattenLen(agent?.history)
   const ratio = tokenRatioOf(agent)
   // 档位自 agent 现取（§2.3）；窗口用**有效窗口**——它是失效键的第三项（也是预算的输入）。
   const workMode = resolveWorkMode(agent?.config?.agent)
   const window = effectiveWindow(agent?.provider, workMode)
-  if (prev && prev.len === history.length && prev.ratio === ratio && prev.window === window) return prev
+  const measured = agent?._lastPromptTokens ?? null
+  const usageAt = agent?._usageAt ? `${agent._usageAt.turn}:${agent._usageAt.msg}` : null
+  const hasBasis = agent?._ctxBasis != null
+  if (prev && prev.len === len && prev.ratio === ratio && prev.window === window
+    && prev.measured === measured && prev.usageAt === usageAt && prev.hasBasis === hasBasis) return prev
   // 一次核读数出四个值（§2.5）：分母是 `limit`（用户实际可填的量），`threshold` 随读带出供告警判据用——
   // 状态行不再拿窗口当分母、也不再自造 `ctxPct >= 80` 这一档。
-  const { tokens, pct, limit, threshold } = historyReading(history, agent?.provider, ratio, workMode)
-  return { len: history.length, ratio, window, tokens, pct, limit, threshold }
+  const { tokens, pct, limit, threshold } = contextReading(agent, agent?._ctxBasis?.overhead ?? {})
+  return { len, ratio, window, measured, usageAt, hasBasis, tokens, pct, limit, threshold }
+}
+
+/** 拍平条数（缓存键用；机读线缺失时按 0）。外层元素是轮，不是消息。 */
+function flattenLen(history) {
+  if (!Array.isArray(history)) return 0
+  let n = 0
+  for (const turn of history) n += Array.isArray(turn?.messages) ? turn.messages.length : 0
+  return n
 }
 
 /**

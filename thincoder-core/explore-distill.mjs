@@ -13,6 +13,8 @@
 import { chat } from "./provider/index.mjs"
 import { buildCompressMessages } from "./compress-form.mjs"
 import { estimateTokens, rebaseMeasured } from "./token-window.mjs"
+// 拍平投影与位置换算（写面单点档）：本档只读投影、写回落在在途轮的内层。
+import { flattenHistory, flatIndexOf } from "./context-push.mjs"
 
 /** Read-only knowledge tools counted as "exploration" (execute writes files → never exploration). */
 export const EXPLORE_TOOLS = new Set([
@@ -137,16 +139,23 @@ async function distillExplorations(history, start, provider, signal, agent, dept
  * ONLY after the replacement actually lands (never on no-op/failure) — callers persist the
  * compressed session (SEND-STALL-DISTILL §2.3).
  * `extras` = 前缀面（{ systemPrompt, tools }——调用点透传、与回合请求同源 · §6.15）；缺省 ⇒ 退化面 1。
+ * 射程 = 外层最后一个轮元素的内层（`CONTEXT-COMPACTION.md` §1.1）——本轮探索只在本轮自己那一截里发生；
+ * 定稿写回也是原位改那一轮的内层数组，外层元素与其它轮一条动。
  */
 export async function summarizeRunExplorations(agent, callbacks, signal, depth = 0, extras) {
-  const before = agent.history
-  const measuredEnd = Number.isInteger(agent._usageAtLen) ? agent._usageAtLen : before.length
-  const next = await distillExplorations(before, agent._runStartHistoryLen ?? 0, agent.provider, signal, agent, depth, extras)
+  const turns = Array.isArray(agent.history) ? agent.history : []
+  const last = turns.at(-1)
+  const innerLen = Array.isArray(last?.messages) ? last.messages.length : 0
+  if (innerLen === 0) return
+  const before = flattenHistory(turns)
+  const turnStart = before.length - innerLen
+  const measuredEnd = agent._usageAt ? flatIndexOf(turns, agent._usageAt) : before.length
+  const next = await distillExplorations(before, turnStart, agent.provider, signal, agent, depth, extras)
   if (!next) return
-  agent.history = next
+  last.messages = next.slice(turnStart)
   // 基线按 §3.1 **重定，不归零**：蒸馏是「替换非删除」——被换掉的那些块与替换上来的那条注记各取
-  // `estimateTokens`，差就是这一步在实测尺上的差。剪辑后仍属旧前缀的消息按身份找回，其后的第一个下标
-  // 即新的 `_usageAtLen`（与压缩同一条重定规则）。
+  // `estimateTokens`，差就是这一步在实测尺上的差。剪辑后仍属旧前缀的消息按身份找回，其后的第一个位置
+  // 即新的 `_usageAt`（与压缩同一条重定规则）。
   const kept = new Set(next)
   const dropped = before.filter((m) => !kept.has(m))
   const note = next.find((m) => typeof m.content === "string" && m.content.startsWith("[Exploration summary]"))

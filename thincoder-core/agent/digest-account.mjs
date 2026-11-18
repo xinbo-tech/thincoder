@@ -1,7 +1,7 @@
 /**
  * agent/digest-account.mjs — 消化账务单件（AGENT-LOOP-ASYNC-POOL.md §8 · 批 digest-accounting ·
  * 台账 #930；批 digest-retry-amplify · 台账 #1850：投递恒一次——唯一例外 = 模型明写 `deferred`，
- * 见账后复位投递账、下一系统轮重投）：投递 ≠ 销账——报告不许无声消失。
+ * 见账后记一次重投欠账 `_daRedeliver`、下一系统轮投成即清欠）：投递 ≠ 销账——报告不许无声消失。
  *
  * 三角色（§8.1）：**投递**（注入但留容器——每条恒一次）/ **见账**（消化轮收尾逐条机检账目覆盖）/
  * **销账**（覆盖才离容器 + 释放 report；未覆盖计一个未签收轮，达 `DA_MISS_LIMIT` ⇒ 升级）。本档承载：
@@ -13,15 +13,16 @@
  *
  * 载体（§8.1）：`_daSession`（会话标记——挂起会话置 / 复位，`agent/suspension.mjs`）与
  * `_unsettledDigests`（升级账本——经 `async-settle.mjs` 写助手）；账目态挂条目字段
- * （`_daDelivered` / `_daMissRounds`）。**fallback 面**（无 `_daSession`——headless /
- * 直连 `runAgent`）零账目动作（不销账 / 不计未签收轮 / 不升级）：缺省条逐字沿用取尽语义（先离容后注入）；
+ * （`_daDelivered` = 内容已在历史 ∥ `_daRedeliver` = 还欠一次投递 ∥ `_daMissRounds` = 未签收轮数）。
+ * **fallback 面**（无 `_daSession`——headless / 直连 `runAgent`）零账目动作（不销账 / 不计未签收轮 /
+ * 不升级）：缺省条逐字沿用取尽语义（先离容后注入）；
  * 已投递未销账条同判据跳过且留容器（§8 出口缝② · 父侧裁定 2026-10-05）。
  *
  * 边界（§8.2）：不做处理质量机检（只保「不许无声」）；升级账本无 TTL（会话期面——
  * 中止清、idle 存续）。
  */
 import { logEvent, errText } from "../log.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { carrierField, releaseSettledEntry, appendUnsettledDigest } from "../agent-tools/async-settle.mjs"
 import { DIGEST_ACCOUNT_DOMAIN } from "./helpers.mjs"
 
@@ -39,16 +40,18 @@ export function isDigestRound(opts) {
 }
 
 /**
- * 投递门控（§9.1 单点谓词 · 批 digest-retry-amplify 收为单门）：`!_daDelivered` ∧ 本回合 = 系统轮
- * （`autoTurn`）⇒ 投（首次投递——**用户回合零投递**）；`_daDelivered` 已置 ⇒ 恒跳过（**每条只投一次**——
- * 无界重投回路退场，§9.1）。**唯一重投路径** = 见账 pass 收到显式 `deferred` 后复位投递账（§9.1 的例外，
- * 有界：仍计未签收轮、到期照旧升级）——本谓词只认 `_daDelivered`，不新增第二判据。
- * 注入抛错 ⇒ `_daDelivered` 未置 ⇒ 下一系统轮重试注入（注入失败的再试，不属投递回路）。
+ * 投递门控（§9.1 单点谓词 · 批 digest-retry-amplify 收为单门）：未投递 ∧ 本回合 = 系统轮（`autoTurn`）
+ * ⇒ 投（首次投递——**用户回合零投递**）；已投递且无欠账 ⇒ 恒跳过（**每条只投一次**——
+ * 无界重投回路退场，§9.1）。**唯一重投路径** = 见账 pass 收到显式 `deferred` 后记重投欠账 `_daRedeliver`
+ * （§9.1 的例外，有界：仍计未签收轮、到期照旧升级）。本谓词读两条事实——`_daDelivered`（内容已在历史）
+ * 与 `_daRedeliver`（还欠一次投递），互不顶替（§8.2）。
+ * 注入抛错 ⇒ `_daDelivered` 未置或欠账未清（首投失败 ∥ 重投失败各占一条）⇒ 下一系统轮重试注入
+ * （注入失败的再试，不属投递回路）。
  * 注：`autoTurn` 判据由调用方（`run-start.mjs` 会话态支）传入；回退面（非会话态支）不经本谓词。
  */
 export function shouldDeliverEntry(entry, autoTurn) {
-  if (entry?._daDelivered === true) return false
-  return autoTurn === true
+  if (autoTurn !== true) return false
+  return entry?._daDelivered !== true || entry?._daRedeliver === true
 }
 
 /** 账目要求行（§8.2）：核常量（helpers.mjs）+ 两个占位动态代换——未销账 id 清单 `<ids>` ∥
@@ -109,9 +112,9 @@ export function coversDigestId(output, id) {
  * 见账 pass（§8.3——消化轮收尾 `finalizeAgentTurn` 单点调用；调用方已判 `isDigestRound ∧
  * `_daSession` ∧ 非会话停止径）：
  * - 投递账 = pending ∩ `_daDelivered`；处置词 `digested` ⇒ 离容器（splice）+ `releaseSettledEntry`（含 report 释放）；
- * - `deferred` ⇒ `_daMissRounds += 1` + 投递账复位（`_daDelivered = false`）⇒ 下一系统轮重投（§9.1 唯一例外）；
+ * - `deferred` ⇒ `_daMissRounds += 1` + 记一次重投欠账（`_daRedeliver = true`）⇒ 下一系统轮重投（§9.1 唯一例外）；
  * - 无处置词 ∥ 缺痕（output == null——抛错 / 撞帽 / 未收口 / 整 run 零非空正文）⇒ `_daMissRounds += 1`、
- *   投递账不动 ⇒ 零重投。
+ *   投递账与欠账都不动 ⇒ 零重投。
  * 未覆盖支 < `DA_MISS_LIMIT` ⇒ 条留容器、**零投递动作**；达上限 ⇒ **升级**
  * （四步固定先后：账本 → 提醒 → 离容器 → 终局披露），与处置词无关。
  *
@@ -130,8 +133,9 @@ export async function accountDigestRound(carrier) {
     const disposition = output == null ? null : digestDisposition(output, entry.id)
     if (disposition === "digested") { covered.push(entry); continue }
     entry._daMissRounds = (entry._daMissRounds ?? 0) + 1
-    // 显式 `deferred` = §9.1 的唯一例外：投递账复位 ⇒ 下一系统轮重投；沉默 ∥ 无处置词不动账（零重投）。
-    if (disposition === "deferred") entry._daDelivered = false
+    // 显式 `deferred` = §9.1 的唯一例外：记一次重投欠账 ⇒ 下一系统轮重投；沉默 ∥ 无处置词不动账（零重投）。
+    // 投递账保持为真——它只说「内容已在历史」，起跑回退支 ∥ 退出 idle 清场 ∥ 本 pass 跳过条件都照旧读它（§8.2）。
+    if (disposition === "deferred") entry._daRedeliver = true
     if (entry._daMissRounds >= DA_MISS_LIMIT) upgraded.push(entry)
   }
   for (const entry of covered) {
@@ -152,11 +156,13 @@ export async function accountDigestRound(carrier) {
       at: Date.now(),
     })
   }
-  // ② 提醒：恰一条（机器线 + 人读线——`pushReal`）+ 恰一条留痕（字段单源 = LOGGING.md §6.2）。
+  // ② 提醒：恰一条（待发队 + 人读线——`pushInject` + `pushRecord`）+ 恰一条留痕（字段单源 = LOGGING.md §6.2）。
   // 注：`ids` 以 join 串落盘——`logEvent` 只收标量（数组字段会被静默丢弃——先例 `ev:discarded`）。
   {
     const ids = upgraded.map((entry) => String(entry.id))
-    pushReal(carrier, { role: "user", content: unsettledReminder(upgraded.length, ids) })
+    const msg = { role: "user", content: unsettledReminder(upgraded.length, ids) }
+    pushInject(carrier, msg)
+    pushRecord(carrier, msg)
     logEvent("ev:unsettled", { n: upgraded.length, ids: ids.join(", ") })
   }
   // ③ 离容器（纯结构）：至此条目定态「已升级」，不再参与判定 ⇒ 披露结构上至多一次。

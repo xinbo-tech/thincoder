@@ -22,6 +22,7 @@ import { join } from "node:path"
 import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent, runAgent } from "../../thincoder-core/agent.mjs"
+import { assembleRequestMessages } from "../../thincoder-core/context-push.mjs"
 import { _resetLogsDirForTest, _setLogsDirForTest } from "../../thincoder-core/log.mjs"
 
 // ---------- 夹具 ----------
@@ -111,10 +112,17 @@ async function session(t, script) {
   return { agent, stub, reads }
 }
 
-/** 空响应提醒条数（`completion.mjs` 注入的原文锚 = 「your last response was empty」）。 */
-const emptyReminders = (agent) => agent.history.filter(
-  (m) => typeof m.content === "string" && m.content.includes("your last response was empty"),
+/** 空响应提醒条数（`completion.mjs` 注入的原文锚 = 「your last response was empty」）。
+ *  读面 = **被测那一段真正会写进去的通道**：B 段一次性事件在回合结束时清场，事后再读 `agent.history`
+ *  或待发队都读不到（读它恒绿/恒零）。所以从桩收到的请求体里数——那正是模型看到的那几份。 */
+const emptyReminders = (stub) => stub.requests.filter(
+  (raw) => String(raw).includes("your last response was empty"),
 ).length
+
+/** 机读线上注入条数——本批的硬判据（注入一条不落 `agent.history`）。 */
+const onMachineLine = (agent) => (agent.history ?? [])
+  .flatMap((t) => (Array.isArray(t?.messages) ? t.messages : []))
+  .filter((m) => typeof m?.content === "string" && m.content.includes("your last response was empty")).length
 
 // ---------- 故事 15 三行 ----------
 
@@ -131,11 +139,13 @@ test("CLI 15-1 空 → 带正文且带工具调用 → 空 → 带正文：用�
   assert.equal(answer, "answered", "用户拿到答复，而不是 `LLM returned empty response`")
   assert.equal(s.stub.requests.length, 4, "四轮模型调用：空 · 实质（带工具） · 空 · 正文——同一 run 内")
   // 用户可见的两次正文答复：工具轮正文（"checking"）与收束正文（"answered"）
-  const assistantTexts = s.agent.history
+  // 机读线按轮嵌套：取消息在拍平视图上做（外层元素是轮）。
+  const flat = (s.agent.history ?? []).flatMap((t) => (Array.isArray(t?.messages) ? t.messages : []))
+  const assistantTexts = flat
     .filter((m) => m.role === "assistant" && typeof m.content === "string" && !m.tool_calls)
     .map((m) => m.content)
   assert.deepEqual(assistantTexts, ["answered"], "收束正文进历史")
-  const toolRound = s.agent.history.find(
+  const toolRound = flat.find(
     (m) => m.role === "assistant" && typeof m.content === "string" && m.content.includes("checking"),
   )
   assert.ok(toolRound, "工具轮正文同样落进历史——两次正文答复都到用户手里")
@@ -155,7 +165,8 @@ test("CLI 15-2 桩恒回空：第 3 次空当场抛 `LLM returned empty response
   assert.match(error.message, /LLM returned empty response/, `抛的是空响应错误，实读：${error.message}`)
   assert.equal(s.stub.requests.length, 3, "恰三次模型调用——第 3 次空当场抛（额度 MAX_EMPTY_RETRIES = 2 不动）")
   assert.deepEqual(s.reads.map((r) => r.emptyRetries), [0, 1, 2], "计数逐轮 0 → 1 → 2，第 3 次空时已到上限")
-  assert.equal(emptyReminders(s.agent), 2, "前两次空各注入一次提醒（用户在第三次才看到错误）")
+  assert.equal(emptyReminders(s.stub), 2, "前两次空各注入一次提醒（用户在第三次才看到错误）")
+  assert.equal(onMachineLine(s.agent), 0, "提醒不上机读线（B 段待发队 + 人读线）")
 })
 
 test("CLI 15-3 空 → 带工具调用 → 空 → 空 → 带正文：不抛（工具轮复位；修前第 3 次空即抛）", { timeout: 60_000 }, async (t) => {
@@ -178,5 +189,5 @@ test("CLI 15-3 空 → 带工具调用 → 空 → 空 → 带正文：不抛（
   assert.equal(s.agent._emptyRetries, 0, "收束正文轮照常清零")
   // 序列里有三次空（首空 + 工具轮之后两次空），三次都在额度内 ⇒ 各注入一次提醒。
   // 工具轮本身既不入空分支、也不递增空预算——修前它会「白挂」一次计数，使第 3 次空当场抛（提醒只到 2 条）。
-  assert.equal(emptyReminders(s.agent), 3, "三次空各注入一次提醒——工具轮不消费、也不递增空预算")
+  assert.equal(emptyReminders(s.stub), 3, "三次空各注入一次提醒——工具轮不消费、也不递增空预算")
 })

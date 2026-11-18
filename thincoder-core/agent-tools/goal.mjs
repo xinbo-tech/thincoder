@@ -1,5 +1,6 @@
 // F-CC4（CONTEXT-COMPACTION.md §6.16.5）：goal 任一状态变更 ⇒ 方向转换轻推（本档只调用；文案/去重单源 = agent-tools/context.mjs）
 import { pushContextNudge } from "./context.mjs"
+import { flattenHistory } from "../context.mjs"
 import { DESC } from "../tools/shared.mjs"
 
 /**
@@ -54,10 +55,12 @@ export const goalTool = {
 
       // Independent judge: verify the goal was actually achieved
       // Only applies when the agent is at depth 0 (not a subagent) and has history to review
-      if (ctx.depth === 0 && agent.history.length > 2) {
+      // 机读线按轮嵌套：判据与取数都在拍平视图上（外层条数是轮数，不是消息数）。
+      const flat = flattenHistory(agent.history)
+      if (ctx.depth === 0 && flat.length > 2) {
         try {
           // Extract recent activity: last 4 assistant messages (summarizing what was done)
-          const recent = agent.history.filter(m => m.role === "assistant").slice(-4)
+          const recent = flat.filter(m => m.role === "assistant").slice(-4)
           const activity = recent.map(m => (m.content ?? "").slice(0, 500)).join("\n---\n")
           const { chat } = await import("../provider/index.mjs")
           const judgeRes = await chat(agent.provider, {

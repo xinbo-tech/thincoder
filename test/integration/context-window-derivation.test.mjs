@@ -20,7 +20,7 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent, runAgent } from "../../thincoder-core/agent.mjs"
 import { policyBudget, resolveWorkMode } from "../../thincoder-core/config.mjs"
-import { historyReading, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
+import { contextReading, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
 import { ctxCacheOf } from "../../thincoder-cli/src/tui/render-loop.mjs"
 import { renderStatus } from "../../thincoder-cli/src/tui/status-line.mjs"
 import { C } from "../../thincoder-cli/src/tui/ansi.mjs"
@@ -93,9 +93,15 @@ test("CLI 16-2 把小窗口设小后，压缩线由硬上限派生、状态行�
   assert.equal(budget.limit - budget.threshold, 50_000, "两线分离：压缩线在前、红线在后")
 
   // ③ 用户手上有一段越过压缩线、仍在硬上限之内的历史（230,000 token）：状态行此刻应当告警
-  agent.history = [{ role: "user", content: ascii(230_000) }]
+  // 机读线按轮嵌套（外层每元素一轮）；本条夹具没有跑过 run ⇒ _ctxBasis 缺位、extras 空。
+  // 大段落在**保留窗之外**的轮次（保留窗 = 最后两轮）——窗内的消息按 §1.1 一条不改。
+  agent.history = [
+    { messages: [{ role: "user", content: ascii(230_000) }] },
+    { messages: [{ role: "user", content: "u2" }, { role: "assistant", content: "a2" }] },
+    { messages: [{ role: "user", content: "u3" }, { role: "assistant", content: "a3" }] },
+  ]
   const cache = ctxCacheOf(agent, null)
-  const reading = historyReading(agent.history, agent.provider, tokenRatioOf(agent), workMode)
+  const reading = contextReading(agent, {})
   assert.equal(cache.threshold, 212_144, "状态行拿得到同一条压缩线（同一次读数带出）")
   assert.ok(reading.tokens >= 212_144, `夹具前提：越过压缩线（${reading.tokens} ≥ 212144）`)
   assert.ok(reading.tokens <= 262_144, `夹具前提：仍在硬上限之内（${reading.tokens} ≤ 262144）`)
@@ -119,7 +125,7 @@ test("CLI 16-2 把小窗口设小后，压缩线由硬上限派生、状态行�
   assert.ok(sent <= budget.limit, `压后的请求落在硬上限内（${sent} ≤ ${budget.limit}）`)
 })
 
-/** 压后那一段历史按核口径的规模（实测优先；`contextUsage` 的单源读数即发送面的量）。 */
-function cacheFetchGuard(agent, workMode) {
-  return historyReading(agent.history, agent.provider, tokenRatioOf(agent), workMode).tokens
+/** 压后那一段历史按核口径的规模（实测优先；`contextReading` 的单源读数即发送面的量）。 */
+function cacheFetchGuard(agent) {
+  return contextReading(agent, agent?._ctxBasis?.overhead ?? {}).tokens
 }

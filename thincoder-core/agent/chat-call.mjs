@@ -6,6 +6,7 @@
  */
 import { chat } from "../provider/index.mjs"
 import { healImageRejection, clearImageFailStreak } from "./image-heal.mjs"
+import { assembleRequestMessages, pushInject, pushRecord } from "../context.mjs"
 
 /** 流式输出门（§2.5 #78 并入——VSC 三态门，纯函数可直驱测试）：depth 0 恒通；
  *  consult 子代理豁免（其输出进会诊面板）；其余经 `streamOutput` 显式选择进入。 */
@@ -16,7 +17,9 @@ export function streamOutputAllowed(depth, role, streamOutput = false) {
 export async function callModelTurn(agent, {
   systemPrompt, toolSchemas, streamOutput, callbacks, signal, streamRuleFired, autoTurn, depth, turn,
 }) {
-  const messages = [{ role: "system", content: systemPrompt }, ...agent.history]
+  // 请求消息的唯一构造点 = `assembleRequestMessages`（§1.1 装配线）：system → C → 对话 → A → B。
+  // 本档不再自拼一份（首送与自愈重发共用同一形）。
+  const messages = assembleRequestMessages(agent, { systemPrompt })
   let response
 
   // Auto-think: classify difficulty and set reasoning effort on turn 0; silent on failure.
@@ -60,19 +63,21 @@ export async function callModelTurn(agent, {
     // Inject into history; the outer loop recreates the controller and resumes.
     if (e.name === "AbortError" && signal?.reason?.interrupt) {
       const msg = `[User interrupt: ${signal.reason.message}]`
-      // Dedup: if already handled during tool execution (interrupt branch below),
-      // don't push a duplicate — the outer loop still recreates the controller.
-      if (agent.history.at(-1)?.content !== msg) {
-        agent.history.push({ role: "user", content: msg })
+      // 去重：工具执行中断那一支已投过同一条时不再入队。判据读待发队尾条——
+      // 注入不在 `agent.history` 上（嵌套线上 `.content` 恒 `undefined`，读它去重恒不命中）。
+      const queue = Array.isArray(agent._pendingInject) ? agent._pendingInject : []
+      if (queue.at(-1)?.content !== msg) {
+        pushInject(agent, { role: "user", content: msg })
+        pushRecord(agent, { role: "user", content: msg })
       }
     }
     // §6.26 图片拒绝自愈（判定 ∥ 剥除 ∥ 注记 ∥ 记账 = agent/image-heal.mjs 单源）：
     // 未愈 ⇒ 原错照抛（非图像错误零误伤）；已愈 ⇒ 载荷已修（历史无图 + 机读注记）单次重发。
     const { healed } = healImageRejection(agent, e)
     if (!healed) throw e
-    // 重建消息（§6.26 步 4——剥除后的 agent.history 含注记）：再发一次（非重试——同请求
+    // 重建消息（§6.26 步 4——剥除后的机读线含自愈注记）：再发一次（非重试——同请求
     // 重发对图像拒绝恒无效）；再败 ⇒ 本行抛新错（不循环、不二次剥除，历史保持已剥除态）。
-    response = await chat(agent.provider, { messages: [{ role: "system", content: systemPrompt }, ...agent.history], ...sendOpts })
+    response = await chat(agent.provider, { messages: assembleRequestMessages(agent, { systemPrompt }), ...sendOpts })
   }
   // §6.26 清零调用点（记账单源 = image-heal.mjs）：任一次成功调用清零（含自愈重发成功）
   clearImageFailStreak(agent)

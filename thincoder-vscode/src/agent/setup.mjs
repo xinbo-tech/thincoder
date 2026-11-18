@@ -25,6 +25,11 @@ import { setSlotEngDesignTokens, setSlotPlanMode } from "../extension/session-sl
 import { appendImagePointer, detectRestoredSession, applyMcpWarnings } from "./setup-reminders.mjs"
 import { memoryFor } from "../embed-config.mjs" // §2.6 表注处置（裁定①）：记忆 ∕ 索引句柄（W8 经动态 import——静态闭包零 sqlite）
 import { mergeFileRules } from "@thincoder/core/rules.mjs" // B7 3a：规则面全档核单源（端壳判据档退役）
+// 机读线两形态归一（CONTEXT-COMPACTION §1.1「槽与迁移」）：核 `applySession` 与本档共用同一实现。
+// 生效面如实：首轮 `agent.history` 还是普通字段（这一行给的是新数组），随后 `bindCarrierFace` 把访问器
+// 挂到面板载体上、载体内容来自上游 `activeLines`（已交出外层轮数组）；此后每次装配这一行经 setter
+// 就地回收，归一在载体上生效。装配面 `flattenHistory` 只认嵌套轮——不平就当场抛，不静默降级。
+import { normalizeMachineLine } from "@thincoder/core/context-push.mjs"
 import { composeTurnDomain } from "./turn-domains.mjs" // §2.5-A3：回合域文本组合单点（端 overlay）
 export { vscSubagentFace } from "./setup-tooltable.mjs" // 既有导出名零改（批 7 VSC-DEBT §3.3 缝）
 
@@ -52,17 +57,19 @@ export function buildTopLevelAgent() {
     // C — 会话级状态（单例收益本体——hydrate 槽 reconcile / destroy 重建回填）
     _tasks: [], _goal: null,
     _engDesignTokens: null, // 惰性建 Map（spawn-gate/advisor.mjs ??= 既有）
-     _pendingReminders: [], // A 复位 + restore 槽回填（resetRunState / applySlotSessionState——agent-state.mjs）
-     // 轮记录（#2395）：会话级、跨 run 存活，restore 槽回填（applySlotSessionState）；
-     // 与核 createAgent 同形——活动轮载体不跨进程恢复（异常轮不折叠）。
-     _turns: [], _turnLedger: null, _turnPending: null, _turnStartLen: null, _turnResponseEnd: null,
+     _pendingInject: [], // A 复位 + restore 槽回填（resetRunState / applySlotSessionState——agent-state.mjs）
+    // 注入三段（CONTEXT-COMPACTION §1.1）：A 固定格位 ∥ B 待发队 ∥ C 累积内容——三段都不落 `agent.history`。
+    _inject: [], _retained: [],
+    // 轮记录（#2395）：会话级、跨 run 存活，restore 槽回填（applySlotSessionState）；
+    // 与核 createAgent 同形——活动轮载体不跨进程恢复（异常轮不做跨轮清理）。
+    _turns: [], _turnLedger: null,
     // A — 回合级预算/守卫/计数器（resetRunState 每 runAgent 调用清零）
     _touchedFiles: [], _verifiedThisRun: false, _verifyPassed: undefined, _verifyRetries: 0,
     _honestReminderInjected: false, _pendingTimers: [], // _pendingTimers 例外：跨 run 存活（D-TW3——不再随 resetRunState 清）
-    _lastPromptTokens: null, _usageAtLen: null, _compressFailures: 0, _emptyRetries: 0,
+    _lastPromptTokens: null, _usageAt: null, _usageFixedBase: null, _compressFailures: 0, _emptyRetries: 0,
     _taskPushbacks: 0, _advisorRound: 0, _advisorSession: null, _lastAdvisorOutput: null,
     _calledAdvisorThisRun: false, _mutatedThisRun: false,
-    _inAutoTurn: false, _sessionSignal: null, _runStartHistoryLen: 0, _lastCompressInfo: null,
+    _inAutoTurn: false, _sessionSignal: null, _runStartAt: { turn: 0, msg: 0 }, _lastCompressInfo: null,
     _lastEngState: false, // seeded false: a resumed engineering session re-notifies on turn 1 (CLI parity)
     // B — run 绑定（hydrateRun 每轮覆盖）
     _role: null, _provider: null, _planMode: false,
@@ -261,8 +268,14 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
 
   // 双线历史（SESSION.md §6.9）：顶层 = 持久双线（opts 传入）；子代理 = 丢即弃本地线（escalate 续跑回传）；老会话/首轮：机读线由人读线播种。
   const fullHistory = depth === 0 ? (opts.fullHistory ?? (opts.fullHistory = [])) : []
+  // 机读线按轮嵌套（CONTEXT-COMPACTION §1.1）：外层每个元素是一轮 `{ messages }`，共享的仍是同一个数组对象
+  // （端侧 `bindCarrierFace` 的别名与访问器挂它）。老会话/首轮：机读线由人读线播种——包成一个轮元素。
+  // 两形态归一（嵌套 ∥ 扁平）走核的单点：上游（`extension/panel-session.mjs` 的 `activeLines`）已交出
+  // 外层轮数组，这一道仍留住——其他调用面可能直接传扁平消息数组；装配面 `flattenHistory` 只认嵌套轮，
+  // 不平就当场抛。
+  if (depth === 0) opts.history = normalizeMachineLine(opts.history ?? [{ messages: [...fullHistory] }])
   const history = depth === 0
-    ? (opts.history ?? (opts.history = [...fullHistory]))
+    ? opts.history
     // Subagents default to throwaway local history, but a caller that wants to
     // CONTINUE a turn-cap-limited child (escalate resume) passes the previous run's
     // history back in — the conversation survives across runAgent calls.

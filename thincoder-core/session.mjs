@@ -29,9 +29,10 @@ import { guardForeignSlotFile } from "./session-guard.mjs"
 import { engTokenSlotFields } from "./token-ttl.mjs"
 // §6.17.1 链二写面（估算校准样本随会话槽走）：本档只取写出值，读面在 `session-lifecycle.mjs`（applySession）。
 import { tokenSampleOf } from "./token-window.mjs"
-// 跨轮机读投影（CONTEXT-COMPACTION §1.1 ∥ SESSION §2 · 台账 #2395 ∥ #2397–#2401）：槽机读线与恢复面同一实现
-// ——同一份轮记录投影出同一条线（在途/异常段原样陪跑），再叠压缩检查点（摘要注记 + 已覆盖条数）。
-import { activeTurnRaw, machineLineForSlot, normalizeCheckpoint, slotTurns } from "./agent/turn-projection.mjs"
+// 槽键归一（轮记录 ∥ 压缩检查点）：机读线整条落槽之后，投影面只剩折叠一处（`SESSION.md` §2）。
+import { normalizeCheckpoint, slotTurns } from "./agent/turn-projection.mjs"
+// 机读线按轮嵌套：`legacyHistory` 的回退支（无 `_fullHistory`）读的是拍平视图——外层条数是轮数，不是消息数。
+import { flattenHistory } from "./context-push.mjs"
 // TUI-OOM-ROOTCAUSE 批（SESSION.md §6.14）：人读线记录存储（磁盘为准 + 内存窗口）。
 // slimForDisplay/isLegacyTransient 迁入 store 模块（§6.14 记录存储）——本文件 re-export 保持
 // 既有 import 面（session-slots.mjs 引 isLegacyTransient）。依赖方向单向：store 零项目内依赖。
@@ -66,9 +67,12 @@ import { resumeSlot as lifecycleResumeSlot } from "./session-lifecycle.mjs"
 // （legacy transient 判定 + slimForDisplay 自本区迁至 session-store.mjs——§6.14；
 //  上方 re-export 保持既有 import 面。）
 
-/** 未绑定路径的人读线全量物化（模式 F——既有语义逐字保留）。 */
+/** 未绑定路径的人读线全量物化（模式 F——既有语义逐字保留）。
+ *  人读线在（`_fullHistory`）⇒ 原样；回退那一支的机读线已按轮嵌套 ⇒ 先拍平再逐条读
+ *  （拿嵌套外层当消息数组数，数到的是轮数）。 */
 function legacyHistory(agent) {
-  return (agent._fullHistory ?? agent.history)
+  const line = Array.isArray(agent._fullHistory) ? agent._fullHistory : flattenHistory(agent.history)
+  return line
     .filter((m) => !m.transient && !isLegacyTransient(m))
     .map(slimForDisplay)
 }
@@ -118,23 +122,25 @@ function digestFromStore(fields, counters, mtimeMs) {
 export function saveSession(agent, opts = {}) {
   // _fullHistory is written at the source via pushReal — no flush needed here.
   // history        = FULL, never-compacted (human-readable; VS Code panel & CLI resume read this)
-  // contextHistory = 机读线副本（`turns` 的派生；恢复优先 `turns`，旧槽无 `turns` 时才读它）
   // Human line: transient machine injections never enter the readable record.
   // TUI-OOM-ROOTCAUSE 批（SESSION.md §6.14 追加时点）：绑定记录存储后 `history` 字段由
   // saveProjectedSlot 流式拼接段原文生成（磁盘为准——不物化全量数组）；未绑定
   // （模式 F：thincoder chat/测试/未覆盖路径）→ 既有全量物化路径逐字保留（D-SE26 模式 F 零回归）。
-  // Machine line (contextHistory)：机读线投影（SESSION.md §2 ∥ CONTEXT-COMPACTION.md §1.1）——三段按同一投影拼成：
-  // 摘要注记（`compactCheckpoint` 在场时）+ 检查点之后那些轮记录的投影 + 在途 ∨ 异常段原文，再丢弃 `transient` 标记的消息。
-  // 与 `applySession` 的重建面同一实现（保存 ∥ 恢复同尺），不在槽里重新写回完整工具过程；
-  // 任务状态串已在 `turns` 里，副本再存一份没有读者（它不可作恢复依据：恢复优先 `turns`）。
+  // Machine line (contextHistory)：机读线本身（SESSION.md §2）——保存当刻 `agent.history` 的嵌套形态，
+  // 逐元素归一（白名单只有 `messages`）：外层每个元素是一轮，内层是该轮自己的消息。
+  // 注入不在线上（机读线上只有真实对话）⇒ 不再按 `transient` 滤一遍——有标记的就是旧槽带回来的注入，
+  // 按原样装回（设计档 §1.1「槽与迁移」）。恢复面逐条装回这条线，不按 `turns` 重投影。
   const turns = Array.isArray(agent._turns) ? agent._turns : []
   // 压缩检查点（SESSION §2 表行）：内存载体 = `agent._compactCheckpoint`（`applyCompression` 产出）；
   // 归一不过（无压缩 ∥ 形态坏）⇒ `null` ⇒ **键缺**（不写 `null`、不写空对象）。
   const compactCheckpoint = normalizeCheckpoint(agent._compactCheckpoint, turns.length)
-  // 在途 ∥ 异常段（没有轮记录可依的那一段）：`transient` 标记的消息落槽前丢弃（与 `contextHistory` 同一条过滤口径）。
-  const activeRaw = activeTurnRaw(agent).filter((m) => !m?.transient && !isLegacyTransient(m))
-  const contextHistory = machineLineForSlot(turns, { checkpoint: compactCheckpoint, activeRaw })
-    .filter((m) => !m?.transient && !isLegacyTransient(m))
+  // 在途 ∥ 异常段不再单列键：它就是机读线的尾段，随 `contextHistory` 一起落槽、一起装回（SESSION.md §2）。
+  const contextHistory = (Array.isArray(agent.history) ? agent.history : []).map((turn, i) => {
+    if (!turn || typeof turn !== "object" || !Array.isArray(turn.messages)) {
+      throw new TypeError(`agent.history element ${i} is not a turn ({ messages: [...] })`)
+    }
+    return { messages: turn.messages }
+  })
   // fields = 槽 JSON 数据面（history 由投影插入——键序与既有 data 形态同序，history/contextHistory 居后）
   const fields = {
     version: 2,
@@ -152,18 +158,15 @@ export function saveSession(agent, opts = {}) {
     ...engTokenSlotFields(agent),
     goal: agent.goal ?? null,
     advisor: agent.config?.advisor ?? null,
-    pendingReminders: agent._pendingReminders ?? [],
+    pendingInject: agent._pendingInject ?? [],
     sessionStart: agent._sessionStart ?? null,
     // §6.17.1 链二写面：估算校准样本 `{key,num,den,est}`——空样本落 null（不造空对象）；
     // 只随回合尾保存走，不新增写路径、不逐样本落盘。
     estimateSample: tokenSampleOf(agent),
-    // 轮记录（SESSION §2：每项形如 `{ userRequest, finalResponse, taskState }`）——
-    // 机读线的**权威源**：恢复时 `turns` 在场即按同一投影重建（旧槽无该键 ⇒ 回退 `contextHistory`）。
+    // 轮记录（SESSION §2：每项形如 `{ userRequest, finalResponse, taskState }`）——人读回查、VSC 端恢复
+    // `_turns` 与折叠续记读它；不作机读线的恢复依据。
     ...(compactCheckpoint ? { compactCheckpoint } : {}),
     turns: slotTurns(turns),
-    // 在途 ∥ 异常段原文：单列一键，不由 `contextHistory` 与投影长度的算术差推断（那份副本经 transient 过滤，
-    // 长度不等于投影长度）；`turns` 非空时恢复面只认 `turns`，这段因此必须自己能读回（#2401）。
-    activeRaw,
   }
   // 2026-09-05 §6.10 D-4：首认领（_slot 为 null——如 /session 切换后首保存、“查看对方活槽 →
   // 保存 fork 新槽”的落盘槽跟随）写本端记录——marker = 端内最后认领者；粘性 _slot 期间

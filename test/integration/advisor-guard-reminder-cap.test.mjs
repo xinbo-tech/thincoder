@@ -13,6 +13,13 @@
  * 这段代码未经评审」；只读批次不使条数回满；子代理合入算进展（预算不复位形态下会冻死在 3 条）；诚实提醒发过之后
  * 又真的改了代码 ⇒ 该次停推再得一条（位随写序推进复位，不留「改完代码静默放行」的途径）。
  *
+ * 读数通道：机制注入不进机读线（`docs/core/design/CONTEXT-COMPACTION.md` §1.1「注入的三段」——提醒是 B 段
+ * 一次性事件，住 `agent._pendingInject`，回合收尾（`agent/run-stages.mjs` 的 `finalizeAgentTurn`）与每次工具批
+ * 收尾（`agent/post-turn.mjs` 的 `injectPostTurn`）各清场一次）⇒ 「本会话发了哪些提醒、按什么次序」读**装配出
+ * 的请求体**（假端点留档的 `body.messages`），不读 `agent.history`；「某条收尾之后有没有静默放行」读「紧接着
+ * 那一次请求里新出现的提醒」。机读线零条提醒是这两条读法成立的前提（提醒一旦回落 `agent.history`，泄漏的那几条
+ * 每次请求都在、条数差不变，读数会静默变绿），故逐例断言。
+ *
  * 驱动 = 真会话链路（`createAgent` + `runAgent`，一次 `runAgent` = CLI 里发一条消息），模型侧 = 本机假
  * OpenAI SSE 端点（先例 `test/integration/empty-response-retry.test.mjs`）——零外网、零付费端点。
  *
@@ -32,6 +39,7 @@ import { join } from "node:path"
 import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent, runAgent } from "../../thincoder-core/agent.mjs"
+import { flattenHistory } from "../../thincoder-core/context-push.mjs"
 import { mergeChildMutations } from "../../thincoder-core/agent-tools/subagent-async.mjs"
 import { _resetLogsDirForTest, _setLogsDirForTest } from "../../thincoder-core/log.mjs"
 
@@ -123,7 +131,10 @@ const providerStub = (script) => {
     req.on("data", (chunk) => { raw += chunk })
     req.on("end", () => {
       const turn = requests.length
-      requests.push(raw)
+      // 留档 = 原始报文 + 解析后的请求体：提醒不在机读线上，读它只能从装配出的请求体里读
+      let body = null
+      try { body = JSON.parse(raw) } catch { body = null }
+      requests.push({ raw, body })
       const reply = script[Math.min(turn, script.length - 1)]
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" })
       for (const chunk of sseChunks(reply, turn)) res.write(`data: ${JSON.stringify(chunk)}\n\n`)
@@ -156,14 +167,60 @@ async function session(t, script) {
   return { agent, stub }
 }
 
-// 会话历史里的三类载荷
-const pushes = (agent) => agent.history
-  .filter((m) => typeof m.content === "string" && m.content.includes(REMINDER_ANCHOR))
-  .map((m) => m.content)
-const honesties = (agent) => agent.history
-  .filter((m) => typeof m.content === "string" && m.content.includes(HONESTY_ANCHOR))
-  .map((m) => m.content)
-const reads = (agent) => agent.history.filter((m) => m.role === "tool" && m.name === "read").length
+// 读数通道 = 装配出的请求体（提醒住待发队 `agent._pendingInject`，不进机读线）。
+// 待发队有**两个**清场点（`docs/core/design/CONTEXT-COMPACTION.md` §1.1「注入的三段」）：回合收尾
+// （`agent/run-stages.mjs` 的 `finalizeAgentTurn`）与每一次工具批收尾（`agent/post-turn.mjs` 的
+// `injectPostTurn`）。窗口内它只追加、清场时整段归零，且它恒排在请求消息的末尾（装配序 A → B）——
+// 所以「本次新推了几条」= 本次请求里的条数减上一次：多了几条，新推的就是末尾那几条（按推入次序）。
+// 不按文案去重：同一轮次里的推回文案逐字相同（`round N`），用内容做集合会把第二条当成重复。
+// 重算错的方向是少算 ⇒ 下面的条数断言当场变红，不会静默变绿。
+const requestMessages = (rec) => (Array.isArray(rec?.body?.messages) ? rec.body.messages : [])
+const isAdvisorReminder = (m) => typeof m.content === "string" && m.content.includes(REMINDER_ANCHOR)
+const isHonestyReminder = (m) => typeof m.content === "string" && m.content.includes(HONESTY_ANCHOR)
+const isReminder = (m) => isAdvisorReminder(m) || isHonestyReminder(m)
+const reminderCount = (rec) => requestMessages(rec).filter(isReminder).length
+
+/** 本会话发过的提醒（推回 ∥ 诚实提醒），按首次出现在请求里的次序；`kind` 区分两类。 */
+function remediesIn(s) {
+  const out = []
+  let prev = 0
+  for (const rec of s.stub.requests) {
+    const carriers = requestMessages(rec).filter(isReminder)
+    const fresh = carriers.length >= prev ? carriers.length - prev : carriers.length
+    for (const m of carriers.slice(carriers.length - fresh)) {
+      out.push({ kind: isHonestyReminder(m) ? "honesty" : "advisor", text: m.content, role: m.role })
+    }
+    prev = carriers.length
+  }
+  return out
+}
+
+const pushes = (s) => remediesIn(s).filter((r) => r.kind === "advisor").map((r) => r.text)
+const honesties = (s) => remediesIn(s).filter((r) => r.kind === "honesty").map((r) => r.text)
+const reads = (s) => flattenHistory(s.agent.history).filter((m) => m.role === "tool" && m.name === "read").length
+
+/** 机读线上零条提醒——本档读数通道的前提（提醒一旦回落 `agent.history`，条数差读法会静默变绿）。 */
+function assertNoRemindersOnMachineLine(s) {
+  const leaked = flattenHistory(s.agent.history).filter(isReminder)
+  assert.equal(leaked.length, 0, `机读线上零条提醒（实读 ${leaked.length} 条）`)
+}
+
+/**
+ * 「该次收尾之后必须紧跟一条提醒」的读数（替代「历史里的下一项」）：
+ * 收尾回复被推入历史后，下一条提醒进待发队、随**紧接着那一次请求**发出。那一次请求与它前一次的条数一比，
+ * 多了几条就是这一轮推了几条；一条不多 = 该次收尾被静默放行。
+ * （收尾轮是零工具调用轮 ⇒ 两次请求之间没有工具批清场，条数差就是新推的量。）
+ */
+function assertReminderFollowed(s, finishText) {
+  const at = s.stub.requests.findIndex((rec) =>
+    requestMessages(rec).some((m) => m.role === "assistant" && m.content === finishText))
+  assert.ok(at >= 0, `「${finishText}」必须出现在某一次请求里（其后的请求才带得到它之后的提醒）`)
+  assert.ok(at > 0, `「${finishText}」之前必须已经有过一次请求`)
+  const before = reminderCount(s.stub.requests[at - 1])
+  const after = requestMessages(s.stub.requests[at]).filter(isReminder)
+  assert.ok(after.length > before, `「${finishText}」之后紧接着的那一次请求必须带一条新提醒，不许静默通过`)
+  assert.equal(after.at(-1)?.role, "user", `「${finishText}」之后的提醒以 user 消息进请求`)
+}
 
 /** 末条句只在第 5 条出现：前 4 条不带 `This is reminder` 字面（五条共用开头 `[System reminder: `）。
  *  出现则恰一次、恰落第 5 条；未出现时本 helper 不断言（该形态下的“无末条句”由调用方断）。 */
@@ -206,12 +263,13 @@ test("CLI 32-1 改代码后一路只读、始终不调 advisor：层 1 耗尽即
   ])
 
   const answer = await runAgent(s.agent, "改一下 probe-app.js", {})
+  assertNoRemindersOnMachineLine(s)
 
   // ① 会话正常收尾
   assert.equal(answer, "答复 E", "到顶后放行收尾，用户照常拿到答复")
 
   // ② 层 1 耗尽即停推：恰好 3 条（只读批次不改这个数）
-  const pushed = pushes(s.agent)
+  const pushed = pushes(s)
   assert.equal(pushed.length, 3, `层 1 先耗尽 ⇒ 提醒恰好 3 条（实读 ${pushed.length}）`)
   assertLastLineOnlyOnFifth(pushed)
   assert.ok(
@@ -220,15 +278,15 @@ test("CLI 32-1 改代码后一路只读、始终不调 advisor：层 1 耗尽即
   )
 
   // ③ 其后恰好 1 条诚实提醒，条数写实 3
-  const honest = honesties(s.agent)
+  const honest = honesties(s)
   assert.equal(honest.length, 1, `任一层停推后恰好一条诚实提醒（实读 ${honest.length}）`)
   assert.ok(honest[0].includes("3 advisor reminders sent. You have not had this code reviewed."), "条数写实 = 3（不是 5）")
   assert.ok(honest[0].includes("state explicitly in your reply that this code has not been reviewed"))
   assert.ok(honest[0].includes("The user needs to know it is unreviewed"))
 
   // ④ 只读批次不换来新提醒：读完 10 次，条数仍是 3 条 + 1 条诚实提醒（不是 13 条）
-  assert.equal(reads(s.agent), 10, `本会话确实读了 10 次（实读 ${reads(s.agent)}）`)
-  assert.equal(pushes(s.agent).length, 3, "读完仍 3 条——只读批次没有换来新提醒")
+  assert.equal(reads(s), 10, `本会话确实读了 10 次（实读 ${reads(s)}）`)
+  assert.equal(pushes(s).length, 3, "读完仍 3 条——只读批次没有换来新提醒")
 
   // ⑤ 周期状态收在 agent 上（续跑 / 自动回合携带面）
   assert.equal(s.agent._advisorReminders, 3)
@@ -255,10 +313,11 @@ test("CLI 32-2 中途反复成功写代码（多个进展窗口）：提醒推�
   ])
 
   const answer = await runAgent(s.agent, "改一下 probe-app.js 几遍", {})
+  assertNoRemindersOnMachineLine(s)
 
   assert.equal(answer, "答复 G", "会话正常收尾")
 
-  const pushed = pushes(s.agent)
+  const pushed = pushes(s)
   assert.equal(pushed.length, 5, `同一未评审周期内推回提醒恰 5 条（实读 ${pushed.length}）`)
   assertLastLineOnlyOnFifth(pushed)
   assert.ok(
@@ -270,7 +329,7 @@ test("CLI 32-2 中途反复成功写代码（多个进展窗口）：提醒推�
     "末条句要求回答里明说未经评审",
   )
 
-  const honest = honesties(s.agent)
+  const honest = honesties(s)
   assert.equal(honest.length, 1, `到顶后恰好一条诚实提醒（实读 ${honest.length}）`)
   assert.ok(honest[0].includes("5 advisor reminders sent. You have not had this code reviewed."), "条数写实 = 5")
   assert.ok(honest[0].includes("state explicitly in your reply that this code has not been reviewed"))
@@ -296,15 +355,16 @@ test("CLI 32-3 父侧把改代码委托给子代理（合入父侧修改追踪�
   ])
 
   const answer = await runAgent(s.agent, "把改动交给子代理做", {})
+  assertNoRemindersOnMachineLine(s)
 
   assert.equal(answer, "答复 G", "会话正常收尾")
 
-  const pushed = pushes(s.agent)
+  const pushed = pushes(s)
   assert.equal(pushed.length, 5, `合入算进展 ⇒ 提醒越过 3 条、推到上限 5 条（实读 ${pushed.length}）`)
   assertLastLineOnlyOnFifth(pushed)
   assert.ok(pushed[4].includes("This is reminder 5 of 5 — the last one"))
 
-  const honest = honesties(s.agent)
+  const honest = honesties(s)
   assert.equal(honest.length, 1, "其后恰好一条诚实提醒")
   assert.ok(honest[0].includes("5 advisor reminders sent. You have not had this code reviewed."))
   assert.ok(honest[0].includes("You have not had this code reviewed"))
@@ -339,52 +399,41 @@ test("CLI 32-4 接 32-1 形态：层 1 耗尽并已发一条诚实提醒之后�
   const s = await session(t, script)
 
   const answer = await runAgent(s.agent, "改一下 probe-app.js，再改一次", {})
+  assertNoRemindersOnMachineLine(s)
 
   // ① 会话正常收尾；两次成功写文件都真的发生过（复位由真工具批的写序推进驱动，不是手工置字段）
   assert.equal(answer, "答复 H", "到顶后放行收尾，用户照常拿到答复")
   assert.equal(
-    s.agent.history.filter((m) => m.role === "tool" && m.name === "write").length,
+    flattenHistory(s.agent.history).filter((m) => m.role === "tool" && m.name === "write").length,
     2,
     "本会话确实成功写了两次文件",
   )
 
   // ② 层 1 复位后推回续推：5 条，第 5 条带末条句（层 1 停在 3 的死锁形态下只会有 3 条）
-  const pushed = pushes(s.agent)
+  const pushed = pushes(s)
   assert.equal(pushed.length, 5, `写序推进复位层 1 ⇒ 推回续推到 5 条（实读 ${pushed.length}）`)
   assertLastLineOnlyOnFifth(pushed)
   assert.ok(pushed[4].includes("This is reminder 5 of 5 — the last one"), "第 5 条带末条句")
 
   // ③ 诚实提醒两条：位随新进展复位 ⇒ 第一次停推一条、改完代码再停推又一条，条数各自写实
-  const honest = honesties(s.agent)
+  const honest = honesties(s)
   assert.equal(honest.length, 2, `位随写序推进复位 ⇒ 诚实提醒共 2 条（实读 ${honest.length}）`)
   assert.ok(honest[0].includes("3 advisor reminders sent."), "第一条写实 3（层 1 停推时的计数）")
   assert.ok(honest[1].includes("5 advisor reminders sent."), "第二条写实 5（层 2 到顶时的计数）")
   assertHonestyText(honest[0], "第一条诚实提醒")
   assertHonestyText(honest[1], "第二条诚实提醒")
 
-  // ④ 两条诚实提醒之间无一次静默收尾：每个「收尾 X」回答的后一条历史项必须是提醒
+  // ④ 两条诚实提醒之间无一次静默收尾：每个「收尾 X」回答之后紧接着的那一次请求必须带一条新提醒
   //    （推回或诚实提醒）。任一条被放行跑，它的后面就什么也没有——下一轮不会发生。
   //    “应该发生几次收尾”按脚本派生，脚本改了断言随动。
   const finishTurns = script.filter((r) => !r.toolCalls && r.content.startsWith(FINISH_PREFIX))
-  const finishes = s.agent.history
-    .map((m, i) => ({ m, i }))
-    .filter(({ m }) => m.role === "assistant" && typeof m.content === "string" && m.content.startsWith(FINISH_PREFIX))
+  const finishes = flattenHistory(s.agent.history)
+    .filter((m) => m.role === "assistant" && typeof m.content === "string" && m.content.startsWith(FINISH_PREFIX))
   assert.equal(finishes.length, finishTurns.length, `中途收尾 ${finishTurns.length} 次（实读 ${finishes.length}）`)
-  for (const { m, i } of finishes) {
-    const next = s.agent.history[i + 1]
-    // 机制锚 = 提醒本体逐字（角色形状是内部注入细节，其次断）
-    assert.ok(
-      typeof next?.content === "string" && next.content.startsWith("[System reminder:"),
-      `「${m.content}」后面必须紧跟一条提醒，不许静默通过`,
-    )
-    assert.equal(next.role, "user", `「${m.content}」之后的提醒以 user 消息入历史`)
-  }
-  const lastPushAt = s.agent.history.findLastIndex(
-    (m) => typeof m.content === "string" && m.content.includes(REMINDER_ANCHOR),
-  )
-  const secondHonestyAt = s.agent.history.findLastIndex(
-    (m) => typeof m.content === "string" && m.content.includes(HONESTY_ANCHOR),
-  )
+  for (const m of finishes) assertReminderFollowed(s, m.content)
+  const order = remediesIn(s)
+  const lastPushAt = order.findLastIndex((r) => r.kind === "advisor")
+  const secondHonestyAt = order.findLastIndex((r) => r.kind === "honesty")
   assert.ok(secondHonestyAt > lastPushAt, "第二条诚实提醒排在最后一条推回之后")
 
   // ⑤ 周期状态：层 2 计数到顶、位已置且只读批清不掉（第 13 轮读过一次后仍为真）。
@@ -392,5 +441,5 @@ test("CLI 32-4 接 32-1 形态：层 1 耗尽并已发一条诚实提醒之后�
   //    计数若在写序点被清零，推回会越过第 6 条（`pushed.length` 先红）。
   assert.equal(s.agent._advisorReminders, 5)
   assert.equal(s.agent._advisorHonestySent, true)
-  assert.equal(reads(s.agent), 8, `本会话读了 8 次（实读 ${reads(s.agent)}）`)
+  assert.equal(reads(s), 8, `本会话读了 8 次（实读 ${reads(s)}）`)
 })

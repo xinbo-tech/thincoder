@@ -56,7 +56,7 @@ export function newSlotData(cwd, mode) {
     history: [], contextHistory: [], tasks: [], turns: [],
     ...(mode !== undefined ? { mode } : {}),
     planMode: false, goal: null, autoApprove: false, advisor: null, effort: null,
-    pendingReminders: [], sessionStart: null,
+    pendingInject: [], sessionStart: null,
     createdBy: sessionEnd(),
   }
 }

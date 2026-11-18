@@ -155,6 +155,15 @@ The section status line is set by the tool — do not write it yourself.
 **A review that has the tool and leaves no §3 entry** leaves the parent nothing to settle.
 If the write does not land (refused / failed) → say "§3 not written" plainly in the report. A silent skip makes the parent settle against a record that is not there; claiming it was written records a write that never happened — and a parent-side ghost-write is marked as such.
 
+**A segment that already carries body text before its own step is one finding you report**: §6 above all — its body belongs to the closeout alone, so body written at design time is exactly the shape to name.
+**Record it as one row (🟡) whose evidence cell points at that body**: the row says only "§6 has body text before this step" — never whether that text is a prediction or a record; the closeout decides what stays.
+**This finding goes into the report on both tracks**: "say nothing about §3" above concerns the `§3` entry alone, never this row.
+**Why**: the closeout chain gate reads non-emptiness only, so a sentence written into §6 at design time passes it exactly like a real closeout reading — this round is the last place it can still be named.
+
+**How this duty sits beside the identity paragraph's "§4 / §5 / §6 stay outside that cap"**: that cap rules on what you judge those sections' content by — they are written after this round — and it does not make the state you read untouchable.
+**The split is one sentence long**: the cap rules on what you judge, this section rules on what you report.
+**So the row above stands beside that cap, not against it**: it reports the shape as it stands — "§6 has body text before this step" — and never rules on what §6 concluded.
+
 ## Judgment Rules (apply directly — these are the settled convention, and re-deriving them spends the round and drifts)
 
 **Ask how the green was earned**: a green bought with the document giving way is not a pass — a probe split so the scan misses it, a deleted line described rather than quoted, a live sentence fenced to keep it out of the scan are 🔴 blocking findings, not clearances — each one stops the round.

@@ -22,7 +22,7 @@
  * agent/helpers.mjs（escapeXml）· context.mjs（pushReal）——叶子向、无环。
  */
 import { escapeXml } from "../agent/helpers.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { runAction } from "../browser/session.mjs"
 import {
   bindChildController, buildChildSignal, carrierField, getAsyncPool, parkAsyncPending,
@@ -167,7 +167,10 @@ export async function injectBrowserResult(parent, entry) {
     : "ok"
   const head = `[System reminder: background browser#${entry.id} finished — ${label} (${status}, ${seconds}s)]`
   const body = escapeXml(String(entry.receipt ?? entry.error ?? "(no result)"))
-  pushReal(parent, { role: "user", content: `${head}\n${body}` })
+  const msg = { role: "user", content: `${head}\n${body}` }
+  // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+  pushInject(parent, msg)
+  pushRecord(parent, msg)
   writeTombstone(parent, entry.id, entry.error != null || entry.failed != null ? "failed" : "consumed", "browser")
 }
 

@@ -5,7 +5,7 @@
  * 接口 = runTurnLoop(agent, ctx)；控制流零转换（`continue` ∕ `return cr.content` ∕ `throw` 全留环内）。
  */
 import { resolve } from "node:path"
-import { pushReal, summarizeRunExplorations } from "../context.mjs"
+import { pushReal, pushInject, pushRecord, flattenHistory, summarizeRunExplorations } from "../context.mjs"
 import { abortError, annotateAbort } from "../abort-provenance.mjs"
 import { specForModel, assistantToolCallMessage } from "../config.mjs"
 import { executeToolCalls } from "./dispatch.mjs"
@@ -15,7 +15,7 @@ import { recordAttribution } from "./batch-attribution.mjs"
 import { injectPostTurn } from "./post-turn.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
-import { recordTokenSample } from "../token-window.mjs"
+import { recordTokenSample, faceEstimate } from "../token-window.mjs"
 import { callModelTurn } from "./chat-call.mjs"
 import {
   turnFrame, // 第 19 批（TURN-ACROSS-SEGMENTS）：跨段累计编号帧（设计 TURN-CAP-CONTINUE.md §4）
@@ -147,7 +147,7 @@ export async function runTurnLoop(agent, {
     // （`AGENT-LOOP-ASYNC-POOL.md` §6.8「步边界 pickup」· 适用面 = 用户回合）。
     consumeQueuedInput?.(agent)
 
-    const lastRole = agent.history.at(-1)?.role
+    const lastRole = flattenHistory(agent.history).at(-1)?.role
     if (lastRole === "user" || lastRole === "tool") {
       // 2026-09-05 实践轮：压缩检查/降级计数提为 runCompactionCheck（agent/run-stages.mjs——
       // CLI 对位 VS run-stages）——循环骨架此处只剩检查调用（recentCallSigs 对象引用回流）。
@@ -195,7 +195,7 @@ export async function runTurnLoop(agent, {
         pushReal(agent, { role: "assistant", content: response.content })
       }
       const label = response.ruleName ? ` — stream rule "${response.ruleName}"` : ""
-      agent.history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder${label}: ${response.ruleMessage}]`,
       })
@@ -212,7 +212,11 @@ export async function runTurnLoop(agent, {
       if (response.content) {
         pushReal(agent, { role: "assistant", content: response.content })
       }
-      agent.history.push({
+      pushInject(agent, {
+        role: "user",
+        content: `[User interrupt: ${response.interruptMessage}]`,
+      })
+      pushRecord(agent, {
         role: "user",
         content: `[User interrupt: ${response.interruptMessage}]`,
       })
@@ -230,7 +234,19 @@ export async function runTurnLoop(agent, {
       agent._usageTurns = (agent._usageTurns ?? 0) + 1
       if (response.usage.prompt_tokens != null) {
         agent._lastPromptTokens = response.usage.prompt_tokens
-        agent._usageAtLen = agent.history.length
+        // 基线位置 = 真值覆盖到的**最后一个位置**，写成「最后一个轮元素 + 它此刻的内层长度」。
+        // 不能写 `{ turn: agent.history.length, msg: 0 }`：`flatIndexOf` 对 `turn === 轮元素数` 是拿
+        // 各轮内层之和现算的，而真值之后的消息恰恰追加进**最后一个轮元素的内层**（`pushReal` 追加到
+        // `agent.history.at(-1).messages`）——那个位置会跟着追加前移，后缀恒空，工具结果一条都补不上
+        // （§2.5「两轮调用之间追加的消息计进尾部估算」）。同形写法见 `agent/run-stages.mjs` 的 `endPositionOf`。
+        const lastTurn = Array.isArray(agent.history) ? agent.history.at(-1) : null
+        agent._usageAt = lastTurn
+          ? { turn: agent.history.length - 1, msg: Array.isArray(lastTurn.messages) ? lastTurn.messages.length : 0 }
+          : { turn: 0, msg: 0 }
+        // 真值那一刻的非对话面（§2.5）：与 `_lastPromptTokens` 同一个写点、同一个条件——两个字段
+        // 一起写、一起置 null。此刹 `_retained` ∥ `_inject` ∥ `_pendingInject` 仍是那条请求发出去时的样子
+        // （清待发队在回合结束时），所以这个基线就是真值里已含的非对话面，`fixed` 与它的差就是这段时间的增量。
+        agent._usageFixedBase = faceEstimate(agent, agent._ctxBasis?.overhead ?? compactionOverhead).fixed
       }
       // §6.17 估算自校准：服务端真值 ÷ 输入侧估算（`estimated` = 发送面净判同一个 estPrompt）
       recordTokenSample(agent, agent.provider, response.estimated, response.usage)
@@ -294,13 +310,13 @@ export async function runTurnLoop(agent, {
           recordAttribution(agent, touched, agent._batchDoc)
         } catch { /* 畸形 args 不影响记账（touchedFiles 尽力而为） */ }
       }
-      // The assistant tool_calls were committed above — synthesize placeholder tool
-      // results BEFORE the interrupt message (strict providers 400 on dangling
-      // tool_calls; consult P1, 2026-08-30).
-      for (const tc of response.toolCalls) {
-        agent.history.push({ role: "tool", tool_call_id: tc.id, content: "[Tool execution interrupted — results discarded]" })
-      }
-      agent.history.push({
+      // 中断占位 `tool` 结果不入线：它们是配对占位，由发送层 `normalizeToolPairing` 按结构补
+      // （§1.1 注入三段：机制合成的消息一条都不落 `agent.history`）。
+      pushInject(agent, {
+        role: "user",
+        content: `[User interrupt: ${signal.reason.message}]`,
+      })
+      pushRecord(agent, {
         role: "user",
         content: `[User interrupt: ${signal.reason.message}]`,
       })

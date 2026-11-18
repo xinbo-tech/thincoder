@@ -5,11 +5,13 @@
  * **调用期适配**（F7「循环契约位移」——核 re-export 签名异，W6 段已登记）：
  *
  *   核形：`summarizeRunExplorations(agent, callbacks, signal, depth, extras)` —— agent 载体
- *         （读 `agent.history` / `agent._runStartHistoryLen` / `agent.provider`；
- *         收缩落位 = `agent.history = next` **新数组替换**；内部置基线失效 +
+ *         （读 `agent.history` / `agent._usageAt`（基线位置 `{ turn, msg }`）/ `agent.provider`；射程 = 外层最后一个轮元素的内层；
+ *         收缩落位 = `agent.history` 的末轮内层 `last.messages = next.slice(turnStart)` 原位改；内部置基线失效 +
  *         `callbacks.onDistilled?.()`）。
- *   端形：`summarizeRunExplorations(history, runStartLen, provider, signal, agent, extras = null)` —— 调用方
+ *   端形：`summarizeRunExplorations(history, runStartAt, provider, signal, agent, extras = null)` —— 调用方
  *         **持历史数组引用**（面板/槽持久化持同一数组——数组替换会让面板引用失效）。
+ *         `runStartAt` = 本轮起点的线位置 `{ turn, msg }`（端侧 `agent._runStartAt`）——入参面留存以对齐旧实参序；
+ *         射程由核按结构现算（在途轮的内层），本端不另算一份。
  *         `extras` = 会话续写前缀面（`{ systemPrompt, tools }`——发射点透传、与回合请求同源 · 核 §6.15）；
  *         端形追加在第 6 位（核形第 5 位；`agent` 仍居第 5——旧实参序不变）；缺省 ⇒ 核退化面 1（无 system / 无 tools）。
  *
@@ -26,13 +28,13 @@ import { summarizeRunExplorations as summarizeCore } from "@thincoder/core/explo
  * End-of-run exploration distillation（端壳适配形——语义同核：机器行原位替换为一条
  * `[Exploration summary]` 注；人读行不触碰；<3 条探索结果或 LLM 失败 → null、原历史保留）。
  */
-export async function summarizeRunExplorations(history, runStartLen, provider, signal, agent = null, extras = null) {
+export async function summarizeRunExplorations(history, runStartAt, provider, signal, agent = null, extras = null) {
   const carrier = agent ?? {}
   const prevProvider = carrier.provider
   const prevHistory = carrier.history
-  const prevRunStart = carrier._runStartHistoryLen
+  const prevRunStart = carrier._runStartAt
   carrier.history = history
-  carrier._runStartHistoryLen = runStartLen ?? 0
+  carrier._runStartAt = runStartAt ?? { turn: 0, msg: 0 }
   carrier.provider = provider
   let shrank = false
   try {
@@ -42,7 +44,7 @@ export async function summarizeRunExplorations(history, runStartLen, provider, s
     return null // N3 兜底（核内已静默处理 LLM 失败——此处防适配面意外抛）
   } finally {
     carrier.provider = prevProvider
-    carrier._runStartHistoryLen = prevRunStart
+    carrier._runStartAt = prevRunStart
     if (!shrank) carrier.history = prevHistory // 未收缩 → 载体面零残留
   }
   if (!shrank) return null

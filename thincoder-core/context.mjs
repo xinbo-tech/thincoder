@@ -14,20 +14,36 @@
 import { chat } from "./provider/index.mjs"
 import { buildCompressMessages } from "./compress-form.mjs"
 import { contextUsage, estimateTokens, keepTailSize, splitHistory, NOTE_ESTIMATE, rebaseMeasured, tailBudgetTokens, tokenRatioOf } from "./token-window.mjs"
-import { COMPACTION_PREFIX, COMPACTION_PLACEHOLDER, withPlaceholderPrefix } from "./context-echo.mjs"
+import { COMPACTION_PREFIX } from "./context-echo.mjs"
+// 写面单点（机器线按轮嵌套）：压缩只做结构编辑，消息怎么进线归 `context-push.mjs`；三段回注住 A 段格位。
+import { flattenHistory, flatIndexOf, positionOf, setInject } from "./context-push.mjs"
+// 压缩后回注的工作状态块（§6.1「工作状态的找回」）：块怎么生成住 `compaction-work-state.mjs`；
+// 本档只负责「注在哪」——三段回注的唯一落点是下面的 `reinjectAfterCompaction`。
+import { workStateBlock } from "./compaction-work-state.mjs"
 import { pruneStaleToolOutputs, shrinkOversized } from "./context-degrade.mjs"
 // 固定开销越线判据的另一半（#2398）：`limit` 单源 = `policyBudget`（有效窗口——与守卫面同一个数）。
 import { policyBudget, resolveWorkMode } from "./config.mjs"
-// 覆盖条数（#2399）：按折叠身份账算——轮投影与压缩共用同一张账，不在本档另立一份判据。
+// 覆盖条数（#2399）：按切点算——一层元素全在切点之前才算覆盖，一轮被切开不记（单源 = `turn-projection.mjs`）。
 // 保留窗起点（#2431）：`splitHistory` 的必填第四参——切点一处收紧，压缩与 prune 同源受益（§1.2）。
 import { coveredTurnCount, retentionWindowStart } from "./agent/turn-projection.mjs"
+
+/**
+ * 保留窗起点 → `splitHistory` 的第四参（拍平下标）。
+ * 起点按外层轮元素位置取（`{ turn, msg }`）；取不到（轮元素不足窗宽）⇒ 传拍平条数 = 不收紧。
+ * 整数守卫在 `splitHistory` 里，本函数只做一次两向换算。
+ */
+function protectFromOf(agent, flat) {
+  const pos = retentionWindowStart(agent)
+  return pos ? flatIndexOf(agent.history, pos) : flat.length
+}
 
 export const SUMMARIZE_PROMPT = `The conversation above is our work log so far — summarize it into a compact summary for use as context in the ongoing conversation.
 Requirements:
 - Write in first person, present tense — these are "my" handover notes, continuing my own train of thought
 - Most important: preserve design decisions and their reasons — architecture choices, API contracts, naming conventions, trade-off rationale. These are the anchors the subsequent code must not deviate from
 - Distinguish COMPLETED vs IN-PROGRESS work: completed tasks get a ONE-LINE recap each (what was done, key outcome); spend the detail budget on unresolved issues, next steps, and the CURRENT task
-- The user's most recent request defines the current task — anchor on it. Earlier requests are likely already completed and only need the one-line recap; do NOT preserve them at full fidelity
+- The user's most recent request defines the current task — anchor on it. Earlier requests may already be completed and then need only the one-line recap; do NOT preserve their prose at full fidelity. A request still in flight is the exception: its detail belongs to the WORK STILL IN FLIGHT list, not to the recap
+- WORK STILL IN FLIGHT: list it as pointers, not prose — for every batch record and ledger row this conversation actually touched, the batch record's project-root-relative path / the row's \`#<row>\` plus its title, and one line each on what is left undecided or undone. List only what you have actually seen in this log: you cannot scan a directory, so never invent a path or a row number — a made-up pointer is worse than a missing one. Anything listed here is NOT completed, whatever its recap says
 - Explicitly list FILES CHANGED: every modified file path plus a one-line "why" — so post-compaction work can re-locate what was edited and where
 - Explicitly list UNRESOLVED ISSUES / TODOs: anything still open plus the next steps — so post-compaction recovery knows where to resume
 - Drop: pleasantries, repetition, fine-grained tool output details
@@ -35,11 +51,11 @@ Requirements:
 - Use bullet-point output. Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target. An oversized summary wastes window and dilutes the tail; the old unbounded-length guidance is deprecated. When over budget, trim in this order: completed recaps to one line; FILES CHANGED why-notes to bare paths; in-progress prose tightened. NEVER cut design anchors or UNRESOLVED ISSUES/TODOs — recovery depends on them.
 `
 
-// 注记 + 占位的估算（§6.17 可达性门的 `note` 项 ∥ §4 减法链的末项）住 `token-window.mjs` 的 `NOTE_ESTIMATE`——
-// 尾预算也要用它，而本档 import 那一档（反向就会成环）。两条固定文本的单源 = `context-echo.mjs`。
+// 注记的估算（§6.17 可达性门的 `note` 项 ∥ §4 减法链的末项）住 `token-window.mjs` 的 `NOTE_ESTIMATE`——
+// 尾预算也要用它，而本档 import 那一档（反向就会成环）。注记的固定文本单源 = `context-echo.mjs`；
+// 回声明占位已退场，本值不再为它留预算。
 // 残余方向：真实摘要超 1K 时本值低估 `post`（门可能放行一次压不到线下的压缩），不会反向误拦——守卫面仍抛三实数。
-// 另：`applyCompression` 压完还会追加任务表回注与 plan 提醒（`agent.tasks` / `planMode` 非空时），本值同样不含——
-// 同向低估（大任务表会话里 `post` 偏小），不会把本该压的格拦下。
+// 压完之后任务表回注、plan 提醒与工作状态块住 `_inject` 的三个格——它们不靠本值计，而在 `fixed` 里（§2.5 五项之一）。
 
 /** Task re-injection reminder prefix (after compaction, clear old versions from history first for a single source of truth) */
 const TASK_REINJECT_PREFIX = "[System reminder: your current task list after compaction:"
@@ -72,124 +88,103 @@ function anchorText(agent) {
   return lines.length > 0 ? lines.join("\n") : null
 }
 
-/** Replace middle with a note, then re-inject task/plan state (shared by LLM summary and truncation fallback) */
-function applyCompression(agent, headEnd, tailStart, note) {
-  // 在途段起点（#2397）：压缩重建整个机读数组，旧下标落在更短的数组上就是另一条消息——
-  // 先记下它指向的那条消息对象，重建后按身份找回下标（CONTEXT-COMPACTION.md §1.1）。
-  const inFlightAnchor = Number.isInteger(agent._turnStartLen) ? agent.history[agent._turnStartLen] : null
-  // 覆盖条数（#2399）：按折叠身份账算——该轮记录消息全部落在切割点之前才算覆盖（一轮被切开不记）。
-  const turnsCovered = coveredTurnCount(agent, tailStart)
+/**
+ * 压缩后三段回注的**唯一落点**（CONTEXT-COMPACTION.md §6.1「注在哪里」）：顺序写死为
+ * 「任务表 → plan 提醒 → 工作状态块」，各写 A 段自己那一格。
+ * 三个格位写即覆盖旧值——**不再扫线摘旧版本**：任务表 / plan 提示 / 工作状态块都不是线上消息（§1.1 注入三段）。
+ * `null` 或空串 ⇒ 该格清空（没有值的状态与「这一格从来没过」在装配面上同形）。
+ * 它不读盘：`workState` 是调用方给的那个值（`applyCompression` 的同名参数），与它同源。
+ * @param {object} agent
+ * @param {string|null} workState — 已生成的工作状态块；`null` = 台账面读失败 ⇒ 整块不出现
+ */
+function reinjectAfterCompaction(agent, workState) {
+  setInject(agent, "tasks", agent.tasks.length > 0
+    ? `${TASK_REINJECT_PREFIX}\n${agent.tasks.map((t) => `- [${t.status}] ${t.title}`).join("\n")}\nContinue from where you left off.]`
+    : null)
+  setInject(agent, "plan", agent.planMode
+    ? "[System reminder: plan mode is active. Explore the codebase read-only, design your solution, then call plan with action='exit' to present it for user approval.]"
+    : null)
+  setInject(agent, "work-state", workState)
+}
+
+/**
+ * 按结构切一刀（§1.1「压缩的切点」）：`from` 之前的轮元素整条移出外层，`to` 之前的消息进摘要，
+ * `(to.turn, to.msg)` 起的原文原样留下。`from.turn === to.turn` 时同一轮里切两刀（头段与尾段各留一段）。
+ * 切完为空的轮元素整条丢掉——一轮的消息全离开机读线时，它的轮元素就移出外层。
+ */
+function cutTurns(history, from, to) {
+  const out = []
+  for (let t = 0; t < history.length; t++) {
+    const messages = Array.isArray(history[t]?.messages) ? history[t].messages : []
+    let kept
+    if (t < from.turn || t > to.turn) kept = messages
+    else if (t === to.turn) kept = [...(t === from.turn ? messages.slice(0, from.msg) : []), ...messages.slice(to.msg)]
+    else if (t === from.turn) kept = messages.slice(0, from.msg)
+    else kept = []
+    if (kept.length > 0) out.push({ messages: kept })
+  }
+  return out
+}
+
+/**
+ * 摘要支与丢弃支共用的 `workState` 契约（§6.1「契约」）：必填、无默认。
+ * 默认值等于替调用方决定「这一格要不要指针」——与「压缩面一处拼装」相反；缺传当场抛并点名该参数。
+ */
+function assertWorkState(fnName, workState) {
+  if (workState !== null && typeof workState !== "string") {
+    const got = workState === undefined ? "undefined（缺传）" : Array.isArray(workState) ? "array" : typeof workState
+    throw new Error(`${fnName}：workState 必填（string | null，无默认）——压缩后回注的工作状态块由调用方给，实收 ${got}`)
+  }
+}
+
+/** Replace middle with a note, then re-inject task/plan/work-state pointers (shared by LLM summary and truncation fallback) */
+export function applyCompression(agent, headEnd, tailStart, note, workState) {
+  assertWorkState("applyCompression", workState)
+  // 切点 = `{ turn, msg }`（§1.1）：两个整数下标在函数体开头换算一次，此后只碰结构。
+  const from = positionOf(agent.history, headEnd)
+  const to = positionOf(agent.history, tailStart)
+  // 覆盖条数（#2399）：按切点算——该轮元素全在切点之前才算覆盖（一轮被切开不记）。
+  const turnsCovered = coveredTurnCount(agent, to)
+  // 结构编辑后的实测基线（§3.1「形态」）：压缩是**整段删除**——被摘要覆盖的轮元素整条移出外层，
+  // 注记写 `_compactCheckpoint`、由装配拼进 `_inject` 而不落线，所以线上不存在「中段换成注记」
+  // 的替换：被改的那一段就是整段中段，`estAfter` 取 0。位置落在被移出那一段时 `_usageAt` 落到线头。
+  const before = agent.history
+  const beforeFlat = flattenHistory(before)
+  const measuredEnd = agent._usageAt ? flatIndexOf(before, agent._usageAt) : beforeFlat.length
+  const estBefore = estimateTokens(beforeFlat.slice(headEnd, tailStart))
+  const estAfter = 0
   // _fullHistory already holds every real message (written at the source via pushReal),
   // so compaction only shrinks the machine line — nothing to preserve here.
-  // head is normally empty (KEEP_HEAD = 0) — the summary note becomes the first message,
-  // which is exactly the intent: post-compaction context anchors on the current task, not on
+  // head is normally empty (KEEP_HEAD = 0): with no dedicated head the summary covers every
+  // earlier turn, and the post-compaction context anchors on the current task, not on
   // possibly-completed earlier requests.
-  const head = agent.history.slice(0, headEnd)
-  const tail = agent.history.slice(tailStart)
-  // 结构编辑后的实测基线（§3.1）：压缩是「替换非删除」——被改的那一段 = 中段，替换后的那一段 = 注记（+ 占位）。
-  // 编辑前的数组与它被量到的长度先记下：`_usageAtLen` 要按身份重算，不能沿用旧下标。
-  const before = agent.history
-  const measuredEnd = Number.isInteger(agent._usageAtLen) ? agent._usageAtLen : before.length
-  const estBefore = estimateTokens(before.slice(headEnd, tailStart))
-  // SESSION.md §6.9: compaction-injected messages carry a ts — Date.now() at the compaction
-  // moment (the note below; and the separate "Understood" placeholder in the non-merge branch).
-  // They are machine-only (never in _fullHistory), but the machine-line timeline stays consistent
-  // for any audit use. D-CC18 exception: in the merge branch the placeholder rides inside a REAL
-  // tail message, which keeps its OWN ts — merging must not rewrite that message's time semantics
-  // (and must not backfill ts-less restored messages either, D-S3).
-  const now = Date.now()
-  // D-CC18 echo safety: an assistant WITHOUT reasoning_content directly followed by another
-  // assistant is rejected 400 by DeepSeek-family thinking mode ("The `reasoning_content` in the
-  // thinking mode must be passed back to the API." — traced from a subagent's first post-compaction
-  // request, 2026-09-16). The synthetic placeholder has no reasoning to echo, so when the tail
-  // starts with an assistant the placeholder is merged INTO that message — copy-on-write, because
-  // pushReal shares message objects with _fullHistory (never mutate in place) — instead of being
-  // emitted as a separate message.
   //
-  // Compaction REBUILDS the machine line (head + note + placeholder + tail), so the pre-compaction
-  // _runStartHistoryLen index is stale — a longer array shrank beneath it, and end-of-run exploration
-  // distillation would then silently skip or slice from the wrong offset. Reset the boundary to the
-  // first verbatim tail message: head.length + 1 in the merge branch (the placeholder rides inside
-  // the rewritten tail[0], which keeps its index), head.length + 2 otherwise (the note and the
-  // separate "Understood" placeholder sit between head and tail). Exploration before the tail was
-  // already covered by the compaction summary, so only the still-raw tail needs distilling. `head`
-  // is empty today (KEEP_HEAD = 0) — the formula stays correct if KEEP_HEAD ever grows.
-  // (shrinkOversized only truncates message bodies in place and leaves the array length unchanged,
-  // so this boundary stays valid there — no reset needed.)
-  if (tail[0]?.role === "assistant") {
-    const merged = { ...tail[0], content: withPlaceholderPrefix(tail[0].content) }
-    agent.history = [
-      ...head,
-      { role: "user", content: note, ts: now },
-      merged,
-      ...tail.slice(1),
-    ]
-    agent._runStartHistoryLen = head.length + 1
-  } else {
-    agent.history = [
-      ...head,
-      { role: "user", content: note, ts: now },
-      { role: "assistant", content: COMPACTION_PLACEHOLDER, ts: now },
-      ...tail,
-    ]
-    agent._runStartHistoryLen = head.length + 2
-  }
-  // 实测基线按 §3.1 **重定，不归零**：压缩之后恰恰是最需要准确读数的时刻，而真值要等一整次往返。
-  // `estAfter` = 替换中段的那一段（注记 + 占位，归并支里占位并进了 `tail[0]`，不进这一段）；重定本身
-  // 放在函数尾——上面的摘旧行与回注都会挪下标，身份扫描必须在数组定形之后。
-  const estAfter = estimateTokens(
-    tail[0]?.role === "assistant"
-      ? [{ role: "user", content: note }]
-      : [{ role: "user", content: note }, { role: "assistant", content: COMPACTION_PLACEHOLDER }],
-  )
-
-  // After compaction, re-inject the task list (the agent needs to know what it was doing).
-  // Single source of truth: first remove any stale re-injections from the tail, then inject the latest version —
-  // no longer embedded in the summary body (would duplicate and grow stale)
-  agent.history = agent.history.filter(
-    (m) => !(m.role === "user" && typeof m.content === "string" && m.content.startsWith(TASK_REINJECT_PREFIX))
-  )
-  if (agent.tasks.length > 0) {
-    const taskSummary = agent.tasks.map((t) => `- [${t.status}] ${t.title}`).join("\n")
-    agent.history.push({
-      role: "user",
-      content: `${TASK_REINJECT_PREFIX}\n${taskSummary}\nContinue from where you left off.]`,
-    })
-  }
-
-  // Plan mode compaction: re-inject plan mode guidance
-  if (agent.planMode) {
-    agent.history.push({
-      role: "user",
-      content: "[System reminder: plan mode is active. Explore the codebase read-only, design your solution, then call plan with action='exit' to present it for user approval.]",
-    })
-  }
-
-  // 在途段起点按消息身份重定（CONTEXT-COMPACTION.md §1.1）：找不回（那条已进摘要）⇒ 取注记与占位之后的第一条
-  // 原文（= 本轮 `_runStartHistoryLen` 的口径）。终点 `_turnResponseEnd` 在轮循环返回处才采集，压缩先于它发生，不受影响。
-  // 放在函数尾：上面的摘旧行与回注都会挪下标，重定必须在数组定形之后。
-  if (Number.isInteger(agent._turnStartLen)) {
-    const at = inFlightAnchor ? agent.history.indexOf(inFlightAnchor) : -1
-    agent._turnStartLen = at >= 0 ? at : agent._runStartHistoryLen
-  }
+  // 注记不落机读线（§1.1「注记的位置」）：它住 `_inject` 的 `note` 格，装配时落在对话之后。
+  // 合成占位（`COMPACTION_PLACEHOLDER`）随之退场——没有相邻 assistant 要它隔开了；压缩后的首个
+  // 非 system 消息因此可能是 assistant（原 tail[0] 的角色），其余三路核内无首条判定、
+  // anthropic 那一路的 R11 已有 user 占位补齐（§1.1「注记的位置」的两条依据）。
+  agent.history = cutTurns(before, from, to)
+  setInject(agent, "note", note)
+  // 三段回注（任务表 → plan 提醒 → 工作状态块）：顺序与落点在 `reinjectAfterCompaction` 一处。
+  reinjectAfterCompaction(agent, workState)
   // 压缩成果落内存载体（#2399）：槽保存取它、恢复播种取它（SESSION.md §2 ∥ CONTEXT-COMPACTION.md §6）。
   agent._compactCheckpoint = { note, turnsCovered }
-  // §3.1 基线重定（数组已定形）：中段换成注记，`measuredEnd` 之后的消息从没被量过，故只按身份找
-  // 「旧前缀最后一个还在线上的消息」，其后第一个下标就是新的 `_usageAtLen`。
+  // §3.1 基线重定（结构已定形）：中段换成注记，`measuredEnd` 之后的消息从没被量过，故只按身份找
+  // 「旧前缀最后一个还在线上的消息」，其后第一个位置就是新的 `_usageAt`。
   rebaseMeasured(agent, estBefore, estAfter, { before, measuredEnd })
 }
 
 /**
  * 可达性门（CONTEXT-COMPACTION.md §6.17「压缩触发判据（可达性门）」）：压完之后 `total` 能不能落到阈值之下。
- * `post` 按 `applyCompression` 实际留下的形态估——head（KEEP_HEAD = 0 ⇒ 恒空）+ 注记 + 占位 + tail；`middle` = 本次会摘掉的
- * 那段（与本次压缩同一次 `splitHistory` 产出）。压缩后 `_lastPromptTokens` 失效 ⇒ 只有估算支可比，故走 estimated 支并乘同一
- * `_tokRatio`（与 `contextUsage` 的估算支同尺）。
- * 为什么要有它：`system + tools` 是固定开销、压不掉，把它算进判据左侧会让「固定开销本身逼近阈值」的会话反复触发压缩却压不出
- * 任何东西——每触发一次白付一次摘要请求（台账 `#1833`）。
+ * `post` 按 §2.5 的同一个测度估：对话面只留 tail、非对话面是 `fixed − note` 加注记预留额。`middle` = 本次会摘掉的
+ * 那段（与本次压缩同一次 `splitHistory` 产出）。压缩后 `_lastPromptTokens` 失效 ⇒ 只有估算支可比，故走 estimated 支
+ * 并乘同一 `_tokRatio`（与 `contextUsage` 的估算支同尺）。
+ * 为什么要有它：非对话面是固定开销、压不掉，把它算进判据左侧会让「固定开销本身逼近阈值」的会话反复触发压缩却
+ * 压不出任何东西——每触发一次白付一次摘要请求（台账 `#1833`）。
  */
 function postCompactionTotal(agent, usage, middle) {
-  const ratio = agent?._tokRatio ?? 1
-  return Math.round((usage.history - estimateTokens(middle) + NOTE_ESTIMATE + usage.overhead) * ratio)
+  const ratio = tokenRatioOf(agent)
+  return Math.round((usage.history - estimateTokens(middle) + NOTE_ESTIMATE + (usage.fixed - usage.note)) * ratio)
 }
 
 /**
@@ -207,8 +202,8 @@ function postCompactionTotal(agent, usage, middle) {
  * ```
  *
  * `force` 面也 prune，但不因 prune 就早退，也不因 ④ 就停：`/compact` 与越窗自愈要的是一次真实的压缩动作，
- * prune 只让中段变小、摘要请求更省。第 ③ 步的射程：合格集非空的只有 §7.2 列的那两类状态（尚无一条轮记录带
- * `toolProcess` ∥ 由 `history` 播种的旧槽）；其余状态下 `tool` 消息全在保留窗内、因而全在保护尾里，prune 返回
+ * prune 只让中段变小、摘要请求更省。第 ③ 步的射程：合格集非空的只有 §7.2 列的那三类状态（已登记轮不足窗宽∥
+ * 本批之前的旧槽——消息上没有 `turn` ∥ 窗内那几轮在线上一条不剩）；其余状态下 `tool` 消息全在保留窗内、因而全在保护尾里，prune 返回
  * 0 条——③ 是一步 no-op，常见路径的成本落在 ⑤。
  *
  * 返回是否发生了压缩（摘要成功 ∥ 弃真的发生）。摘要失败一次就走到丢弃，不等连续失败——「一次网络抖动换一个
@@ -223,7 +218,9 @@ function postCompactionTotal(agent, usage, middle) {
  *   可达性门的 `post > threshold`），其余全同（同切分 / 同尾部预算 / 同摘要链 / 同回注 / 同基线重定）；
  *   `focus` 追加在摘要指令尾段。
  */
-export async function compressIfNeeded(agent, threshold, callbacks, extras = {}, signal) {
+export async function compressIfNeeded(agent, threshold, callbacks, extras, signal) {
+  // `extras` 必填、无缺省（§2.3 的同一纪律）：本函数的每一次读数与每一条门都按 `fixed` 算，
+  // 缺这一段即 system ∥ tools 两段记 0——读数偏低而看起来正常。缺参在 `contextUsage` 那里抛出并点名。
   // 档位 = 本 run 的策略输入（§2.3 握有 agent 的面自取）：守卫、尾预算、固定开销判据全从它派生有效窗口。
   const workMode = resolveWorkMode(agent.config?.agent)
   const ratio = tokenRatioOf(agent)
@@ -240,19 +237,25 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras = {},
   if (!extras.force && usage.total <= threshold) return false
   const tokens = usage.total
 
-  const keepTail = keepTailSize(agent.provider, agent.history.length, workMode)
-  const split = splitHistory(agent.history, keepTail, tailBudgetTokens(agent.provider, workMode, usage.overhead, ratio), retentionWindowStart(agent))
+  // 切点在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），保护尾由位置换算一次（§1.2）。
+  const flat = flattenHistory(agent.history)
+  const keepTail = keepTailSize(agent.provider, flat.length, workMode)
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.note, ratio), protectFromOf(agent, flat))
   if (!split) {
     // History is too short (≤KEEP_HEAD+keepTail+1 messages) to find a middle section, but tokens exceed threshold — typically a single giant message
     // (large paste / huge injection). When summarization has no room, degrade to deterministic shrinking to ensure context always reduces
     return shrinkOversized(agent)
   }
 
-  const middle = agent.history.slice(split.headEnd, split.tailStart)
+  const middle = flat.slice(split.headEnd, split.tailStart)
   // 可达性门（§6.17）：压完落不到线下 ⇒ 不压——不为一次没有净减的摘要白付请求。`force` 全文豁免（模型主动压缩 ∥
   // 守卫强压：模型判定优先于阈值，压后仍超由守卫面抛三实数）。到不了线下的格仍由守卫 `enforceContextFit` 兜住。
   // 判据的输入是 prune 之后的 `usage` 与 prune 之后的 `middle`（同一次 `splitHistory` 产出），判据本身零改。
   if (!extras.force && postCompactionTotal(agent, usage, middle) > threshold) return false
+
+  // 工作状态块（§6.1「消费者表」）：计算点绑在可达性门之后、摘要请求之前——没压缩的回合零 I/O，
+  // 一次压缩只读一次盘、开一次库。第 ⑥ 步转 `compressFallback` 复用这个值，不重读；它不抛（降级给 `null`）。
+  const workState = await workStateBlock({ cwd: agent.cwd, boundary: agent.cwd })
 
   // Compression request form v2/v3 (§6.14 / D-CC20): continuation — same system + same tools declaration (the turn's own
   // array) + the middle's verbatim messages + one tail instruction. 首现即复用回合所建前缀 ⟺ 带 tools 声明（无 tool_choice）
@@ -267,9 +270,9 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras = {},
   // the lifecycle is surfaced, never the summary body. N = the number of history messages being summarized.
   callbacks?.onCompressStart?.({ messages: middle.length })
   const startedAt = performance.now()
-  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（`SUMMARIZE_PROMPT` 文本零改，
-  // 只追加焦点块；无 focus ⇒ 请求体逐字节同修前——compress-form.test.mjs 零回归）。
-  const messages = buildCompressMessages(agent.history, split.tailStart, extras?.systemPrompt, SUMMARIZE_PROMPT)
+  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（`SUMMARIZE_PROMPT` 除 §6.1「摘要指令的改法」
+  // 那两处外文本零改，焦点块只追加在指令末条；无 focus ⇒ 请求体逐字节同修前——compress-form.test.mjs 零回归）。
+  const messages = buildCompressMessages(flat, split.tailStart, extras?.systemPrompt, SUMMARIZE_PROMPT)
   if (extras.focus) {
     const last = messages.at(-1)
     messages[messages.length - 1] = { ...last, content: last.content + focusBlock(String(extras.focus), anchorText(agent)) }
@@ -294,7 +297,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras = {},
     // Blank-summary guard (§6.14 退化面 3): a blank summary would land in applyCompression as
     // "middle dropped + empty note" and still count as success — treat it as this call failing.
     if (!summary.content?.trim()) throw new Error("compaction summary is empty")
-    applyCompression(agent, split.headEnd, split.tailStart, COMPACTION_PREFIX + summary.content)
+    applyCompression(agent, split.headEnd, split.tailStart, COMPACTION_PREFIX + summary.content, workState)
     // Completion info for the compression panel (D-C2): tokens freed = the pre-compression prompt
     // estimate (`tokens` — the value that tripped the threshold, incl. system/tools overhead on the
     // pure-estimation path) minus the post-compression estimate on the SAME basis (`contextUsage`
@@ -315,7 +318,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras = {},
   // ⑥ 摘要失败，或压后仍在线上一档之上 ⇒ 丢弃（零网络、确定性），再重测。
   const after = contextUsage(agent, extras)
   if (!summarized || after.total > threshold) {
-    if (compressFallback(agent)) return true
+    if (compressFallback(agent, workState)) return true
     // 没有中段可丢：无摘要产物，把摘要那个错交回调用点（既有失败链记一行回执）。
     if (summaryError) throw summaryError
   }
@@ -328,17 +331,21 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras = {},
  * 丢弃要报量（§5.1）：`discardedMessages` = 被丢弃的消息条数；`discardedTurns` = 其中全部记录消息都落在
  * 该区间的轮次数（与 §6 的覆盖账同一本）；`tailMessages` = 留下的尾部条数——只报留下的条数，读的人推不出丢了什么。
  */
-export function compressFallback(agent) {
+export function compressFallback(agent, workState) {
+  assertWorkState("compressFallback", workState)
   const workMode = resolveWorkMode(agent.config?.agent)
   const ratio = tokenRatioOf(agent)
-  const overhead = contextUsage(agent).overhead
-  const keepTail = keepTailSize(agent.provider, agent.history.length, workMode)
-  const split = splitHistory(agent.history, keepTail, tailBudgetTokens(agent.provider, workMode, overhead, ratio), retentionWindowStart(agent))
+  // 非对话面底数 = `fixed − note`（§2.3 表 ∥ §4）：注记格那一份先减掉、尾预算再按预留额加回来。
+  // 本函数没有 extras 形参（调用点只有同档的 `compressIfNeeded`），非对话面就取本回合暂存那一份。
+  const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
+  const flat = flattenHistory(agent.history)
+  const keepTail = keepTailSize(agent.provider, flat.length, workMode)
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.note, ratio), protectFromOf(agent, flat))
   if (!split) return false
-  const tailMessages = agent.history.length - split.tailStart
+  const tailMessages = flat.length - split.tailStart
   const discardedMessages = split.tailStart - split.headEnd
-  const discardedTurns = coveredTurnCount(agent, split.tailStart)
-  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_NOTE)
+  const discardedTurns = coveredTurnCount(agent, positionOf(agent.history, split.tailStart))
+  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_NOTE, workState)
   // Fallback completion info (D-C2): mode marks the deterministic-discard path — the panel shows the
   // degradation note on the same callback, distinguished by `mode === "fallback"` alone.
   agent._lastCompressInfo = { mode: "fallback", discardedMessages, discardedTurns, tailMessages }
@@ -348,7 +355,11 @@ export function compressFallback(agent) {
 // ─── 迁出面（import 面保持：TUI / verify-compress / VSC 对拍经本档取——先例 = 下方 explore-distill 再导出）──
 export { estimateTokens }
 // ─── 拆分转口（2026-10-01 拆分批 · #755 ∥ #786）：写缝 ∥ 回声 ∥ 降级三面外提——消费面 / 单元测试档 import 面零改 ───
-export { pushReal, pushRecord } from "./context-push.mjs"
+// 机读线按轮嵌套（2026-11-17）：写面与装配面的全部入口经本档转出，调用方不必另记一道路径。
+export {
+  beginTurn, pushReal, pushInject, setInject, retain, pushRecord,
+  flattenHistory, assembleRequestMessages, flatIndexOf, positionOf, INJECT_SLOTS,
+} from "./context-push.mjs"
 export { isAssistantEchoPair, mergeAdjacentAssistantEchoes } from "./context-echo.mjs"
 export { pruneStaleToolOutputs } from "./context-degrade.mjs"
 // ─── End-of-run exploration distillation（2026-09-05 module-split：524 > 500 硬限——verbatim

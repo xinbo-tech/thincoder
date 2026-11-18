@@ -4,8 +4,10 @@
  * 迁出三族（语义零改——原档越限在即，本批按 §6.16.8 拆出）：① 计量面（IMAGE_TOKEN_ESTIMATE + `estimateTokens`）；
  * ② 尾族（KEEP_HEAD 头注 + SUMMARY_TOKEN_ESTIMATE / TAIL_FLOOR_MESSAGES + `keepTailSize` + `tailBudgetTokens`）；
  * ③ 切分与配对修复族（`splitHistory` + `repairedTailStart` + `tightenTailByBudget`）。
- * 新增族：`contextUsage`（与 `compressIfNeeded` 的 token 判定**同一函数**）· `historyReading` / `historyPercent`（状态行
- * 百分比——与 CLI ∥ VSC **同源**：一个实现点，端侧零自算式，消费面全是本档的投影）·
+ * 新增族：`faceEstimate`（非对话面五项与对话面的**唯一**估算点，§2.5）· `contextUsage`（整量：装配面六段，
+ * 与 `compressIfNeeded` 的 token 判定**同一函数**）· `contextReading`（整量读数单点：状态行 ∥ stats ∥ Desktop ∥
+ * VSC 四个有 agent 的面全读它）· `historyReading` / `historyPercent`（仅对话那一段的估算，
+ * 消费面只剩打开态与无 agent 转口）· `overheadSegments`（非对话面五项的分段读法，越线报文两处共用）·
  * `collectStaleToolOutputs`（陈旧工具输出合格集）+ 门槛常量 `PRUNE_MIN_TOKENS`（**与合格集同住本档** ⇒ 消费方单向取用、零回指）·
  * `rebaseMeasured`（结构编辑后的实测基线重定，§3.1）。
  * 窗口面（2026-11-14 · tiny 档上限批）：本档一切窗口读数取**有效窗口** `effectiveWindow`（`window-policy.mjs` §2.1），
@@ -17,11 +19,14 @@
  * 尾预算面（2026-11-15 · window-reserve-and-baseline 批）：`tailBudgetTokens` 由窗口比例改为**可用容量减法链**（§4）——
  * 尾的宽度从压缩线倒推，不取窗口的比例。
  * 依赖面 = `provider/rate.mjs`（`estimateText` / `ESTIMATOR_VERSION`）+ `config.mjs`（`resolveWorkMode` ∥ 有效窗口 ∥
- * 预算族转口）+ `context-echo.mjs`（压缩注记那对固定文本，`NOTE_ESTIMATE` 量它）——**零 import 环**。
+ * 预算族转口）+ `context-echo.mjs`（压缩注记的固定文本，`NOTE_ESTIMATE` 量它）+ `context-push.mjs`（拍平投影与
+ * 位置换算两向）——`context-push.mjs` 不回头 import 本档，**零 import 环**。
  */
 import { estimateText, ESTIMATOR_VERSION } from "./provider/rate.mjs"
 import { resolveWorkMode, effectiveWindow, resolveCompactThreshold, policyBudget } from "./config.mjs"
-import { COMPACTION_PREFIX, COMPACTION_PLACEHOLDER } from "./context-echo.mjs"
+import { COMPACTION_PREFIX } from "./context-echo.mjs"
+// 拍平投影与位置换算（两向同住一档）——本档的读数、切点与基线重定都在拍平视图上算，位置只在结构上取。
+import { flattenHistory, flatIndexOf, positionOf, INJECT_SLOTS } from "./context-push.mjs"
 
 const IMAGE_TOKEN_ESTIMATE = 2000 // rough estimate for image content tokens (CLI legacy 256 underestimated real image costs, delaying compaction)
 
@@ -54,12 +59,12 @@ const KEEP_HEAD = 0 // No dedicated head: earliest messages may be a COMPLETED e
 export const SUMMARY_TOKEN_ESTIMATE = 1000 // §6.9: summary output target ~1K tokens — §6.17 可达性门的 `note` 项同取本常量
 const TAIL_FLOOR_MESSAGES = 10 // §6.4④ D-T2: the tail keeps ≥10 verbatim messages — floor beats budget
 
-/** 注记 + 占位的估算（§4 减法链的末项，也是 §6.17 可达性门的 `note` 项）：摘要正文取
- *  `SUMMARY_TOKEN_ESTIMATE`（§6.9 的 ~1K 目标），注记前缀与占位句按 §6.3 估算式——
- *  零新常数、零新算式。两个固定文本的单源 = `context-echo.mjs`。 */
+/** 注记的估算（§4 减法链的末项，也是 §6.17 可达性门的 `note` 项）：摘要正文取
+ *  `SUMMARY_TOKEN_ESTIMATE`（§6.9 的 ~1K 目标），注记前缀按 §6.3 估算式——零新常数、零新算式。
+ *  压缩回声明占位（`COMPACTION_PLACEHOLDER`）已退场（设计档 §1.1「注记的位置」）：它没有别的读者，
+ *  留着就是给一条不存在的消息留预算。注记的固定文本单源 = `context-echo.mjs`。 */
 export const NOTE_ESTIMATE = SUMMARY_TOKEN_ESTIMATE + estimateTokens([
   { role: "user", content: COMPACTION_PREFIX },
-  { role: "assistant", content: COMPACTION_PLACEHOLDER },
 ])
 
 /** 必填数值参数（§2.3 缺参即拒）：无缺省，非法值在入口拒绝并点名参数。
@@ -191,37 +196,151 @@ function tightenTailByBudget(history, start, floorStart, budgetTokens) {
 }
 
 /**
- * 上下文用量单源（§6.16.4「取自哪里」）——与 `compressIfNeeded` 的 token 判定**同一函数**：实测优先 =
- * `_lastPromptTokens + 增量(history.slice(_usageAtLen))`；无实测 = `estimateTokens(history) + system + tools`（固定开销面经 extras 随带）。
- * `threshold` = 该回合检查所用值（`agent._ctxBasis.threshold`——核 `agent.mjs` / VSC `checkAndCompact` 各一处暂存）；缺省回退 `resolveCompactThreshold`（退化面①）。
- * `window` = **有效窗口** `effectiveWindow(agent.provider, 当前档)`（§2.1）——tiny 档下它就不是模型窗口了，
- * 而这个值就是 stats 首行百分比 ∥ `Segments` 行的分母；模式自 `agent.config` 现取（agent 在场，不靠参数透传）。
- * `fixedFloor` = 固定开销按当前估算比缩放（与 `total` 的估算支同一把尺）——固定开销单独越过 `limit` 的判据面
- * （`CONTEXT-COMPACTION.md` §5），两处消费：`enforceContextFit` 抛 typed error ∥ `compressIfNeeded` 的 `force` 支 no-op。
- * @returns {{basis:"measured"|"estimated", total, history, system, tools, overhead, fixedFloor, threshold, window}}
+ * 基线位置 → 拍平下标（实测支的后缀起点）。位置不成立（结构编辑漏了重定 §3.1）⇒ 取线尾，
+ * 与「基线为 null」同形：宁可少算后缀，也不把已计进真值的那一段再加一遍。
  */
-export function contextUsage(agent, extras = {}) {
-  const history = Array.isArray(agent?.history) ? agent.history : []
+function usageBaselineIndex(agent, flat) {
+  const pos = agent?._usageAt
+  if (!pos || typeof pos !== "object") return flat.length
+  try {
+    return flatIndexOf(agent.history, pos)
+  } catch {
+    return flat.length
+  }
+}
+
+/**
+ * 真值那一刻的非对话面估算（`_usageFixedBase`）的读侧唯一一处。
+ * 它与 `_lastPromptTokens` 同一个写点（`agent/turn-loop.mjs` 写真值的那一支）、同一批置 null 点；
+ * measured 支下缺它只可能是那个写点漏了，此时抛出并点名——不拿 0 顶上：拿 0 会把整个非对话面
+ * 再加一遍，正是 §2.5 要消灭的重复计数。
+ */
+function usageFixedBaseOf(agent) {
+  const base = agent?._usageFixedBase
+  if (!Number.isFinite(base)) {
+    throw new Error("contextUsage: `_usageFixedBase` is missing while `_lastPromptTokens` is set — both are written at the same point (agent/turn-loop.mjs), and every null point clears both")
+  }
+  return base
+}
+
+/**
+ * 装配面六段里非对话面五项与对话面的**唯一**估算点（`CONTEXT-COMPACTION.md` §2.5）——
+ * 读数（`contextUsage`）与真值基线（`_usageFixedBase`）都从它取，不各自累加：
+ *
+ * ```text
+ * system  = extras.systemPrompt 的估算          retained = agent._retained 各条目 message 的估算
+ * tools   = extras.tools 的估算                 inject   = agent._inject 十二格全部内容（note 在它里面）
+ * pending = agent._pendingInject 的估算         fixed    = system + tools + retained + inject + pending
+ * history = 拍平线（对话面）的估算
+ * ```
+ *
+ * 四段（`retained` ∥ `inject` ∥ `pending` ∥ `history`）由本函数自己从 agent 读，不经 extras；`extras` 必填、
+ * 无缺省——忘传即少算系统提示词与工具声明两段，读数偏低而看起来完全正常（与 §2.3 同一条纪律）。
+ * `note` 是 `inject` 里注记那一格：压缩链先减掉它、再按 `NOTE_ESTIMATE` 加回预留额，同一份不算两遍（§4 ∥ §5）。
+ */
+export function faceEstimate(agent, extras) {
+  if (extras === undefined) {
+    throw new Error("faceEstimate: `extras` is required (no default) — pass agent?._ctxBasis?.overhead ?? {}")
+  }
   const system = extras.systemPrompt ? estimateText(extras.systemPrompt) : 0
   const tools = extras.tools ? estimateText(JSON.stringify(extras.tools)) : 0
-  const overhead = system + tools
-  const historyTokens = estimateTokens(history)
-  const measured = agent?._lastPromptTokens != null
+  const retained = estimateTokens(
+    (Array.isArray(agent?._retained) ? agent._retained : []).map((e) => e?.message).filter(Boolean),
+  )
+  const slots = Array.isArray(agent?._inject) ? agent._inject : []
+  const inject = estimateTokens(slots.filter(Boolean))
+  const noteSlot = slots[INJECT_SLOTS.indexOf("note")]
+  const note = noteSlot ? estimateTokens([noteSlot]) : 0
+  const pending = estimateTokens((Array.isArray(agent?._pendingInject) ? agent._pendingInject : []).filter(Boolean))
+  const history = estimateTokens(flattenHistory(Array.isArray(agent?.history) ? agent.history : []))
+  return {
+    system,
+    tools,
+    retained,
+    inject,
+    note,
+    pending,
+    fixed: system + tools + retained + inject + pending,
+    history,
+  }
+}
+
+/**
+ * 非对话面五项的分段读法（`CONTEXT-COMPACTION.md` §2.5 的次序）：越线报文两处共用——发送前守卫的 typed error
+ * （`provider/errors.mjs`）与 `context compact` 的 no-op 回执（`agent-tools/context.mjs`）。
+ * 五项的名字就是各自那一格的名字；`fixed` 是它们的和，不是第六段。字段缺了不补 0——报文里会印出
+ * `undefined`，比一个看起来正常的 0 更容易被发现。
+ */
+export function overheadSegments(usage) {
+  return [
+    ["systemPrompt", usage?.system],
+    ["tools", usage?.tools],
+    ["_retained", usage?.retained],
+    ["_inject", usage?.inject],
+    ["_pendingInject", usage?.pending],
+  ]
+}
+
+/**
+ * 上下文用量单源（§2.5「显示与判定同基准」）——与 `compressIfNeeded` 的 token 判定**同一函数**：
+ *
+ * ```text
+ * 实测支 total = _lastPromptTokens
+ *              + round(estimateTokens(_usageAt 之后的拍平线) × ratio)
+ *              + round((fixed − _usageFixedBase) × ratio)
+ * 估算支 total = round((fixed + history) × ratio)
+ * fixedFloor   = round(((fixed − note) + NOTE_ESTIMATE) × ratio)
+ * ```
+ *
+ * 整量 = 本回合请求的装配面（`faceEstimate` 的六段），与 `assembleRequestMessages` 拼出的那一条同面。
+ * 实测支的第二项补对话增量、第三项补非对话增量：注记落 `_inject.note`、待发队进条目、编辑器上下文刷新，
+ * 改的都只是非对话面，不补就是读数比真实请求小一个量级；反过来无条件把 `fixed` 加上去，会把已含在真值里
+ * 的那一份算第二遍（常驻注记接近一倍）。差可正可负。
+ * `fixedFloor` = 压掉全部对话后 `total` 的下界：压后非对话面 = `(fixed − note) + NOTE_ESTIMATE`，换成估算尺
+ * 即上式。§5.1 的 ②⑤⑦ 三道门、§4 的尾预算与 §5 的 `post` 都读这一个测度（定义只在 §2.5）。
+ * 注记按预留额计、不跟量到的 `note` 走：注记格在「本会话还没压过」时为空、压过之后非空（重开一个压过的
+ * 会话时由槽里的检查点补回），两种状态都要为同一条注记留出同一份空间。
+ * 机读线按轮嵌套：一切计量在拍平视图上算（外层条数是轮数，不是消息数）；基线位置是 `{ turn, msg }`。
+ * `threshold` = 该回合判定所用值（`agent._ctxBasis.threshold`——核 `agent.mjs` / VSC `checkAndCompact` 各一处暂存）；
+ * 缺省回退 `resolveCompactThreshold`（退化面①）。
+ * `window` = **有效窗口** `effectiveWindow(agent.provider, 当前档)`（§2.1）——tiny 档下它就不是模型窗口了，
+ * 而这个值就是 stats 首行百分比的分母；模式自 `agent.config` 现取（agent 在场，不靠参数透传）。
+ * `overhead` = `system + tools`（`fixed` 的子集，模型与参数预判面读它）；压缩链读 `fixed − note`，不读它。
+ * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, note, pending, fixed, overhead, fixedFloor, threshold, window}}
+ */
+export function contextUsage(agent, extras) {
+  if (extras === undefined) {
+    throw new Error("contextUsage: `extras` is required (no default) — pass agent?._ctxBasis?.overhead ?? {}")
+  }
+  const face = faceEstimate(agent, extras)
   // §6.3 / §6.17 估算自校准：估算值乘 `_tokRatio`；`_lastPromptTokens` 是服务端真值，不乘。
   const ratio = tokenRatioOf(agent) // 取比单源（同下 `historyReading` 的第三参来源）
   // 档位只从 agent 现取（握有 agent 的面自己取模式，§2.3）——不存窗口位，不添第二个来源。
   const workMode = resolveWorkMode(agent?.config?.agent)
+  const measured = agent?._lastPromptTokens != null
+  let total
+  if (measured) {
+    const flat = flattenHistory(Array.isArray(agent?.history) ? agent.history : [])
+    const suffix = estimateTokens(flat.slice(usageBaselineIndex(agent, flat)))
+    total = agent._lastPromptTokens
+      + Math.round(suffix * ratio)
+      + Math.round((face.fixed - usageFixedBaseOf(agent)) * ratio)
+  } else {
+    total = Math.round((face.fixed + face.history) * ratio)
+  }
   return {
     basis: measured ? "measured" : "estimated",
-    total: measured
-      ? agent._lastPromptTokens + Math.round(estimateTokens(history.slice(agent._usageAtLen ?? history.length)) * ratio)
-      : Math.round((historyTokens + overhead) * ratio),
-    history: historyTokens,
-    system,
-    tools,
-    overhead,
-    // 固定开销单独越线的判据值（§5）：与估算支同尺——压掉全部 history 后 total 只能落到这个量级。
-    fixedFloor: Math.round(overhead * ratio),
+    total,
+    history: face.history,
+    system: face.system,
+    tools: face.tools,
+    retained: face.retained,
+    inject: face.inject,
+    note: face.note,
+    pending: face.pending,
+    fixed: face.fixed,
+    overhead: face.system + face.tools,
+    fixedFloor: Math.round(((face.fixed - face.note) + NOTE_ESTIMATE) * ratio),
     threshold: agent?._ctxBasis?.threshold
       ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider, workMode).value,
     window: effectiveWindow(agent?.provider, workMode),
@@ -293,11 +412,13 @@ function validSample(sample, provider) {
 }
 
 /**
- * 核读数（§6.16.4「与状态行 ctx% 的单源关系」· §2.5「显示与判定同基准」）——这个量**只有本函数一个实现点**，
- * 五处消费面全是它的投影：stats 第 6 行 · 打开态读数 · 桌面 `ev:usage` · VSC `specs.mjs` · CLI 状态行（经 `ctxCacheOf` 缓存）。
- * 一次读数出五个值（§2.5）：`tokens` = 校准后的历史估算 `round(estimateTokens(history) × ratio)`；`window` / `limit` /
+ * 核读数（§6.16.4「与状态行 ctx% 的单源关系」）——**只量对话那一段**的行史估算，`.pct` 的消费面只剩两处（§2.5）：
+ * 打开态读数（经 `historyPercent`）与无 agent 转口（VSC `specs.mjs` 的 `ctxUsageForHistory`）。
+ * 有 agent 的四个面（CLI 状态行 ∥ stats 第 6 行 ∥ Desktop `ev:usage` ∥ VSC 的 agent 面）一律读 `contextReading`——
+ * 它才是「整条请求」的量；本函数从此只回答「对话那一段大概多少」，不是状态行的分子。
+ * 一次读数出五个值：`tokens` = 校准后的历史估算 `round(estimateTokens(history) × ratio)`；`window` / `limit` /
  * `threshold` = 同一份 `policyBudget` 的三个字段（有效窗口那一边）；`pct` = `round(tokens / limit × 100)`——
- * **分母 = `limit`**（用户实际可填的量）：`window` 含输出预留，拿它当分母时 100% 永远到不了，读数只说明「窗口有多大」。
+ * **分母 = `limit`**（用户实际可填的量）：`window` 含输出预留，拿它当分母时 100% 永远到不了。
  * `threshold` 随读带出，状态行的告警判据读它（`tokens >= threshold`），端侧不各发明一档阈值。
  * `ratio` **无缺省**：忘传 ⇒ `estimateTokens × undefined` = `NaN` ⇒ `tokens` / `pct` 皆 `NaN`。三面显示门
  * 都把非正值读作「不显示」（CLI `ctxPct > 0` · VSC 分子为假回 `null` · 桌面 `usageFrameWanted` 不发帧）
@@ -318,9 +439,50 @@ export function historyReading(history, provider, ratio, workMode) {
     threshold: budget.threshold,
   }
 }
+/**
+ * 整量读数单点（§2.5「显示与判定同基准」）——状态行 `context N% NNk` 的分子、stats 首行与第 6 行、
+ * 桌面 `ev:usage`、VSC 的 agent 面全读它一处：
+ *
+ * ```text
+ * tokens    = contextUsage(agent, extras).total     // 装配面六段：非对话面五项 + 对话面，实测优先
+ * pct       = round(tokens / limit × 100)
+ * window ∥ limit = policyBudget(provider, undefined, workMode) 的两个字段
+ * threshold = contextUsage(agent, extras).threshold  // 本回合判定所用的那条线
+ * basis     = "measured" | "estimated"
+ * fixed     = contextUsage(agent, extras).fixed       // 非对话面五项（§5.1 ② 的门读 fixedFloor）
+ * note      = contextUsage(agent, extras).note        // 注记格当前内容（压缩链减掉它再加预留额）
+ * ```
+ *
+ * `threshold` 取 `contextUsage` 的那一个而不是 `policyBudget().threshold`：会话配了显式 `compactThreshold`
+ * 时后者是预算派生值、不是压缩线——显示与判定各读一条线，「同基准」当场破。
+ * 读数不封顶（`pct` 可大于 100）：夹住就把「已越线多少」这个信息抹掉，而用户要判断的正是这件事。
+ *
+ * `extras` 必填、无缺省（同理 §2.3）：忘传即静默退回仅对话的估算——正是本函数要消灭的那个量，
+ * 而它看起来完全正常。四个面都传 `agent?._ctxBasis?.overhead ?? {}`（`agent/turn-loop.mjs` 每回合暂存）。
+ * 例外两个：打开态（无 agent，走 `historyPercent`）与本进程还没跑过 run（空 extras + 无真值 ⇒ 仅对话的估算）。
+ */
+export function contextReading(agent, extras) {
+  if (extras === undefined) {
+    throw new Error("contextReading: `extras` is required (no default) — pass agent?._ctxBasis?.overhead ?? {}")
+  }
+  const usage = contextUsage(agent, extras)
+  const workMode = resolveWorkMode(agent?.config?.agent)
+  const budget = policyBudget(agent?.provider, undefined, workMode)
+  return {
+    tokens: usage.total,
+    pct: Math.round((usage.total / budget.limit) * 100),
+    window: budget.window,
+    limit: budget.limit,
+    threshold: usage.threshold,
+    basis: usage.basis,
+    fixed: usage.fixed,
+    note: usage.note,
+  }
+}
 
-/** 状态行百分比薄转口（名面与 export 不变）：`historyReading` 的 `pct`——与 stats ∥ CLI ∥ VSC **同源**
- * （各处全是这一实现点的投影，端侧零自算式）。第三参 `ratio` ∥ 第四参 `workMode` 同 `historyReading`：无缺省。 */
+/** 状态行百分比薄转口（名面与 export 不变）：`historyReading` 的 `pct`——打开态读数（`sessionReading`）
+ * 与无 agent 转口两处用；有 agent 的四个面（CLI 状态行 ∥ stats ∥ Desktop ∥ VSC agent 面）一律读 `contextReading`。
+ * 第三参 `ratio` ∥ 第四参 `workMode` 同 `historyReading`：无缺省。 */
 export function historyPercent(history, provider, ratio, workMode) {
   return historyReading(history, provider, ratio, workMode).pct
 }
@@ -377,20 +539,24 @@ export function collectStaleToolOutputs(history, provider, workMode, protectFrom
  *
  * ```text
  * _lastPromptTokens' = _lastPromptTokens − round((estBefore − estAfter) × ratio)
- * _usageAtLen'       = 剪切后仍属于旧前缀的那些消息之后的第一个下标（就地替换 ⇒ 不变）
+ * _usageAt'          = 剪切后仍属于旧前缀的那些消息之后的位置（就地替换 ⇒ 不变）
+ * _usageFixedBase'   = 原样
  * ```
  *
  * `estBefore` / `estAfter` = 旧前缀里被改动的那一段、与它在编辑后对应的那一段，各取 `estimateTokens`。
  * 乘 `ratio` 与实测支对后缀的换算同一把尺：整条读数 = 「前缀的实测值」+「后缀的估算值 × ratio」。
- * 减到非正 ⇒ 基线不再描述任何东西，退回 `null`（与归零同形，但只在算不出来时走）。
+ * 减到非正 ⇒ 基线不再描述任何东西，退回 `null`（与归零同形，但只在算不出来时走）；两个真值字段一起退回。
+ * `_usageFixedBase` 在正常路径上原样，理由不是「结构编辑只改对话面」：非对话面同样会动（注记重写、
+ * 待发队进出、编辑器上下文刷新）。它不动是因为那份变化已有承接方——实测支的第三项
+ * `(fixed − _usageFixedBase) × ratio` 量的就是非对话面与基线之差，重定基线等于把同一份变化扣两次。
  *
  * @param {object} agent
  * @param {number} estBefore 被改那一段的旧估算
  * @param {number} estAfter  它在编辑后对应那一段的估算
  * @param {{inPlace?: boolean, before?: object[], measuredEnd?: number}} [opts]
- *   `inPlace` = 数组长度与下标不变（prune ∥ shrink 的原位替换）⇒ `_usageAtLen` 原样：被替换那条仍在
+ *   `inPlace` = 结构不变（prune ∥ shrink 的原位替换）⇒ `_usageAt` 原样：被替换那条仍在
  *   前缀里，它的新估算已经由上面那笔减法折进基线，再进后缀就是重复计一次。
- *   `before` / `measuredEnd` = 编辑前的数组与它被量到的长度（剪切类编辑按身份找回旧前缀的尾巴）。
+ *   `before` = 编辑前的机读线（嵌套）；`measuredEnd` = 它被量到的拍平下标（剪切类编辑按身份找回旧前缀的尾巴）。
  */
 export function rebaseMeasured(agent, estBefore, estAfter, { inPlace = false, before = null, measuredEnd = null } = {}) {
   if (agent?._lastPromptTokens == null) return
@@ -398,22 +564,45 @@ export function rebaseMeasured(agent, estBefore, estAfter, { inPlace = false, be
   const next = agent._lastPromptTokens - Math.round((estBefore - estAfter) * ratio)
   if (!(next > 0)) {
     agent._lastPromptTokens = null
-    agent._usageAtLen = null
+    agent._usageAt = null
+    agent._usageFixedBase = null
     return
   }
   agent._lastPromptTokens = next
   if (inPlace) return
-  const end = Number.isInteger(measuredEnd) ? measuredEnd : Array.isArray(before) ? before.length : null
-  if (end == null) {
-    agent._usageAtLen = null
-    return
-  }
-  // 旧前缀的成员按**身份**取：压缩重建数组后下标会漂、身份不漂（与在途段起点同一条重定规则，§1.1）。
-  const kept = new Set((before ?? agent.history).slice(0, end))
   const history = Array.isArray(agent.history) ? agent.history : []
-  let at = 0
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (kept.has(history[i])) { at = i + 1; break }
+  const source = Array.isArray(before) ? before : history
+  const limit = Number.isInteger(measuredEnd) ? measuredEnd : flatLengthOf(source)
+  // 旧前缀的成员按**身份**取：压缩重建数组后下标会漂、身份不漂（与在途段起点同一条重定规则，§1.1）。
+  const kept = new Set()
+  let seen = 0
+  for (const turn of source) {
+    for (const m of Array.isArray(turn?.messages) ? turn.messages : []) {
+      if (seen >= limit) break
+      kept.add(m)
+      seen++
+    }
+    if (seen >= limit) break
   }
-  agent._usageAtLen = at
+  agent._usageAt = endPositionOf(history, kept)
+}
+
+/** 嵌套线的拍平条数（外层条数是轮数，不是消息数）。 */
+function flatLengthOf(history) {
+  let n = 0
+  for (const turn of Array.isArray(history) ? history : []) {
+    n += Array.isArray(turn?.messages) ? turn.messages.length : 0
+  }
+  return n
+}
+
+/** 旧前缀最后一条仍在线上那一条之后的位置（找不到 ⇒ 线头）。 */
+function endPositionOf(history, kept) {
+  for (let t = history.length - 1; t >= 0; t--) {
+    const messages = Array.isArray(history[t]?.messages) ? history[t].messages : []
+    for (let m = messages.length - 1; m >= 0; m--) {
+      if (kept.has(messages[m])) return { turn: t, msg: m + 1 }
+    }
+  }
+  return { turn: 0, msg: 0 }
 }

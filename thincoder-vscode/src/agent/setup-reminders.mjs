@@ -20,6 +20,7 @@ export {
   TIMER_TURN_DOMAIN,
 } from "@thincoder/core/agent/helpers.mjs"
 export { appendImagePointer } from "@thincoder/core/agent/setup-reminders.mjs"
+import { pushInject } from "@thincoder/core/context.mjs"
 // 贴图指引施用（§2.3 件 1「贴图指针」行——adapter；消费面 = 端装配段，核 `runAgent` 调用前）：
 //   const m = { role: "user", content: input }; appendImagePointer(m, opts.images, provider.model, { depth });
 //   → 最终 input = m.content（`setup.mjs` `hydrateRun` 已就地施用并随返回面出）。
@@ -41,8 +42,8 @@ export function detectRestoredSession({ depth, resume, autoTurn, fullHistory }) 
 }
 
 // ─── MCP 失败提醒（#823 · 2026-10-04 issue 修复批·三——三端同形消费；机制单源 = `MCP.md` §6.4）───
-// 装配尾调用（晚于每轮 `resetRunState` 清队 ∥ 槽回填）：失败集非空 ⇒ 提醒入 `_pendingReminders`
-// （下一条 user 消息注入——核 `prepareRun`）；首两段逐字同 CLI
+// 装配尾调用（晚于每轮 `resetRunState` 清队 ∥ 槽回填）：失败集非空 ⇒ 提醒进待发队 `_pendingInject`
+// （下一条请求的注入段——核 `assembleRequestMessages`，B 段）；首两段逐字同 CLI
 // （`tuiCommand`——同桌面 `agent-assemble.mjs` `mcpWarningReminder`），
 // 末行 = 本端可达出口（设置面 MCP 段 Reconnect——CLI `/mcp connect <name>` 本端不存在）。
 // 指纹去重（`warnings.join("\n")`——同失败集不重推）；零警告 ⇒ 零写（队不写）+ 指纹清（复失败可再推）。
@@ -56,10 +57,10 @@ export function applyMcpWarnings(agent, warnings) {
   const key = list.join("\n")
   if (agent._mcpWarnedKey === key) return // 同失败集（同指纹）⇒ 不重推
   agent._mcpWarnedKey = key
-  agent._pendingReminders = agent._pendingReminders ?? []
-  agent._pendingReminders.push(
-    `[System reminder: ${list.length} MCP server(s) failed to connect at startup:\n` +
-    list.map((w) => `  - ${w}`).join("\n") +
-    "\nYou can try reconnecting from the Settings panel (MCP section → Reconnect).]"
-  )
+  pushInject(agent, {
+    role: "user",
+    content: `[System reminder: ${list.length} MCP server(s) failed to connect at startup:\n` +
+      list.map((w) => `  - ${w}`).join("\n") +
+      "\nYou can try reconnecting from the Settings panel (MCP section → Reconnect).]",
+  })
 }

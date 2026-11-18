@@ -37,9 +37,10 @@
  */
 import { runAgent } from "@thincoder/core/agent.mjs"
 import { resolveWorkMode } from "@thincoder/core/config.mjs"
-import { historyReading, tokenRatioOf } from "@thincoder/core/token-window.mjs"
-// 读数面上的档位用法（`CONTEXT-COMPACTION.md` §2.3）：本面握 agent，故自取当前档——tiny 档下百分比分母是有效窗口。
-// （`resolveWorkMode` 的 import 在本档上方已有一条，不重复引入。）
+import { contextReading } from "@thincoder/core/token-window.mjs"
+import { pushInject } from "@thincoder/core/context.mjs"
+// 读数面上的档位用法（`CONTEXT-COMPACTION.md` §2.3）：读数函数内部自取当前档（`contextReading` 握 agent 现取）——
+// `resolveWorkMode` 在本档仅服务会话开关面（下方装配处），不再参与状态行读数。
 // 会话键语义（`String(slot)` 单源）与端壳同档 —— 键面归一不造第二口径；偏好写面（`writeSlotPrefs`）同档。
 import { slotOfKey, writeSlotPrefs } from "./session-slots.mjs"
 // 选定写回单点（#880 —— `defaultModel` 同拍写回；判据句 6 ∕ `IPC.md` §2 项 8；零环：settings.mjs 不依本档）。
@@ -159,8 +160,8 @@ export function createAgentHost({ emit, run = runAgent, assemble = assembleFor, 
   }
 
   /** 回合尾用量读数（`docs/desktop/design/IPC.md` §1 `ev:usage` 行 —— 产出方 = 宿主回合尾结算）：
-   *  载荷 = `{ key, ctxPct, ctxTokens, usage, timers }` —— `ctxPct` = 核 `historyReading(...).pct` 读数投影（**端侧零重算**，不假造）；
-   *  `ctxTokens` = 同一调用的 `.tokens`（校准后的历史估算——与 `ctxPct` 同点产出）；
+   *  载荷 = `{ key, ctxPct, ctxTokens, usage, timers }` —— `ctxPct` = 核 `contextReading(agent, extras).pct` 读数投影（**端侧零重算**，不假造）；
+   *  `ctxTokens` = 同一调用的 `.tokens`（整量读数、实测优先——与 `ctxPct` 同点产出）；
    *  **发门 = `usageFrameWanted`**（`pct > 0` ∨ 本帧携新读数（tokens ∕ timers）⇒ 发 · 否则不发——R3 端差① 修，
    *  2026-09-29 · 批 #673：取整 0 回合三读数照达（判据句）；单源 = `docs/render-core/design/RENDER-CORE.md`
    *  §9 R3 端差①；`ctxTokens` 0 ∕ 缺不抑事件，渲染面自持「非正 ⇒ 尾串缺席」）；
@@ -169,10 +170,9 @@ export function createAgentHost({ emit, run = runAgent, assemble = assembleFor, 
    *  **三径同点调用**：落盘之后、终局事件之前 · **不抛前提** = `agent.history` 恒数组
    *  （核装配缺省 `createAgent` · 接续恒置 `applySession`）⇒ 本读数不改结算链。 */
   function postUsage(key, agent) {
-    // 一次核读数出两值（§2.1 单源）：`ctxPct` 与 `ctxTokens` 同一调用——同屏两值必须同尺（已乘校准比）。
-    // 第四参 = 当前档位（自 agent 现取）——分母同取有效窗口，与 CLI ∥ VSC ∥ stats 同一个数。
-    const workMode = resolveWorkMode(agent?.config?.agent)
-    const { pct: ctxPct, tokens: ctxTokens } = historyReading(agent?.history ?? [], agent?.provider, tokenRatioOf(agent), workMode)
+    // 一次核读数出两值（§2.5 单源）：`ctxPct` 与 `ctxTokens` 同一调用——同屏两值必须同尺。
+    // extras = 本回合暂存的固定开销（`systemPrompt` ∥ `tools`）；缺省空对象 = 本进程还没跑过 run。
+    const { pct: ctxPct, tokens: ctxTokens } = contextReading(agent, agent?._ctxBasis?.overhead ?? {})
     const timers = pendingTimers(agent)
     if (!usageFrameWanted(ctxPct, ctxTokens, timers)) return
     post("ev:usage", { key, ctxPct, ctxTokens, usage: { ...tokensOf(key) }, timers })
@@ -195,8 +195,7 @@ export function createAgentHost({ emit, run = runAgent, assemble = assembleFor, 
     if (agent._providerInvalid) validateProvider(agent, agent.config)
     const reminder = mcpWarningReminder(agent._mcpWarnings)
     if (reminder !== null) {
-      agent._pendingReminders = agent._pendingReminders ?? []
-      agent._pendingReminders.push(reminder)
+      pushInject(agent, { role: "user", content: reminder })
     }
     return agent
   }

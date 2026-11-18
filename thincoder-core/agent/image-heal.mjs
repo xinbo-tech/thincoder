@@ -8,6 +8,7 @@
  */
 import { looksLikeImageRejection } from "../provider/errors.mjs"
 import { stripRejectedImages } from "../provider/normalize.mjs"
+import { flattenHistory, pushInject } from "../context.mjs"
 import { logEvent } from "../log.mjs"
 
 /** 机读注记（§6.26 逐字；N = 剥除数）。 */
@@ -31,6 +32,17 @@ function countImageParts(messages) {
   return n
 }
 
+/** 剥除结果写回机读线（机读线按轮嵌套）：先按各轮内层长度切片，命中消息换新对象、未命中保持原引用。 */
+function applyFlatToTurns(history, flat) {
+  let at = 0
+  return (Array.isArray(history) ? history : []).map((turn) => {
+    const n = Array.isArray(turn?.messages) ? turn.messages.length : 0
+    const messages = flat.slice(at, at + n)
+    at += n
+    return { ...turn, messages }
+  })
+}
+
 /** 成功路径清零（§6.26——清零调用点 = chat-call.mjs；Abort 豁免 ∥ 失败不清零）。 */
 export function clearImageFailStreak(agent) {
   if (agent) agent._imageFailStreak = 0
@@ -49,14 +61,16 @@ export function healImageRejection(agent, error) {
     const is4xxNon429 = code >= 400 && code < 500 && code !== 429 // 429 归 provider 重试族
     const prev = Number(agent._imageFailStreak) || 0
     if (is4xxNon429) agent._imageFailStreak = prev + 1 // 自增（T2 判据读上值——见上方调用序）
-    const dropped = countImageParts(agent.history)
+    const flat = flattenHistory(agent.history)
+    const dropped = countImageParts(flat)
     if (dropped === 0) return { healed: false, dropped: 0 } // 剥除后自熄面：两判据皆需「史含图」
     const t1 = code === 400 && looksLikeImageRejection(message) // 图像语义 400（HTTP 400 合取）
     const t2 = is4xxNon429 && prev >= 1 // 结构兜底：上一回合同类失败（防网关文案不在词表内）
     if (!t1 && !t2) return { healed: false, dropped: 0 }
-    // 全剥（历史本体持久修正——后续回合不再重发毒图）+ 机读注记（模型知晓 + 复合指令）
-    agent.history = stripRejectedImages(agent.history)
-    agent.history.push({ role: "user", content: healNote(dropped) })
+    // 全剥（机读线本体持久修正——后续回合不再重发毒图）+ 自愈注记（B 段：模型知晓 + 复合指令）
+    const stripped = stripRejectedImages(flat)
+    if (stripped !== flat) agent.history = applyFlatToTurns(agent.history, stripped)
+    pushInject(agent, { role: "user", content: healNote(dropped) })
     logEvent("llm:image-heal", { dropped, streak: agent._imageFailStreak, model: agent.provider?.model })
     return { healed: true, dropped }
   } catch {

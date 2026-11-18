@@ -18,6 +18,9 @@ import { migrateLegacySettings } from "./migrate-settings.mjs"
 import { stripEditorInjection } from "./editor-context.mjs"
 import { stripAtRefs } from "./file-refs.mjs" // F-W15：@ 引用还原（与产者同档）——恢复面显示消费面（标题源剥离面随写面迁至 panel-session-write.mjs）
 import { mergeAdjacentAssistantEchoes } from "@thincoder/core/context.mjs"
+// 机读线两形态归一（槽里是嵌套轮 ∥ 旧槽的扁平消息数组）：与核 `applySession`、端侧
+// `agent/setup.mjs` 共用同一个实现点——端侧不另写第二套分组。
+import { normalizeMachineLine } from "@thincoder/core/context-push.mjs"
 // LEDGER-RELIABILITY（账本可靠批 · SESSION.md §6.25 判据句 4）：账本健康出口（异常可见信号面）
 import { ledgerHealth } from "@thincoder/core/session.mjs"
 import { _cwd } from "./panel-messages.mjs"
@@ -92,7 +95,12 @@ export function activeHistory(panel) {
     return activeData(panel)?.history ?? []
   }
 
-  /** Load both persisted lines for the active session: human (history) + machine (contextHistory). */
+  /** Load both persisted lines for the active session: human (history) + machine (contextHistory).
+   *  交出去的机读线**永远是外层轮数组**（`[{ messages: [...] }, …]`）：两种来源都先过核的
+   *  `normalizeMachineLine`——槽里有 `contextHistory`（新槽已是嵌套形、旧槽可能是扁平形）走它；
+   *  槽里没有（旧槽 ∥ 迁移前槽）由人读线播种也走它（人读线不带 `turn` ⇒ 整条落成一个轮元素）。
+   *  端侧不另写第二套分组：装配面 `flattenHistory` 与落槽口 `saveLines` 都只认轮元素，
+   *  扁平数组送进任一处都当场抛。 */
 export function activeLines(panel, slotOverride) {
     const data = activeData(panel, slotOverride)
     const history = data?.history ?? []
@@ -101,10 +109,15 @@ export function activeLines(panel, slotOverride) {
     // 上下文）；回退播种剥离截断 tool args（CLI F6 镜像）——旧文件恢复后把 `…` 半截
     // arguments 原样发向网关会 400（unexpected end of hex escape）。
     const ch = data?.contextHistory
+    const turns = normalizeMachineLine((Array.isArray(ch) && ch.length > 0) ? ch : history.map(stripTruncatedToolArgs))
     // D-CC19 恢复面回声归并（CONTEXT-COMPACTION §6.10 #8）：已落盘机读线原样装回会复活
     // D-CC18 病态形态（无 reasoning_content 的 assistant 紧邻 assistant ⇒ 首请求 400）——
-    // contextHistory 定线后、返回前扫描归并（干净输入返回同一引用——零拷贝零回归）。
-    const contextHistory = (Array.isArray(ch) && ch.length > 0) ? mergeAdjacentAssistantEchoes(ch) : history.map(stripTruncatedToolArgs)
+    // 逐个轮元素在自己的内层归并：外层元素是一轮、不是一条消息，对外层调它是空转。
+    // 干净的内层返回同一引用（零拷贝零回归），被并过的才换一个轮壳。
+    const contextHistory = turns.map((turn) => {
+      const merged = mergeAdjacentAssistantEchoes(turn.messages)
+      return merged === turn.messages ? turn : { messages: merged }
+    })
     return { fullHistory: history, contextHistory, sessionStart: data?.sessionStart ?? null }
   }
 

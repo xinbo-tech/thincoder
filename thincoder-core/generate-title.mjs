@@ -21,6 +21,8 @@ import { stripAtRefs } from "./file-refs.mjs"
 // （`thinkOffShape` / `thinkOffPath`——本档零副本）；spec 查表同单源（`specForModel`）。
 import { specForModel } from "./model-specs.mjs"
 import { thinkOffShape, thinkOffPath } from "./think-off.mjs"
+// 拍平投影（回退支读机读线时用）：机读线按轮嵌套。
+import { flattenHistory } from "./context-push.mjs"
 
 // Test seam (_-prefix, mirrors run.mjs seams): lets the proxy-branch regression
 // test swap the proxy fetch. The branch it exercises used to carry a dynamic
@@ -135,7 +137,8 @@ export async function ensureSessionTitle(agent) {
     // 内存窗口可能已滑过它（store.firstUserMessage 首扫一次并缓存）；未绑定回退内存查找
     // （谓词单源 = `isRealUserMsg`——与 VSC 端壳同判据）。
     let firstUser = agent._recordStore?.firstUserMessage?.() ?? null
-    if (!firstUser) firstUser = (agent._fullHistory ?? agent.history).find(isRealUserMsg)
+    // 人读线在 ⇒ 原样；回退那一支传拍平视图（机读线按轮嵌套）。
+    if (!firstUser) firstUser = (Array.isArray(agent._fullHistory) ? agent._fullHistory : flattenHistory(agent.history)).find(isRealUserMsg)
     if (firstUser) {
       // #632：读源处剥离（注入形不得入标题请求——与恢复面同读一函数，零第二实现）
       const title = await generateTitle(stripAtRefs(firstUser.content), agent.provider)

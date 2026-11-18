@@ -51,10 +51,19 @@ export function saveLines(panel, fullHistory, contextHistory, extra = {}, slotOv
   // extension doesn't know about (activeModel, engineering, engDesignToken, ...) round-trip
   // intact, then override only what the extension actually owns.
   // Human line drops transient machine-only injections (editor context, time reminder);
-  // the MACHINE line keeps them — reloading the slot must rebuild a byte-identical
-  // machine line or provider prefix caches miss (CLI parity, 2026-08-16 cache-hit fix).
+  // the MACHINE line is the nested turn array — injections never sit on it at all (CONTEXT-COMPACTION §1.1),
+  // so it is stored element-by-element with only `messages` kept (no filter: an old slot's injected
+  // messages come back verbatim, and dropping them would make the restored line differ from the saved one).
   const keepReal = (m) => !m.transient && !isLegacyTransient(m)
-  const keepMachine = (m) => !isLegacyTransient(m)
+  // 机读线逐元素归一（白名单只有 `messages`）。坏形态**抛出**，不静默补空轮：`Array.isArray(turn?.messages)
+  //   ? turn.messages : []` 会把一条扁平旧线写成 N 个空轮并落盘覆盖原槽——整条上下文一次性清零且无人报错。
+  //   与 `context-push.mjs` 的 `flattenHistory` 同口径（少了几条消息 与 本来就没有 不能同形）。
+  const machineLine = (Array.isArray(contextHistory) ? contextHistory : []).map((turn, i) => {
+    if (!turn || typeof turn !== "object" || !Array.isArray(turn.messages)) {
+      throw new TypeError(`contextHistory element ${i} is not a turn ({ messages: [...] })`)
+    }
+    return { messages: turn.messages }
+  })
   // advisor.guard is session-level (2026-08-29): agentState carries the LIVE guard off the
   // run's agent config, merged over the existing advisor object (provider/model/thinking are
   // config-scoped but round-trip through the slot untouched; a legacy null upgrades to an
@@ -82,14 +91,14 @@ export function saveLines(panel, fullHistory, contextHistory, extra = {}, slotOv
     // the never-compacted human line carried the bulk of session-file size
     // (tool args JSON / full tool results / base64 images); the machine line
     // below keeps everything byte-identical for the provider.
-    history: fullHistory.filter(keepReal).map(slimForDisplay), contextHistory: contextHistory.filter(keepMachine),
+    history: fullHistory.filter(keepReal).map(slimForDisplay), contextHistory: machineLine,
     // display (the CLI's old WYSIWYG render snapshot) is DEPRECATED — the CLI no
     // longer reads or writes it (restore always rebuilds from history, lazily).
     // Clear it defensively so OLD CLI builds still fall back to history instead
     // of resuming from a stale snapshot missing every VS Code-added message.
     display: [], tasks: extra.tasks ?? existing.tasks ?? [],
     planMode: existing.planMode ?? false,
-    // §11.7（2026-09-08）：tasks/goal/pendingReminders 会话级三字段随 agentState 回写槽
+    // §11.7（2026-09-08）：tasks/goal/pendingInject 会话级三字段随 agentState 回写槽
     // （onComplete {...agentState} spread 携入——CLI `saveSession` 同款）。
     // 键缺席（undefined——abort/finally 保存只带 activeProvider）→ 保留槽值；键在场（干净
     // 完成回合）→ 内存即权威（空态 []/null 如实写——含 goal 工具完成/取消的显式清空）。
@@ -118,7 +127,7 @@ export function saveLines(panel, fullHistory, contextHistory, extra = {}, slotOv
      // 键缺席（abort / switch-model / timer-wake 等不携 agentState 的保存）⇒ 保留槽值；
      // `agentState` 在核未惰性建立 `_turns` 时返回 `null`（键在场但非数组）⇒ 同样保留，不把槽写空。
      turns: Array.isArray(extra.turns) ? extra.turns : (Array.isArray(existing.turns) ? existing.turns : []),
-    pendingReminders: extra.pendingReminders !== undefined ? extra.pendingReminders : (existing.pendingReminders ?? []), sessionStart: existing.sessionStart ?? new Date().toISOString(),
+    pendingInject: extra.pendingInject !== undefined ? extra.pendingInject : (existing.pendingInject ?? existing.pendingReminders ?? []), sessionStart: existing.sessionStart ?? new Date().toISOString(),
     // 2026-09-01 会诊 kimi/qwen 🔴：sessionStart 是 F2 覆盖防护的会话身份——VS Code
     // 此前从不赋值（恒 null）→ diskStart 恒 null → F2 轮转条件永不触发（纯 VS Code
     // 会话无覆盖防护）；更糟：CLI 加载 VS Code 槽时 setup 的 `??=` 打上 CLI 自己的

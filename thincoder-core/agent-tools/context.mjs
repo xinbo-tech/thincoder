@@ -3,12 +3,13 @@
  * 单一工具三操作（用户定形 F-CC5）：`stats`（感知 F-CC1）· `prune`（噪声清理 F-CC3）· `compact`（主动压缩 F-CC2，携 focus + 自动附任务/目标 + 可回查锚——裁令 A/D）。
  * 描述外置（tool-docs/context.md——#15 统一面：文本单点 = tool-docs，DESC 加载）；装配面 = 登记册 `agent-tools.mjs`（#83）+ `agent/family-tools.mjs` 的 depth-0 段（`depthOnly`）——两端自动同表；**depth>0 不给**（§6.16.6）。
  * 本档同时是**注记文案 / 轻推行 / 回执文案的单源**（核与 VSC 的 run-stages 消费点经动态 import 取用——零新增静态边）。
- * 机械面：`stats` 不新增第三口径（首行主口径 = 可填量占用 total / `limit`，窗口与压缩线各以具名数值呈现；状态行行（第 6 行）走核 `historyReading`——与 CLI ∥ VSC 同源：一个实现点，端侧零自算式）；`prune` = 合格集（`token-window.mjs` 单源）+「原位换内容」应用面（`context-degrade.mjs`）；`compact` **当次零执行**（只登记 `agent._pendingCompact`，由下一安全点消费——§6.16.2）。
+ * 机械面：`stats` 不新增第三口径（首行主口径 = 可填量占用 total / `limit`，窗口与压缩线各以具名数值呈现；状态行行（第 6 行）走核 `contextReading`——与 CLI ∥ VSC 同源：一个实现点，端侧零自算式）；`prune` = 合格集（`token-window.mjs` 单源）+「原位换内容」应用面（`context-degrade.mjs`）；`compact` **当次零执行**（只登记 `agent._pendingCompact`，由下一安全点消费——§6.16.2）。
  */
-import { contextUsage, estimateTokens, collectStaleToolOutputs, historyReading, tokenRatioOf, PRUNE_MIN_TOKENS } from "../token-window.mjs"
+import { contextUsage, estimateTokens, collectStaleToolOutputs, contextReading, overheadSegments, tokenRatioOf, PRUNE_MIN_TOKENS } from "../token-window.mjs"
 // 预算面 = **有效窗口**（`CONTEXT-COMPACTION.md` §2.2：stats ∥ 守卫 ∥ 压缩同一个预算对象）
 import { policyBudget, resolveWorkMode } from "../config.mjs"
 import { pruneStaleToolOutputs } from "../context.mjs"
+import { flattenHistory, flatIndexOf, pushInject } from "../context.mjs"
 // 保留窗起点（#2431）：stats 的 prunable 读数与 prune 本体同一个合格集——两处传同一值，不自成第二套（§1.2）。
 import { retentionWindowStart } from "../agent/turn-projection.mjs"
 import { slotPath } from "../session-slots.mjs"
@@ -26,13 +27,20 @@ export function compactNoopNote() {
   return `${CONTEXT_NOTE_PREFIX} did nothing right now (no middle section — the history is too short to summarize). The context is unchanged.]`
 }
 
-/** 压缩 no-op 注记——固定开销单独越线（`CONTEXT-COMPACTION.md` §5）：与守卫抛出的 typed error **同一个原因**，
- *  回执里带 `reason`、固定开销、limit 与 window 三数，并说清压缩解不了——不把方向指到会话内容上。 */
-export function compactOverheadNote(fixedFloor, limit, window) {
-  return `${CONTEXT_NOTE_PREFIX} did nothing right now: the fixed overhead (system + tools) ~${fixedFloor} tokens alone` +
+/** 压缩 no-op 注记——非对话面单独越线（`CONTEXT-COMPACTION.md` §5）：与守卫抛出的 typed error **同一个原因**，
+ *  回执里带 `reason`、五项分段（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_pendingInject`，并点名最大那一段）、
+ *  `fixedFloor`、limit 与 window，并说清压缩解不了——不把方向指到会话内容上。
+ *  `usage` = `contextUsage(...)` 的返回面（五项与 `fixedFloor` 都从它取，本函数不自己累加）。
+ */
+export function compactOverheadNote(usage, limit, window) {
+  const segments = overheadSegments(usage)
+  const listed = segments.map(([name, tokens]) => `${name} ${tokens}`).join(" · ")
+  const [largest, largestTokens] = segments.reduce((a, b) => (b[1] > a[1] ? b : a))
+  return `${CONTEXT_NOTE_PREFIX} did nothing right now: the non-conversation face alone ~${usage.fixedFloor} tokens` +
     ` exceeds the limit ${limit} (window ${window}) — reason: overhead_exceeds_limit.` +
-    ` Compaction cannot help (the overhead stays after the history is summarized): lower max_tokens,` +
-    ` switch to a larger-window model, or trim the system prompt / tools declaration.]`
+    ` Segments ~: ${listed} — largest is ${largest} (${largestTokens}).` +
+    ` Compaction cannot help (that face stays after the history is summarized): lower max_tokens,` +
+    ` switch to a larger-window model, or trim ${largest}.]`
 }
 
 /** 压缩失败注记（§6.16.2 回执面②——模型面告知缺口）。§5.1 之后**没有「第 N 次 / 共 3 次」**：摘要在失败当次
@@ -55,24 +63,18 @@ function nudgeAnchor(agent) {
 
 /**
  * 方向转换轻推（F-CC4 · §6.16.5）：task/goal 变更后直推**一行**机器行（`transient: true`，非命令）。
- * 去重 = **单活体行**：同前缀旧行先滤再推一行 ⇒ 任意次数变更后恒**恰一行**（in-place splice 保
- * 数组引用——VSC 面板持同一数组：`agent.history = <新数组>` 会让端侧局部引用失效，先例 = D-CC24
- * 同一顾虑）。压缩重建时该行无特殊处理（一次建议——落入中段即随摘要退场、落入 tail 则保留，良性）。
+ * 去重 = **单活体行**：同前缀旧条先从待发队（B 段）摘掉再推一行 ⇒ 任意次数变更后恒**恰一行**。
  * 深度门由调用方落（`ctx.depth === 0`——子代理拿不到 `context`，提示它拿不到的工具即噪音）。
  */
 export function pushContextNudge(agent) {
-  const history = agent.history
-  for (let i = history.length - 1; i >= 0; i--) {
-    const m = history[i]
-    if (m?.role === "user" && typeof m.content === "string" && m.content.startsWith(CONTEXT_NUDGE_PREFIX)) {
-      history.splice(i, 1)
-    }
-  }
-  history.push({
+  const queue = Array.isArray(agent._pendingInject) ? agent._pendingInject : []
+  agent._pendingInject = queue.filter(
+    (m) => !(m?.role === "user" && typeof m.content === "string" && m.content.startsWith(CONTEXT_NUDGE_PREFIX)),
+  )
+  pushInject(agent, {
     role: "user",
     content: `${CONTEXT_NUDGE_PREFIX} current objective: ${nudgeAnchor(agent)}. ` +
       `If the earlier context no longer serves this direction, you may compact it (context tool, action="compact" with a focus) — the decision is yours.]`,
-    transient: true,
   })
 }
 
@@ -81,14 +83,16 @@ function statsReport(agent) {
   // 档位自 agent 现取（§2.3 握有 agent 的面自取）：本档三处读数（有效窗口预算 ∥ 保护尾 ∥ 状态行分母）同取它。
   const workMode = resolveWorkMode(agent?.config?.agent)
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
+  const flat = flattenHistory(agent?.history ?? [])
+  const protectFrom = retentionWindowStart(agent)
   // 合格集与 prune 本体同一组实参（§2.3 表）：`fixedOverhead` ∥ `ratio` 都当场现算，没有一处落盘。
   const stale = collectStaleToolOutputs(
-    agent?.history ?? [], agent?.provider, workMode, retentionWindowStart(agent),
-    usage.overhead, tokenRatioOf(agent),
+    flat, agent?.provider, workMode, protectFrom ? flatIndexOf(agent.history, protectFrom) : flat.length,
+    usage.fixed - usage.note, tokenRatioOf(agent),
   )
   let toolOut = 0
   let toolCount = 0
-  for (const m of agent?.history ?? []) {
+  for (const m of flat) {
     if (m?.role !== "tool") continue
     toolCount++
     toolOut += estimateTokens([m])
@@ -112,9 +116,10 @@ function statsReport(agent) {
   const cacheLine = cacheTurns === 0
     ? "Cache: no provider usage readings yet (hit/miss arrive with the first response)"
     : `Cache: hit ${cacheHit} · miss ${cacheMiss} tokens (${Math.round((cacheHit / cacheTotal) * 100)}% hit) across ${cacheTurns} response(s)`
-  // 第 6 行 = 核读数投影（§6.16.4）：`pct` 与括号内的 `calibratedHistory` 是同一次调用的两个返回值——同屏两值同尺；
-  // 标记 `calibrated history estimate` 把它与 `Segments ≈` 行的裸估算 `history`（核 `estimateTokens`，未乘比）分名。
-  const statusReading = historyReading(agent?.history ?? [], agent?.provider, tokenRatioOf(agent), workMode)
+  // 第 6 行 = 核整量读数的投影（§7.1）：与状态行同一个 `contextReading`——同屏两值同尺；
+  // 括号内的口径词按 `basis` 取（`measured` / `estimated`），`calibrated history estimate` 随之退场——
+  // 声称「状态行的投影」却报另一个量，就是一句不实的话。
+  const statusReading = contextReading(agent, agent?._ctxBasis?.overhead ?? {})
   return [
     `Context ≈${usage.total} tokens (${pct}% of ${budget.limit} fillable limit; window ${usage.window}, compaction line ${usage.threshold} (${toGo} to the line))`,
     // §6.16.4 字面单源（该行为唯一字面，逐字；预算面同源 policyBudget——不自算第二套）:
@@ -131,7 +136,7 @@ function statsReport(agent) {
     `Segments ≈: system ${usage.system} · tools ${usage.tools} · history ${usage.history} (basis: ${usage.basis})`,
     `History: tool outputs ${toolOut} tokens in ${toolCount} msgs · prunable stale ${stale.tokens} tokens in ${stale.indexes.length} msgs · protected tail ${stale.tailCount} msgs`,
     cacheLine,
-    `Status line: context ${statusReading.pct}% (${statusReading.tokens} calibrated history estimate / ${statusReading.limit} fillable limit, compaction line ${statusReading.threshold})`,
+    `Status line: context ${statusReading.pct}% (${statusReading.tokens} ${statusReading.basis === "measured" ? "measured" : "estimated"} prompt tokens / ${statusReading.limit} fillable limit, compaction line ${statusReading.threshold})`,
     `Compaction so far: ${compaction} · failed attempts ${agent?._compressFailures ?? 0}`,
   ].join("\n")
 }

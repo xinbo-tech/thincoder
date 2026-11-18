@@ -22,7 +22,7 @@
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cleanupOldToolResults } from "../agent/helpers.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { t } from "../i18n.mjs"
 import { killProcessTree } from "../tools/process-tree.mjs"
 import {
@@ -123,10 +123,13 @@ function armIdle(entry) {
     const parent = entry.parent
     hardClose(entry, "closed", "consumed")
     if (parent?.history) {
-      pushReal(parent, {
+      const msg = {
         role: "user",
         content: `[System reminder: ssh session ${idLabel(entry)} (${escapeLite(entry.host)}) was closed after ${idleS}s idle (no send/read). Open a new session if you still need it.]`,
-      })
+      }
+      // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+      pushInject(parent, msg)
+      pushRecord(parent, msg)
     }
   }, idleMs())
   entry.idleTimer.unref?.()

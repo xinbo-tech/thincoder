@@ -26,6 +26,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { parseFrontmatter } from "./markdown.mjs"
+import { pushInject } from "./context-push.mjs"
 // #327 触达路径单源谓词 + 写集（JIT 面 `PATH_TOOLS` 构造——B7 3a：与门禁 ∕ 记账同址单源）
 import { FILE_MUTATORS, toolTouchPaths } from "./agent/helpers.mjs"
 
@@ -227,15 +228,15 @@ function matchCandidates(p, cwd) {
   return out
 }
 
-/** 作用域集 JIT 注入（**派发前**——模型下一轮可见）：文件路径类工具（`FILE_MUTATORS` ∪
- *  `file_ops` ∪ `read` / `glob`）的触达路径命中**未注入**规则 ⇒ `history` 注入
- *  `[System reminder — project rule "<name>" (globs: <g>): <content>]`。语义一句话 =
- *  「Agent 将触碰匹配文件时，该文件作用域的规则先入上下文」。去重键 = `name`；去重域 =
- *  会话（`agent._rulesInjected` 惰性建 Set——顶层 agent 单例；子代理 agent 每 run 新对象
- *  ⇒ 去重域 = 该子回合）。路径候选 = #327 单源谓词（`toolTouchPaths`——设计
- *  B-4 公式）——`read.filePath` 别名与 `glob.pattern` **不作候选**（登记边界）。
- *  @returns {number} 本次注入条数（测试直驱面）。 */
-export function injectScopedRules(agent, history, calls) {
+/** 作用域集 JIT 注入（**派发前**）：本批**暂停注入**（设计档 §1.1「暂停注入」表）：`.cursor/rules`
+ *  整面不进上下文；`history` 形参随之退场（线上不再有可写处），`agent._rulesInjected` 去重键
+ *  随注入停用一并退场。代码保留可恢复：恢复 = 把 `INJECT_SCOPED_RULES_PAUSED` 改为 `false`
+ *  （注入落点已是 A/B 段载体 `pushInject`，不回机读线）。
+ *  @returns {number} 本次注入条数（测试直驱面；暂停期恒为 0） */
+const INJECT_SCOPED_RULES_PAUSED = true
+
+export function injectScopedRules(agent, calls) {
+  if (INJECT_SCOPED_RULES_PAUSED) return 0
   const scoped = agent?._rules?.scoped ?? []
   if (scoped.length === 0) return 0
   const injected = (agent._rulesInjected ??= new Set())
@@ -249,7 +250,7 @@ export function injectScopedRules(agent, history, calls) {
       if (injected.has(rule.name)) continue
       if (!paths.some((p) => matchesGlob(p, rule.globs))) continue
       injected.add(rule.name)
-      history.push({
+      pushInject(agent, {
         role: "user",
         content: `[System reminder — project rule "${rule.name}" (globs: ${rule.globs.join("; ")}): ${rule.content}]`,
       })

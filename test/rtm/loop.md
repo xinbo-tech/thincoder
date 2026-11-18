@@ -45,12 +45,12 @@
 ## CLI 18. 一条后台报告只投递一次，显式声明未处理时有界重投、到期升级
 
 > 目的：一条后台报告在会话里出现一次之后**不再被注入**——空回合不把它再推一遍；唯一例外是模型显式写 `deferred`（本轮未处理）：该条下一系统轮重投，每次重投计一个未签收轮，积到上限即升级（终局披露一次 + 一条 UNSETTLED 提醒），此后零自动投递。
-> 节注：回指 = `docs/core/requirements/AGENT-LOOP.md`「消化账务」；机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`「三阶段」∥「升级」∥「规则」；交互组件 = 会话链路（`createAgent` + `runAgent` 消化轮）⟷ 见账 pass（`accountDigestRound`——含升级终局披露）⟷ 会话流与 status 面；进入口 = CLI 会话里一条后台报告被投递之后的连续消化轮；两态（行序）= 18-1 正常 · 18-2 边界。
+> 节注：回指 = `docs/core/requirements/AGENT-LOOP.md`「消化账务」；机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`「三阶段」∥「升级」∥「规则」；交互组件 = 会话链路（`createAgent` + `runAgent` 消化轮）⟷ 见账 pass（`accountDigestRound`——含升级终局披露）⟷ 会话退出清场（`suspension.mjs` 的 `finishSuspension` idle 支：按投递账分区——投递账为真者留容器、不注入）⟷ 会话流与 status 面；进入口 = CLI 会话里一条后台报告被投递之后的连续消化轮；两态（行序）= 18-1 正常 · 18-2 边界。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 18-1 | CLI 会话里一条后台报告被投递之后的连续消化轮：置 `_daSession`，把一条**未投递**条目放进 `_pendingAsyncResults`（report = 可检索标记串，不预置 `_daDelivered`），逐轮 `runAgent(agent, "", {}, { autoTurn: true })`——前 4 轮桩恒回空响应（该轮抛 `LLM returned empty response`，调用面 catch 后继续），第 5 轮桩回任意正文 | 第 1 轮后报告正文出现 1 次（首投）；第 1–3 轮后会话流零 UNSETTLED 提醒、条仍在容器、注入计数 = 1、`report` 未释放；第 4 轮后 `_unsettledDigests` 恰 1 条（`missRounds = 4`）、UNSETTLED 提醒恰 1 条、正文出现 2 次（首投 + 终局披露）、`unsettledCount === 0`（条已离容器）；第 5 轮后零新注入。**修前红**：第 2、3 轮各再注入一次（正文出现 3 次）、第 3 轮即出 UNSETTLED 提醒 | — | `test/integration/digest-empty-round.test.mjs` |
-| 18-2 | 同一夹具（`createAgent` + 逐轮 `runAgent(agent, "", {}, { autoTurn: true })`，条目 id = 26）：桩由恒空改为恒回一段含 `[digest-ack #26] deferred — …` 的正文（模型明写「本轮未处理」） | 第 k 轮后正文出现次数 = k（k = 1..3），未签收轮数同为 k、条留容器、投递账复位、零提醒零升级；第 4 轮达 `DA_MISS_LIMIT` ⇒ `_unsettledDigests` 恰 1 条（`missRounds = 4`）+ UNSETTLED 提醒恰 1 条 + 正文总数 5（首投 1 + 重投 3 + 终局披露 1）= `DA_MISS_LIMIT + 1`、条离容器、`unsettledCount === 0`；第 5 轮起零新投递、零新提醒。**修前红**：`deferred` 被记成已处理 ⇒ 第 1 轮就销账，正文恒 1 次、永不升级 | — | `test/integration/digest-empty-round.test.mjs` |
+| 18-2 | 同一夹具（`createAgent` + 逐轮 `runAgent(agent, "", {}, { autoTurn: true })`，条目 id = 26）：桩由恒空改为恒回一段含 `[digest-ack #26] deferred — …` 的正文（模型明写「本轮未处理」） | 第 k 轮后正文出现次数 = k（k = 1..3），未签收轮数同为 k、条留容器、投递账 `_daDelivered` 仍真且重投欠账 `_daRedeliver` 为真、零提醒零升级；每轮见账后走会话退出（`finishSuspension` 的 idle 清场）：返回的 `left` 不含该条、残余注入器零调用、条仍留容器、清场零新注入，且一条**未投递**的对照条走同一清场路径照旧进 `left`、被注入一次并离容器（证明上面几条不是在读恒空集）；第 4 轮达 `DA_MISS_LIMIT` ⇒ `_unsettledDigests` 恰 1 条（`missRounds = 4`）+ UNSETTLED 提醒恰 1 条 + 正文总数 5（首投 1 + 重投 3 + 终局披露 1）= `DA_MISS_LIMIT + 1`、条离容器、`unsettledCount === 0`；第 5 轮起零新投递、零新提醒。**修前红**：`deferred` 被记成已处理 ⇒ 第 1 轮就销账，正文恒 1 次、永不升级 | — | `test/integration/digest-empty-round.test.mjs` |
 
 ## CLI 19. 首 token 慢的长上下文请求不再被当断流
 
@@ -96,3 +96,25 @@
 ★ 32-3：委托入口是集成夹具工具 `delegate_merge`，不是真 `subagent` 调用——`thincoder-core/agent-tools/` 的 spawn 面三处合入点（`thincoder-core/agent-tools/subagent.mjs` 一处 ∥ `thincoder-core/agent-tools/subagent-async.mjs` 两处）均带 `role === "eng-coder"` 门，夹具里起不了真子代理（要设计 token）。
 
 escalate 面合入点无角色门，但同样要真子代理回合，本例未驱动；被评的机制是真的（`mergeChildMutations` 推进父侧写序 ⇒ 层 1 预算复位），真调用点接线不在本例断言内。
+
+## CLI 56. 压缩后带得回在飞工作状态：压两次只留一份，台账读不到时照常压缩
+
+> 目的：压缩之后模型仍知道有哪些活在飞、去哪儿读它们——继续点由机制写进注入段（`agent._inject` 的 `work-state` 格，装配序在对话之后），不押在模型写摘要时记不记得。
+> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「摘要与双线」∥「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md`「工作状态的找回」；交互组件 = 块生成（`thincoder-core/compaction-work-state.mjs`）⟷ 注入与滤旧（`thincoder-core/context.mjs` 的 `reinjectAfterCompaction`）⟷ 台账读（`thincoder-core/ledger-cmd.mjs` 的 `ledgerQuery`）⟷ 批档枚举（`thincoder-core/agent-tools/batch-lifecycle.mjs` 的 `collectMarkdownFiles`）；进入口 = CLI 会话跨过压缩线自动压一次 ∥ 同一会话再压一次；三态（行序）= 56-1 正常 · 56-2 错误（降级）。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 56-1 | 项目根夹具带一本在飞批档与四态各一条台账行；CLI 会话的机读线跨过压缩线（本机假 provider 只回摘要与回复，零外网），安全点自动压一次；随后同一会话再长出新的中段、再压一次 | 压完那一次请求里出现一条以 `[System reminder: work in flight at the moment of compaction:` 起头的块，住 `agent._inject` 的 `work-state` 那一格（12 格固定次序里排在 `note` ∥ `tasks` ∥ `plan` 之后；装配序 `system → C → 对话 → A → B`，即块在对话之后）；`agent.history` 末尾仍是对话最后一条。批档行给项目根相对路径 + `§1` 已定决定摘录，台账行按待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销四态各一行；压两次后全档只剩一条块，且仍住那一格 | — | `test/integration/compaction-work-state-block.test.mjs` |
+| 56-2 | 同一夹具，但把台账库档写成非库内容（在盘、读不开），再压一次 | 压缩照常完成（摘要请求发一次、压缩面板事件一次、无压缩失败），注入段里没有该块、`agent.history` 里零条；压缩注记照落 | 「库不在盘」不是这一态（那是空账，块照出）——本例只判读失败 | `test/integration/compaction-work-state-block.test.mjs` |
+
+## CLI 57. 重启后装回的机读线与退出前逐条一致，摘要过的轮不再重装
+
+> 目的：退出前那条机读线（压过的那条）整条存进槽、重启时整条装回——重启不把被摘要的轮装回来，状态行百分比也不回到压缩前的高度。
+> 节注：需求回指 = `docs/core/requirements/SESSION.md` §1「存储与恢复」∥ `docs/core/requirements/CONTEXT-COMPACTION.md` §4「摘要与双线」；设计回指 = `docs/core/design/SESSION.md` §2「槽 JSON 与恢复」∥ `docs/core/design/CONTEXT-COMPACTION.md` §6「摘要与恢复」；交互组件 = 槽 `contextHistory` ⟷ 核 `saveSession`（写面）⟷ 核 `applySession` ∥ `sessionReading`（读面）⟷ CLI 状态行读数（`ctxCacheOf` → `status-line.mjs`）；进入口 = 真 CLI 里压过一次、关进程重开同一会话再问一句 ∥ VSC 端打开一个本批之前落盘的会话（槽里没有 `contextHistory`）；三态（行序）= 57-1 正常 · 57-2 正常 · 57-3 正常（端侧回退线）。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 57-1 | 真 CLI 里四轮对话（第 1 轮带一次工具），第 4 轮请模型调 `context` 强制压一次，随后关进程重开同一会话再问一句 | 退出前槽里的 `contextHistory` 整条在场、且不含被摘要那轮的请求；重开后第一条请求以摘要注记开头，被摘要那轮的用户请求与工具调用不再出现，保留窗内的轮仍在；重开这一程落盘之后，槽里 `contextHistory` 的前段与退出前那条逐条同内容同序；两程上游无 role 类 400 | — | `test/integration/session-machine-line-restore.test.mjs` |
+| 57-2 | 同一夹具、同一条压缩过的槽，重开后读状态行的 `context X%` 段（读数面与 `CLI 16` 同一个） | 状态行读数 = `contextReading`（整量、实测优先；分母 `limit`、告警线取本回合 `threshold`），且随装回的那条线算；打开态读数仍是仅 history 的估算，两者不再相等；槽里 `turns` 多一条不在线上的轮记录，读数不变；读数低于同一槽按未压缩全史算出的高度 | — | `test/integration/session-machine-line-restore.test.mjs` |
+| 57-3 | VSC 端打开一个迁移前槽（只有人读线 `history` 两条真实消息，**没有** `contextHistory` 这一项），走面板自己的 `activeLines` 取线、再用 `saveLines` 保存一次 | 保存不抛；落盘的 `contextHistory` 是外层轮数组（每个元素带 `messages` 数组），原两条消息逐条还在、同序同内容 | 红侧读数 = 把 `activeLines` 的回退支改回扁平形（`history.map(stripTruncatedToolArgs)` 直接交出），该例抛 `contextHistory element 0 is not a turn` | `test/integration/session-machine-line-restore.test.mjs` |
+

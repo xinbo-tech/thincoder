@@ -1,12 +1,13 @@
 /**
  * digest-empty-round.test.mjs — 集成用例档：RTM 故事 18「一条后台报告只投递一次，显式声明未处理时有界重投、到期升级」
  * （`test/RTM.md` 行 CLI 18；用例 18-1 ∥ 18-2；机制权威 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`
- * §8.3 升级 / §9.1 规则；需求回指 = `docs/core/requirements/AGENT-LOOP.md` §4.3）。
+ * §8.3 升级 / §9.1 规则 / §9.3 回退与退出；需求回指 = `docs/core/requirements/AGENT-LOOP.md` §4.3）。
  *
  * 业务可观察结果：一条后台报告在会话里出现一次之后**不再被注入**；连续几个空消化轮里它既不丢也不提醒；
  * 到上限才升级——升级那一刻正文再出现一次（终局披露）+ 一条 UNSETTLED 提醒，此后零自动投递。
  * 唯一例外（18-2）：模型明写「本轮未处理」（`deferred`）时该条下一系统轮重投，每次重投计一个未签收轮，
- * 积满上限即升级——重投是有界的，沉默仍零重投。
+ * 积满上限即升级——重投是有界的，沉默仍零重投。会话退出时的 idle 清场不把这条待重投的条当残余：
+ * 它已经投递过一次，退出路径上不再投一次、也不离容器——账务面不能提前终结。
  * 修前：空回合被记成「读了却没签收」⇒ 每个空回合再推一遍（正文 3 次）、第 3 轮即升级；
  * 而 `deferred` 被记成「已处理」⇒ 第 1 轮就销账，永远走不到升级。
  *
@@ -26,6 +27,7 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent, runAgent } from "../../thincoder-core/agent.mjs"
 import { DA_MISS_LIMIT, unsettledCount } from "../../thincoder-core/agent/digest-account.mjs"
+import { finishSuspension } from "../../thincoder-core/agent/suspension.mjs"
 import { _resetLogsDirForTest, _setLogsDirForTest } from "../../thincoder-core/log.mjs"
 
 // ---------- 夹具 ----------
@@ -41,6 +43,9 @@ after(() => {
 
 /** 报告正文的可检索标记（断言「正文在会话流里出现几次」= 投递了几次）。 */
 const MARK = "background-report-marker-9c1e"
+
+/** 对照侧条目的标记——**不与 `MARK` 共用**：`injections()` 数的是 `MARK`，共用会让残余注入多算一次。 */
+const CONTRAST_MARK = "contrast-report-marker-4f7a"
 
 /** 空响应（零正文、零工具调用）⇒ `completion.mjs` 的空响应重试支；连三次即抛。 */
 const EMPTY = {}
@@ -94,15 +99,21 @@ async function session(t) {
   return { agent, stub, entry, state }
 }
 
-/** 报告正文在会话流里的出现次数 = 投递次数（首投 + 终局披露）。 */
-const injections = (agent) => agent.history.filter(
+/** 报告正文在会话流里的出现次数 = 投递次数（首投 + 终局披露）。
+ *  读面 = **人读线**（`_fullHistory`：`pushRecord` 的落点，持久记录）；机读线按 §1.1 一条不沾注入。 */
+const injections = (agent) => (agent._fullHistory ?? []).filter(
   (m) => typeof m.content === "string" && m.content.includes(MARK),
 ).length
 
-/** UNSETTLED 提醒条数（升级提醒句锚）。 */
-const reminders = (agent) => agent.history.filter(
+/** UNSETTLED 提醒条数（升级提醒句锚）。读面同上（人读线）。 */
+const reminders = (agent) => (agent._fullHistory ?? []).filter(
   (m) => typeof m.content === "string" && m.content.includes("marked UNSETTLED"),
 ).length
+
+/** 机读线上注入条数——本批的硬判据：注入一条不落 `agent.history`。 */
+const onMachineLine = (agent, needle) => (agent.history ?? [])
+  .flatMap((t) => (Array.isArray(t?.messages) ? t.messages : []))
+  .filter((m) => typeof m.content === "string" && m.content.includes(needle)).length
 
 /** 一个消化轮（`autoTurn` 系统轮）。空提供端 ⇒ 该轮抛 `LLM returned empty response`，调用面 catch 后继续。 */
 async function digestRound(agent) {
@@ -145,9 +156,10 @@ test("CLI 18-1 一条后台报告只投递一次：连空 3 个消化轮不丢�
   assert.equal(agent._unsettledDigests[0].missRounds, 4, "账本携未签收轮数 = 4")
   assert.equal(reminders(agent), 1, "UNSETTLED 提醒恰一条")
   assert.ok(
-    agent.history.some((m) => typeof m.content === "string" && m.content.includes("after 4 digest rounds")),
+    (agent._fullHistory ?? []).some((m) => typeof m.content === "string" && m.content.includes("after 4 digest rounds")),
     "提醒句轮数 = 4",
   )
+  assert.equal(onMachineLine(agent, "marked UNSETTLED"), 0, "提醒不上机读线（注入进待发队 + 人读线）")
   assert.equal(injections(agent), 2, "正文出现 2 次：首投 1 + 终局披露 1")
   assert.equal(unsettledCount(agent), 0, "条已离容器 ⇒ 端面残余行清零")
   assert.equal(agent._pendingAsyncResults.includes(entry), false, "升级 ⇒ 离容器")
@@ -170,6 +182,13 @@ const DEFERRED_REPLY = "[digest-ack #26] deferred — 等附件需求定了再�
 test("CLI 18-2 显式 deferred：下一系统轮重投，积满上限升级后零投递", { timeout: 120_000 }, async (t) => {
   const { agent, entry, state } = await session(t)
   state.content = DEFERRED_REPLY // 每个消化轮的模型正文都是「明说没处理」
+  // 退出清场的残余注入器（宿主装配端注入面）：真宿主会把它投进会话流——本用例照此形，
+  // 于是「被调过」在调用次数与正文次数两处都看得见。
+  const residualCalls = []
+  const injectResidual = (e) => {
+    residualCalls.push(e.id)
+    agent._pendingInject.push({ role: "user", content: `${e.report} (residual re-delivery)` })
+  }
 
   // —— 第 1–3 轮：每轮重投一次（有界例外），条留容器、零升级 ——
   for (const round of [1, 2, 3]) {
@@ -178,9 +197,22 @@ test("CLI 18-2 显式 deferred：下一系统轮重投，积满上限升级后�
     assert.equal(injections(agent), round, `第 ${round} 轮结束后正文出现 ${round} 次（deferred ⇒ 下一轮重投）`)
     assert.equal(entry._daMissRounds, round, `第 ${round} 轮未签收轮数 = ${round}`)
     assert.ok(agent._pendingAsyncResults.includes(entry), `第 ${round} 轮条仍在容器（不丢）`)
-    assert.equal(entry._daDelivered, false, `第 ${round} 轮见账后投递账复位`)
+    assert.equal(entry._daDelivered, true, `第 ${round} 轮见账后投递账仍为真（内容已在历史）`)
+    assert.equal(entry._daRedeliver, true, `第 ${round} 轮见账后记一次重投欠账——下一系统轮重投`)
     assert.equal(reminders(agent), 0, `第 ${round} 轮零 UNSETTLED 提醒`)
     assert.equal((agent._unsettledDigests ?? []).length, 0, `第 ${round} 轮零升级`)
+
+    // —— 会话退出（idle 清场）不把这条待重投的条当残余：内容已经在历史里 ⇒ 不再投一次、也不离容器 ——
+    // 修前形 = `deferred` 复位投递账 ⇒ 本条落进 `left`、随 `residual.length = kept` 截断离容，
+    // 升级面在这条路径上永远走不到（上一批的病灶）。
+    // 调用窗照设计档写的样子（`_daSession` 已复位——会话已结束），测完当即复原，下一轮仍走会话态。
+    agent._daSession = false
+    const flushed = await finishSuspension(agent, { injectResidual })
+    agent._daSession = true
+    assert.equal(flushed.left.includes(entry), false, `第 ${round} 轮退出清场：待重投条不进 left（内容已在历史）`)
+    assert.equal(residualCalls.length, 0, `第 ${round} 轮退出清场：残余注入器零调用（不重复投放）`)
+    assert.ok(agent._pendingAsyncResults.includes(entry), `第 ${round} 轮退出清场后条仍留容器（账务面不提前终结）`)
+    assert.equal(injections(agent), round, `第 ${round} 轮退出清场零新注入`)
   }
 
   // —— 第 4 轮：达上限 ⇒ 升级四步；本轮先投第 4 次，见账 pass 里终局披露第 5 次 ——
@@ -200,4 +232,13 @@ test("CLI 18-2 显式 deferred：下一系统轮重投，积满上限升级后�
   assert.equal(injections(agent), DA_MISS_LIMIT + 1, "零新注入（此后不可投）")
   assert.equal(reminders(agent), 1, "零新提醒")
   assert.equal(agent._unsettledDigests.length, 1, "账本不被重写")
+
+  // —— 对照侧：同一条清场路径对**未投递**的条照旧注入一次并离容器 ——
+  // 缺这一侧，上面三轮的「零调用 ∥ 不进 left」在一个恒不工作的清场里也会绿——读的是恒空集，不是本条红线。
+  const fresh = { id: 27, role: "subagent", report: `${CONTRAST_MARK} fresh body`, done: true, status: "done" }
+  agent._pendingAsyncResults.push(fresh)
+  const flushedFresh = await finishSuspension(agent, { injectResidual })
+  assert.ok(flushedFresh.left.includes(fresh), "对照侧：未投递条进 left（清场确实按投递账分区）")
+  assert.deepEqual(residualCalls, [27], "对照侧：残余注入器恰被调一次，投的是未投递条")
+  assert.equal(agent._pendingAsyncResults.includes(fresh), false, "对照侧：未投递条随清场离容器")
 })

@@ -6,7 +6,7 @@
  * ① 唤醒源 = 核 `_pendingTimers`（只读、不看 history）；② 成本闸 = 到期批合并 + 出列幂等（核 `takeExpiredTimers`）；③ 开关 `agent.timerWake` 默认开——关 ⇒ 核闩零注册。
  * 可见面（协议 §3.2 行 19）：发 `timer { status:"fired", text }`（交付原文逐字——核注入单源）；显示裁（≤3 行 + `…`）= webview 侧（本档零裁切、零文案）。
  *
- * VSC 两处端面事实（交付适配保留——注入目标 ≠ `agent.history` ⇒ 不核包装）：① 顶层 agent 会话级单例但**可销毁
+ * VSC 两处端面事实（交付适配保留）：① 顶层 agent 会话级单例但**可销毁
  * 重建**（切槽 / 面板 dispose）⇒ 取件闩**不读它**（D-MI34：闩的就绪判据 = 本档给的 `ready()`，不是 `panel._agent`）；
  * 撤闩只剩 `chat-panel.mjs` `dispose` + view 销毁**两处**（**转空工作区不撤取件闩**——那一支只销毁载体，门交给
  * `ready()` 闸住；它仍撤 timer 闩）；**切槽是撤旧立新（重臂）**，不在撤闩列。② 机读线**按回合自盘重建**
@@ -37,7 +37,8 @@ export function deliverExpiredTimers(panel, { lines = null, now = Date.now } = {
   if (!agent) return []
   const target = lines ?? (panel._slot != null ? panel._activeLines() : null)
   if (!target) return [] // 空闲路槽未绑定——零动作（在途保持：链尾重同步再试）
-  const injected = injectTimerReminders({ history: target.contextHistory ?? target.history }, takeExpiredTimers(agent, now()))
+  // 注入收 agent 载体（注入进 B 段待发队 + 人读线；机读线零触）——不再手拼 `{ history: … }` 载体。
+  const injected = injectTimerReminders(agent, takeExpiredTimers(agent, now()))
   if (injected.length === 0) return []
   if (!lines) panel._saveLines(target.fullHistory, target.contextHistory)
   // 触发落流（§6.30.11 VSC 可见面 · 协议 §3.2 行 19）：逐条 `{ status:"fired", text }`——`text` = 交付原文逐字

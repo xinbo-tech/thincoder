@@ -10,8 +10,8 @@
  *    与 CLI 状态行同源）。
  */
 import { specForModel as coreSpecForModel, providerSpec, assistantToolCallMessage } from "@thincoder/core/model-specs.mjs"
-// M2 ∕ context-percent-parity：读数 = 核 `historyReading` 的投影（端侧零自算式；`token-window.mjs` 零顶层副作用，静态引入安全）
-import { historyReading } from "@thincoder/core/token-window.mjs"
+// M2 ∕ context-percent-parity：读数面 = 核 `contextReading`（整量、实测优先；仅 history 的转口一并保留）
+import { historyReading, contextReading } from "@thincoder/core/token-window.mjs"
 
 export { providerSpec, assistantToolCallMessage }
 
@@ -82,11 +82,27 @@ export function effortEnumForModel(model) {
  * `workMode` = 当前档位（`CONTEXT-COMPACTION.md` §2.3「只握有 provider 的面把它当参数透传」）——
  * 本面只有 history ∥ provider ∥ ratio，档位无自取之处，故由宿主（`panel-callbacks.mjs`，握 `panel._agent`）
  * 传 `resolveWorkMode(agent.config?.agent)` 进来；**同样无缺省**：分母只有一种取法，忘传就拒并点名参数。
+ * 语义边界：仅 history 的估算（`historyReading`）——留给**无 agent 面**（面板还没绑定 agent、
+ * 从未发过请求）。握有 agent 的面一律走 `ctxUsageForAgent`（整量、与 CLI 状态行同一分子）。
  */
 export function ctxUsageForHistory(history, provider, ratio, workMode) {
   const { tokens, pct } = historyReading(history, provider, ratio, workMode)
   return { tokens, pct: tokens ? pct : null }
 }
 
+/**
+ * 握有 agent 的面：整量读数（`contextReading`——system + tools + history，有真值以真值为基）。
+ * `extras` = 本回合暂存的固定开销（`systemPrompt` ∥ `tools`）——**必填、无缺省**：忘传即静默退回
+ * 仅 history 的读数，那正是本批要消灭的第二个分子来源。端侧零自算式：只格式化核返回值。
+ */
+export function ctxUsageForAgent(agent, extras) {
+  if (extras === undefined) throw new Error("ctxUsageForAgent: extras is required (no default) — pass the call's fixed overhead, or use ctxUsageForHistory for the no-agent face")
+  const { tokens, pct } = contextReading(agent, extras)
+  return { tokens, pct: tokens ? pct : null }
+}
+
 /** 占比单值形（既有名面——设计档 `WEBVIEW.md` §4.6 派生单点）。`workMode` 同 `ctxUsageForHistory`：无缺省。 */
 export function ctxPercentForHistory(history, provider, ratio, workMode) { return ctxUsageForHistory(history, provider, ratio, workMode).pct }
+
+/** 占比单值形（握 agent 面）：同 `ctxUsageForAgent`，`extras` 无缺省。 */
+export function ctxPercentForAgent(agent, extras) { return ctxUsageForAgent(agent, extras).pct }

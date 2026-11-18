@@ -123,8 +123,20 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
     assert.ok(!tiny.system.includes(loadKnowledgeTopic(topic.id).trim()), `tiny carries no topic body: ${topic.id} (full text)`)
   }
   assert.ok(tinyText.includes("mode: tiny"), "the next request sees the new mode")
-  assert.equal(count(tinyText, "Relevant documentation"), count(normalText, "Relevant documentation"), "switching does not rewrite history and adds no new doc injection")
-  assert.equal(count(tinyText, "Relevant memories"), count(normalText, "Relevant memories"), "no new memory injection")
+  // 注入面从机读线搬到 `_pendingInject`（B 段一次性投递）之后，两档的比法换到新面：normal 档真的注∗过∗
+  // （先断这一半——没有它，下面那条零量断言在注入整体坏掉时也成立），tiny 档不再产生新的注入。
+  // 量的是**以注入头开头的文本块数**（请求面把相邻 user 消息并成一条多段文本消息，段才是注入单位）；
+  // 不用全文包含：助手回复会回显上一句注入正文，正文当探针两边都命中。
+  const injectBlocks = (messages, prefix) => (messages ?? [])
+    .flatMap((m) => (typeof m?.content === "string" ? [m.content]
+      : Array.isArray(m?.content) ? m.content.map((p) => p?.text ?? "") : []))
+    .filter((t) => t.startsWith(prefix)).length
+  assert.equal(injectBlocks(normal.messages, "[Relevant documentation"), 1, "normal 档真的注入了相关文档（这一半缺了，下面那条零量断言就是空转）")
+  assert.equal(injectBlocks(normal.messages, "[Relevant memories"), 1, "normal 档真的注入了相关记忆")
+  assert.equal(injectBlocks(normal.messages, "[System reminder: project dependency outline:"), 1, "normal 档真的注入了提纲")
+  assert.equal(injectBlocks(tiny.messages, "[Relevant documentation"), 0, "切到 tiny 不再产生新的文档注入（前一轮那一条已随回合结束清空）")
+  assert.equal(injectBlocks(tiny.messages, "[Relevant memories"), 0, "切到 tiny 不再产生新的记忆注入")
+  assert.equal(injectBlocks(tiny.messages, "[System reminder: project dependency outline:"), 0, "切到 tiny 不再注提纲")
 
   const restored = await agentOf(root, endpoint.port, { mode: "normal", memory })
   applySession(restored, loadSlotFile(root, 1))
@@ -205,7 +217,7 @@ function windowReadings(stats) {
     missing,
     occupancy: Number((stats?.match(/of (\d+) fillable limit/) ?? [])[1]),
     budget: Number((stats?.match(/Request budget: window (\d+)/) ?? [])[1]),
-    statusLine: Number((stats?.match(/calibrated history estimate \/ (\d+) fillable limit/) ?? [])[1]),
+    statusLine: Number((stats?.match(/(?:measured|estimated) prompt tokens \/ (\d+) fillable limit/) ?? [])[1]),
     compactionLine: Number((stats?.match(/compaction line (\d+)/) ?? [])[1]),
   }
 }

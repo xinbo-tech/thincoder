@@ -1,9 +1,11 @@
 /**
  * cmd-copy.mjs — /copy command: copy the last assistant response to the clipboard.
- * Copies the RAW markdown reply (agent.history content), not the ANSI-styled display.
+ * Copies the RAW markdown reply (agent history content), not the ANSI-styled display.
+ * 机读线按轮嵌套：本函数只收一个消息数组，调用点传拍平视图（`flattenHistory(agent.history)`）。
  */
 import { C } from "./ansi.mjs"
 import { writeClipboardText } from "./clipboard.mjs"
+import { flattenHistory } from "@thincoder/core/context.mjs"
 
 /** Most recent assistant reply with non-empty text content (skips tool-calls-only / transient). */
 export function lastAssistantContent(history) {
@@ -19,7 +21,7 @@ export function lastAssistantContent(history) {
 
 export async function handleCopyCommand(ctx) {
   const { agent, pushLine } = ctx
-  const text = lastAssistantContent(agent?.history)
+  const text = lastAssistantContent(flattenHistory(agent?.history ?? []))
   if (!text) {
     pushLine("No assistant response to copy yet", C.warn)
     return

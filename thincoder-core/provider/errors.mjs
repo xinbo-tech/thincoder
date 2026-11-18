@@ -8,6 +8,9 @@
  */
 
 import { RETRYABLE_STATUS, RATE_LIMIT_BACKOFF_MS } from "./rate.mjs"
+// 非对话面五项的分段读法（`CONTEXT-COMPACTION.md` §2.5）——越线的 typed error 与 `context compact` 的回执
+// 共用它一处；`token-window.mjs` 不回头 import 本档，零 import 环。
+import { overheadSegments } from "../token-window.mjs"
 
 /** Parse Retry-After: 秒数 or HTTP-date；上限 300s（会诊 #11）— 异常头不得让 CLI 睡数小时。
  *  header 缺失/非法时退回指数退避表（rateLimitHits 计数取档）。 */
@@ -150,17 +153,24 @@ export function contextOverflowError(provider, prompt, budget, remedy) {
 }
 
 /**
- * 固定开销单独越线的 typed 错误（`CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于固定开销 ⇒ 压缩无解。
+ * 非对话面（五项，§2.5 的 `fixed`）单独越线的 typed 错误（`CONTEXT-COMPACTION.md` §5.2）：history 归零、
+ * 注记按预留额计，压后 `total` 仍等于 `fixedFloor` ⇒ 压缩无解。
  * `kind` 仍取 `context_overflow`（同一种条件一个 kind——CLI ∥ VSC ∥ Desktop 三处渲染面不必多认一类），
- * `reason` 把处置分开：这一格不可通过压缩解决。报文给固定开销 ∥ limit ∥ window 三数，
- * 并说明压缩解不了、只能降 max_tokens ∥ 换更大窗的模型 ∥ 减 system 与 tools 声明。
+ * `reason` 把处置分开：这一格不可通过压缩解决。
+ * 报文按 §2.5 的五项分段各给一个量（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_pendingInject`）
+ * 并点名最大的那一段，再给 `fixedFloor`、`limit`、`window` 三数；出路三条写清。
+ * `usage` = `contextUsage(...)` 的返回面——五项与 `fixedFloor` 都从它取，本函数不自己累加。
  */
-export function overheadOverflowError(provider, budget, fixedFloor) {
+export function overheadOverflowError(provider, budget, usage) {
   const cls = classifyResponsesErrorCode("context_length_exceeded")
+  const segments = overheadSegments(usage)
+  const listed = segments.map(([name, tokens]) => `${name} ${tokens}`).join(" · ")
+  const [largest, largestTokens] = segments.reduce((a, b) => (b[1] > a[1] ? b : a))
   const err = new Error(
-    `context overflow: fixed overhead (system + tools) ~${fixedFloor ?? 0} tokens alone exceeds the limit` +
-    ` ${budget?.limit} (window ${budget?.window}) — compaction cannot help: the overhead stays after the history is summarized.` +
-    ` Lower max_tokens, switch to a larger-window model, or trim the system prompt / tools declaration.` +
+    `context overflow: the non-conversation face alone ~${usage.fixedFloor} tokens exceeds the limit` +
+    ` ${budget?.limit} (window ${budget?.window}) — compaction cannot help: that face stays after the history is summarized.` +
+    ` Segments ~: ${listed} — largest is ${largest} (${largestTokens}).` +
+    ` Lower max_tokens, switch to a larger-window model, or trim ${largest}.` +
     ` [model ${provider?.model ?? "unknown"}]`,
   )
   err.kind = cls.kind

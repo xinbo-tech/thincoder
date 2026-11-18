@@ -10,6 +10,7 @@ import { readClipboardText, insertPastedText } from "./clipboard.mjs"
 import { QUESTION_CUSTOM, isYesNoModal } from "./interaction.mjs"
 import { inputContentWidth } from "./layout.mjs"
 import { moveCursorVertical } from "./render.mjs"
+import { pushInject } from "@thincoder/core/context.mjs"
 
 /** SYNC-CANCEL v2 模态 deny 解绕（用户裁——2026-09-09）：⏹ 定向中止 sync child 时
  *  顺带 deny 其 pending 权限/continue 模态——ask 不观 signal（R1——targeted abort 后
@@ -65,8 +66,7 @@ export function handlePermissionMode(str, key, ctx) {
     }
     if (answer === "a" && !yOnly) {
       agent.autoApprove = true
-      agent._pendingReminders = agent._pendingReminders ?? []
-      agent._pendingReminders.push("[System reminder: AUTO mode is now ON. All tool calls are automatically approved. Use /auto to disable.]")
+      pushInject(agent, { role: "user", content: "[System reminder: AUTO mode is now ON. All tool calls are automatically approved. Use /auto to disable.]" })
       pushLine(`  [auto] AUTO ON: tool calls no longer prompt for approval (/auto to disable)`, C.warn)
     }
     const approved = answer === "y" || (answer === "a" && !yOnly)

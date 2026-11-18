@@ -40,7 +40,7 @@
  * 登记册导出（`agent-tools.mjs`）→ 家族矩阵装配（`agent/family-tools.mjs` depth>0 段）。
  */
 import { carrierField, getAsyncPool, tombstoneOf, wakeAsyncWaiters } from "./async-settle.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { escapeXml } from "../agent/helpers.mjs"
 import { logEvent } from "../log.mjs"
 // #15 描述外置：描述文本单点 = tool-docs/notify_parent.md（DESC 单解析面，缺档抛错语义不变）
@@ -172,7 +172,10 @@ export function drainChildUpstream(agent) {
     : `[System reminder: in-flight message from your subagent ${entries[0].from} — it keeps working on the unaffected parts. `
       + "Answer with subagent action:'send' (id + message) if the decision is yours; an unanswered ask means the child skips that part and reports it as not done.]"
   const rows = entries.map((e) => `${many ? "- " : ""}${KIND_MARK[e.kind] ?? e.kind} · ${e.from}: ${escapeXml(e.message)}${endNote(agent, e)}`)
-  pushReal(agent, { role: "user", content: [header, ...rows].join("\n") })
+  const msg = { role: "user", content: [header, ...rows].join("\n") }
+  // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+  pushInject(agent, msg)
+  pushRecord(agent, msg)
   return entries.length
 }
 

@@ -8,18 +8,17 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 // 只读变体的描述取值面（§6.29 ①「描述」行：档名 → `DESC` → `loadToolDoc`，档定义期读一次）
 import { DESC } from "../tools/shared.mjs"
+import { setInject, pushInject } from "../context.mjs"
 export { offloadToolResult, cleanupOldToolResults, TMP_RETENTION_MS } from "./offload.mjs"
 
 /** Single source for the AUTO-mode reminder (was duplicated in agent.mjs +
  *  setup.mjs — consult P2, 2026-08-30). */
 export const AUTO_REMINDER = "[System reminder: AUTO mode is active — all tool calls are automatically approved without asking.]"
 
-/** Inject the AUTO reminder once per history (both call sites used the same
- *  literal + guard — consolidated here). */
+/** AUTO 行的载体 = A 段的 `mode` 格（§1.1 格位表）：写即覆盖，不再靠扫线按内容相等去重。
+ *  AUTO 关掉时写 `null` 清掉那一格——状态格留着一行「AUTO 已开」就是不实的一句话。 */
 export function ensureAutoReminder(agent) {
-  if (agent.autoApprove && !agent.history.some((m) => m.content === AUTO_REMINDER)) {
-    agent.history.push({ role: "user", content: AUTO_REMINDER })
-  }
+  setInject(agent, "mode", agent.autoApprove ? AUTO_REMINDER : null)
 }
 
 export const DEFAULT_MAX_TURNS = 200
@@ -534,11 +533,13 @@ export const DIGEST_ACCOUNT_DOMAIN =
 
 /** Engineering-mode status injection — one reminder on EVERY transition (2026-08-25:
  *  OFF is announced too — the model must know the gates lifted; silence after /eng-off
- *  left it guessing. Covers TUI /eng, resume, and any path bypassing the eng tool.) */
+ *  left it guessing. Covers TUI /eng, resume, and any path bypassing the eng tool.)
+ *  翻转是事件不是状态（§1.1 注入三段）：归 B 段待发队，下一轮看到就够；`mode` 格只留 AUTO 行，
+ *  模式本身每回合由 `env` 格带出，不因翻转提示离开 A 而丢。 */
 export function injectEngineeringReminder(agent) {
   const eng = agent.config?.agent?.engineering ?? false
   if (eng !== agent._lastEngState) {
-    agent.history.push({ role: "user", content: eng ? ENG_ON_REMINDER : ENG_OFF_REMINDER, transient: true })
+    pushInject(agent, { role: "user", content: eng ? ENG_ON_REMINDER : ENG_OFF_REMINDER, transient: true })
   }
   agent._lastEngState = eng
 }

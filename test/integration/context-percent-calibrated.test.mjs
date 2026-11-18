@@ -1,18 +1,18 @@
 /**
  * context-percent-calibrated.test.mjs — 集成用例 16-1（`test/RTM.md` CLI 端故事 16「状态行百分比与压缩判据同尺」
- * 行 16-1）。用例设计 = 批档 `docs/batches/2026-10-27-context-percent-parity.md` §2.10；
- * 机制正文 = `docs/core/design/CONTEXT-COMPACTION.md` §6.16.4（「与状态行 ctx% 的单源关系」条）。
+ * 行 16-1）。机制正文 = `docs/core/design/CONTEXT-COMPACTION.md` §2.5「显示与判定同基准」。
  *
  * 业务入口 = CLI 恢复一个**带校准样本**的会话（真链路：槽文件在盘 → `resumeSlot` → `applySession` 恢复样本），
  * 用户肉眼读状态行的 `context X%` 段，同一回合再调 `context` 工具的 `stats`。
- * 断言口径 = 用户看到什么：两处是**同一个数**，且这个数**不是**未校准读数（校准比真的进了显示面）。
+ * 断言口径 = 用户看到什么：两处是**同一个数**，且这个数 = 核整量读数 `contextReading`（不是未校准读数，
+ * 也不是仅 history 的旧读数）。
  *
  * 交互组件（四件，全走真件）：槽 `estimateSample` → 核 `restoreTokenSample` / `sampleRatio` →
- * CLI 渲染缓存 `ctxCacheOf` → 状态行渲染（`renderStatus`）。
+ * 核 `contextReading`（`token-window.mjs`）→ CLI 渲染缓存 `ctxCacheOf` → 状态行渲染（`renderStatus`）。
  * 零外网、零付费端点、零桩：本用例不发起模型请求。
  *
  * 夹具窗口 = L1 人工声明（`modelContext: { m: 128 }` ⇒ 131_072）——**不查静态表**：`model: "m"` 会前缀命中
- * `mimo-v2.6-pro`（1M 档），照字面当 128K 必红。三条消息各 ≈10_000 估算 token ⇒ 未校准 23%、比 1.473 ⇒ 34%。
+ * `mimo-v2.6-pro`（1M 档），照字面当 128K 必红。
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -24,7 +24,7 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { _resetSessionsDirForTest, _setSessionsDirForTest, slotPath, writeEndMarker, writeSessionFile } from "../../thincoder-core/session-slots.mjs"
 import { applySession, resumeSlot } from "../../thincoder-core/session-lifecycle.mjs"
-import { historyPercent, tokenKey, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
+import { contextReading, historyPercent, tokenKey, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
 import { resolveWorkMode } from "../../thincoder-core/config.mjs"
 import { ESTIMATOR_VERSION } from "../../thincoder-core/provider/rate.mjs"
 import { createAgent } from "../../thincoder-core/agent.mjs"
@@ -62,7 +62,7 @@ const ctxPercentOnStatusLine = (line) => {
   return m ? Number(m[1]) : undefined
 }
 
-test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核读数（不是未校准值），stats 同值", async (t) => {
+test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核整量读数（不是未校准值），stats 同值", async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "ctx-percent-calibrated-"))
   _setSessionsDirForTest(join(cwd, "sessions"))
   t.after(() => {
@@ -98,11 +98,11 @@ test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核�
     .split("\n").find((line) => line.startsWith("Status line:"))
   const statsPct = Number((statsLine.match(/context (\d+)%/) ?? [])[1])
 
-  // 两处一个数，且 = 核读数（合并后机读线 + provider + 恢复出的比）；第四参 = 当前档位（分母的来源，§2.3 无缺省）
-  const mode = resolveWorkMode(agent.config?.agent)
-  const calibrated = historyPercent(agent.history, agent.provider, tokenRatioOf(agent), mode)
-  assert.equal(shown, calibrated, `状态行 ${shown}% 应等于核读数 ${calibrated}%`)
-  assert.equal(statsPct, calibrated, `stats ${statsPct}% 应等于核读数 ${calibrated}%`)
+  // 两处一个数，且 = 核整量读数（合并后机读线 + 校准比）；extras = 本回合暂存的固定开销（本用例无 run，空）
+  const expected = contextReading(agent, agent?._ctxBasis?.overhead ?? {}).pct
+  assert.equal(shown, expected, `状态行 ${shown}% 应等于核整量读数 ${expected}%`)
+  assert.equal(statsPct, expected, `stats ${statsPct}% 应等于核整量读数 ${expected}%`)
   // 校准比真的进了显示面：不是未校准读数
-  assert.notEqual(calibrated, historyPercent(agent.history, agent.provider, 1, mode))
+  const mode = resolveWorkMode(agent.config?.agent)
+  assert.notEqual(expected, historyPercent(agent.history, agent.provider, 1, mode))
 })

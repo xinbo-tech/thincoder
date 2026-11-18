@@ -24,9 +24,21 @@ Cited only from batch records to spec docs, and not the reverse — a spec doc t
 §2 batch task & design = eng-designer (engineering) ∥ the main agent (normal) · §3 design review findings = the review subagent (advisor).
 §4 user approval = the main agent · §5 implementation record = eng-coder (engineering) ∥ the implementer (normal — the main agent working directly ∥ a coder taking it on).
 §6 verification & closeout = the main agent (the parent, as seen by subagents).
+
+**When each segment is written**: a segment is written in its own step, never ahead — its body records what that step did, and before that step there is nothing to record.
+
+| Segment | Written |
+|---|---|
+| §1 | while the discussion runs; a ruling lands in the turn it is made |
+| §2 | design time |
+| §3 | the end of each review round |
+| §4 | when the user approves |
+| §5 | when the implementation is delivered |
+| §6 | only at closeout — empty before it |
+
 **Writing means**: the `batch` tool — **no path parameter** (the target record is bound to you at spawn); **the segment number follows from your identity**; if the write does not land ⇒ say "§× not written" plainly in your report.
 **The task book itself**: `batchDoc` = the batch-record path — §2 of that record for eng-coder, the whole record for eng-designer (mandatory on every eng-designer / eng-coder spawn); unreadable ⇒ refused — executing without it runs a whole round on a guessed direction, so bounce it back.
-**This section maps the segments only**: each segment and its author — structure rules, gates and the lifecycle are not restated here.
+**This section maps the segments and their moments**: each segment, its author and its moment — gates and the lifecycle are not restated here.
 **Per repo, its own record**: batch records live in their own repo — the base root resolves from the session anchor's project declaration.
 **A cross-repo create is refused — that is the correct behavior**, because a cross-repo record cannot be created or closed and a workaround only produces an account that does not exist.
 A task spanning several repos ⇒ **each repo gets its own record and its own batch**.

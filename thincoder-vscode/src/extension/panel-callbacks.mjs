@@ -10,7 +10,7 @@
  * `onSubagentApproval` 两装配点改委托该档转口（R-4）。
  */
 
-import { ctxUsageForHistory } from "../specs.mjs"
+import { ctxUsageForAgent, ctxUsageForHistory } from "../specs.mjs"
 // 取比单源：该面板 agent 的估算校准比（§6.17——`tokenRatioOf` 是 `_tokRatio` 的唯一读出点）
 import { tokenRatioOf } from "@thincoder/core/token-window.mjs"
 // 档位单源（§2.3）：本面握 `panel._agent`，故自取当前档当参传给只握 provider 的 `specs.mjs`。
@@ -230,12 +230,13 @@ export function buildPanelCallbacks(panel, deps) {
       totalUsage.prompt_cache_hit_tokens += u.prompt_cache_hit_tokens ?? 0
       totalUsage.prompt_cache_miss_tokens += u.prompt_cache_miss_tokens ?? 0
       totalUsage.reasoning_tokens += u.reasoning_tokens ?? 0 // C-12#6：✦ 段（transports 映射补全）
-      // M2（§2.1）：两值 = 核 `historyReading` 的一次读数（与 CLI 状态行同源——`inputBoxStyle`）。
+      // M2（§2.5）：两值 = 核 `contextReading` 的一次读数（与 CLI 状态行同源——`inputBoxStyle`）。
       // I16a（#677）：`ctxTokens` 同点产出——webview `context X% Yk` 尾串源（两值单次估算）。
-      // 第三参 = 该面板 agent 的校准比（`panel._agent` 未绑定 ⇒ `tokenRatioOf` 回 1 = 未校准档——显式取比，不靠默认值蒙过）。
-      // 第四参 = 当前档位（同`panel._agent`——tiny 档下百分比分母是有效窗口，不是模型窗口）。
-      const workMode = resolveWorkMode(panel._agent?.config?.agent)
-      const { tokens: ctxTokens, pct: ctxPct } = ctxUsageForHistory(history, p, tokenRatioOf(panel._agent), workMode)
+      // extras = 本回合暂存的固定开销（`agent._ctxBasis.overhead`）——**必传无缺省**；缺它就退回
+      // 仅 history 的估算，那是本批要消灭的第二个分子来源。无 agent 面（未委定）走 `ctxUsageForHistory`。
+      const { tokens: ctxTokens, pct: ctxPct } = panel._agent
+        ? ctxUsageForAgent(panel._agent, panel._agent?._ctxBasis?.overhead ?? {})
+        : ctxUsageForHistory(history, p, tokenRatioOf(panel._agent), resolveWorkMode(panel._agent?.config?.agent))
       // §6.30.11（协议 §3.2 行 18）：timer 计数随载荷（webview `⏰N` 段源——核 `_pendingTimers` 活读投影）
       const timers = panel._agent?._pendingTimers ?? []
       const expired = timers.filter((x) => x.expiresAt <= Date.now()).length

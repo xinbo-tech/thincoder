@@ -16,8 +16,10 @@ import { tokenSampleOf } from "@thincoder/core/token-window.mjs"
 export { FILE_MUTATORS, turnFrame, escapeXml } from "@thincoder/core/agent/helpers.mjs"
 
 /** pushReal —— 核单源（`@thincoder/core/context.mjs`）的端载体形适配：核签名 `pushReal(agent, msg)`
- *  （写 `agent.history` + `agent._fullHistory` + ts 打点），本端消费面（`queued-pickup`——B7 3a 后
- *  规则面端壳退役）持双数组形 `pushReal(history, fullHistory, msg)` ⇒ 两行适配、语义零变（逐条写点全在核内）。 */
+ *  （写 `agent.history` 的外层最后一个轮元素 + `agent._fullHistory` + ts 打点），本端消费面（`queued-pickup`——B7 3a 后
+ *  规则面端壳退役）持双数组形 `pushReal(history, fullHistory, msg)` ⇒ 两行适配、语义零变（逐条写点全在核内）。
+ *  **载体是嵌套外层**：`history` 是共享的轮数组（端壳别名挂它），最后一个是本轮；外层为空 = 本轮没有起点，
+ *  核 `pushReal` 抛出而不是就地补一个轮元素。 */
 export function pushReal(history, fullHistory, msg) {
   corePushReal({ history, _fullHistory: fullHistory }, msg)
 }
@@ -74,7 +76,7 @@ export function buildHeadTailPreview(text) {
 /** 会话槽持久化载荷（CLI session.mjs fields——`saveSession` parity；消费 = 端 onComplete ∕
  *  onDistilled 的 `_saveLines` spread）：mode ∕ advisor.guard ∕ 多槽表 engDesignTokens
  *  （Map → JSON-safe 对象，空态 null——槽清否由 saveLines 的 D2 合并语义定）+ 会话级三字段
- *  tasks ∕ goal ∕ pendingReminders（快照拷贝——异步保存间后续回合的内存变更不得泄漏）
+ *  tasks ∕ goal ∕ pendingInject（快照拷贝——异步保存间后续回合的内存变更不得泄漏）
  *  + 估算校准样本 estimateSample（§6.17.1 链二端面①：核 `tokenSampleOf`——空样本 null，
  *  键恒在场 ⇒ 端槽写的「内存即权威」支可判；落槽见 saveLines）
  *  + 轮记录 turns（SESSION §2 ∥ CONTEXT-COMPACTION §1.1 · 台账 #2395：每项形如
@@ -91,7 +93,7 @@ export function agentState(agent) {
       : null,
     tasks: Array.isArray(agent._tasks) ? [...agent._tasks] : [],
     goal: agent._goal ? { ...agent._goal } : null,
-    pendingReminders: Array.isArray(agent._pendingReminders) ? [...agent._pendingReminders] : [],
+    pendingInject: Array.isArray(agent._pendingInject) ? [...agent._pendingInject] : [],
     estimateSample: tokenSampleOf(agent),
     turns: Array.isArray(agent._turns) ? [...agent._turns] : null,
   }

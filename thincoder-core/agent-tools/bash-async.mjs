@@ -35,7 +35,7 @@ import { join } from "node:path"
 import { spawn } from "node:child_process"
 import { configDir } from "../config.mjs"
 import { cleanupOldToolResults, escapeXml } from "../agent/helpers.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { makeDecoder, sanitizeOutput } from "../tools/shared.mjs"
 import { killProcessTree } from "../tools/process-tree.mjs"
 // 过程档标记（TOOLS.md §6.28）：后台径的结算摘要也是输出行——解析基准 = entry 记下的 spawn 局部 `cwd`。
@@ -247,7 +247,10 @@ export async function injectBgResult(parent, entry) {
   const { text, truncated } = renderTail(entry)
   const body = text.trim() ? escapeXml(text) : "(no output)"
   const note = truncated ? `\n[... tail truncated — the full output is in the log: ${entry.logPath}]` : ""
-  pushReal(parent, { role: "user", content: `${head}\n${body}${note}` })
+  const msg = { role: "user", content: `${head}\n${body}${note}` }
+  // B 段：一次性投递走待发队，持久写入只落人读线（机读线零触）。
+  pushInject(parent, msg)
+  pushRecord(parent, msg)
   writeTombstone(parent, entry.id, entry.error != null ? "failed" : "consumed", "bg")
 }
 

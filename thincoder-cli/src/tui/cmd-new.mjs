@@ -2,6 +2,7 @@ import { newSession, resetSessionState, bindRecordStore, slotPath } from "@thinc
 import { C } from "./ansi.mjs"
 import { loadConfig, setConfigWorkMode } from "@thincoder/core/config.mjs"
 import { attachManifest } from "../cli/make-agent.mjs"
+import { flattenHistory } from "@thincoder/core/context.mjs"
 
 /** /new command: start a new session in a fresh slot.
  *  ctx: { agent, state, pushLine, showPicker, render } */
@@ -36,7 +37,7 @@ export async function handleNewCommand(ctx) {
     }
   }
 
-  if (agent.history.length > 0) {
+  if (flattenHistory(agent.history).length > 0) {
     const e = await showPicker("Start new session?", [
       { type: "item", text: "Yes, start new session in a new slot", action: "yes" },
       { type: "item", text: "Cancel", action: "no" },

@@ -10,7 +10,7 @@
  *   ③ 落盘**不抛**（`saveAgentSlot` 自吞 + stderr 一行）：回合已跑完，写盘失败不得把回合掀成 error 面
  *      （CLI 先例 = `runAgentTurn` 回合 finally 尾部 `try { saveSession(agent) } catch {}`）；
  *   ④ **记录追加**（消化面留档批 · #719）：`appendRecord(agent, record)` —— 人读线记录（`digest` ∥ `subagent`
- *      两族）入档薄壳，复用核 `pushReal`（零算法副本）；静默纪律同 ③（追加失败不掀回合）。
+ *      两族）入档薄壳，直调核 `pushRecord`（人读线单点、零算法副本、机读线零触）；静默纪律同 ③（追加失败不掀回合）。
  *
  * 取 `loadSlotFile` 而非 `resumeSlot`（对 §1.14 ① 字面的实现层替换 —— 见批档 §5）：后者取「活动槽」
  * 并含认领写 / end-marker 写 / 会话 GC 调度（核 `session-lifecycle.mjs`）——桌面端槽号 = 会话键
@@ -20,7 +20,7 @@
  */
 import { applySession, loadSlotFile, saveSession } from "@thincoder/core/session.mjs"
 // 记录追加面复用件（留档批 · #719 —— 人读线单点；本档零算法副本）。
-import { pushReal } from "@thincoder/core/context.mjs"
+import { pushRecord } from "@thincoder/core/context.mjs"
 
 /** 装载本键槽到装配出的代理：槽缺 ⇒ false（新建形）；命中 ⇒ 应用槽值 + 钉回本键槽号 ⇒ true。 */
 export function loadAgentSlot(agent, cwd, slot) {
@@ -62,15 +62,14 @@ export function applyPendingPrefs(agent) {
 }
 
 /** 留档记录追加（消化面留档批 · #719 —— 形 ∕ 在场 ∕ 判据单源 = `docs/desktop/design/RENDERER.md`
- *  §1.1「留档记录」条）：人读线记录（`digest` ∥ `subagent` 两族）入档薄壳 —— **复用核 `pushReal`**
- *  （零算法副本：`ts` 打点 ∕ 记录存储追加 ∕ 尾窗驱逐三面同源），载体形**人读线半提取**：
- *  `_fullHistory` ∥ `_recordStore` ∥ `_historyWindow` 直通，`history`（机器线）以一次性弃数组承接
- *  ⇒ **记录不入 `agent.history`**（`contextHistory` 零新增 —— 不喂模型）。静默纪律同 `saveAgentSlot`
+ *  §1.1「留档记录」条）：人读线记录（`digest` ∥ `subagent` 两族）入档薄壳 —— **直调核 `pushRecord`**
+ *  （人读线三段：`ts` 打点 ∕ 记录存储追加 ∥ 尾窗驱逐，与 `pushReal` 同源；机读线零触）。
+ *  不再造一个 `{ …history: [] }` 的假载体去复用 `pushReal`（占位依赖：机读线那一半一旦多写一处，
+ *  弃数组承接就悄悄丢一条，而没有任何断言看得见）。静默纪律同 `saveAgentSlot`
  *  （记录追加失败不掀回合 —— 回合已跑完）。 */
 export function appendRecord(agent, record) {
   try {
-    if (!Array.isArray(agent._fullHistory)) agent._fullHistory = []
-    pushReal({ _fullHistory: agent._fullHistory, _recordStore: agent._recordStore, _historyWindow: agent._historyWindow, history: [] }, record)
+    pushRecord(agent, record)
   } catch (err) {
     console.error(`[agent-host] record append failed: ${err?.message ?? err}`)
   }

@@ -31,7 +31,7 @@
  *   `bindChildController` = 链结单点（原 4 处逐字同构，interrupt 不逐链中止）。
  */
 import { logEvent, errText } from "../log.mjs"
-import { pushReal } from "../context.mjs"
+import { pushInject, pushRecord } from "../context.mjs"
 import { escapeXml } from "../agent/helpers.mjs"
 import { TURN_CAP_MARK } from "../agent/spawn-child.mjs"
 import { dependentLabels, maybeRefillAsync, refreshQueuedTokens } from "./subagent-scheduler.mjs"
@@ -267,25 +267,31 @@ export function settleAsyncEntry(parent, entry, opts = {}) {
     ctx?.callbacks?.onToken?.(`${entry.relayPrefix}⟦ev⟧stopped\x1e0\x1e0\x1estopped\x1e`)
     if (role === "advisor") {
       // ②-6b：评审取消——token 未签发提醒（settleAdvisorRun 不消费预算）。
-      pushReal(parent, {
+      const msg300 = {
         role: "user",
         content: `[System reminder: async advisor review #${escapeXml(String(entry.id))} cancelled — the review did not settle; token not issued (评审已取消——token 未签发)]`,
-      })
+      }
+      pushInject(parent, msg300)
+      pushRecord(parent, msg300)
     } else if (role === "escalate") {
-      pushReal(parent, {
+      const msg275 = {
         role: "user",
         content: `[System reminder: async escalate #${entry.id} (${entry.tag}) cancelled by user — partial changes not merged/audited]`,
-      })
+      }
+      pushInject(parent, msg275)
+      pushRecord(parent, msg275)
     } else {
       // §6.9 D-SD5：running 依赖取消——提醒列出依赖者（供模型决策）。
       const dependents = dependentLabels(parent, String(entry.id))
       const autoNote = parent.autoApprove
         ? " — AUTO session: they auto-start on slot availability (round2 #3)"
         : " — they stay queued until you cancel them or an AUTO session starts them"
-      pushReal(parent, {
+      const msg285 = {
         role: "user",
         content: `[System reminder: subagent ${escapeXml(role)}#${entry.id} cancelled by user — partial changes not merged/audited${dependents.length > 0 ? `; queued dependents ${dependents.join(", ")} marked "dependency cancelled"${autoNote}` : ""}]`,
-      })
+      }
+      pushInject(parent, msg285)
+      pushRecord(parent, msg285)
     }
   } else if (!aborted) {
     // 族记账 hook（advisor 陈旧判定/token D1 落盘；escalate 三分类 merge 决策；subagent/

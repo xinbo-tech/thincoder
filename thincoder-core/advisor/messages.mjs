@@ -10,6 +10,8 @@ import { findReviewRepos, collectRepoSnapshots, collectChangedFiles } from "./re
 import { buildConvergenceBody, buildConvergenceInstructions, buildPriorReviewBlock } from "./convergence.mjs"
 import { loadAdvisorMd, extractConversationBackground, extractAgentResponseTable } from "./history.mjs"
 import { injectProjectGuide, injectDocumentMap, injectProjectStandards, NO_GIT_NOTICE } from "./project-context.mjs"
+// 拍平投影：背景段收拍平视图（响应表由 `extractAgentResponseTable` 自己拍平）。
+import { flattenHistory } from "../context-push.mjs"
 
 // Structural split (not an authority migration): the moved helpers stay reachable here.
 export { findGuideRoot, injectProjectGuide } from "./project-context.mjs"
@@ -246,7 +248,7 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
   }
 
   // Conversation background — recent user↔assistant exchanges for intent context
-  const background = extractConversationBackground(agent.history)
+  const background = extractConversationBackground(flattenHistory(agent.history))
   if (background) {
     parts.push("## Conversation Background (recent turns)")
     parts.push(background)

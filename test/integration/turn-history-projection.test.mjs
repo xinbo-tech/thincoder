@@ -6,8 +6,9 @@
  * 「进程重开 + 历史从盘上回放」三项的用户入口；本档扮演 ACP 客户端（NDJSON JSON-RPC，夹具
  * `test/integration/fixtures/acp-cli.mjs`）。
  *
- * 1-5 业务可观察结果：重开后的请求带最近两轮的工具过程（第 3 轮起不再带）、每一轮的请求 ∥ 回复 ∥ 任务状态，
- * 以及**未登记那一段**（在途 ∥ 异常段）的原文；调用与结果逐条配对；恢复后经 `read_history` 仍可取回更早轮的工具结果。
+ * 1-5 业务可观察结果：重开后的请求带每一轮的用户消息与助手文本、最近两轮的工具过程（第 3 轮起不再带工具段）；
+ * 线上没有任务状态行（不出现机制合成的消息）；**未登记那一段**（在途 ∥ 异常段）的原文；调用与结果逐条配对；
+ * 恢复后经 `read_history` 仍可取回更早轮的工具结果。
  * 1-6 业务可观察结果：压缩后重开，机读线以摘要注记开头、其后只装切割点之后的轮记录、不含被摘要轮的原文；
  * 压缩不重做（重开那一程零摘要请求）；被摘要轮仍可从 `read_history` 取回。
  *
@@ -24,6 +25,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 // 收尾尽力面单源（`docs/core/design/TESTING.md` §4.6）：清理失败不判红整档，但要可见。
 import { removeTempDirBestEffort } from "../teardown.mjs"
+import { COMPACTION_PREFIX } from "../../thincoder-core/context-echo.mjs"
 
 import { fakeAnthropic } from "./fixtures/anthropic-endpoint.mjs"
 import { openSession, say, startCli } from "./fixtures/acp-cli.mjs"
@@ -58,7 +60,8 @@ const textBlocks = (messages) => (messages ?? []).flatMap((m) => {
   return parts.filter((b) => b?.type === "text").map((b) => String(b.text ?? ""))
 })
 
-/** 请求体里 tool_use ∥ tool_result 的 id 集（配对判据面：两集合必须相等——孤立的一边首个请求必 400）。 */
+/** 请求体里 tool_use ∥ tool_result 的 id 集（配对判据面：两集合必须相等——机读线上每次调用都应该有结果；
+ *  发送面对两种半边也有归一，但补出来的不是原始结果）。 */
 const wireToolIds = (messages) => {
   const uses = new Set()
   const results = new Set()
@@ -103,7 +106,7 @@ function scene(t) {
 /** 摘要请求数（`summary: true` 那一族——压缩链路的唯一载荷）。 */
 const summaryCalls = (ep) => ep.requests.filter((r) => r.summary).length
 
-test("CLI 1-5 正常：跨轮机读投影——最近两轮的工具过程带上、第 3 轮起不再带；未登记那一段的原文重开后仍在，恢复后 read_history 仍可回查", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
+test("CLI 1-5 正常：跨轮成形——最近两轮的工具过程带上、第 3 轮起不再带；每一轮的用户消息与助手文本都在，线上没有任务状态行；未登记那一段的原文重开后仍在，恢复后 read_history 仍可回查", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
   const { cwd, launch, endpointFor } = scene(t)
   writeFileSync(join(cwd, "note3.txt"), "CHARLIE-33\n")
   writeFileSync(join(cwd, "note4.txt"), "DELTA-44\n")
@@ -152,10 +155,10 @@ test("CLI 1-5 正常：跨轮机读投影——最近两轮的工具过程带上
   assert.ok(openedWire.includes("toolu_b"), `第 2 轮的工具调用应在保留窗里：${openedWire.slice(0, 1600)}`)
   assert.ok(openedWire.includes("toolu_c"), `第 3 轮的工具调用应在保留窗里：${openedWire.slice(0, 1600)}`)
   assert.ok(openedText.includes(NOTE2_BODY) || openedWire.includes(NOTE2_BODY), "第 2 轮的工具结果原文在")
-  // ② 每一轮的用户请求、最终回复与任务状态仍在（第 1 轮也在——只丢工具段，不丢轮）
+  // ② 每一轮的用户消息与助手文本仍在（第 1 轮也在——只丢工具段，不丢轮），线上没有任何任务状态行
   assert.ok(openedText.includes(FIRST_QUESTION), `重开后的请求应带上一轮用户请求，实际：${openedText.slice(0, 1500)}`)
-  assert.ok(openedText.includes("Answer to"), `重开后的请求应带上一轮的最终回复，实际：${openedText.slice(0, 1500)}`)
-  assert.ok(openedText.includes("[Task state]"), `重开后的请求应带任务状态，实际：${openedText.slice(0, 1500)}`)
+  assert.ok(openedText.includes("Answer to"), `重开后的请求应带上一轮的助手文本，实际：${openedText.slice(0, 1500)}`)
+  assert.equal(openedText.includes("[Task state]"), false, `线上不得出现任务状态行，实际：${openedText.slice(0, 1500)}`)
   // ③ 未登记那一段（在途 ∥ 异常段）的原文也在——改造前整段消失（`turns` 非空即短路）
   assert.ok(openedText.includes(FOURTH_QUESTION), `未登记那一段的用户请求原文应仍在，实际：${openedText.slice(0, 2000)}`)
   assert.ok(openedWire.includes("toolu_d"), `未登记那一段的工具调用原文应仍在，实际：${openedWire.slice(0, 2000)}`)
@@ -210,9 +213,12 @@ test("CLI 1-6 正常：压缩检查点恢复——重开后的请求以摘要注
   const openedText = textBlocks(opened[0].messages).join("\n")
   const openedWire = wireText(opened[0])
 
-  // ① 机读线以摘要注记开头（注记 = 压缩前缀 + 摘要正文，摘要正文由夹具回既定串）
-  assert.match(openedText, /SUMMARY: earlier work compressed\./, `重开后首请求应带摘要注记，实际：${openedText.slice(0, 1500)}`)
-  assert.equal(textBlocks(opened[0].messages)[0]?.includes("SUMMARY: earlier work compressed."), true, "注记是机读线首条")
+  // ① 注记随请求走，但不再占机读线首条：它住 A 段 `note` 格，装配时落在对话之后（§1.1「注入的三段」）。
+  //   位置断言换成新面：块以注记头开头、在整个请求里恰好一份，而不是机读线第 0 条。
+  const noteBlocks = textBlocks(opened[0].messages).filter((t) => t.startsWith(COMPACTION_PREFIX.trimEnd()))
+  assert.equal(noteBlocks.length, 1, `重开后首请求应带一份摘要注记，实读 ${noteBlocks.length} 份：${openedText.slice(0, 1500)}`)
+  assert.equal(noteBlocks[0].includes("SUMMARY: earlier work compressed."), true, "那一份注记就是本次压缩的摘要")
+  assert.equal(textBlocks(opened[0].messages)[0]?.startsWith(COMPACTION_PREFIX.trimEnd()), false, "注记不再当机读线首条（它不再是线上消息，而是 A 段一格）")
   // ② 不含被摘要轮的原文（第 1 轮的用户请求与它的工具过程都不该再被投影回来）——
   //     工具那一侧按**调用 id** 判：后续轮次的回复会回显窗内工具结果的正文，正文不能当探针；
   //     而保留窗内那一轮自己的工具结果（`toolu_compact`）本来就该在，所以不能整面判 `tool_result`。
