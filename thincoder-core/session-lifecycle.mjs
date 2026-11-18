@@ -93,9 +93,10 @@ function stripTruncatedToolArgs(m) {
 function seedCompressionState(agent, data) {
   // 轮记录只解析一次：`agent._turns` 已在 `applySession` 里归一过，夹取与读同一个数组。
   const turns = Array.isArray(agent?._turns) ? agent._turns : normalizeSlotTurns(data?.turns)
-  // 注记跟压缩成果一起回来（§1.1「注记的位置」：写 `_compactCheckpoint.note` 的同时写进 `_inject.note`）。
-  // 只播检查点而不播种注记，重开后的首条请求就没有那条「前面已被摘要、当笔记不当证据」的框定：
-  // 压缩成果能活过重启（槽里装的是线）而它的框定丢了。落 A 段 `note` 格，装配时落在对话之后，不落槽、不进机读线。
+  // 压缩摘要跟压缩成果一起回来（§1「压缩摘要的位置」：写 `_compactCheckpoint.compactionSummary` 的同时
+  // 写进 `_inject` 的 `compaction-summary` 格）。只播检查点而不播种压缩摘要，重开后的首条请求就少了那条
+  // 「前面已被摘要」的框定：压缩成果能活过重启（槽里装的是线）而它在请求里的位置丢了。
+  // 落 A 段 `compaction-summary` 格，装配时排在对话之前（唯一一格提前），不落槽、不进机读线。
   agent._compactCheckpoint = normalizeCheckpoint(data?.compactCheckpoint, turns.length)
 }
 
@@ -184,13 +185,15 @@ export function applySession(agent, data, opts = {}) {
   agent.goal = data.goal ?? null
   agent._pendingInject = normalizePendingInject(data.pendingInject ?? data.pendingReminders)
   // 注入三段里**不随槽走**的两段：B 段整段来自槽（上面一行），A 段格位与 C 段累积是「当前状态」，
-  // 由本会话的写入方按格写——切槽（`/session N` ∥ ACP 换槽）时上一个会话的压缩注记 ∥ 任务表 ∥
+  // 由本会话的写入方按格写——切槽（`/session N` ∥ ACP 换槽）时上一个会话的压缩摘要 ∥ 任务表 ∥
   // 工作状态块 ∥ 技能块不得跟着进新会话的请求。新会话（`resetSessionState`）同一处置。
   agent._inject = []
   agent._retained = []
-  // 清场之后只播种**这个槽自己**的压缩注记（不是上一个会话遗留的那份——上面已清）：重开一个压过的会话，
+  // 清场之后只播种**这个槽自己**的压缩摘要（不是上一个会话遗留的那份——上面已清）：重开一个压过的会话，
   // 首条请求仍带着「前面已被摘要」的框定，否则模型看到的是从中间开始的对话。
-  if (agent._compactCheckpoint?.note) setInject(agent, "note", agent._compactCheckpoint.note)
+  if (agent._compactCheckpoint?.compactionSummary) {
+    setInject(agent, "compaction-summary", agent._compactCheckpoint.compactionSummary)
+  }
   agent._sessionStart = data.sessionStart ?? null
   // R16 token 字段恢复（过期过滤——见 token-ttl.mjs restoreEngTokens）；返回值 = 离开集计数（§3.2）
   const restored = restoreEngTokens(agent, data)

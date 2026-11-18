@@ -41,22 +41,60 @@ export function buildObjectDeclarationBlock(object = null) {
 }
 
 /**
+ * 判轨谓词：挂载判据与 Approval Signal 措辞两面共用的那一半。
+ * 绑定是前置条件，与「模式 × 评审轨」写在同一句合取里——判据见 `docs/core/design/BATCH-RECORD.md` §4.3：
+ * 工程模式 ∧ 设计轨的轮次块由结算写，该轨的评审席没有 `batch` 工具；代码轨与普通模式照旧由绑定评审席位写。
+ * 假侧含「未绑定」：工具面对无 `batchDoc` 的设计评审直接拒发（`agent-tools/advisor.mjs` 的账链门），
+ * 故假侧在工具面可达的读者恒为工程设计轨；直接 API 调用方绕过工具面时，锁在假侧的那句话所说的结算与
+ * 批档都不存在——那一条路不走本谓词的两支措辞。
+ * 工具面的执法半句另有：`agent-tools/batch-segment-vocab.mjs` 的 `reviewWritableSegment`（判可写段号，
+ * 不含绑定）——改轨判据时两处都要看，它不是本谓词的射程。
+ * 三参都不给默认值：缺一即判不出，一个默认值等于替调用方选一条轨，而错的那条不报错。
+ * 消费者 = `advisor/loop.mjs` 的挂载判据（拿不拿得到）与 `advisor/run.mjs` 经本档两处出口的措辞（怎么用）。
+ * @param {Object} agent — 模式位载体（`agent.config.agent.engineering`）
+ * @param {string} reviewType — 评审轨（`"design"` ∥ `"code"`）
+ * @param {string|null} batchDoc — 本评审逐笔绑定的批次档（null/undefined = 未绑定）
+ * @returns {boolean} true = 该实例持有 `§3` 写通道
+ */
+export function reviewHoldsBatchWrite(agent, reviewType, batchDoc) {
+  const engineering = !!agent?.config?.agent?.engineering
+  return !!batchDoc && !(engineering && reviewType !== "code")
+}
+
+/**
  * Approval-signal block for design reviews (round 1 and round 2+ — AGENT-LOOP-ASYNC-POOL.md §6.10 D-24b:
  * an async fix-round continuation must be able to re-approve, so the token is
  * injected into EVERY design round; the reviewer echoes it only on a clean pass).
  * §29.1 F2a (2026-09-07): BOTH values are injected — the token AND the designId
  * (anchor sentence verbatim — Copy BOTH values). designId null (legacy direct
  * callers without a resolved instance) degrades to the token-only form.
+ *
+ * `writesSection3`（`reviewHoldsBatchWrite` 的取值）决定 §3 那一句指向谁：持有 `batch` 工具的轨
+ * 照它 `append`，落档失败要报；无写通道那一支的块由结算按报告里的 VERDICT 行写，句内只叫它把
+ * VERDICT 行写进报告（工具面可达的读者 = 工程设计轨，见 `reviewHoldsBatchWrite` 的假侧说明）。
+ * 两支持并存、各管一个读者——这一面随每一次设计评审发出，判不了读者，只能把两支写进句子本身
+ * （`docs/core/design/BATCH-RECORD.md` §4.5 第七面）。缺省即抛：默认值会替调用方选一条轨，
+ * 错的那条不报错，只把一个评审席不该看到的写口送到它手里。
+ * @param {string} designToken — 本次签发的设计凭证
+ * @param {string|null} designId — 设计槽 id（null → 只回显 token 的降级形）
+ * @param {boolean} writesSection3 — 该评审实例是否持有 `§3` 写通道（`reviewHoldsBatchWrite(...)` 的取值）
+ * @returns {string} the Approval Signal block
  */
-export function buildDesignApprovalBlock(designToken, designId) {
+export function buildDesignApprovalBlock(designToken, designId, writesSection3) {
+  if (typeof writesSection3 !== "boolean") {
+    throw new TypeError("buildDesignApprovalBlock: writesSection3 must be a boolean from reviewHoldsBatchWrite(agent, reviewType, batchDoc) — the track decides whether this instance holds a `batch` tool, so it is never defaulted")
+  }
   const echo = designId
     ? `If — and ONLY if — no unresolved 🔴 (Critical) issue remains, end your reply with this exact token: [DESIGN-TOKEN:${designToken}] and this exact designId: ${designId}. Copy BOTH values verbatim — every character, including the colon and the digits after the uuid inside the token brackets; a shortened echo is flagged as truncated.`
     : `If — and ONLY if — no unresolved 🔴 (Critical) issue remains, end your reply with this exact token: [DESIGN-TOKEN:${designToken}]. Copy it verbatim — every character, including the colon and the digits after the uuid; a shortened echo is flagged as truncated.`
+  const section3Line = writesSection3
+    ? "Put that same verdict line on its own line inside the text you append to the batch record's §3 (`batch append`): the §3 write itself is checked the same way, and a §3 append that states no verdict — or states both — is refused before anything lands."
+    : "Put that same verdict line on a line of its own in your report: the settlement reads it and writes the round block into the batch record's §3 once the report lands, and the verdict line inside that block is the one you state here. A report that states no verdict still lands its block — the verdict line is then the constant explanation line 本轮无裁定行（评审未给出 VERDICT 行）; a report that states both lands it just the same."
   return [
     "## Approval Signal",
     echo,
     "The verdict line is checked mechanically: without a `VERDICT: pass` line, or with a `VERDICT: changes-required` line, no token is issued even when the token is echoed.",
-    "Put that same verdict line on its own line inside the text you append to the batch record's §3 (`batch append`): the §3 write itself is checked the same way, and a §3 append that states no verdict — or states both — is refused before anything lands.",
+    section3Line,
     "🟡 (Advisory) and 🔵 (Note) findings do NOT block approval — list them if present, but still include the token. If any 🔴 (Critical) issue remains unresolved, do NOT include the token. A reasoned non-fix accepted by the reviewer does not block (🔴 only — 🟡/🔵 never block approval); anything else stays unresolved.",
   ].join("\n")
 }
@@ -77,20 +115,22 @@ export function buildDesignApprovalBlock(designToken, designId) {
  * @param {string|null} [designId] — F2a: injected next to the token in the
  *   Approval Signal (both values — the reviewer copies both verbatim); null →
  *   token-only degradation (legacy direct callers).
+ * @param {boolean} writesSection3 — 本评审实例是否持有 `§3` 写通道（`reviewHoldsBatchWrite` 的取值，由
+ *   `run.mjs` 算一次传进来）。**不给默认值**：绑定值在本档手里没有，就地判只能写成常量。
  * @returns {string} the user message
  */
-export function buildAdvisorUserMessage(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null) {
-  const body = buildAdvisorUserMessageInner(agent, prior, reviewType, designToken, documents, paths, object, designId)
+export function buildAdvisorUserMessage(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null, writesSection3) {
+  const body = buildAdvisorUserMessageInner(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)
   // B 构建自愈（F12/`ADVISOR-GUARDS.md §2` #1）：design + token 且输出不含逐字信号 ⇒ 尾包补齐 Approval Signal。
   // 覆盖所有出口（含 code 形态分支降级态与 legacy 收敛分支）——既有分支语义零改：已在分支内
   // 注入过的路径因 `[DESIGN-TOKEN:{token}` 逐字在场而不重复追加（幂等）。
   if (reviewType !== "design" || !designToken) return body
   if (body.includes(`[DESIGN-TOKEN:${designToken}`)) return body
-  return `${body}\n\n${buildDesignApprovalBlock(designToken, designId)}`
+  return `${body}\n\n${buildDesignApprovalBlock(designToken, designId, writesSection3)}`
 }
 
 /** 内层构建（无自愈尾包）。设计评审每轮走这里：首轮无 prior 参考块，轮 2+ 带 prior 参考块，其余消息形态相同。 */
-function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null) {
+function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null, writesSection3) {
   // prior = the full prior review output (string) when a convergence round is
   // being built (decision 2026-08-08 — verbatim injection, model understands it).
   // Deterministic: only _advisorRound > 0 with stored output counts.
@@ -200,7 +240,7 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
     }
     if (designToken) {
       parts.push("")
-      parts.push(buildDesignApprovalBlock(designToken, designId))
+      parts.push(buildDesignApprovalBlock(designToken, designId, writesSection3))
     }
     return parts.join("\n")
   }

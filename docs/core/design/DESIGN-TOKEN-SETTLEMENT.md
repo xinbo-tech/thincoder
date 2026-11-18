@@ -16,7 +16,7 @@ settleAdvisorRun 在结算点调用 persistEngTokens，使用 engTokenSlotFields
 
 ## 3. 门禁回读
 
-resolveDesignSlot 先读内存；miss 时通过 reconcileEngTokensFromSlot 回读权威槽，再做 TTL、严格相等、批归属与封印判断。
+resolveDesignSlot 先读内存；miss 时通过 reconcileEngTokensFromSlot 回读权威槽，只做槽定位。严格相等、TTL、批归属与封印由 gateDesignToken 判断，判定顺序与拒因见 `ENG-TOKEN-BINDING.md` §5。
 
 普通模式不经过工程凭证门。
 

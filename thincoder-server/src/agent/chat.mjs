@@ -582,7 +582,7 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
       log,
     })
     if (compacted.covers !== null) {
-      appendMessage(db, chat.id, { role: "user", content: compacted.note, data: { kind: COMPACTION_KIND, covers: compacted.covers }, now })
+      appendMessage(db, chat.id, { role: "user", content: compacted.compactionSummary, data: { kind: COMPACTION_KIND, covers: compacted.covers }, now })
     }
     // 本轮消息装配（系统简报 + 压缩后历史 + 唤醒域文本 + 环境块——§11/§14.1/§17.3）
     const messages = [{ role: "system", content: CHAT_SYSTEM_BRIEF }, ...compacted.history]

@@ -2,7 +2,7 @@
  * context.mjs — Context management and compaction
  * When no measured token count is available, use estimation as fallback (ASCII/4 + non-ASCII/1, no tokenizer dependency).
  * When a measured value exists (response usage.prompt_tokens), trust it — estimation underestimates CJK by 3-4x and relying solely on it may never trigger compaction.
- * Compaction strategy: summarize everything before the tail into one LLM note, keep the latest N messages verbatim.
+ * Compaction strategy: summarize everything before the tail into one LLM summary, keep the latest N messages verbatim.
  * NOTE: no dedicated head is kept (KEEP_HEAD = 0) — in multi-task sessions the earliest messages are
  * typically a COMPLETED earlier task; preserving them verbatim anchored the model's attention on stale
  * work after compaction. The earliest messages now go into the summary (which distinguishes completed
@@ -13,8 +13,7 @@
 
 import { chat } from "./provider/index.mjs"
 import { buildCompressMessages } from "./compress-form.mjs"
-import { contextUsage, estimateTokens, keepTailSize, splitHistory, NOTE_ESTIMATE, rebaseMeasured, tailBudgetTokens, tokenRatioOf } from "./token-window.mjs"
-import { COMPACTION_PREFIX } from "./context-echo.mjs"
+import { contextUsage, estimateTokens, keepTailSize, splitHistory, COMPACTION_SUMMARY_TOKEN_ESTIMATE, rebaseMeasured, tailBudgetTokens, tokenRatioOf } from "./token-window.mjs"
 // 写面单点（机器线按轮嵌套）：压缩只做结构编辑，消息怎么进线归 `context-push.mjs`；三段回注住 A 段格位。
 import { flattenHistory, flatIndexOf, positionOf, setInject } from "./context-push.mjs"
 // 压缩后回注的工作状态块（§6.1「工作状态的找回」）：块怎么生成住 `compaction-work-state.mjs`；
@@ -50,17 +49,17 @@ Requirements:
 - Use bullet-point output. Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target. An oversized summary wastes window and dilutes the tail; the old unbounded-length guidance is deprecated. When over budget, trim in this order: completed recaps to one line; FILES CHANGED why-notes to bare paths; in-progress prose tightened. NEVER cut design anchors or UNRESOLVED ISSUES/TODOs — recovery depends on them.
 `
 
-// 注记的估算（§6.17 可达性门的 `note` 项 ∥ §4 减法链的末项）住 `token-window.mjs` 的 `NOTE_ESTIMATE`——
-// 尾预算也要用它，而本档 import 那一档（反向就会成环）。注记的固定文本单源 = `context-echo.mjs`；
-// 回声明占位已退场，本值不再为它留预算。
+// 压缩摘要的估算（可达性门的 `compactionSummary` 项 ∥ §4 减法链的末项）住 `token-window.mjs` 的
+// `COMPACTION_SUMMARY_TOKEN_ESTIMATE`——尾预算也要用它，而本档 import 那一档（反向就会成环）。
+// 压缩摘要的文本就是摘要正文本身（§6.1）——本档不为它拼任何固定文本；回声明占位已退场，本值不再为它留预算。
 // 残余方向：真实摘要超 1K 时本值低估 `post`（门可能放行一次压不到线下的压缩），不会反向误拦——守卫面仍抛三实数。
 // 压完之后任务表回注、plan 提醒与工作状态块住 `_inject` 的三个格——它们不靠本值计，而在 `fixed` 里（§2.5 五项之一）。
 
 /** Task re-injection reminder prefix (after compaction, clear old versions from history first for a single source of truth) */
 const TASK_REINJECT_PREFIX = "[System reminder: your current task list after compaction:"
 
-/** Truncation fallback note (deterministic discard, no LLM call — §5.1 第 ⑥ 步) */
-const FALLBACK_NOTE =
+/** Truncation fallback summary (deterministic discard, no LLM call — §5.1 第 ⑥ 步) */
+const FALLBACK_COMPACTION_SUMMARY =
   "[Context was truncated because summarization failed. " +
   "The middle portion of earlier work was dropped WITHOUT a summary. " +
   "Re-verify any state you need with tools before relying on it.]\n\n"
@@ -136,8 +135,8 @@ function assertWorkState(fnName, workState) {
   }
 }
 
-/** Replace middle with a note, then re-inject task/plan/work-state pointers (shared by LLM summary and truncation fallback) */
-export function applyCompression(agent, headEnd, tailStart, note, workState) {
+/** Replace middle with the compaction summary, then re-inject task/plan/work-state pointers (shared by LLM summary and truncation fallback) */
+export function applyCompression(agent, headEnd, tailStart, compactionSummary, workState) {
   assertWorkState("applyCompression", workState)
   // 切点 = `{ turn, msg }`（§1.1）：两个整数下标在函数体开头换算一次，此后只碰结构。
   const from = positionOf(agent.history, headEnd)
@@ -145,7 +144,7 @@ export function applyCompression(agent, headEnd, tailStart, note, workState) {
   // 覆盖条数（#2399）：按切点算——该轮元素全在切点之前才算覆盖（一轮被切开不记）。
   const turnsCovered = coveredTurnCount(agent, to)
   // 结构编辑后的实测基线（§3.1「形态」）：压缩是**整段删除**——被摘要覆盖的轮元素整条移出外层，
-  // 注记写 `_compactCheckpoint`、由装配拼进 `_inject` 而不落线，所以线上不存在「中段换成注记」
+  // 压缩摘要写 `_compactCheckpoint`、由装配拼进 `_inject` 而不落线，所以线上不存在「中段换成压缩摘要」
   // 的替换：被改的那一段就是整段中段，`estAfter` 取 0。位置落在被移出那一段时 `_usageAt` 落到线头。
   const before = agent.history
   const beforeFlat = flattenHistory(before)
@@ -158,24 +157,23 @@ export function applyCompression(agent, headEnd, tailStart, note, workState) {
   // earlier turn, and the post-compaction context anchors on the current task, not on
   // possibly-completed earlier requests.
   //
-  // 注记不落机读线（§1.1「注记的位置」）：它住 `_inject` 的 `note` 格，装配时落在对话之后。
+  // 压缩摘要不落机读线（§1「压缩摘要的位置」）：它住 `_inject` 的 `compaction-summary` 格，装配时排在对话之前。
   // 合成占位（`COMPACTION_PLACEHOLDER`）随之退场——没有相邻 assistant 要它隔开了；压缩后的首个
-  // 非 system 消息因此可能是 assistant（原 tail[0] 的角色），其余三路核内无首条判定、
-  // anthropic 那一路的 R11 已有 user 占位补齐（§1.1「注记的位置」的两条依据）。
+  // 非 system 消息因此是累积段或压缩摘要本身，不会是 assistant（原 tail[0] 的角色）。
   agent.history = cutTurns(before, from, to)
-  setInject(agent, "note", note)
+  setInject(agent, "compaction-summary", compactionSummary)
   // 三段回注（任务表 → plan 提醒 → 工作状态块）：顺序与落点在 `reinjectAfterCompaction` 一处。
   reinjectAfterCompaction(agent, workState)
   // 压缩成果落内存载体（#2399）：槽保存取它、恢复播种取它（SESSION.md §2 ∥ CONTEXT-COMPACTION.md §6）。
-  agent._compactCheckpoint = { note, turnsCovered }
-  // §3.1 基线重定（结构已定形）：中段换成注记，`measuredEnd` 之后的消息从没被量过，故只按身份找
+  agent._compactCheckpoint = { compactionSummary, turnsCovered }
+  // §3.1 基线重定（结构已定形）：中段被摘要取走，`measuredEnd` 之后的消息从没被量过，故只按身份找
   // 「旧前缀最后一个还在线上的消息」，其后第一个位置就是新的 `_usageAt`。
   rebaseMeasured(agent, estBefore, estAfter, { before, measuredEnd })
 }
 
 /**
  * 可达性门（CONTEXT-COMPACTION.md §6.17「压缩触发判据（可达性门）」）：压完之后 `total` 能不能落到阈值之下。
- * `post` 按 §2.5 的同一个测度估：对话面只留 tail、非对话面是 `fixed − note` 加注记预留额。`middle` = 本次会摘掉的
+ * `post` 按 §2.5 的同一个测度估：对话面只留 tail、非对话面是 `fixed − compactionSummary` 加压缩摘要预留额。`middle` = 本次会摘掉的
  * 那段（与本次压缩同一次 `splitHistory` 产出）。压缩后 `_lastPromptTokens` 失效 ⇒ 只有估算支可比，故走 estimated 支
  * 并乘同一 `_tokRatio`（与 `contextUsage` 的估算支同尺）。
  * 为什么要有它：非对话面是固定开销、压不掉，把它算进判据左侧会让「固定开销本身逼近阈值」的会话反复触发压缩却
@@ -183,7 +181,7 @@ export function applyCompression(agent, headEnd, tailStart, note, workState) {
  */
 function postCompactionTotal(agent, usage, middle) {
   const ratio = tokenRatioOf(agent)
-  return Math.round((usage.history - estimateTokens(middle) + NOTE_ESTIMATE + (usage.fixed - usage.note)) * ratio)
+  return Math.round((usage.history - estimateTokens(middle) + COMPACTION_SUMMARY_TOKEN_ESTIMATE + (usage.fixed - usage.compactionSummary)) * ratio)
 }
 
 /**
@@ -239,7 +237,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   // 切点在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），保护尾由位置换算一次（§1.2）。
   const flat = flattenHistory(agent.history)
   const keepTail = keepTailSize(agent.provider, flat.length, workMode)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.note, ratio), protectFromOf(agent, flat))
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
   if (!split) {
     // History is too short (≤KEEP_HEAD+keepTail+1 messages) to find a middle section, but tokens exceed threshold — typically a single giant message
     // (large paste / huge injection). When summarization has no room, degrade to deterministic shrinking to ensure context always reduces
@@ -294,9 +292,9 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
       },
     })
     // Blank-summary guard (§6.14 退化面 3): a blank summary would land in applyCompression as
-    // "middle dropped + empty note" and still count as success — treat it as this call failing.
+    // "middle dropped + empty compaction summary" and still count as success — treat it as this call failing.
     if (!summary.content?.trim()) throw new Error("compaction summary is empty")
-    applyCompression(agent, split.headEnd, split.tailStart, COMPACTION_PREFIX + summary.content, workState)
+    applyCompression(agent, split.headEnd, split.tailStart, summary.content, workState)
     // Completion info for the compression panel (D-C2): tokens freed = the pre-compression prompt
     // estimate (`tokens` — the value that tripped the threshold, incl. system/tools overhead on the
     // pure-estimation path) minus the post-compression estimate on the SAME basis (`contextUsage`
@@ -334,19 +332,19 @@ export function compressFallback(agent, workState) {
   assertWorkState("compressFallback", workState)
   const workMode = resolveWorkMode(agent.config?.agent)
   const ratio = tokenRatioOf(agent)
-  // 非对话面底数 = `fixed − note`（§2.3 表 ∥ §4）：注记格那一份先减掉、尾预算再按预留额加回来。
+  // 非对话面底数 = `fixed − compactionSummary`（§2.3 表 ∥ §4）：压缩摘要格那一份先减掉、尾预算再按预留额加回来。
   // 本函数没有 extras 形参（调用点只有同档的 `compressIfNeeded`），非对话面就取本回合暂存那一份。
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const flat = flattenHistory(agent.history)
   const keepTail = keepTailSize(agent.provider, flat.length, workMode)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.note, ratio), protectFromOf(agent, flat))
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
   if (!split) return false
   const tailMessages = flat.length - split.tailStart
   const discardedMessages = split.tailStart - split.headEnd
   const discardedTurns = coveredTurnCount(agent, positionOf(agent.history, split.tailStart))
-  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_NOTE, workState)
+  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_COMPACTION_SUMMARY, workState)
   // Fallback completion info (D-C2): mode marks the deterministic-discard path — the panel shows the
-  // degradation note on the same callback, distinguished by `mode === "fallback"` alone.
+  // degradation summary on the same callback, distinguished by `mode === "fallback"` alone.
   agent._lastCompressInfo = { mode: "fallback", discardedMessages, discardedTurns, tailMessages }
   return true
 }

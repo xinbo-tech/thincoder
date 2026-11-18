@@ -149,16 +149,18 @@ export function slotTurns(turns) {
 }
 
 /**
- * 压缩检查点归一（`{ note, turnsCovered }`——槽是盘上用户数据，本函数不抛）：两字段齐且合法 ⇒ 新对象；
+ * 压缩检查点归一（`{ compactionSummary, turnsCovered }`——槽是盘上用户数据，本函数不抛）：两字段齐且合法 ⇒ 新对象；
  * 否则 `null`（= 「本会话还没压过」，与键缺同义）。`turnsCovered` 夹在当前轮记录条数内——
  * 盘上被改坏的大数不得让覆盖条数越过真实的那一段（越界 = 把没压过的轮当成已压）。
+ * 旧键 `note` 装回时也认一次（写侧只写新键）：不认它，已压缩的旧槽重开时会读成 `null`，压缩摘要静默丢掉。
+ * 同一张槽键表里 `pendingReminders` 已有同款先例。
  */
 export function normalizeCheckpoint(value, turnsLen = Number.MAX_SAFE_INTEGER) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
-  const note = str(value.note)
-  if (!note) return null
+  const compactionSummary = str(value.compactionSummary ?? value.note)
+  if (!compactionSummary) return null
   if (!Number.isInteger(value.turnsCovered) || value.turnsCovered < 0) return null
-  return { note, turnsCovered: Math.min(value.turnsCovered, Math.max(0, turnsLen)) }
+  return { compactionSummary, turnsCovered: Math.min(value.turnsCovered, Math.max(0, turnsLen)) }
 }
 
 

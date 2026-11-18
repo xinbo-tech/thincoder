@@ -88,7 +88,7 @@ function statsReport(agent) {
   // 合格集与 prune 本体同一组实参（§2.3 表）：`fixedOverhead` ∥ `ratio` 都当场现算，没有一处落盘。
   const stale = collectStaleToolOutputs(
     flat, agent?.provider, workMode, protectFrom ? flatIndexOf(agent.history, protectFrom) : flat.length,
-    usage.fixed - usage.note, tokenRatioOf(agent),
+    usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
   )
   let toolOut = 0
   let toolCount = 0

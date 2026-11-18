@@ -53,8 +53,8 @@ export function resetRunState(agent) {
   agent._lastEngState = false // eng 进出重通知语义——每 runAgent 重通知（现重建行为逐字对齐）
   agent._pendingInject = []
   // A 段（当前状态）**不每 run 清**：它的格位由各自的写入方覆盖——`time` 每 run、`env` 每回合、
-  // `note` ∥ `tasks` ∥ `plan` ∥ `work-state` 在压缩那一刻、`os` 每进程一次（`_osReminderInjected` 守着）。
-  // 每 run 清空会让 `os` 与压缩注记从第二个 run 起永远缺位（它们的写入方不会重写）。
+  // `compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state` 在压缩那一刻、`os` 每进程一次（`_osReminderInjected` 守着）。
+  // 每 run 清空会让 `os` 与压缩摘要从第二个 run 起永远缺位（它们的写入方不会重写）。
   // 换会话（`applySlotSessionState` 的 restore 支）才清，并与核 `applySession` 同处置。
   return agent
 }
@@ -146,12 +146,13 @@ export function applySlotSessionState(agent, { slot, engState, planModeOverride 
     // （异常轮不做跨轮清理）：`_turnLedger` 永不由槽播种；轮元素由 `agent.history` 的外层结构给出。
     agent._turns = Array.isArray(slot?.turns) ? [...slot.turns] : []
     agent._turnLedger = null
-    // A 段（当前状态）不跨会话搬：新会话的首请求不得带着上一个会话的注记 ∥ 任务表 ∥ 工作状态块。
-    // 清场之后只播种**这个槽自己**的压缩注记（与核 `applySession` 同处置）——否则重开一个压过的会话，
-    // 模型看到的是从中间开始的对话，没有那条「前面已被摘要、当笔记不当证据」的框定。
+    // A 段（当前状态）不跨会话搬：新会话的首请求不得带着上一个会话的压缩摘要 ∥ 任务表 ∥ 工作状态块。
+    // 清场之后只播种**这个槽自己**的压缩摘要（与核 `applySession` 同处置）——否则重开一个压过的会话，
+    // 模型看到的是从中间开始的对话，没有那条「前面已被摘要」的框定。
+    // 槽键新旧两认（旧键 `note` 装回时也认一次，写只写新键——与核 `normalizeCheckpoint` 同判据）。
     agent._inject = []
-    const checkpointNote = slot?.compactCheckpoint?.note
-    if (typeof checkpointNote === "string" && checkpointNote) setInject(agent, "note", checkpointNote)
+    const checkpointSummary = slot?.compactCheckpoint?.compactionSummary ?? slot?.compactCheckpoint?.note
+    if (typeof checkpointSummary === "string" && checkpointSummary) setInject(agent, "compaction-summary", checkpointSummary)
     // §6.17.1 链二端面③：估算校准样本读回（与 CLI applySession 同函数、同四条校验）——
     // 恢复会话后首请求即按学到的比值判，不再从 1 起步（链二要杀的死锁就在这一面）。
     restoreTokenSample(agent, slot?.estimateSample, provider)

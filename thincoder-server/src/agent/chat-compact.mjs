@@ -14,7 +14,7 @@
  * 2026-10-18（父侧直接执行 · 可 revert）：核已删同名常量（`setup.mjs` 改每 run `resolveCompactThreshold` 现算），原「核缺省镜像」表述失效。
  * 落库单源 = 压缩标记行（`role="user"` ∥ `data.kind="compaction"` ∥ `data.covers=[seq首, seq尾]` ∥ 内容 = 压缩产物文本）——
  * 回放面解析 = `chat-store.mjs`（覆盖区间以标记行代；嵌套标记自然消解）；**原行不删**（审计面原文留存）。
- * 覆盖区间 = 压缩前后差分求（首变点 ⇒ 尾重合段前沿——`applyCompression` 实读口径：head ＋ 注记〔＋占位 ∥ 并入尾首相邻助手〕＋ tail；
+ * 覆盖区间 = 压缩前后差分求（首变点 ⇒ 尾重合段前沿——`applyCompression` 实读口径：head ＋ 压缩摘要〔＋占位 ∥ 并入尾首相邻助手〕＋ tail；
  * 「重合」按对象同一性 ∨ 并入形（`尾首.content` ⊆ `原.content` 尾段 ∥ 原内容空 ⇒ 并入副本调用面逐值同）判）。
  * 失败链 = 垫片 `_compressFailures` 进程内计数（0 起）：成功 ⇒ 清 ∥ 失败 ⇒ ＋1（只进日志与 stats 读数——
  * 降级不由计数触发：核在摘要失败当次就走确定性丢弃，见 `CONTEXT-COMPACTION.md` §5.1 第 ⑥ 步）；
@@ -238,9 +238,9 @@ function diffRangeOf(before, after) {
 
 /**
  * A3 压缩（§17.3——回合起跑段：本轮消息与投递落库后、模型调用前）：阈值触发 ⇒ 压缩（摘要调用经垫片 provider——同一出口，
- * `usage` 行可归因）⇒ 覆盖区间差分求 ⇒ 出标记面（`covers` + `note`）。`entries`/`history` 同序（修复注入的合成行经前向对齐补 `null`）；
+ * `usage` 行可归因）⇒ 覆盖区间差分求 ⇒ 出标记面（`covers` + `compactionSummary`）。`entries`/`history` 同序（修复注入的合成行经前向对齐补 `null`）；
  * `provider` = loopback 描述子（缺位 ⇒ 跳过——回合不阻断）；`pad` = 会话垫片（`_compressFailures` 计数挂面）。
- * 出 = `{ history, mode, note, covers, shrunk, skipped }`：`covers`/`note` 非空 ⇒ 调用侧落标记行（落库单源——`appendMessage`）。
+ * 出 = `{ history, mode, compactionSummary, covers, shrunk, skipped }`：`covers`/`compactionSummary` 非空 ⇒ 调用侧落标记行（落库单源——`appendMessage`）。
  */
 export async function compactTurnHistory({
   entries = [],
@@ -256,7 +256,7 @@ export async function compactTurnHistory({
   chatId = null,
   threshold = DEFAULT_COMPACT_THRESHOLD,
 } = {}) {
-  const skip = (reason) => ({ history, mode: null, note: null, covers: null, shrunk: false, skipped: reason })
+  const skip = (reason) => ({ history, mode: null, compactionSummary: null, covers: null, shrunk: false, skipped: reason })
   if (provider === null || provider === undefined) return skip("no_provider")
   let core
   try {
@@ -302,13 +302,13 @@ export async function compactTurnHistory({
   if (!compressed) return skip("below_threshold")
   if (compactPad._lastCompressInfo === null) {
     // 缩减路径（核 `shrinkOversized`——重写消息体、无摘要产物）：机器线已缩（逐回合瞬态），零标记（回放面零动）
-    return { history: compactPad.history, mode: null, note: null, covers: null, shrunk: true, skipped: "shrunk" }
+    return { history: compactPad.history, mode: null, compactionSummary: null, covers: null, shrunk: true, skipped: "shrunk" }
   }
   const after = compactPad.history
   const range = diffRangeOf(before, after)
   if (range === null) return skip("no_diff")
-  const note = after[range.i0]
-  if (note?.role !== "user" || typeof note.content !== "string") return skip("no_note")
+  const compactionSummary = after[range.i0]
+  if (compactionSummary?.role !== "user" || typeof compactionSummary.content !== "string") return skip("no_note")
   const covered = new Set()
   for (let i = range.i0; i < range.i1; i++) {
     const prov = provenance[i]
@@ -317,5 +317,5 @@ export async function compactTurnHistory({
     if (Array.isArray(prov.covers)) for (let s = prov.covers[0]; s <= prov.covers[1]; s++) covered.add(s) // 嵌套标记（§17.3 A3.4——自然消解）
   }
   const covers = covered.size === 0 ? null : [Math.min(...covered), Math.max(...covered)]
-  return { history: after, mode: typeof compactPad._lastCompressInfo.mode === "string" ? compactPad._lastCompressInfo.mode : null, note: note.content, covers, shrunk: false, skipped: covers === null ? "no_rows" : null }
+  return { history: after, mode: typeof compactPad._lastCompressInfo.mode === "string" ? compactPad._lastCompressInfo.mode : null, compactionSummary: compactionSummary.content, covers, shrunk: false, skipped: covers === null ? "no_rows" : null }
 }

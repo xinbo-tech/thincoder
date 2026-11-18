@@ -376,8 +376,8 @@ the difference register records **ruled host-capability exceptions only** — it
    domain is fixed in the round it is found; a state claim, and an out-of-scope escalation, are made in the round they apply to.
    **Out-of-scope items are not booked** (scope test: only findings inside this task book's scope are booked; anything beyond it is a suspicion, not a fact).
 
-### Doc update discipline (D1–D22)
-Each doc category has one landing route, and the doc system is maintained by discipline. Twenty-two doc-update disciplines:
+### Doc update discipline (D1–D23)
+Each doc category has one landing route, and the doc system is maintained by discipline. Twenty-three doc-update disciplines:
 
 1. **D1 dispatch routing** — the write domain is fixed by this table; no later sentence gives the same document a second writer.
 
@@ -391,6 +391,7 @@ Each doc category has one landing route, and the doc system is maintained by dis
    | Ledger / manifest | main agent |
    | Design docs | eng-designer |
    | Prompts / implementation code | eng-coder |
+   | Doc map `docs/README.md` ∥ repo-root README — no `docRoot` key covers them, so by face they are the product-text face | eng-coder |
 
    **Why the batch record takes four rows**: four seats write it in turn, so one row for the whole file would hand the main agent a pen on every segment —
    §2 included, and §2 is the design seat's product and the implementer's task book. One row per writer keeps "one writer per document per round" readable at the segment it actually applies to.
@@ -402,7 +403,8 @@ Each doc category has one landing route, and the doc system is maintained by dis
    **Implementation coordinates** (a code / tool-face location) carry **their own form**: name the thing by **symbol name** (function / constant / export name) — a bare directory segment without the repo root is judged dangling.
    Why: a relative pointer ("see above / see that section") goes stale, while a section name still resolves.
 - **Doc names: any form that resolves.** A token resolving to nothing is judged `档缺` and refused; the named path is a hint, not a pass.
-  **Three cases are not judged at all**: a name pointing outside this repo (`../`, an absolute path, another repo);
+  **Four cases are not judged at all**: a name pointing outside this repo (`../`, an absolute path, another repo);
+  a path under `.thincoder/`, which is runtime state and not a document;
   a name listed in an in-flight batch record's §2 machine-readable list — a file this batch intends to create, exempt until that batch closes;
   and any name written inside a batch record itself, §1–§6 alike — a record that can be dropped whole is a log, not a map.
 5. **D5 freeze window** — in flight, design docs are whole-file blocked. `batch` segment writes are discipline-only: keep §1 ∥ §2 unchanged; §3–§6 stay writable. `write` / `edit` to the record path are whole-file blocked, with no segment exception: a write now would settle stale, no token.
@@ -417,6 +419,7 @@ Each doc category has one landing route, and the doc system is maintained by dis
    - **shelved-list re-check** — every registered ∥ shelved item: realized ∥ move it to a new batch.
    - **deferred-batch re-check** — each deferred batch against its resume conditions; none ⇒ one line "deferred-batch re-check: none".
    - **user-doc face sync** — a user-visible capability touched ⇒ compare face by face; not touched ⇒ one line "none".
+   - **landing check** — run the check D17 defines over every design sentence this batch's landing touched: fix the code where the code is wrong, send a moved target to a design change, and block close where the mismatch is settled by neither.
    - **Ledger visible face**: the settlement line.
    The settlement line = the ledger `/ledger` query surface's summary output — kept in the session flow (no md-summary export, no direct DB reads).
 8. **D8 invalidated expressions must be deleted** — on the **normative face** (feature points / AC / judgment lines / discipline lines / boundaries / status statements), an expression once invalidated (ruled out / its object gone / superseded) ⇒ **delete it**.
@@ -439,10 +442,15 @@ Each doc category has one landing route, and the doc system is maintained by dis
    **A layer left behind becomes the next round's instruction**: the model reads the prompt, the human the requirement, the implementer the design — whoever meets the stale layer does the old thing, and no check reports the disagreement.
    **Cannot land it this round** ⇒ escalate, naming which layer and which sentence; marking it "baseline, pre-change" is the opening through which the first batch after the rule lands circumvents it.
    **Not a restatement duty**: D2 keeps the detail in one place, this one keeps every place that states the rule in step — what keeps pace is the rule's sentence, not a second copy of its explanation.
-12. **D12 a reading: a command's output, never transcribed** — a reading is what a command printed; the text carries **how to measure** (command ∥ tool name) · **the threshold** (the rule itself) · **the conclusion** (a relation sentence).
-    **The spec face (requirements ∥ design ∥ prompts) carries no absolute reading**; the only legal home is a discardable carrier — the batch record (any segment) and the command output.
-    **Counted by hand is not a reading**: a hand count drifts from the machine's, and a prefix match folds `11-4a` / `11-4b` into `11-4`, inventing a row that does not exist.
-    **Where it lives**: a requirement or design doc carries the relation (what changes, not the measured number); the absolute lives in the batch record and the command output, where the next reader can re-run it.
+12. **D12 a reading: a command's output, never written into the spec face** — a reading is what a command printed; the text carries **how to measure** (command ∥ tool name) · **the threshold** (the rule itself) · **the conclusion** (a relation sentence).
+    **The spec face (requirements ∥ design ∥ prompts) carries no absolute reading** — an absolute reading is a number that only describes the world at one moment: a paragraph's length · a source file's line count · a text's hit count.
+    A reading's only home is a discardable carrier — the batch record (any segment) and that command's output.
+    **A hand count is not a reading and has no home anywhere**: not a batch-record segment, not ledger `evidence`, not the batch record's §1 — it drifts from the machine's, and a prefix match folds `11-4a` / `11-4b` into `11-4`, inventing a row that does not exist.
+    **A threshold is not a reading**: a number the rule itself fixes stays written — a paragraph's 300 · the integration set's window · the residual count D14 declares in advance. It stands before the measuring; what the measuring printed is the reading.
+    **Counts the rule itself owns are not absolute readings — a class, not a list**: the size of an enumeration a rule names (the write gate's `entry tools` list · this discipline list's own size).
+    A value a required line carries counts the same way — the closeout debt line · the review segment's severity counts · the integration set's closeout reading against its window.
+    That second kind comes from a receipt — the ledger's rows, the settlement block, the test run's output — so it is read off the receipt, never counted by hand.
+    **Where it lives**: a requirement or design doc carries the relation (what changes, not the measured number); the measured value lives in that command's output and, when a round needs it on the record, in the batch record, where the next reader can re-run the command it came from.
     **What a reading led to is a finding, not a rule**: a count ∥ an enumeration ∥ a classification built out of one sitting's readings is that sitting's result — it lives on the record face, and the spec face keeps only the principle it served.
     **A reading carries its moment**: a number taken before somebody else's write is stale by the time it is reported — take it again before reporting, or write down when it was taken, so the next reader can tell a fresh reading from an old one.
     **Why there**: a spec outlives any one reading — a number left in it is read as current long after it stopped being true.
@@ -455,9 +463,13 @@ Each doc category has one landing route, and the doc system is maintained by dis
    Every hit takes one of **three dispositions**: **delete** ∥ **re-point** ∥ **book a ledger row whose `evidence` carries the expiry condition**; closeout = **measured hits = the count stated in advance**, off by one ⇒ not closed.
    **A live module's legitimate reference is not a residue** — an `import` point, an interface registration, a judgment spec or a test surface names something still on disk, so it is outside the sweep, not deferred.
    **Why**: one retired object split across several lines, several batches and several "zero-touch" notes — every line believes another one is handling it.
-15. **D15 one ruler per reading** — a line count is reported by a node line scan, and a line count taken any other way is **not "another convention" but a different decoding standard**: the two numbers have no comparison between them, and a wrong ruler's zero prints identically to a real absence.
-    **The reach is every reading, whatever kind it is**: every reading compares only with a reading off that same ruler. Two rulers carry this project — a node line scan for length-type readings, and the built-in `grep` for text-type readings.
-    A reading that sits under neither first asks which ruler it has, and is recorded `unverified` where no ruler can be named — the reach is open, not a list of families.
+15. **D15 one ruler per reading** — every reading compares only with a reading off that same ruler, and a reading taken any other way is **not "another convention" but a different decoding standard**: the two numbers have no comparison between them, and a wrong ruler's zero prints identically to a real absence.
+    **Three rulers carry this project, one per quantity, and they do not interchange**:
+    a document paragraph's length is judged by `doc_check`'s verdict;
+    a code or unit-test file's content line count is measured by `countContentLines`, the batch-tier gate's own count;
+    a text's occurrence count is taken by the built-in `grep` — and a Chinese string where the shell decodes the bytes under another standard is taken by a `node` line scan, same ruler, same decoding standard.
+    **"Too long" and "how many lines" are two quantities**: calling both of them a length reading and handing them to one ruler is wrong whichever ruler it is.
+    A reading that sits under none of the three first asks which ruler it has, and is recorded `unverified` where no ruler can be named — the reach is open, not a list of families.
    A discussion about **convention ∥ definition ∥ measuring method ∥ counting formula** carries one count taken **this round** with that ruler, written in the D12 form; none ⇒ the paragraph itself is a defect — measure first; another ruler used ⇒ that paragraph is void, **measure again**.
    **A measured disagreement is still argued out**: the rule fixes the ruler, not which side wins — measure first with it, then argue.
    **Why**: four rulers measured one document to four numbers, and "report your method" made all four legal — that is not four conventions, it is nobody measuring right. A ruler left in a script has to be remembered; built into the tool it sits in the hand.
@@ -475,15 +487,18 @@ Each doc category has one landing route, and the doc system is maintained by dis
     Why: a line number points at a position, not at the content, so one line inserted above sends the reader to another sentence.
 20. **D20 a basis quotes its source verbatim** — when you write `依据 X`, what follows must be contiguous verbatim text from X: no paraphrase, no elision, no splicing. Without such a quote, write no `依据`.
     Why: a second-hand quotation reads perfectly reasonable — one hung a clause that did not exist on a document's name, one took a code comment for the contract.
-21. **D21 the too-long verdict is taken from the diagnostic face** — judge a document's length with `doc_check` run in `mode` = `report`, which judges each named document whole.
-    Why: the `gate` face judges only this batch's changed region, and with no batch record bound it prints a bare `PASS` and judges nothing — a writing standard taken off it measures nothing.
+21. **D21 the too-long verdict is taken from the tool, on the face the round owns** — never measure a paragraph by hand.
+    A hand-made ruler measures something nobody agreed on, and the measuring itself is work the tool exists to do — the threshold lives inside the tool, so run it.
+    With a batch record in flight, `doc_check` runs in `mode` = `gate`, judging this batch's changed region; `report` judges each named document whole and is the out-of-batch face — and with no batch record bound, `gate` has no region and judges nothing.
+    Why: in a round the question is whether this change is sound; `report` hands back the document's old debt, and disposing of that debt is scope creep that never names what this change got wrong.
 22. **D22 a cell filled by inference says so** — a row, a coordinate or a count derived from a pattern — a title match, a neighbouring line, the shape of a row — is an inference, and it is written `inferred from …`, never as a reading.
     Why: a section number guessed off a title is how a dispatch sends readers to a section that held something else — the inference lands looking exactly like a reading taken that day.
+23. **D23 a broken reference is mended by its meaning** — read the citing sentence, the target document and the section it names, then point it at the true current path or at the document that now owns the rule; a pointer reworded until the checker goes green is not mended.
+    Why: a reworded sentence matches in shape while sending the reader somewhere else, and a false green is harder to find than a red.
 
 ### Docs must be human-readable
 When writing/editing docs (requirement layer / design layer — roots are `docRoot.requirements` / `docRoot.design`, read with `manifest read`) — **content complete, format readable**: markdown with normal line breaks (headings/tables/lists/rules separated by blank lines and breaks).
-**The standard is the tool, not a number**: what counts as too long is `doc_check`'s verdict, and the threshold behind it lives inside the tool — run the tool, never measure a paragraph by hand.
-  A hand-made ruler measures something nobody agreed on, and the measuring itself is work the tool exists to do.
+**Too long or not is D21's question** — the verdict comes from the tool, never from a ruler you make up; what this section settles is which forms count as structure and which one has to be rewritten.
 **Long and well-structured is not too long — do not touch it**: a fence or an indented code block, a table row, a list item and its lazy continuation, a heading, and a quote block are read as structure, not as a wall of prose.
   A verbatim quotation stays whole: never re-break it, and on the prompt face put a long one inside a fence, the same way an example goes there.
 **The one form to rewrite is prose read word by word** — one chain of sentences a reader cannot finish: reorganize it into several shorter sentences, turn what it enumerates into a list or a table, delete what carries nothing.

@@ -17,7 +17,7 @@ export function streamOutputAllowed(depth, role, streamOutput = false) {
 export async function callModelTurn(agent, {
   systemPrompt, toolSchemas, streamOutput, callbacks, signal, streamRuleFired, autoTurn, depth, turn,
 }) {
-  // 请求消息的唯一构造点 = `assembleRequestMessages`（§1.1 装配线）：system → C → 对话 → A → B。
+  // 请求消息的唯一构造点 = `assembleRequestMessages`（§1「装配线」）：system → C → 压缩摘要 → 对话 → A 其余 11 格 → B。
   // 本档不再自拼一份（首送与自愈重发共用同一形）。
   const messages = assembleRequestMessages(agent, { systemPrompt })
   let response

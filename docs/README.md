@@ -68,7 +68,6 @@
 | 文档图 | `core/requirements/DOC-GRAPH.md` | `core/design/DOC-GRAPH.md` |
 | 文档纪律 | — | `core/design/DOC-DISCIPLINE.md` |
 | 文档与代码对账 | — | `core/design/DOC-CODE-RECONCILE.md` |
-| 锚点债务修复 | — | `core/design/ANCHOR-DEBT-REPAIR.md` |
 | 测试体系 | `core/requirements/TESTING.md` | `core/design/TESTING.md` |
 | 工程模式 | `core/requirements/ENGINEERING-MODE-V2.md` | `core/design/ENGINEERING-MODE-V2.md` |
 | 工程系统优化 | `core/requirements/ENGINEERING-SYSTEM-OPTIMIZATION.md` | — |

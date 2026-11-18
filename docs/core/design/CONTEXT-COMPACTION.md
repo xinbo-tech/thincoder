@@ -4,7 +4,7 @@
 > 最近先例：`ADVISOR-GUARDS.md` 的可用窗口预算、`SESSION.md` §2 的槽写面与恢复次序、`turn-projection.mjs` 的跨轮成形（成形面在 `turn-projection.mjs`，工具过程保留族在 `turn-tool-process.mjs`，轮事实账本与任务状态组装在 `turn-task-state.mjs`）。对齐 = 同源预算、记录不丢、一个面一处实现；「同源预算」的射程不含 advisor 的评审预算，那是 §2.1 的明确排除。
 > 勘察证据：已读触发、切割、降级、context 工具、预算和恢复决策；轮取形两面（验证面成员 `VERIFICATION_TOOLS`、原文通道 `capText`）与槽机读线的落盘 ∥ 装回（`saveSession` ∥ `applySession`——落的是那条线本身，装回逐条原文，两向都不按 `turns` 重投影）。相关 = 当前 context 工具三动作、轮取形两面。
 > 另读：读数族（`token-window.mjs` 的 `contextUsage` ∥ `historyReading` ∥ `historyPercent` ∥ `tokenRatioOf`、`agent-tools/context.mjs` 的 `statsReport`）∥ 四个有 agent 的消费面（CLI `render-loop.mjs` 的 `ctxCacheOf`、`statsReport`、Desktop `agent-host.mjs` 的 `ev:usage`、VSC `specs.mjs` ∥ `panel-callbacks.mjs` 的 `onUsage`）∥ 真值落点（`agent/turn-loop.mjs` 的 `_ctxBasis` ∥ `usage.prompt_tokens`、`session-lifecycle.mjs` 的打开态读数）∥ 注入面（`context-push.mjs` 的 `pushReal` ∥ `pushRecord`、`compaction-work-state.mjs` 的回注块生成 `workStateBlock`）∥ 轮坐标写点与三个读者（`turn-projection.mjs` 的 `retireTurnToolProcess` ∥ `coveredTurnCount`、`turn-tool-process.mjs` 的 `retentionWindowStart`）。
-> 读面收全 = 核内 `.mjs` 全扫、三条判据各量一次（读 `agent.history` ∥ `history.length` 作水位 ∥ `history[i]` 取下标）；命中的读点收敛进 §1.1「读面」一节的判据；其余是注释、人读线读点与已被写入面规则覆盖的写点。
+> 读面收全 = 核内 `.mjs` 全扫、三条判据各量一次（读 `agent.history` ∥ `history.length` 作水位 ∥ `history[i]` 取下标）；命中的读点收敛进 §1「读面」一节的判据；其余是注释、人读线读点与已被写入面规则覆盖的写点。
 
 ## 1. 双线与安全点
 
@@ -41,21 +41,21 @@
 
 | 段 | 判据 | 载体 | 装配位置 | 离开 |
 |---|---|---|---|---|
-| **A 当前状态** | 只有最新值有意义，旧值必须消失 | `agent._inject`：固定次序上的格位，一格一条消息 | 拼在对话之后、B 之前 | 写那一格即覆盖；没写过的格为 `null` |
+| **A 当前状态** | 只有最新值有意义，旧值必须消失 | `agent._inject`：固定次序上的格位，一格一条消息 | `compaction-summary` 一格在 C 之后、对话之前；其余 11 格在对话之后、B 之前 | 写那一格即覆盖；没写过的格为 `null` |
 | **B 一次性事件** | 模型下一轮看到就够，之后是垃圾 | `agent._pendingInject`：消息数组 | 接在 A 之后，全请求末尾 | 回合结束时清空（整回合内每次请求都带它） |
 | **C 累积内容** | 任务期间一直要 | `agent._retained`：按名字的条目 | 拼在 system 之后、对话之前 | 只追加、同名替换；离开只有一处——换会话 ∥ 复位时整段清空 |
 
 三段都不落 `agent.history`。机读线因此只装对话：跨轮清理、保留窗、覆盖条数不再需要「这条消息不属于任何一轮」这个判断——线上没有这种消息。
 
-**A 的闭集 = 12 格**，次序表写在 `thincoder-core/context-push.mjs` 一处，列出顺序即装配顺序：
+**A 的闭集 = 12 格**，次序表写在 `thincoder-core/context-push.mjs` 一处，列出顺序即装配顺序，唯一例外是 `compaction-summary` 一格——它装配在对话之前（下「装配线」「压缩摘要的位置」）：
 
-`note` → `tasks` → `plan` → `work-state` → `env` → `peer` → `os` → `manifest` → `time` → `mode` → `turn-domain` → `editor`
+`compaction-summary` → `tasks` → `plan` → `work-state` → `env` → `peer` → `os` → `manifest` → `time` → `mode` → `turn-domain` → `editor`
 
 每格一个写入方，格位才替代得了消息上的字段：
 
 | 格 | 写入方 | 写什么 |
 |---|---|---|
-| `note` | `thincoder-core/context.mjs` 的压缩 | 摘要注记（§6.1） |
+| `compaction-summary` | `thincoder-core/context.mjs` 的压缩 | 压缩摘要正文（§6.1） |
 | `tasks` ∥ `plan` ∥ `work-state` | 同档 `reinjectAfterCompaction` 的三段（`context.mjs` 的 `TASK_REINJECT_PREFIX` 支 ∥ `planMode` 支 ∥ `workState` 支） | 任务表回注、plan 模式提示、工作状态块，各占一格 |
 | `env` | `agent/setup-reminders.mjs` 的 `pushEnvStateReminder` | `env: <sessionEnd>, mode, model, slot, resumed` |
 | `peer` | 同档的 `pushPeerReminder` | 同目录活跃实例行（无同伴则清空该格） |
@@ -73,7 +73,7 @@ B 的写入方（判决书里「全部保留」那一批，逐处归 B）：
 | 写点 | 内容 |
 |---|---|
 | `agent/completion.mjs` 的七处 `agent.history.push` | 空回复 ∥ verify ∥ advisor 推回等纠偏 |
-| `agent/run-stages.mjs` 的流规则告警 ∥ 结束信号缺席 ∥ 异常 finish ∥ 压不动 ∥ 固定开销越线的诊断回执（`compactNoopNote` ∥ `compactOverheadNote`）∥ 压缩失败注记 ∥ plan 节律提醒 | 回合中段的一次性提醒；诊断回执是一次事件、模型的下一轮看到就够，不进 `note` 格——那一格只装 `context.mjs` 压出摘要时写的那条注记 |
+| `agent/run-stages.mjs` 的流规则告警 ∥ 结束信号缺席 ∥ 异常 finish ∥ 压不动 ∥ 固定开销越线的诊断回执（`compactNoopNote` ∥ `compactOverheadNote`）∥ 压缩失败注记 ∥ plan 节律提醒 | 回合中段的一次性提醒；诊断回执是一次事件、模型的下一轮看到就够，不进 `compaction-summary` 格——那一格只装 `context.mjs` 压出摘要时写的那条压缩摘要 |
 | `agent/turn-loop.mjs` 的流规则 abort ∥ 中断提示 | 同上 |
 | `agent/chat-call.mjs` 的流内中断提示 | 同上 |
 | `agent/post-turn.mjs` 的到期 timer ∥ 自主目标轮次 ∥ 设计轮提醒 | 同上 |
@@ -127,16 +127,24 @@ A 与 C 的载体里装的就是消息：A 一格一条 `{ role: "user", content
 // agent._inject = 固定次序上的 12 格，一格一条消息 { role: "user", content, transient: true }；没写过的格为 null
 // agent._retained = 累积条目，每项 { name, message }（message = { role: "user", content }），装配时取 message
 // agent._pendingInject = 一次性事件的消息数组，每项 { role: "user", content }
-messages = [
-   { role: "system", content: systemPrompt },   // 这一条不变
-  ...agent._retained.map((e) => e.message),      // C：累积内容
-  ...flattenHistory(agent.history),              // 纯对话：每条都是真的用户输入 ∥ 回复 ∥ 工具结果
-  ...agent._inject.filter(Boolean),              // A：当前状态，原样展开、不补角色
-  ...agent._pendingInject,                       // B：一次性事件，发完即弃
-]
+const summaryAt = INJECT_SLOTS.indexOf("compaction-summary")   // 压缩摘要那一格：闭集次序里排第一，装配位置却是唯一一格在对话之前
+const slots = Array.isArray(agent?._inject) ? agent._inject : []
+const out = [{ role: "system", content: systemPrompt }]        // 这一条不变
+for (const entry of Array.isArray(agent?._retained) ? agent._retained : []) {
+  if (entry?.message) out.push(entry.message)                  // C：累积内容
+}
+if (slots[summaryAt]) out.push(slots[summaryAt])               // 压缩摘要：会话历史流的头部
+for (const m of flattenHistory(agent?.history)) out.push(m)    // 纯对话：每条都是真的用户输入 ∥ 回复 ∥ 工具结果
+for (let i = 0; i < slots.length; i += 1) {
+  if (slots[i] && i !== summaryAt) out.push(slots[i])          // A 其余 11 格：当前状态，原样展开、不补角色
+}
+for (const m of Array.isArray(agent?._pendingInject) ? agent._pendingInject : []) out.push(m)  // B：一次性事件，发完即弃
+return out
 ```
 
-- **次序为什么是 system → C → 对话 → A → B**：稳定前缀 = `system` ∥ C ∥ 对话——C 只在装技能时变，对话只追加；A 的十二格里 `time` ∥ `env` 这类每回合都变，B 每回合进出。把它们放进前缀，等于让整段对话每回合缓存未命中；放到尾部，变化的格只落在请求尾部。
+- **三个载体各自判「在不在」**：`_retained` ∥ `_inject` ∥ `_pendingInject` 三处都先 `Array.isArray` 判这个数组在不在，再逐条 `if (m)` 判这一格空不空——两个守卫管两件事，缺任一个都与 §1「已知边界」的「A 段每请求重拼」条对不上。缺 `Array.isArray`，`_inject` 为 `null` 时取下标与遍历当场抛，而那一条写着「为空时一条都不拼」；缺 `if (m)`，没写过的格是 `null`，会照样进请求。
+- **次序为什么是 system → C → 压缩摘要 → 对话 → A → B**：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；A 的其余 11 格里 `time` ∥ `env` 这类每回合都变，B 每回合进出。把它们放进前缀，等于让整段对话每回合缓存未命中；放到尾部，变化的格只落在请求尾部。
+- **压缩摘要为什么破一次前缀规则**：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，排在对话之后就成了「比全部真实对话都新」的一条。压缩是低频动作，一次压缩只让前缀失效当次一次；把 11 个高频格留在尾部这条理由对它不成立。这是前缀规则的唯一例外，例外只此一格，因此装配只按格名摘这一个格，不按「哪几格该提前」另立名单。
 - **角色**：A 与 C 一律 `role: "user"`，沿用这些注入原本的角色（`agent/setup.mjs` 与 `setup-reminders.mjs` 的写入点都是 `role: "user"`）；装配不补 `role`、不换角色，也不新造第二条 `system` 消息。
 - **B 的清空时机 = 回合结束**，不是 `chat` 返回处：一个回合内模型会发多次请求（每次工具调用一轮），在返回处清等于这条提醒只看得见一次，模型做到一半就丢掉「还要做什么」。整回合内每次请求照常带上它，回合收尾时清空；不在入队处清，两次发送之间到达的提醒因此不会被顺手丢掉。
 - **清的是投递副本，不是账本**：清 `agent._pendingInject` 不动 `agent._pendingAsyncResults` 一条。后者是异步族的中转容器（`agent-tools/async-settle.mjs` 的 `parkAsyncPending` 停靠，`agent/run-start.mjs` 在 run 起点按 role 分发——「pending 单容器……投递 ≠ 销账」）。副本清掉时置该条的 `_daRedeliver = true`，`_daDelivered` 维持真：`_daDelivered` 除投递门控外还有两个读者——`agent/run-start.mjs` 的 fallback 分区与 `agent/suspension.mjs` 的 idle 清场，两者都按它判「已投递未销账条不重投、留容器」；翻回假就是同一条再投一次、条目离容器、report 被清。重投只发生在系统轮（用户回合不投）：非系统轮在门控第一句就返回。依据 `thincoder-core/agent/digest-account.mjs`「if (autoTurn !== true) return false」与「return entry?._daDelivered !== true || entry?._daRedeliver === true」——`_daRedeliver` 正是「内容已在历史、还欠一次投递」那一态，投成即清欠。
@@ -146,13 +154,19 @@ messages = [
 - **两处同形构造收敛**：`agent/chat-call.mjs` 的回合请求与自愈重发都写 `{ messages: [{ role: "system", content: systemPrompt }, ...agent.history] }`（首送一处、重发一处，该档注释「发送选项（首送 ∥ §6.26 自愈重发共用——两送除 messages 外逐字同参）」）。两处都收敛到 `assembleRequestMessages`。
 - **剥离**：`stripLocalMessageFields`（`thincoder-core/escape.mjs`）仍在压平之后、格式分发之前剥本地字段三项（`transient` ∥ `ts` ∥ `turn`）。剥离表不新增项——这正是载体项不新造身份字段的硬理由；`turn` 已不在消息上，那一项留着不改变任何一条消息的形态。
 
-### 注记的位置
+### 压缩摘要的位置
 
-压缩注记住 `agent._compactCheckpoint.note`（既有字段；槽里 `compactCheckpoint` 同源，`SESSION.md` §2），写它的同时写进 `agent._inject` 的 `note` 格。
+本物件的中文名 = 压缩摘要，代码标识符 = `compactionSummary`，`_inject` 格名 = `compaction-summary`。名字回答两件事：来路是压缩，性质是摘要——它是被摘要覆盖的那段最早历史唯一剩下的形态，不是旁注也不是批注。
 
-回声明占位（`COMPACTION_PLACEHOLDER`）随之退场：它原本是插在注记与对话首条之间、把两条相邻 `assistant` 隔开的那条合成消息。注记仍是 `user`，装配时落在对话之后（A 段整段在尾部，注记是 A 的第一格），其后接的是 B 段或直接是请求末尾——没有相邻 `assistant` 要隔开。
+压缩摘要住 `agent._compactCheckpoint.compactionSummary`（槽里 `compactCheckpoint` 同源，`SESSION.md` §2；旧键 `note` 装回时认一次，写只写新键），写它的同时写进 `agent._inject` 的 `compaction-summary` 格。
 
-压缩之后请求的首个非 system 消息 = `flattenHistory(history)[0]`：注记不在线上、`head` 恒空（`KEEP_HEAD = 0`），线上只剩 tail，因此它的角色读作 `flattenHistory(history)[0]?.role`，可以是 `assistant`。
+回声明占位（`COMPACTION_PLACEHOLDER`）不在装配线上：它原本是插在压缩摘要与对话首条之间、把两条相邻 `assistant` 隔开的那条合成消息。压缩摘要排在对话之前（`system` → C → 压缩摘要 → 对话），其后接的是真实对话首条，没有相邻 `assistant` 要隔开。
+
+压缩之后请求的排序 = `system` → 累积段 → 压缩摘要 → 对话首条，压缩摘要是 `role: "user"`，紧接在累积段之后、对话第一条消息之前。它不在机读线上（`head` 恒空、线上只剩 tail），位置由装配给出，不由线给出。压缩后的请求里首条非 system 消息因此是累积段或压缩摘要本身，不会是 `assistant`。没有压缩摘要的线（没压过的会话、或 `compaction-summary` 格为 `null`）仍是 C ∥ 对话首条，`flattenHistory(history)[0]` 的角色可以读作 `assistant`。
+
+压缩摘要之后紧接 `flattenHistory(history)[0]`，两条 `role: "user"` 因此可能相邻（tail 首条常是用户输入）。这条相邻与次序方向无关：压缩摘要以 `role: "user"` 注入，而对话首尾都可能是用户输入——tail 首条常是，回合第一个请求那一刻线上最后一条正是 `pushReal` 刚写进去的那条。它落在对话的任一侧，紧挨着它的都可能是一条用户输入。
+
+相邻 `user` 由两处已实现的合并接手：`thincoder-core/provider/anthropic.mjs` 的 R10（同处注释原文「R10：转换后相邻同 role 合并，块按原序拼接（user 侧 tool_result 仍恒在前）」）与 `thincoder-core/provider/google.mjs` 的「Gemini doesn't allow consecutive same-role messages; merge」。
 
 这里不新立守护，依据两条。其一，核内唯一声明首条须 user 的一路已经补了——`thincoder-core/provider/anthropic.mjs` 的 `convertMessages` 的 R11 在首条不是 user 时前插一条 `role: "user"` 占位消息。
 
@@ -162,7 +176,13 @@ messages = [
 
 新立守护要有可复现场景——哪条数据 ∥ 哪行日志 ∥ 哪次用户报告让它撞过墙；核内没有这样一条记录。同一句注释也写着「精简历史可 assistant 开头」——这个输入形态不是本设计造出来的；服务端是否接受首条非 user，核内没有可读依据（unverified），这里不替它立断言。
 
-`NOTE_ESTIMATE`（`thincoder-core/token-window.mjs`）随之只量注记前缀与摘要正文两项：占位那一项没有别的读者，留着就是给一条不存在的消息留预算。
+`COMPACTION_SUMMARY_TOKEN_ESTIMATE`（`thincoder-core/token-window.mjs`）只量摘要正文一项：占位那一项没有别的读者，留着就是给一条不存在的消息留预算；压缩摘要不带固定前缀（§6.1），前缀那一项同样没有读者。
+
+**压缩摘要只有摘要正文本身**：不拼任何固定前缀、不恢复框定文本，摘要正文的口吻也不改——写进 `compaction-summary` 格的就是本次摘要正文逐字（§6.1）。
+
+计量链不随位置变：`faceEstimate` 逐格累加 `_inject` 的内容、`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 按预留额计（§2.5 ∥ §4），两处量的都是「这一格有没有内容、占多少」，与它在请求里排第几条无关。`fixed` ∥ `fixedFloor` ∥ `tailBudgetTokens` ∥ `post` 的算式因此一行不动。
+
+**需求落点**：本节承载需求 §4「摘要与双线」的「压缩摘要的装配位置：会话历史流的头部，`system` 与累积段之后、对话第一条消息之前」，与需求 §10「验收」的「压缩摘要的装配位置在累积段之后、对话第一条消息之前；累积段为空时它紧随 `system`。排在对话之后即为不满足」。
 
 ### 压缩的切点
 
@@ -173,10 +193,10 @@ messages = [
 - 位置 → 拍平下标 = `flatIndexOf(history, pos)`——喂 `splitHistory` 的 `protectFrom`（下「保留窗与跨轮清理」）。
 - 拍平下标 → 位置 = `positionOf(history, flatIndex)`——`applyCompression` 收的仍是 `headEnd` ∥ `tailStart` 两个整数（签名不动），函数体开头用它换算一次，此后只碰结构。`applyCompression` 自己不校整数，它只有 `assertWorkState` 那条契约检查；整数守卫在 `splitHistory` 的第四参 `protectFrom`（`thincoder-core/token-window.mjs`：「`if (!Number.isInteger(protectFrom) || protectFrom < 0)` ⇒ 抛并点名该参数」）。`positionOf` 三档：`0` ⇒ `{ turn: 0, msg: 0 }`；等于拍平总条数 ⇒ 线尾 `{ turn: 外层轮元素数, msg: 0 }`（与「取不到起点传拍平条数」同形）；小于 0 或大于总条数 ⇒ 抛并点名该参数，不夹到边界——夹一下就把越界算成合法切点。
 
-摘要正文写进 `_compactCheckpoint`（`{ note, turnsCovered }`）。`applyCompression` 因此只做这几件事：
+摘要正文写进 `_compactCheckpoint`（`{ compactionSummary, turnsCovered }`）。`applyCompression` 因此只做这几件事：
 
 - 切外层元素（含 `turn` 那一轮的内层头段）；
-- 写 `note` 格（`setInject(agent, "note", note)`）；
+- 写压缩摘要格（`setInject(agent, "compaction-summary", compactionSummary)`）；
 - 写检查点；
 - 调 `reinjectAfterCompaction(agent, workState)` 回注（§6.1 的三段各写自己那一格）；
 - 按 §3.1 重定实测基线（`rebaseMeasured`）。
@@ -306,11 +326,11 @@ messages = [
 ### 已知边界
 
 - **B 段只活一个回合，账本活得比它久**：整回合内每次请求都带它，回合结束即从待发队清空（只清副本）。异步结果这一类不清账：清副本时置 `_daRedeliver = true`（`_daDelivered` 维持真），下一系统轮按 `_pendingAsyncResults` 重投，直到模型销账——「没处理就丢」只适用于纯提醒，不适用于带账的异步结果。纯提醒撞上的情形 = 这一回合没看它，人读线与记录存储仍在，原文要由 `subagent action:'status'` ∥ `read_history` 取回。C 段反之：技能条目一次装载、每次请求都在。
-- **实测基线两个字段一起记**：`_lastPromptTokens` 是整条请求（含非对话面）的量，`_usageFixedBase` 是那一刻的非对话面估算；非对话面在两轮之间的增减由 `fixed − _usageFixedBase` 补齐，所以待发队清空、注记重写、编辑器上下文刷新都不留陈旧量，下一次响应整体覆写两个字段，误差不累积。
+- **实测基线两个字段一起记**：`_lastPromptTokens` 是整条请求（含非对话面）的量，`_usageFixedBase` 是那一刻的非对话面估算；非对话面在两轮之间的增减由 `fixed − _usageFixedBase` 补齐，所以待发队清空、压缩摘要重写、编辑器上下文刷新都不留陈旧量，下一次响应整体覆写两个字段，误差不累积。
 - **A 段每请求重拼**：装配每次按格拼一次，`agent._inject` 为空时一条都不拼。生成代价留在写入方（`os` 每进程一次、`time` 每 run 一次），装配不重新生成。
 - **旧槽里的注入按原样装回**：旧扁平槽中那批 `[System reminder: …]` 与旧的任务回注随装回留在线上，不筛、不丢弃；此后不再有新的进去，当次装配的 `_inject` 与它们并存一段，直到下一次压缩把它们随所在轮一起切走。
 
-本条的射程只到更早轮次的跨轮清理面：压缩把被摘要覆盖的那一段整条移出外层（注记不落线）与压缩那一刻的三段回注（§6.1）是注入面，由需求 §4 单独要求，不在这条里。
+本条的射程只到更早轮次的跨轮清理面：压缩把被摘要覆盖的那一段整条移出外层（压缩摘要不落线）与压缩那一刻的三段回注（§6.1）是注入面，由需求 §4 单独要求，不在这条里。
 
 工具过程离开机读线不是丢失证据：当轮原文仍在内存的 `_fullHistory` 与人读线里（射程与尺寸单源 = `SESSION.md` §5）。人读线按 slim 存、截断带标记：回查面认得出「被砍过」，认不出被砍掉的是什么——所以它不许诺原文可取。
 
@@ -400,13 +420,13 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 整段移出的载体是切片自己的首项：移出发生时，把「移出了几组」那行作为一条 `user` 消息写进 `toolProcess` 的首项、随记录落槽，读者是回查这条记录的人与端侧的 `_turns` 恢复面。它只活在这份副本里，不上机读线（§1.1：线上不出现机制合成的消息）。
 
-角色取 `user` 是记录面沿用既有形状：这条切片要被 `normalizeToolProcess` 的白名单原样读回，且与压缩面注入注记的 `{ role: "user", content: note }` 同形（`context.mjs`）。它不进线，因此不承担也不冲突任何配对语义。
+角色取 `user` 是记录面沿用既有形状：这条切片要被 `normalizeToolProcess` 的白名单原样读回，且与压缩面注入压缩摘要的 `{ role: "user", content: compactionSummary }` 同形（`context.mjs`）。它不进线，因此不承担也不冲突任何配对语义。
 
-相邻 `user` 只出现在副本里，不上线：线上相邻 `user` 的来路仍是压缩注记那一支（`context.mjs`）。
+相邻 `user` 只出现在副本里，不上线：线上相邻 `user` 的来路仍是压缩摘要那一支（`context.mjs`）。
 
 它也不与清理规则相碰——清理只管 `tool_calls` 与其全部 `tool` 结果一起离开机读线，而这条说明行不进线，既不携带 `tool_calls`、也不是任何调用的结果。
 
-§6 的相邻归并只管 `assistant`（旧线上压缩注记的回声对那一支；新线不再写占位，§1.1），不并 `user`：说明行并进相邻用户请求就是改写逐字的执行事实（§1.1）。
+§6 的相邻归并只管 `assistant`（旧线上压缩摘要的回声对那一支；新线不再写占位，§1.1），不并 `user`：说明行并进相邻用户请求就是改写逐字的执行事实（§1.1）。
 
 身份稳定 = 它是落盘记录里的那一项，切片 = 原切片去掉已移出的调用组、再加首项这一行：这份副本随轮记录落槽 `turns`，人读回查与端侧恢复拿到的都是这一份，不会为同一件事再拼第二份。
 
@@ -423,7 +443,7 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 两处交代的分工：切片首项那行是给读这份副本的人的（人读回查 ∥ 端侧恢复 `_turns`——它不上机读线，模型读不到）——它说明这次工具段少了几组，读者据此知道缺的是哪一段，所以不受 `FOLD_HINT_TOKENS` 门；`folded:` 那行是给统计的，报的是这一回合真的丢了多少量，所以受阈值门。不合并：合并后要么读者在量很小时失去「少了组」这个事实，要么人读面被常态噪声刷屏。
 
 保留窗与 prune 的保护尾是同一个尾，而这条关系由结构保证，不由算术保证：`splitHistory`（`thincoder-core/token-window.mjs`）的 `tailStart` 取 `min(tailStart, 保留窗起点)`，收紧之后仍走一遍配对修复。
-起点 = `retentionWindowStart(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）返回 `{ turn, msg: 0 }` 或 `null`：窗与起点的定义单源在 §1.1「保留窗与跨轮清理」，此处不复述第二份。
+起点 = `retentionWindowStart(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）返回 `{ turn, msg: 0 }` 或 `null`：窗与起点的定义单源在 §1「保留窗与跨轮清理」，此处不复述第二份。
 
 先判窗存不存在：外层轮元素不足 `TOOL_PROCESS_WINDOW` 个时还没有轮离开过窗，不收紧（返回 `null`）。
 
@@ -606,14 +626,14 @@ VSC 面不在这一族：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 | 消费点 | `fixedOverhead` | `ratio` | `protectFrom` |
 |---|---|---|---|
-| `compressIfNeeded` | `fixed − note`（`contextUsage(agent, extras)` 的两个字段，§2.5） | `tokenRatioOf(agent)` | `pos = retentionWindowStart(agent)`；`pos` 有值 ⇒ `flatIndexOf(agent.history, pos)`，`null` ⇒ 拍平条数 |
-| `compressFallback` | `fixed − note` | `tokenRatioOf(agent)` | 同上 |
-| `pruneStaleToolOutputs` | `fixed − note` | `tokenRatioOf(agent)` | 同上 |
-| stats 的 prunable 读数 | `fixed − note` | `tokenRatioOf(agent)` | 同上 |
+| `compressIfNeeded` | `fixed − compactionSummary`（`contextUsage(agent, extras)` 的两个字段，§2.5） | `tokenRatioOf(agent)` | `pos = retentionWindowStart(agent)`；`pos` 有值 ⇒ `flatIndexOf(agent.history, pos)`，`null` ⇒ 拍平条数 |
+| `compressFallback` | `fixed − compactionSummary` | `tokenRatioOf(agent)` | 同上 |
+| `pruneStaleToolOutputs` | `fixed − compactionSummary` | `tokenRatioOf(agent)` | 同上 |
+| stats 的 prunable 读数 | `fixed − compactionSummary` | `tokenRatioOf(agent)` | 同上 |
 
 `protectFrom` 收的是拍平下标（§1.2）：`retentionWindowStart` 给的是 `{ turn, msg }` 位置，四个点各在自己的调用处用 `flatIndexOf` 换算一次，取不到起点传拍平条数——`thincoder-core/context-degrade.mjs` 的 `protectFromOf` 即此形。
 
-四个点各传 `extras = agent._ctxBasis?.overhead ?? {}`（必填）。底数只有 `fixed − note` 一个：§4 的尾预算、§5 的 `post`、§5.1 的 ②⑤⑦ 三条门与它同面；`overhead` 是 `fixed` 里 system 与 tools 两项的子集，只给模型与参数预判面读，不进这条链。
+四个点各传 `extras = agent._ctxBasis?.overhead ?? {}`（必填）。底数只有 `fixed − compactionSummary` 一个：§4 的尾预算、§5 的 `post`、§5.1 的 ②⑤⑦ 三条门与它同面；`overhead` 是 `fixed` 里 system 与 tools 两项的子集，只给模型与参数预判面读，不进这条链。
 
 四个点各算一次同一批值不构成第二个事实源：三个量都是当场读出的推导值，没有一处落盘。
 
@@ -647,13 +667,13 @@ VSC 面不在这一族：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 非对话面 = `systemPrompt` ∥ `tools` ∥ 累积段 ∥ 当前状态段 ∥ 待发队五项之和，记 `fixed`；对话面 = 拍平线，记 `history`。
 
-两个数的单点估算 = `faceEstimate(agent, extras)`（`thincoder-core/token-window.mjs`）：返回 `{ system, tools, retained, inject, note, pending, fixed, history }`。`inject` 含 12 格全部内容、`note` 是其中注记那一格、`fixed` = `system + tools + retained + inject + pending`；下文三处读数都从它取，不各自累加。
+两个数的单点估算 = `faceEstimate(agent, extras)`（`thincoder-core/token-window.mjs`）：返回 `{ system, tools, retained, inject, compactionSummary, pending, fixed, history }`。`inject` 含 12 格全部内容、`compactionSummary` 是其中压缩摘要那一格、`fixed` = `system + tools + retained + inject + pending`；下文三处读数都从它取，不各自累加。
 
-`contextUsage` 的返回面 = `{ basis, total, history, system, tools, overhead, retained, inject, note, pending, fixed, fixedFloor, threshold, window }`。`overhead` 是 `system + tools` 两项（`fixed` 的子集，模型与参数预判面读它）；压缩链只读 `fixed − note` 加注记预留额（§4 ∥ §5）。
+`contextUsage` 的返回面 = `{ basis, total, history, system, tools, overhead, retained, inject, compactionSummary, pending, fixed, fixedFloor, threshold, window }`。`overhead` 是 `system + tools` 两项（`fixed` 的子集，模型与参数预判面读它）；压缩链只读 `fixed − compactionSummary` 加压缩摘要预留额（§4 ∥ §5）。
 
-压缩链的底数 = 压后非对话面 `(fixed − note) + NOTE_ESTIMATE`，它的下界记 `fixedFloor = round(((fixed − note) + NOTE_ESTIMATE) × ratio)`：压掉全部对话后 `total` 就落在它上面，§5 的 `post` 取到最小也等于它。
+压缩链的底数 = 压后非对话面 `(fixed − compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE`，它的下界记 `fixedFloor = round(((fixed − compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) × ratio)`：压掉全部对话后 `total` 就落在它上面，§5 的 `post` 取到最小也等于它。
 
-§4 的尾预算、§5 的 `post`、§5.1 的 ②⑤⑦ 三条门读的都是这一个测度，本档别处只引用这个名字、不重写算式。`NOTE_ESTIMATE` 按预留额计、不跟着量到的 `note` 走：注记格在没压过的会话里为空、压过一次之后非空（重开压过的会话由检查点把它播种回该格），两种状态都要为同一条注记留出同一份空间（§4）。
+§4 的尾预算、§5 的 `post`、§5.1 的 ②⑤⑦ 三条门读的都是这一个测度，本档别处只引用这个名字、不重写算式。`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 按预留额计、不跟着量到的 `compactionSummary` 走：那一格在没压过的会话里为空、压过一次之后非空（重开压过的会话由检查点把它播种回该格），两种状态都要为同一条压缩摘要留出同一份空间（§4）。
 
 有服务端真值时以真值为基：`usage.prompt_tokens` 是那一条请求的全量（含当时的非对话面），其后两段各按估算补齐：
 
@@ -665,7 +685,7 @@ total = _lastPromptTokens
 
 `_usageFixedBase` = 记真值那一刻的非对话面估算，由 `thincoder-core/agent/turn-loop.mjs` 与 `_lastPromptTokens` 同一处写入（`faceEstimate(agent, agent._ctxBasis?.overhead ?? {}).fixed`）。
 
-第二项补对话增量，第三项补非对话增量：压缩注记落 `_inject.note`、待发队进条目、编辑器上下文刷新，改的都只是非对话面，不补就是「读数比真实请求小一个量级」——越线守卫放过一次百万 token 请求的缺口正在这一段。反过来无条件把 `fixed` 加上去，会把已含在真值里的那一部分算第二遍，注记这种跨回合常驻的大项会被算两次。
+第二项补对话增量，第三项补非对话增量：压缩摘要落 `_inject` 的 `compaction-summary` 格、待发队进条目、编辑器上下文刷新，改的都只是非对话面，不补就是「读数比真实请求小一个量级」——越线守卫放过一次百万 token 请求的缺口正在这一段。反过来无条件把 `fixed` 加上去，会把已含在真值里的那一部分算第二遍，压缩摘要这种跨回合常驻的大项会被算两次。
 
 `fixed` 与 `_usageFixedBase` 之差可正可负：删掉一条待发队条目、换掉更大的编辑器上下文都在这条线上。
 
@@ -684,7 +704,7 @@ window ∥ limit = policyBudget 的两个字段
 threshold = contextUsage(agent, extras).threshold   // 本回合判定所用的线
 basis     = "measured" | "estimated"
 fixed     = contextUsage(agent, extras).fixed       // 非对话面五项；固定开销越线门（§5.1 ②）读 fixedFloor
-note      = contextUsage(agent, extras).note        // 注记格当前内容；压缩链减掉它再加预留额（§4）
+compactionSummary = contextUsage(agent, extras).compactionSummary   // 压缩摘要格当前内容；压缩链减掉它再加预留额（§4）
 ```
 
 `extras` 是 `{ systemPrompt, tools }` 两项，四个面都取 `agent?._ctxBasis?.overhead ?? {}`（`thincoder-core/agent/turn-loop.mjs` 每回合暂存的那一份 `compactionOverhead`）。
@@ -725,7 +745,7 @@ stats 第 6 行括号内的口径词按 `basis` 取两种，不做第三种：`m
 
 实测基线每回合跳变，只按条数失效会就地显示陈旧读数。`_ctxBasis` 那一项不能省：它在 run 入口落地而 `_lastPromptTokens` 要等首个响应，两者之间读数从整面估算跳到实测支，而条数、比与窗口全不变。
 
-格内换文本（时间行刷新、注记重写）不移动长度，差量是百 token 级、下一次响应整体刷新即走，不为它引入内容哈希。
+格内换文本（时间行刷新、压缩摘要重写）不移动长度，差量是百 token 级、下一次响应整体刷新即走，不为它引入内容哈希。
 
 压缩线与硬上限在界面上可分辨：状态行告警不再用魔数 `ctxPct >= 80`，改为 `tokens >= threshold`（同一次读数带出的 `threshold`）。
 
@@ -761,7 +781,7 @@ _usageFixedBase'   = 原样
 
 `estBefore` / `estAfter` = 旧前缀里被改动的那一段、与它在编辑后对应的那一段，各取 `estimateTokens`。
 
-`_usageFixedBase` 重定为原样，理由不是「结构编辑只改对话面」——非对话面同样会动：压缩把注记写进 `_inject.note`、待发队进出条目、编辑器上下文刷新。
+`_usageFixedBase` 重定为原样，理由不是「结构编辑只改对话面」——非对话面同样会动：压缩把压缩摘要写进 `_inject` 的 `compaction-summary` 格、待发队进出条目、编辑器上下文刷新。
 
 它不动是因为那一份变化已经有承接方：实测支的第三项 `(fixed − _usageFixedBase) × ratio`（§2.5）量的就是非对话面与基线之差。重定基线等于把同一份变化扣两次。
 
@@ -772,7 +792,7 @@ _usageFixedBase'   = 原样
 - **误差** = 只有被改那一段的估算误差，方向不预判。`ratio` 已知偏低，所以重定后的基线可能偏低；偏低的方向是「该压没压」，由 §5 的可达性门与守卫面接着兜，不会静默越窗。
 - **自纠** = 下一次服务端响应整体覆写三个字段（`agent/turn-loop.mjs` 的 `agent._lastPromptTokens = response.usage.prompt_tokens`，同一处写 `_usageAt` 与 `_usageFixedBase`），漂移活不过这一回合的其余读数。
 - **边界** = 同回合内多次结构编辑的差累加，误差上界是各段估算误差之和；减到非正 ⇒ 基线不再描述任何东西，退回 `null`（与归零同形，但只在算不出来时走）。
-- **形态** = 两种编辑只替换前缀里被改动的那一段：prune 把 content 换成 stub、shrink 截成头尾。压缩是整段删除——被摘要覆盖的轮元素整条移出外层，摘要正文写进 `_compactCheckpoint`、由装配拼进 `agent._inject` 而不落线（§1.1「注记的位置」），所以线上不存在「中段换成注记」的替换；基线的算式不变，那一段的 `estAfter` 取 0，位置落在被移出那一段时 `_usageAt'` 取剪切后的线头 `{ turn: 0, msg: 0 }`。折叠量本身就是 `estBefore − estAfter`，不需要第二套记账，也不需要一条新的真值通道。
+- **形态** = 两种编辑只替换前缀里被改动的那一段：prune 把 content 换成 stub、shrink 截成头尾。压缩是整段删除——被摘要覆盖的轮元素整条移出外层，摘要正文写进 `_compactCheckpoint`、由装配拼进 `agent._inject` 而不落线（§1「压缩摘要的位置」），所以线上不存在「中段换成压缩摘要」的替换；基线的算式不变，那一段的 `estAfter` 取 0，位置落在被移出那一段时 `_usageAt'` 取剪切后的线头 `{ turn: 0, msg: 0 }`。折叠量本身就是 `estBefore − estAfter`，不需要第二套记账，也不需要一条新的真值通道。
 
 归零为什么不行：归零之后 `contextUsage` 回落纯估算，而压缩、prune、shrink 之后恰恰是最需要准确读数的时刻，且此时没有真值可纠——下一次真值要等一整次往返。
 
@@ -784,22 +804,22 @@ _usageFixedBase'   = 原样
 
 ```text
 tailBudgetTokens(provider, workMode, fixedOverhead, ratio)
-  = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE − 注记预留)
+  = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE)
 ```
 
-`threshold` 取 §2.2 封顶后的压缩线；`ratio` = 校准比（`tokenRatioOf`）；`fixedOverhead` = 非对话面五项扣掉注记格当前内容，即 `fixed − note`（`contextUsage` 的两个字段，§2.5）。
+`threshold` 取 §2.2 封顶后的压缩线；`ratio` = 校准比（`tokenRatioOf`）；`fixedOverhead` = 非对话面五项扣掉压缩摘要格当前内容，即 `fixed − compactionSummary`（`contextUsage` 的两个字段，§2.5）。
 
-注记预留 = `NOTE_ESTIMATE` 减 `SUMMARY_TOKEN_ESTIMATE`：`NOTE_ESTIMATE` 本身含它（`export const NOTE_ESTIMATE = SUMMARY_TOKEN_ESTIMATE + estimateTokens([...])`，同档）。算式里已减过一次摘要目标，再减整额就重复计一次。
+减掉的这一项就是压缩摘要：`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 只剩摘要正文一项（§6.1「压缩摘要的文本 = 摘要正文本身」），压缩之后请求里那格压缩摘要占的就是它，所以算式只减一次、没有第二项要加回。`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 本身仍供 `post` 与 `fixedFloor` 用（§2.5），不因这里不再引用它而退场。
 
-注记按预留额算、不跟着量到的 `fixed` 走：注记格在没压过的会话里为空、压过一次之后非空（重开压过的会话由检查点把它播种回该格），两种状态都要为同一条注记留出同一份空间。量到的那份先减掉、再按预留额加回来，同一份不算两遍，也不因为「这一格恰好空着」就少留。§5 的 `post` 与这里同口径。
+压缩摘要按预留额算、不跟着量到的 `fixed` 走：压缩摘要格在没压过的会话里为空、压过一次之后非空（重开压过的会话由检查点把它播种回该格），两种状态都要为同一条压缩摘要留出同一份空间。量到的那份先减掉、再按预留额加回来，同一份不算两遍，也不因为「这一格恰好空着」就少留。§5 的 `post` 与这里同口径。
 
-两个常量都住 `token-window.mjs`。减法链在那里，而 `context.mjs` 已经 import `token-window.mjs`——`NOTE_ESTIMATE` 若留在 `context.mjs`，就得让 `token-window.mjs` 反向 import，成环。
+两个常量都住 `token-window.mjs`。减法链在那里，而 `context.mjs` 已经 import `token-window.mjs`——`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 若留在 `context.mjs`，就得让 `token-window.mjs` 反向 import，成环。
 
-减法链把「压完之后落在 `threshold` 以下」写成构造而不是事后检查：压后的量是 `(tail + 注记 + 固定开销) × ratio`，尾按上式取，它就落在 `threshold` 以内。
+减法链把「压完之后落在 `threshold` 以下」写成构造而不是事后检查：压后的量是 `(tail + 压缩摘要 + 固定开销) × ratio`，尾按上式取，它就落在 `threshold` 以内。
 
 乘 `ratio` 是必需的：`threshold` 是校准后的量，尾的估算要换到同一把尺上才可比。
 
-封顶直接落到尾预算上：尾的宽度由封顶后的压缩线倒推，封顶段上它不随窗口增长。1M 窗口上封顶后是 `262,144 − 固定开销 − 注记估算`，不封顶是 `933,040 − 固定开销 − 注记估算`（`NOTE_ESTIMATE` = 摘要目标 + 注记前缀估算）。
+封顶直接落到尾预算上：尾的宽度由封顶后的压缩线倒推，封顶段上它不随窗口增长。1M 窗口上封顶后是 `262,144 − 固定开销 − 压缩摘要估算`，不封顶是 `933,040 − 固定开销 − 压缩摘要估算`（`COMPACTION_SUMMARY_TOKEN_ESTIMATE` = 摘要目标额，压缩摘要不带固定前缀）。
 
 两者之差 = `window − reserve − 312,144`，与固定开销无关，与当档的 `reserve` 有关。
 
@@ -841,7 +861,7 @@ KEEP_HEAD=0；旧任务进入摘要而非原文锚定。
 usage.total > threshold && post(plan) <= threshold
 ```
 
-`post` 用真实切割计划与整面口径的非对话面：`post = round((history − estimateTokens(middle) + NOTE_ESTIMATE + (fixed − note)) × ratio)`。注记按 §4 的预留额算一次，量到的那条先减掉。force 跳过该早退，但不跳过发送前真实预算守卫。
+`post` 用真实切割计划与整面口径的非对话面：`post = round((history − estimateTokens(middle) + COMPACTION_SUMMARY_TOKEN_ESTIMATE + (fixed − compactionSummary)) × ratio)`。压缩摘要按 §4 的预留额算一次，量到的那条先减掉。force 跳过该早退，但不跳过发送前真实预算守卫。
 
 ### 5.1 压缩链的前置裁剪
 
@@ -861,7 +881,7 @@ usage.total > threshold && post(plan) <= threshold
 
 `force` 面也 prune，但不因 prune 就早退，也不因 `④` 就停：`/compact` 与越窗自愈要的是一次真实的压缩动作，prune 只让中段变小、摘要请求更省。
 
-② ∥ ⑤ ∥ ⑦ 三道门各按自己的阈值判；判据值只有一个 = §2.5 定义的 `fixedFloor`（压后非对话面 `(fixed − note) + NOTE_ESTIMATE` 换到估算尺上，即压掉全部对话后 `total` 的下界；与 §4 尾预算、§5 `post` 同一个测度）：
+② ∥ ⑤ ∥ ⑦ 三道门各按自己的阈值判；判据值只有一个 = §2.5 定义的 `fixedFloor`（压后非对话面 `(fixed − compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE` 换到估算尺上，即压掉全部对话后 `total` 的下界；与 §4 尾预算、§5 `post` 同一个测度）：
 
 - `fixedFloor > limit` ⇒ ② 直接返回，force 也跳不过：压完 `total` 仍 ≥ `fixedFloor`，白付一次摘要请求。由发送前守卫 `enforceContextFit` 抛 `kind: context_overflow`、`reason: overhead_exceeds_limit`（§5.2）。
 - `threshold < fixedFloor ≤ limit` ⇒ 装得下、压不回线：⑤ 的可达性门判 `post > threshold`（`post` 的下界就是 `fixedFloor` 本身——两者同面），普通路径不发摘要请求、不丢弃。能解它的只有改配置或换更大窗的模型；`force` 面照旧走到 ⑥，代价是丢掉中段。
@@ -869,7 +889,7 @@ usage.total > threshold && post(plan) <= threshold
 
 ⑥ 是「摘要失败」与「尾已到最小仍压不回线」两格的出口；固定开销那一格与它无关——那一格在 ② 就返回了。
 
-⑥ 判的是压后 `total`，与 §2.5 同一面：它含注记格与其余非对话面。注记一多，尾预算里被挤掉的那部分就在这一步显出来，走丢弃而不是带着超线去发请求。
+⑥ 判的是压后 `total`，与 §2.5 同一面：它含压缩摘要格与其余非对话面。压缩摘要一多，尾预算里被挤掉的那部分就在这一步显出来，走丢弃而不是带着超线去发请求。
 
 第 ③ 步的射程：合格集非空的只有 §7.2 列的那三类状态（已登记轮不足窗宽 ∥ 更早的旧槽 ∥ 窗内那几轮已不在线上）。其余状态下 `tool` 消息全在保留窗内、因而全在保护尾里，prune 返回 0 条——③ 是一步 no-op，常见路径的成本落在 ⑤。
 
@@ -909,7 +929,7 @@ usage.total > threshold && post(plan) <= threshold
 
 enforceContextFit 在发送前检查 usage.total > limit，可强压一次；仍超则 context_overflow，不发请求。
 
-非对话面（五项，§2.5 的 `fixed`）压到最省仍越过 limit 时压缩无解：对话清零、注记按预留额计，压后 `total` 仍等于 §2.5 的 `fixedFloor`。这一格在强压之前判，判据 = `fixedFloor`；本节点的是它落在哪一格、报文说什么，不再写第二遍算式。
+非对话面（五项，§2.5 的 `fixed`）压到最省仍越过 limit 时压缩无解：对话清零、压缩摘要按预留额计，压后 `total` 仍等于 §2.5 的 `fixedFloor`。这一格在强压之前判，判据 = `fixedFloor`；本节点的是它落在哪一格、报文说什么，不再写第二遍算式。
 
 判中即抛 typed error：`kind` 仍为 `context_overflow`（同一种条件一个 kind，端侧不必多认一类），`reason` = `overhead_exceeds_limit`。
 
@@ -941,15 +961,15 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要
 
 `SUMMARIZE_PROMPT`（`thincoder-core/context.mjs`）要求「Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target」，并给出超预算时的收紧次序：已完成项压成一行、文件 why 注压成裸路径、进行中散文收紧；设计锚点与未决项不许砍。
 
-同一目标在估算面单源承载 = `SUMMARY_TOKEN_ESTIMATE`（`token-window.mjs`），可达性门的 `post` 用它算注记成本。
+同一目标在估算面单源承载 = `SUMMARY_TOKEN_ESTIMATE`（`token-window.mjs`），可达性门的 `post` 用它算压缩摘要成本。
 
 这是需求 §4「摘要有当前长度目标，但不靠硬切丢尾部」的落点：目标管摘要自身篇幅，尾部由切割判据保护，两者不是同一条预算。
 
-压缩成果必须能落槽，而且落成**线**、不是落成「注记 + 一个条数」：保存当刻那条机读线整条进槽的 `contextHistory`（键形与写面归 `SESSION.md` §2），恢复读回同一条。
+压缩成果必须能落槽，而且落成**线**、不是落成「压缩摘要 + 一个条数」：保存当刻那条机读线整条进槽的 `contextHistory`（键形与写面归 `SESSION.md` §2），恢复读回同一条。
 
-存的是那条线本身，不是它的投影也不是摘要：重启装回的嵌套数组与退出时同层 ∥ 同序 ∥ 逐条同内容——这是本机制的验收口径。内存载体仍是 `agent._compactCheckpoint`（`{ note, turnsCovered }`，无压缩 ⇒ 不设）；保留窗起点不靠内存载体——它由外层的轮元素位置给出（§1.1），线随槽走、位置随之恢复。
+存的是那条线本身，不是它的投影也不是摘要：重启装回的嵌套数组与退出时同层 ∥ 同序 ∥ 逐条同内容——这是本机制的验收口径。内存载体仍是 `agent._compactCheckpoint`（`{ compactionSummary, turnsCovered }`，无压缩 ⇒ 不设）；保留窗起点不靠内存载体——它由外层的轮元素位置给出（§1.1），线随槽走、位置随之恢复。
 
-原因：只存「注记 + 一个条数」时，槽里的机读线要靠 `turns` 重投影拼出来，于是压缩成果只活在内存里——重启后摘要消失、被摘要掉的轮记录整条投影回来，压缩白做一次。
+原因：只存「压缩摘要 + 一个条数」时，槽里的机读线要靠 `turns` 重投影拼出来，于是压缩成果只活在内存里——重启后摘要消失、被摘要掉的轮记录整条投影回来，压缩白做一次。
 
 覆盖条数（`coveredTurnCount`）不再决定机读线的组成：它仍在压缩当刻算、仍写进 `compactCheckpoint.turnsCovered`，但读者只剩下一回合的起点与降级报告里的 `discardedTurns`。判据按外层轮元素算（§1.1），重启前后同一套：切点 `{ turn, msg }` 之前的轮元素整条计入，`turn` 那一轮被切开 ⇒ 不记（宁可少算一轮，不把半轮当整轮）。
 
@@ -957,7 +977,7 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要
 
 无工具的简单问答因此只剩它的请求与回复两条。
 
-恢复读取时归并病态相邻 assistant（`mergeAdjacentAssistantEchoes`，D-CC18 ∥ D-CC19）；旧槽里带回声占位句（`Understood. I'll continue from these notes, re-verifying anything transient.`）的线照这一条归并；新线里压缩不再写它（§1.1「注记的位置」）。
+恢复读取时归并病态相邻 assistant（`mergeAdjacentAssistantEchoes`，D-CC18 ∥ D-CC19）；旧槽里带回声占位句（`Understood. I'll continue from these notes, re-verifying anything transient.`）的线照这一条归并；新线里压缩不再写它（§1「压缩摘要的位置」）。
 
 崩在工具批中途（`assistant(tool_calls)` 已入线、工具结果未回）时，线尾就是这条没有结果的调用，装回来还是它：恢复面不摘尾——摘尾就是改线，与「装回逐条同内容」冲突。
 
@@ -988,27 +1008,44 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要
 
 块只给指针与既定边界（`§1` 已定决定的头两条摘录）；未决项的正文留在批档与台账里，按路径读——需求 §4 的同一句，块不替它复述。
 
-**压缩注记的尾句**：压缩后模型读到的第一段机制文字是 `COMPACTION_PREFIX`（`thincoder-core/context-echo.mjs`）——它与摘要正文一起拼成注记，写进 `agent._inject` 的 `note` 格，装配时落在对话之后（§1.1「注记的位置」）。
+**压缩摘要的文本 = 摘要正文本身**：成功路径的压缩摘要没有任何固定文本，`applyCompression` 收到的就是摘要正文，写进 `agent._inject` 的 `compaction-summary` 格与 `agent._compactCheckpoint.compactionSummary`。位置与装配次序归 §1「压缩摘要的位置」，本节只规范这段文本是什么。
 
-尾句的规范措辞如下（逐字即规范）：
+**为什么不留一段固定说明**：压缩摘要住 A 段 `compaction-summary` 格，`assembleRequestMessages` 每次装配都把它带上，所以它从第一次压缩起每轮都在请求里。摘要正文自带的标题已经说明它是什么；再叠一段说明只是多花 token——那一段每轮都在，说的却是「刚发生过压缩」这件已经过去的事。
 
-```text
-Check the batch record's §1 decided rulings and the ledger's open rows for any missing work state — memory search does not hold it.
-```
+逐轮对盘的因是位置，不是这段文字：压缩摘要代表被摘要覆盖的最早那段历史，排在对话之后时被读成最新指令（§1「压缩摘要的位置」）。位置对了，加说明换不到行为，只换来每轮一段固定开销。
 
-为什么是这一句：它把「缺什么去哪儿找」落成两个具名面——批档 §1 的已定决定行、台账的未结行，正是回注块列的那两个面；`memory` 只剩否定的那一半，压缩后的第一动作不再花在查 memory 上。
+压缩摘要里也没有别的要交代：压缩点之后的轮次不进摘要、就在线上（下「压缩后的第一动作不是重锚」）；在飞工作状态由回注块给出（本节上文「注在哪里」）；不在对话里的那一类按需工具读取——那是降级路径唯一该说的话。
 
-它是固定文本、零 I/O，这由落点决定：`context-echo.mjs` 只收压缩产物那条固定文本（占位已退场，§1.1），所以它只说去哪儿找，不替谁去读。这条文本由 `thincoder-core/token-window.mjs` 的 `NOTE_ESTIMATE` 量一次（`import { COMPACTION_PREFIX } from "./context-echo.mjs"`），改写带来的长度差自动进注记估算与 §4 的尾预算减法链，不需要手调常量。
+`thincoder-core/context-echo.mjs` 的 `COMPACTION_PREFIX` 随之整条退场，该档只剩回声归并一族（`prefixContent` 是归并用的私有前缀器，与压缩摘要无关）。
 
-**注在哪里**：`applyCompression` 末尾，写进 `agent._inject` 的 `work-state` 那一格。
+**成功路径与降级路径的分界**：判据 = 有没有摘要。
 
-压完那一刻，要紧跟压缩的机制上下文只有四处：压缩注记、任务表回注、plan 提醒（`if (agent.planMode)`）、本条工作状态块。四处各住 `agent._inject` 的一格——`note` ∥ `tasks` ∥ `plan` ∥ `work-state`，位置由 12 格的固定次序给出，不由 push 先后给出。后三处同住 `reinjectAfterCompaction(agent, workState)`、各写自己那一格；`planMode` 关掉的会话里 `plan` 格为 `null`、装配时跳过，格位不因此挪动。
+- **成功路径**：压缩摘要就是摘要正文，一个字都不加。摘要写成了，被它覆盖的过去按摘要用；压缩点之后的轮次不进摘要；在飞工作状态由回注块给出（本节上文）。
+- `FALLBACK_COMPACTION_SUMMARY`（降级，`thincoder-core/context.mjs`）：摘要失败，中段没有摘要地被丢弃，模型这一侧读不到第二份。它是唯一该说 `Re-verify any state you need with tools before relying on it.` 的地方，该句逐字保留。
+- 两条文本各住一处、互不借用：把降级那句搬进成功路径，读者每次压缩后都会去工具里核一遍自己手上已有的东西，代价是每轮一次多余的全量核查。
+
+**压缩后的第一动作不是重锚**：压缩点之后的轮次不进摘要，它们就在对话线上（该轮的工具过程另有保留窗裁剪，§1「保留窗与跨轮清理」）；拿历史快照去和当下实况核对永远对不上。在飞工作状态由回注块给出，块答不出的才按需读批档 §1 与台账。要读的只有「不在对话里」的那一类——盘上的档、别的会话或子代理的写入，以及被保留窗裁掉的旧工具过程，且只在依赖它时读。
+
+落地两处文本，机制不变：
+
+- `thincoder-core/prompts/persona-engineering.md` 的「After a compaction the first move is not a full re-anchor」一条：说的是上面这条规则——不做全量重锚，批档 §1 与台账只在回注块答不出时读。它不以字符串出现为触发：原文那半句以 `[Context was automatically compacted…]` 的出现为信号，随前缀一并退场，留下的是「自己发起压缩、拿到回执时不回读历史」这层实质。
+- `thincoder-core/prompts/knowledge/normal-delivery-collaboration.md` 的压缩条：同一条分界，方向保留——`AGENTS.md` 与设计档是上下文之外的权威档、内容可能被丢；丢的是压缩点之前的过去，压缩点之后的轮次不进摘要。它不声明「会话中途被压缩」这个事件，只写这条一般规则。
+
+压缩摘要不带固定文本，因此没有一条常量要维护、也没有长度差要跟：`COMPACTION_SUMMARY_TOKEN_ESTIMATE`（`thincoder-core/token-window.mjs`）只剩摘要正文这一项，取值与 `SUMMARY_TOKEN_ESTIMATE` 相同——两个量说的是两件事（摘要写多长 · 压缩摘要在请求面上占多少）。该档不再 import `context-echo.mjs`。
+
+摘要写超目标时 `COMPACTION_SUMMARY_TOKEN_ESTIMATE` 低估 `post`，方向与处置见 `context.mjs` 头注：低估不会把该压的格拦下，守卫面仍抛三实数。
+
+**注在哪里**：压缩摘要与回注块各住一格，不是同一件东西。压缩摘要（上文「压缩摘要的文本 = 摘要正文本身」）由 `applyCompression` 写进 `agent._inject` 的 `compaction-summary` 格；本条的工作状态块写进 `work-state` 格，由同一次 `applyCompression` 末尾调 `reinjectAfterCompaction` 写入。
+
+压完那一刻，要紧跟压缩的机制上下文只有四处：压缩摘要、任务表回注、plan 提醒（`if (agent.planMode)`）、本条工作状态块。四处各住 `agent._inject` 的一格——`compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state`，位置由 12 格次序给出，与 push 先后无关；`compaction-summary` 一格例外：装配在对话之前（§1「压缩摘要的位置」）。
+
+后三处同住 `reinjectAfterCompaction(agent, workState)`；`planMode` 关掉的会话里 `plan` 格为 `null`、装配时跳过，格位不因此挪动。
 
 把三处收在一处，是因为这三段是同一个概念——「压缩后把继续点放回模型眼前」。三格各写一次，读到的次序由 12 格的固定次序给出，与谁先写无关。
 
-回注条不是对话：三段都进 `agent._inject`、不进 `agent.history`（§1.1 的注入三段，A 段）。三处各是 `_inject` 固定次序里的一格（`tasks` ∥ `plan` ∥ `work-state`），写进那一格即覆盖旧条——摘旧版本是按格覆盖，不是字符串前缀扫描（§1.1「注入的三段：按存活期分」），`_inject` 里不堆历史版本。
+回注条不是对话：三段都进 `agent._inject`、不进 `agent.history`（A 段）。三处各是 `_inject` 固定次序里的一格（`tasks` ∥ `plan` ∥ `work-state`），写进那一格即覆盖旧条——摘旧版本是按格覆盖，不是字符串前缀扫描（§1「注入的三段：按存活期分」），`_inject` 里不堆历史版本。
 
-**不落槽**：回注块只随机读线走，不进 `compactCheckpoint`（那里只有 `{ note, turnsCovered }`，§6）。重启后摘要还在、块不在——块的内容由批档与台账现读得出，下一次压缩重新生成即可；落一份副本就是给同一批事实开第二个事实源，而它与盘上的批档、台账必然分叉。这一处不要紧：块缺席不等于工作消失，批档与台账都在盘上，下一次压缩会重新生成同一块。摘要不携带指针（上文「摘要不承担这条」），块的来源是机制回注，不在摘要正文里。
+**不落槽**：回注块只随机读线走，不进 `compactCheckpoint`（那里只有 `{ compactionSummary, turnsCovered }`，§6）。重启后摘要还在、块不在——块的内容由批档与台账现读得出，下一次压缩重新生成即可；落一份副本就是给同一批事实开第二个事实源，而它与盘上的批档、台账必然分叉。这一处不要紧：块缺席不等于工作消失，批档与台账都在盘上，下一次压缩会重新生成同一块。摘要不携带指针（上文「摘要不承担这条」），块的来源是机制回注，不在摘要正文里。
 
 **块的形状**（`WORK_STATE_REINJECT_PREFIX` 起头，`user` 角色）：
 
@@ -1063,7 +1100,7 @@ Continue from where you left off; read the batch record before acting on these.]
 
 `WORK_STATE_MAX_CHARS` 与 `WORK_STATE_LINE_CHARS` 的出处三问：
 
-- `WORK_STATE_MAX_CHARS` = 2000 · `none found:` 查过 `thincoder-core/token-window.mjs`（`SUMMARY_TOKEN_ESTIMATE` = 1000 是摘要篇幅目标、`NOTE_ESTIMATE` = 摘要目标 + 注记估算、`PRUNE_MIN_TOKENS` = 200 是 prune 逐条门槛——三个都不是「一条附加注入的整块上限」）∥ `docs/core/design/TOOL-OUTPUT-LIMITS.md`（只有工具结果单条面）。它是独立含义的阈值，故另立。
+- `WORK_STATE_MAX_CHARS` = 2000 · `none found:` 查过 `thincoder-core/token-window.mjs`（`SUMMARY_TOKEN_ESTIMATE` = 1000 是摘要篇幅目标、`COMPACTION_SUMMARY_TOKEN_ESTIMATE` = 压缩摘要的预留额（= 摘要目标）、`PRUNE_MIN_TOKENS` = 200 是 prune 逐条门槛——三个都不是「一条附加注入的整块上限」）∥ `docs/core/design/TOOL-OUTPUT-LIMITS.md`（只有工具结果单条面）。它是独立含义的阈值，故另立。
 - `WORK_STATE_LINE_CHARS` = 240 · `none found:` 同上两处，另查 `turn-task-state.mjs` 的 `SUMMARY_CAP` ∥ `COMMAND_CAP`（摘要面的单行折叠上限）——那两个量的是任务状态里的命令与结果摘要，不是回注块的条目行。一行 240 字符 ≈ 60 token，装得下「路径 + 已定决定首句」，装不下整段。
 
 **读面与单源**（都是既有面，不另立）：
@@ -1089,8 +1126,8 @@ Continue from where you left off; read the batch record before acting on these.]
 
 - `WORK_STATE_REINJECT_PREFIX`（`thincoder-core/compaction-work-state.mjs`）——回注块的前缀常量，生成块用；摘旧版本由 `agent._inject` 固定次序上的那一格接手，不再按前缀过滤。
 - `workStateBlock({ cwd, boundary })` → `Promise<string | null>`：成功给整块文本，降级给 `null`；**不抛**（抛就是把可选事实源的失败升级成压缩失败）。
-- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression`（切完元素、写好 `note` 格之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。
-- `applyCompression(agent, headEnd, tailStart, note, workState)`——`workState: string | null` **必填、无默认**：非字符串且非 `null` 即抛并点名该参数。默认值等于替调用方决定「这一格要不要指针」，与「压缩面一处拼装」相反。
+- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression`（切完元素、写好 `compaction-summary` 格之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。
+- `applyCompression(agent, headEnd, tailStart, compactionSummary, workState)`——`workState: string | null` **必填、无默认**：非字符串且非 `null` 即抛并点名该参数。默认值等于替调用方决定「这一格要不要指针」，与「压缩面一处拼装」相反。
   它是导出面，`workState` 这条契约就住在这个函数上（`compressFallback` 的入参由它的调用方备好，见下表）：不导出就只剩经 `compressFallback` 间接触达一条路，而那条路上 `workState` 已经不是它自己的参数。
 - `compressFallback(agent, workState)`——同一条契约，`workState` 必填无默认。它在 `thincoder-server/src/agent/chat-compact.mjs` 只有转口、零调用点（装载期 `assertCoreFace(mod, ["compressIfNeeded", "compressFallback"], "context")` 校验加 face 绑定）；唯一调用点是 `context.mjs` 的 `if (compressFallback(agent, workState)) return true`，在核内，`workState` 是 `compressIfNeeded` 自己算好的那个值。`compressIfNeeded` 的 server 调用点（`core.compressIfNeeded(compactPad, threshold, …)`）签名不变——`workState` 是它在核内自己算的。
 
@@ -1109,16 +1146,21 @@ Continue from where you left off; read the batch record before acting on these.]
 
 **本节的函数与常量三问**：
 
-- `compaction-work-state.mjs` · `existing:` 回注块的家就是这一档（`workStateBlock` ∥ `WORK_STATE_*` 三个常量住在这里，`thincoder-core/context.mjs` 静态引它）；块文本只在这一档生成，摘旧由 `agent._inject` 的格位覆盖接手，因此不新立模块、不搬家。放别处不成面：`thincoder-core/context-echo.mjs` 只收固定文本、零 I/O；`thincoder-core/context.mjs` 是压缩面本体，读盘 ∥ 开库 ∥ 收窄混进去会把动态 import 的注意义务漏给每个 import 它的面。
-- `WORK_STATE_REINJECT_PREFIX` · `existing:` `thincoder-core/compaction-work-state.mjs` 已导出这个前缀常量，沿用、角色收成「生成块用」——摘旧版本交给 `agent._inject` 固定次序上的那一格；线上已无按前缀扫旧版本的读取，任务表那段同样写格（§1.1「连带面」）；不新立常量、不改名。
+- `compaction-work-state.mjs` · `existing:` 回注块的家就是这一档（`workStateBlock` ∥ `WORK_STATE_*` 三个常量住在这里，`thincoder-core/context.mjs` 静态引它）；块文本只在这一档生成，摘旧由 `agent._inject` 的格位覆盖接手，因此不新立模块、不搬家。放别处不成面：`thincoder-core/context-echo.mjs` 只收回声归并、零 I/O；`thincoder-core/context.mjs` 是压缩面本体，读盘 ∥ 开库 ∥ 收窄混进去会把动态 import 的注意义务漏给每个 import 它的面。
+- `WORK_STATE_REINJECT_PREFIX` · `existing:` `thincoder-core/compaction-work-state.mjs` 已导出这个前缀常量，沿用、角色收成「生成块用」——摘旧版本交给 `agent._inject` 固定次序上的那一格；线上已无按前缀扫旧版本的读取，任务表那段同样写格（§1「连带面」）；不新立常量、不改名。
 - `workStateBlock` · `none found:` 查过 `thincoder-core/agent-tools/batch-lifecycle.mjs`（`findInFlightBatch(cwd, bases)` 只回答「唯一在飞批档」，多本在飞即抛）∥ `thincoder-core/agent-tools/batch-ledger-link.mjs`（`resolveBatchLedgerLink` 只回答「某本批档还有没有未结行」，是本档要问的反向）∥ `thincoder-core/ledger-cmd.mjs`（`ledgerQuery` 只出行，不与批档关联）。「在飞批档 + 未结台账行 → 一段文本」没有现成面。
 - `reinjectAfterCompaction` · `existing:` 住 `thincoder-core/context.mjs`、档内不导出：三段各写 A 段自己那一格（`tasks` ∥ `plan` ∥ `work-state`），顺序写死，`workState` 由调用方给、它不读盘；唯一调用点 = 同档 `applyCompression`。不复用 `pushReal` ∥ `pushRecord`（`thincoder-core/context-push.mjs`）：那两个写真实消息与轮记录，回注条是机制产物、进 `agent._inject`、不进 `_fullHistory`。
 
-`postCompactionTotal` 的 `NOTE_ESTIMATE` 不含回注块——与任务表回注的既有残余同向（`context.mjs` 头注「同向低估…不会把本该压的格拦下」）：块有上限，低估有界，守卫面仍抛三实数。
+`postCompactionTotal` 的 `COMPACTION_SUMMARY_TOKEN_ESTIMATE` 不含回注块——与任务表回注的既有残余同向（`context.mjs` 头注「同向低估…不会把本该压的格拦下」）：块有上限，低估有界，守卫面仍抛三实数。
 
-需求落点：本节承载需求 §4「摘要与双线」的「压缩后模型能看到机制回注的在飞工作状态块：在途批档的路径与其既定边界（`§1` 已定决定摘录）、台账未结项及其编号。块只给路径与继续点；未决项的正文留在批档里，按路径读。该块由机制生成，不落机读线（§5），不以摘要作者是否记得为准。读失败时压缩照常完成，且该块不出现；台账库不存在按空账处理，不算读失败，也不得回注「无在飞任务」的断言。」
+**需求落点**：本节承载需求 §4「摘要与双线」与 §10「验收」的这几条，一条落本节的一个小节。
 
-摘要那句承载同节的「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」，落点是 `SUMMARIZE_PROMPT` 的既有各条（§6）；指针那一半由本节这条机制载体承担。需求 §10「验收」的「压缩后回注块出现、二次压缩只留一份、台账读失败时压缩照常且该块不出现、台账库不存在时按空账处理并照出块」指的就是回注块这组读数。
+- 需求 §4「摘要与双线」的「压缩摘要的文本：成功路径只有摘要正文本身，不带任何固定前缀——前面再叠一段说明只是多花 token。降级路径（摘要没写出来、内容真丢了）仍有一段固定文本，要求重核任何依赖的状态。两条互不借用。」→ 本节「压缩摘要的文本 = 摘要正文本身」与「成功路径与降级路径的分界」。
+- 需求同节「压缩后的第一个动作不是重锚：压缩点之后的对话本体就是这段历史的记录——保留窗每轮裁掉两轮之前的工具过程，裁完剩下的对话即是记录——不做全量重读；只有不在对话里的那一类（盘上的档、别的会话或子代理的写入，以及被裁掉的旧工具过程）在依赖它时才读。」→ 本节「压缩后的第一动作不是重锚」，落到两个提示词面。
+- 需求 §10「验收」的「压缩成功后不再要求重核对话内已有的状态，只有降级路径（摘要没写出来）仍要求重核；成功路径的压缩摘要只有摘要正文本身，不含任何固定前缀文本。」→ 本节「压缩摘要的文本 = 摘要正文本身」，以及本档 §10 的那条验证行。
+- 需求 §4「摘要与双线」的「压缩后模型能看到机制回注的在飞工作状态块：在途批档的路径与其既定边界（`§1` 已定决定摘录）、台账未结项及其编号。块只给路径与继续点；未决项的正文留在批档里，按路径读。该块由机制生成，不落机读线（§5），不以摘要作者是否记得为准。读失败时压缩照常完成，且该块不出现；台账库不存在按空账处理，不算读失败，也不得回注「无在飞任务」的断言。」→ 本节「注在哪里」「块的形状」「降级」。
+- 需求同节「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」→ `SUMMARIZE_PROMPT` 的既有各条（§6）；指针那一半由本节这条机制载体承担。
+- 需求 §10「验收」的「压缩后回注块出现、二次压缩只留一份、台账读失败时压缩照常且该块不出现、台账库不存在时按空账处理并照出块」→ 本节「块的形状」「降级」「零条」的读数。
 
 ## 7. context 工具
 
@@ -1160,7 +1202,7 @@ prune 后基线按 §3.1 重定（不归零）；回执给出释放量与跳过�
 
 工具只写 _pendingCompact={focus,at}。下一安全点消费并清槽，以 force+focus 调 compressIfNeeded。
 
-focus 自动附当前 task/goal。成功不另落重复注记；no-op 与失败有可见回执。
+focus 自动附当前 task/goal。成功不另落重复压缩摘要；no-op 与失败有可见回执。
 
 回执包含槽文件 read_history path 或 cwd 发现面。
 
@@ -1200,7 +1242,7 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 以及：模型与参数变更后在首个回合之前处置存量历史、状态行百分比与压缩线同取 `limit` 为分母。
 
-也验证注入不进机读线：线上每条都是真的用户输入 ∥ 模型回复 ∥ 工具结果；装配次序为 system → C → 对话 → A → B（`agent._inject` 在对话之后、`agent._pendingInject` 再在它之后），`agent._pendingInject` 在回合结束时清空、不是每次 `chat` 返回处；中断占位由发送层按 `tool_call_id` 补，旧槽里带回的注入按原样装回、不被筛掉。
+也验证注入不进机读线：线上每条都是真的用户输入 ∥ 模型回复 ∥ 工具结果；装配次序为 system → C → 压缩摘要 → 对话 → A 其余 11 格 → B（`agent._inject` 的 `compaction-summary` 一格在对话之前，其余格在对话之后、`agent._pendingInject` 再在它之后），`agent._pendingInject` 在回合结束时清空、不是每次 `chat` 返回处；中断占位由发送层按 `tool_call_id` 补，旧槽里带回的注入按原样装回、不被筛掉。
 
 也验证端侧读面：`/copy` 取到的是最后一条助手回复、状态行标题回退取到首条真实用户消息、`/distill` 抄本不含轮壳、`/new` 的判空按拍平条数、VSC 面板的载体别名在 `agent.history` 换数组后仍是同一个容器。
 
@@ -1208,9 +1250,9 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 也验证工作状态找回面：
 
-- 压缩后块住 `agent._inject` 的 `work-state` 那一格（12 格次序里排在 `note` ∥ `tasks` ∥ `plan` 之后，装配序在对话之后）；同一会话压两次只留一份。
+- 压缩后块住 `agent._inject` 的 `work-state` 那一格（12 格次序里排在 `compaction-summary` ∥ `tasks` ∥ `plan` 之后；装配序在对话之后——`compaction-summary` 是唯一一格装配在对话之前的）；同一会话压两次只留一份。
 - 台账读失败三形下块不出现而压缩照常完成（各留一行 `compaction:work-state-skip` 且 `reason` 对应）；台账库不存在与零条时块照出（条目区可为空）。
 - 块里每条批档行给出项目根相对路径与文档顺序头两条已定决定（超出的报条数）；越限收紧时条目级省略写出条数，字符级截断只留 `…`。
-- `COMPACTION_PREFIX` 尾句与 §6.1「压缩注记的尾句」那句逐字相同。
+- 成功路径的压缩摘要就是本次摘要正文逐字（`agent._inject` 的 `compaction-summary` 格与 `agent._compactCheckpoint.compactionSummary` 两处同值），开头不含任何固定说明文本；降级压缩摘要（`FALLBACK_COMPACTION_SUMMARY`）与 §6.1「成功路径与降级路径的分界」那条里引的那句逐字相同，且成功路径的压缩摘要里不含 `Re-verify` 句。
 
 也验证保留窗与跨轮清理按外层轮元素成立：同一份槽重启前后数出同一个保留窗起点、重启后压缩切点与 prune 保护尾照常收紧、`shrinkOversized` 在窗内的消息一条不改、更早轮次的调用与结果在轮登记那一刻离开该轮内层而该轮其余消息原对象原序仍在、中断支的占位结果由发送层按 `tool_call_id` 配对补齐而不在线上、中断注记进待发队、也不在线上。

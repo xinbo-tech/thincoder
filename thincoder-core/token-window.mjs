@@ -19,12 +19,11 @@
  * 尾预算面（2026-11-15 · window-reserve-and-baseline 批）：`tailBudgetTokens` 由窗口比例改为**可用容量减法链**（§4）——
  * 尾的宽度从压缩线倒推，不取窗口的比例。
  * 依赖面 = `provider/rate.mjs`（`estimateText` / `ESTIMATOR_VERSION`）+ `config.mjs`（`resolveWorkMode` ∥ 有效窗口 ∥
- * 预算族转口）+ `context-echo.mjs`（压缩注记的固定文本，`NOTE_ESTIMATE` 量它）+ `context-push.mjs`（拍平投影与
- * 位置换算两向）——`context-push.mjs` 不回头 import 本档，**零 import 环**。
+ * 预算族转口）+ `context-push.mjs`（拍平投影与位置换算两向）——`context-push.mjs` 不回头 import 本档，
+ * **零 import 环**（压缩摘要不再带固定文本，本档因此不再 import `context-echo.mjs`）。
  */
 import { estimateText, ESTIMATOR_VERSION } from "./provider/rate.mjs"
 import { resolveWorkMode, effectiveWindow, resolveCompactThreshold, policyBudget } from "./config.mjs"
-import { COMPACTION_PREFIX } from "./context-echo.mjs"
 // 拍平投影与位置换算（两向同住一档）——本档的读数、切点与基线重定都在拍平视图上算，位置只在结构上取。
 import { flattenHistory, flatIndexOf, positionOf, INJECT_SLOTS } from "./context-push.mjs"
 
@@ -56,23 +55,20 @@ const KEEP_HEAD = 0 // No dedicated head: earliest messages may be a COMPLETED e
 // at 40% of history; §6.4④ D-T1/D-T2 make the count only a CANDIDATE — the token budget
 // (`tailBudgetTokens`, §4) tightens it over pair-safe boundaries when compaction runs, never below
 // TAIL_FLOOR_MESSAGES; ordinary sessions never reach it (D-T4: the trigger line is §2.2's).
-export const SUMMARY_TOKEN_ESTIMATE = 1000 // §6.9: summary output target ~1K tokens — §6.17 可达性门的 `note` 项同取本常量
+export const SUMMARY_TOKEN_ESTIMATE = 1000 // §6.9: summary output target ~1K tokens —— 压缩摘要的预留额同取本常量
 const TAIL_FLOOR_MESSAGES = 10 // §6.4④ D-T2: the tail keeps ≥10 verbatim messages — floor beats budget
 
-/** 注记的估算（§4 减法链的末项，也是 §6.17 可达性门的 `note` 项）：摘要正文取
- *  `SUMMARY_TOKEN_ESTIMATE`（§6.9 的 ~1K 目标），注记前缀按 §6.3 估算式——零新常数、零新算式。
- *  压缩回声明占位（`COMPACTION_PLACEHOLDER`）已退场（设计档 §1.1「注记的位置」）：它没有别的读者，
- *  留着就是给一条不存在的消息留预算。注记的固定文本单源 = `context-echo.mjs`。 */
-export const NOTE_ESTIMATE = SUMMARY_TOKEN_ESTIMATE + estimateTokens([
-  { role: "user", content: COMPACTION_PREFIX },
-])
+/** 压缩摘要的估算（§4 减法链的末项，也是可达性门的 `compactionSummary` 项）：只剩摘要正文这一项，取值即
+ *  `SUMMARY_TOKEN_ESTIMATE`（§6.9 的 ~1K 目标）。两个量说的是两件事——摘要写多长 · 压缩摘要在请求面上占多少，
+ *  只是当前取值重合（设计档 §6.1「压缩摘要的文本 = 摘要正文本身」：成功路径的压缩摘要不带任何固定文本）。 */
+export const COMPACTION_SUMMARY_TOKEN_ESTIMATE = SUMMARY_TOKEN_ESTIMATE
 
 /** 必填数值参数（§2.3 缺参即拒）：无缺省，非法值在入口拒绝并点名参数。
  *  `fixedOverhead` 缺省等于把「这份 run 的固定开销」静默定成 0，尾会按一个装不下的量去切；
  *  `ratio` 缺省等于把校准后的阈值和未校准的估算放进同一次减法。 */
 function assertTailArgs(fnName, fixedOverhead, ratio) {
   if (!Number.isFinite(fixedOverhead) || fixedOverhead < 0) {
-    throw new Error(`${fnName}: \`fixedOverhead\` is required (system + tools token estimate, no default) — got ${JSON.stringify(fixedOverhead)}`)
+    throw new Error(`${fnName}: \`fixedOverhead\` is required (the non-conversation face minus the compaction-summary slot, i.e. \`fixed − compactionSummary\`, no default) — got ${JSON.stringify(fixedOverhead)}`)
   }
   if (!Number.isFinite(ratio) || ratio <= 0) {
     throw new Error(`${fnName}: \`ratio\` is required (the calibration ratio from tokenRatioOf, no default) — got ${JSON.stringify(ratio)}`)
@@ -95,20 +91,21 @@ export function keepTailSize(provider, historyLen, workMode) {
  *
  * ```text
  * tailBudgetTokens(provider, workMode, fixedOverhead, ratio)
- *   = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE − 注记与占位估算)
+ *   = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE)
  * ```
  *
- * `threshold` 取 §2.2 的压缩线（有效窗口上现推），`fixedOverhead` = system + tools 的估算，
- * `ratio` = 校准比（`tokenRatioOf`），末两项合并即 `NOTE_ESTIMATE`。
+ * `threshold` 取 §2.2 的压缩线（有效窗口上现推），`fixedOverhead` = 非对话面五项扣掉压缩摘要格（`fixed − compactionSummary`），
+ * `ratio` = 校准比（`tokenRatioOf`）。减掉的这一项就是压缩摘要：成功路径的它不带固定文本（§6.1），
+ * 只剩摘要正文一项，取值即 `SUMMARY_TOKEN_ESTIMATE`；`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 仍供 `post` 与 `fixedFloor` 用（§2.5）。
  * 减法链把「压完之后落在 `threshold` 以下」写成构造而不是事后检查：压后的量是
- * `(tail + 注记 + 固定开销) × ratio`，尾按上式取，它就落在 `threshold` 以内。
+ * `(tail + 压缩摘要 + 固定开销) × ratio`，尾按上式取，它就落在 `threshold` 以内。
  * 乘除 `ratio` 是必需的：`threshold` 是校准后的量，尾的估算要换到同一把尺上才可比。
  * `fixedOverhead` ∥ `ratio` 都必填无缺省（§2.3）。
  */
 export function tailBudgetTokens(provider, workMode, fixedOverhead, ratio) {
   assertTailArgs("tailBudgetTokens", fixedOverhead, ratio)
   const threshold = policyBudget(provider, undefined, workMode).threshold
-  return Math.max(0, Math.floor(threshold / ratio) - fixedOverhead - SUMMARY_TOKEN_ESTIMATE - (NOTE_ESTIMATE - SUMMARY_TOKEN_ESTIMATE))
+  return Math.max(0, Math.floor(threshold / ratio) - fixedOverhead - SUMMARY_TOKEN_ESTIMATE)
 }
 
 /**
@@ -229,14 +226,15 @@ function usageFixedBaseOf(agent) {
  *
  * ```text
  * system  = extras.systemPrompt 的估算          retained = agent._retained 各条目 message 的估算
- * tools   = extras.tools 的估算                 inject   = agent._inject 十二格全部内容（note 在它里面）
+ * tools   = extras.tools 的估算                 inject   = agent._inject 十二格全部内容（compactionSummary 在它里面）
  * pending = agent._pendingInject 的估算         fixed    = system + tools + retained + inject + pending
  * history = 拍平线（对话面）的估算
  * ```
  *
  * 四段（`retained` ∥ `inject` ∥ `pending` ∥ `history`）由本函数自己从 agent 读，不经 extras；`extras` 必填、
  * 无缺省——忘传即少算系统提示词与工具声明两段，读数偏低而看起来完全正常（与 §2.3 同一条纪律）。
- * `note` 是 `inject` 里注记那一格：压缩链先减掉它、再按 `NOTE_ESTIMATE` 加回预留额，同一份不算两遍（§4 ∥ §5）。
+ * `compactionSummary` 是 `inject` 里压缩摘要那一格：压缩链先减掉它、再按 `COMPACTION_SUMMARY_TOKEN_ESTIMATE`
+ * 加回预留额，同一份不算两遍（§4 ∥ §5）。
  */
 export function faceEstimate(agent, extras) {
   if (extras === undefined) {
@@ -249,8 +247,8 @@ export function faceEstimate(agent, extras) {
   )
   const slots = Array.isArray(agent?._inject) ? agent._inject : []
   const inject = estimateTokens(slots.filter(Boolean))
-  const noteSlot = slots[INJECT_SLOTS.indexOf("note")]
-  const note = noteSlot ? estimateTokens([noteSlot]) : 0
+  const summarySlot = slots[INJECT_SLOTS.indexOf("compaction-summary")]
+  const compactionSummary = summarySlot ? estimateTokens([summarySlot]) : 0
   const pending = estimateTokens((Array.isArray(agent?._pendingInject) ? agent._pendingInject : []).filter(Boolean))
   const history = estimateTokens(flattenHistory(Array.isArray(agent?.history) ? agent.history : []))
   return {
@@ -258,7 +256,7 @@ export function faceEstimate(agent, extras) {
     tools,
     retained,
     inject,
-    note,
+    compactionSummary,
     pending,
     fixed: system + tools + retained + inject + pending,
     history,
@@ -289,24 +287,24 @@ export function overheadSegments(usage) {
  *              + round(estimateTokens(_usageAt 之后的拍平线) × ratio)
  *              + round((fixed − _usageFixedBase) × ratio)
  * 估算支 total = round((fixed + history) × ratio)
- * fixedFloor   = round(((fixed − note) + NOTE_ESTIMATE) × ratio)
+ * fixedFloor   = round(((fixed − compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) × ratio)
  * ```
  *
  * 整量 = 本回合请求的装配面（`faceEstimate` 的六段），与 `assembleRequestMessages` 拼出的那一条同面。
- * 实测支的第二项补对话增量、第三项补非对话增量：注记落 `_inject.note`、待发队进条目、编辑器上下文刷新，
+ * 实测支的第二项补对话增量、第三项补非对话增量：压缩摘要落 `_inject` 的 `compaction-summary` 格、待发队进条目、编辑器上下文刷新，
  * 改的都只是非对话面，不补就是读数比真实请求小一个量级；反过来无条件把 `fixed` 加上去，会把已含在真值里
- * 的那一份算第二遍（常驻注记接近一倍）。差可正可负。
- * `fixedFloor` = 压掉全部对话后 `total` 的下界：压后非对话面 = `(fixed − note) + NOTE_ESTIMATE`，换成估算尺
+ * 的那一份算第二遍（常驻的压缩摘要接近一倍）。差可正可负。
+ * `fixedFloor` = 压掉全部对话后 `total` 的下界：压后非对话面 = `(fixed − compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE`，换成估算尺
  * 即上式。§5.1 的 ②⑤⑦ 三道门、§4 的尾预算与 §5 的 `post` 都读这一个测度（定义只在 §2.5）。
- * 注记按预留额计、不跟量到的 `note` 走：注记格在「本会话还没压过」时为空、压过之后非空（重开一个压过的
- * 会话时由槽里的检查点补回），两种状态都要为同一条注记留出同一份空间。
+ * 压缩摘要按预留额计、不跟量到的 `compactionSummary` 走：那一格在「本会话还没压过」时为空、压过之后非空（重开一个压过的
+ * 会话时由槽里的检查点补回），两种状态都要为同一条压缩摘要留出同一份空间。
  * 机读线按轮嵌套：一切计量在拍平视图上算（外层条数是轮数，不是消息数）；基线位置是 `{ turn, msg }`。
  * `threshold` = 该回合判定所用值（`agent._ctxBasis.threshold`——核 `agent.mjs` / VSC `checkAndCompact` 各一处暂存）；
  * 缺省回退 `resolveCompactThreshold`（退化面①）。
  * `window` = **有效窗口** `effectiveWindow(agent.provider, 当前档)`（§2.1）——tiny 档下它就不是模型窗口了，
  * 而这个值就是 stats 首行百分比的分母；模式自 `agent.config` 现取（agent 在场，不靠参数透传）。
- * `overhead` = `system + tools`（`fixed` 的子集，模型与参数预判面读它）；压缩链读 `fixed − note`，不读它。
- * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, note, pending, fixed, overhead, fixedFloor, threshold, window}}
+ * `overhead` = `system + tools`（`fixed` 的子集，模型与参数预判面读它）；压缩链读 `fixed − compactionSummary`，不读它。
+ * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, compactionSummary, pending, fixed, overhead, fixedFloor, threshold, window}}
  */
 export function contextUsage(agent, extras) {
   if (extras === undefined) {
@@ -336,11 +334,11 @@ export function contextUsage(agent, extras) {
     tools: face.tools,
     retained: face.retained,
     inject: face.inject,
-    note: face.note,
+    compactionSummary: face.compactionSummary,
     pending: face.pending,
     fixed: face.fixed,
     overhead: face.system + face.tools,
-    fixedFloor: Math.round(((face.fixed - face.note) + NOTE_ESTIMATE) * ratio),
+    fixedFloor: Math.round(((face.fixed - face.compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) * ratio),
     threshold: agent?._ctxBasis?.threshold
       ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider, workMode).value,
     window: effectiveWindow(agent?.provider, workMode),
@@ -450,7 +448,7 @@ export function historyReading(history, provider, ratio, workMode) {
  * threshold = contextUsage(agent, extras).threshold  // 本回合判定所用的那条线
  * basis     = "measured" | "estimated"
  * fixed     = contextUsage(agent, extras).fixed       // 非对话面五项（§5.1 ② 的门读 fixedFloor）
- * note      = contextUsage(agent, extras).note        // 注记格当前内容（压缩链减掉它再加预留额）
+ * compactionSummary = contextUsage(agent, extras).compactionSummary   // 压缩摘要格当前内容（压缩链减掉它再加预留额）
  * ```
  *
  * `threshold` 取 `contextUsage` 的那一个而不是 `policyBudget().threshold`：会话配了显式 `compactThreshold`
@@ -476,7 +474,7 @@ export function contextReading(agent, extras) {
     threshold: usage.threshold,
     basis: usage.basis,
     fixed: usage.fixed,
-    note: usage.note,
+    compactionSummary: usage.compactionSummary,
   }
 }
 
@@ -546,7 +544,7 @@ export function collectStaleToolOutputs(history, provider, workMode, protectFrom
  * `estBefore` / `estAfter` = 旧前缀里被改动的那一段、与它在编辑后对应的那一段，各取 `estimateTokens`。
  * 乘 `ratio` 与实测支对后缀的换算同一把尺：整条读数 = 「前缀的实测值」+「后缀的估算值 × ratio」。
  * 减到非正 ⇒ 基线不再描述任何东西，退回 `null`（与归零同形，但只在算不出来时走）；两个真值字段一起退回。
- * `_usageFixedBase` 在正常路径上原样，理由不是「结构编辑只改对话面」：非对话面同样会动（注记重写、
+ * `_usageFixedBase` 在正常路径上原样，理由不是「结构编辑只改对话面」：非对话面同样会动（压缩摘要重写、
  * 待发队进出、编辑器上下文刷新）。它不动是因为那份变化已有承接方——实测支的第三项
  * `(fixed − _usageFixedBase) × ratio` 量的就是非对话面与基线之差，重定基线等于把同一份变化扣两次。
  *

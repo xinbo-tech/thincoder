@@ -47,14 +47,14 @@ console.log(`压缩触发: ${compressed}`)
 const after = flattenHistory(agent.history)
 console.log(`压缩后: ${after.length} 条消息 / ${agent.history.length} 轮, 约 ${estimateTokens(after)} tokens`)
 
-// 摘要注记住 A 段 `note` 格，不进机读线 —— 线上每条都是对话。
-const noteSlot = Array.isArray(agent._inject) ? agent._inject : []
-const summaryMsg = noteSlot.find((m) => typeof m?.content === "string" && m.content.includes("前文摘要"))
+// 压缩摘要住 A 段 `compaction-summary` 格，不进机读线 —— 线上每条都是对话。
+const slots = Array.isArray(agent._inject) ? agent._inject : []
+const summaryMsg = slots.find((m) => typeof m?.content === "string" && m.content.includes("前文摘要"))
 if (!summaryMsg) {
-  console.error("FAIL: 未找到摘要注记（应在 agent._inject 的 note 格）")
+  console.error("FAIL: 未找到压缩摘要（应在 agent._inject 的 compaction-summary 格）")
   process.exit(1)
 }
-console.log("--- 摘要注记 ---")
+console.log("--- 压缩摘要 ---")
 console.log(summaryMsg.content.slice(0, 600))
 
 // 结构校验：拍平视图上不得有孤儿 tool 消息（前面必须有带 tool_calls 的 assistant）

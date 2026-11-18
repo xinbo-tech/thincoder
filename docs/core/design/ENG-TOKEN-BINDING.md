@@ -58,9 +58,9 @@ verdictGateFailure 先识别 changes-required，再要求 pass。缺行、并现
 
 ## 5. 写权与 spawn
 
-eng-coder 必须显式携带 designId 与 designToken。designId 不是凭据，不能仅凭它自动授权。
+eng-coder 必须显式携带 designToken，并在多设计会话中携带 designId 定位槽。designId 不是凭据，不能仅凭它自动授权。
 
-resolveDesignSlot 处理槽定位，gateDesignToken 再校验严格相等、TTL、批归属和封印。
+resolveDesignSlot 处理槽定位——会话只持一个有效槽时直接取它，多于一个才拒缺 designId；gateDesignToken 再校验严格相等、TTL、批归属和封印。
 
 普通模式没有这条工程凭证门。
 

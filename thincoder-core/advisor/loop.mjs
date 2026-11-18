@@ -31,6 +31,10 @@ import {
   ADVISOR_THINKING_PLACEHOLDER,
 } from "./compaction.mjs"
 import { createTimelineRecorder } from "./timeline.mjs"
+// 判轨谓词 = `messages.mjs` 的 `reviewHoldsBatchWrite`（挂载判据与 Approval Signal 措辞两面共用）：同一
+// 事实各写一份就是两个版本、改一处漏一处的形状。工具面的执法半句另有——`agent-tools/batch-segment-vocab.mjs`
+// 的 `reviewWritableSegment`（判可写段号、不含绑定），改轨判据时两处都要看。
+import { reviewHoldsBatchWrite } from "./messages.mjs"
 
 const { readTool, globTool, grepTool, lsTool } = await import("../tools/index.mjs")
 const { lspTool } = await import("../tools/lsp.mjs")
@@ -65,12 +69,12 @@ function advisorCodeSearchTool(agent) {
  */
 function advisorToolsFor(agent, reviewType, batchDoc = null) {
   const tools = [readTool, globTool, grepTool, lsTool, lspTool, advisorCodeSearchTool(agent), docCheckTool, docGraphReadTool]
-  // BATCH-RECORD.md §4.3：挂载判据 = 绑定 ∧ ¬（工程模式 ∧ 设计轨）。工程设计轨的 §3 对一切工具通道只读、
-  // 轮次块由结算写，工具给了它也只会收到一条拒——不发（fail-closed）。代码轨与普通模式照旧追加：那两条路
-  // 没有设计结算可代写，而收口门读的是 §3 的段级状态行（工具面批走代码轨，评审员要写 §3 就靠这一条）。
-  // 未绑定 → 不挂载（fail-closed）。
-  const engineering = !!agent?.config?.agent?.engineering
-  if (batchDoc && !(engineering && reviewType !== "code")) tools.push(batchTool(batchDoc, { review: true, reviewType }))
+  // BATCH-RECORD.md §4.3：挂载判据 = 绑定 ∧ ¬（工程模式 ∧ 设计轨）——具名谓词在 `messages.mjs`
+  // （`reviewHoldsBatchWrite`，同一事实也决定运行期 Approval Signal 说哪一支）。工程设计轨的 §3 对一切
+  // 工具通道只读、轮次块由结算写，工具给了它也只会收到一条拒——不发（fail-closed）。代码轨与普通模式照旧
+  // 追加：那两条路没有设计结算可代写，而收口门读的是 §3 的段级状态行（工具面批走代码轨，评审员要写 §3
+  // 就靠这一条）。未绑定 → 不挂载（fail-closed）。
+  if (reviewHoldsBatchWrite(agent, reviewType, batchDoc)) tools.push(batchTool(batchDoc, { review: true, reviewType }))
   // 工具描述取完整档（设计 TOOLS §1）：评审是独立基底，不随会话 mode 变化（requirements §9.1）。
   return { schemas: tools.map((tool) => toOpenAISchema(tool, "normal")), byName: new Map(tools.map((t) => [t.name, t])) }
 }

@@ -36,17 +36,17 @@ function measuredEndOf(agent, flat) {
  * 命中项**原位换「内容」**（该轮内层那个元素换成 `{ ...m, content: stub }`——外层数组引用、内层条数、
  * 顺序、`tool_call_id` 全不变 ⇒ 配对**结构上不可能被拆**）。记录面零改（copy-on-write：消息对象与人读线共享）。
  * 基线按 §3.1 **重定，不归零**：原位替换 ⇒ `_usageAt` 位置原样，`_lastPromptTokens` 只扣那一截的估算差。
- * `fixedOverhead` ∥ `ratio` 的来处 = §2.3 表（`contextUsage(agent, agent._ctxBasis?.overhead ?? {}).fixed − .note` ·
- * `tokenRatioOf(agent)`）——非对话面的底数只有 `fixed − note` 一个。
+ * `fixedOverhead` ∥ `ratio` 的来处 = §2.3 表（`contextUsage(agent, agent._ctxBasis?.overhead ?? {}).fixed − .compactionSummary` ·
+ * `tokenRatioOf(agent)`）——非对话面的底数只有 `fixed − compactionSummary` 一个。
  * @returns {{pruned:number, freed:number, candidates:number, tailKept:number, belowMin:number}}
  */
 export function pruneStaleToolOutputs(agent) {
   const flat = flattenHistory(agent.history)
-  // 非对话面底数 = `fixed − note`（§2.3 表）：与压缩链、`post` 同一个测度。
+  // 非对话面底数 = `fixed − compactionSummary`（§2.3 表）：与压缩链、`post` 同一个测度。
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const stale = collectStaleToolOutputs(
     flat, agent.provider, resolveWorkMode(agent.config?.agent), protectFromOf(agent, flat),
-    usage.fixed - usage.note, tokenRatioOf(agent),
+    usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
   )
   const counts = {
     pruned: stale.indexes.length,
@@ -87,7 +87,7 @@ const OVERSIZE_CONTENT_LIMIT = 8_000
  * Deterministic shrinking: last resort when splitHistory can't find a middle section (history too short) but threshold is exceeded. No LLM call.
  * Truncates user/tool message bodies exceeding OVERSIZE_CONTENT_LIMIT to a stub (keeps head + tail);
  * does not touch reasoning_content (DeepSeek/Kimi echo protocol) or tool_calls pairing structure — no protocol 400
- * risk from this path (this module's echo-safety face is `applyCompression`: the compaction note now rides
+ * risk from this path (this module's echo-safety face is `applyCompression`: the compaction summary now rides
  * `agent._inject` and never lands on the machine line — D-CC18, 2026-09-16 batch).
  * Only called after compressIfNeeded determines threshold is exceeded. Returns whether any message was truncated.
  *

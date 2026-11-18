@@ -73,6 +73,9 @@ const textEvents = (text) => [
  */
 export const SUMMARY_SIG = "The conversation above is our work log so far"
 
+/** 摘要请求的应答正文（本夹具唯一一份摘要产物）：消费面拿它当探针，判「压缩摘要 = 本次摘要正文」。 */
+export const SUMMARY_TEXT = "SUMMARY: earlier work compressed."
+
 /** 末条消息含 `SUMMARIZE_PROMPT` 首句 ⇒ 摘要请求（`content` 可能是字符串，也可能是 Anthropic 的 text 块数组）。 */
 export const isSummaryRequest = (messages) => {
   const last = messages.at(-1)
@@ -118,7 +121,7 @@ export function fakeAnthropic({ calls = [], callsAt = null, failAt = null } = {}
         rejections.push(message)
         return jsonReply(res, 400, { type: "error", error: { type: "invalid_request_error", message } })
       }
-      if (record.summary) return sseReply(res, textEvents("SUMMARY: earlier work compressed."))
+      if (record.summary) return sseReply(res, textEvents(SUMMARY_TEXT))
       const dialogueRequests = requests.filter((r) => !r.summary).length
       // 脚本掉的「回合中途上游拒」：记在请求档上（status = 400），不进 `rejections`（那是**非预期**的 role 违规面）
       if (failAt != null && (Array.isArray(failAt) ? failAt.includes(dialogueRequests) : dialogueRequests === failAt)) {

@@ -9,10 +9,10 @@
  *    链完整性门（§2/§3/§4/§6 各段须有内容——`不适用` 声明机制已退役）→ **`§3` 状态词臂**（无条件 = `评审通过`）
  *    → 本批批内单测档门（`TESTING.md` §3.5）→ 文档机检门（判据 = `docs/core/design/DOC-CHECK.md` §1–§6；
  *    调用点 = 同档 §7「落点」三处之一「批档写入与收口」）→ **档位臂**
- *    （`batch-tier-gate.mjs` 的 `assertTierPlan`——同一臂两节，一条拒文：本批改动面里在盘的码档，§2 必须有
- *    它的行读数且与批起快照一致（判法 ∥ 拒文 = `docs/core/design/DOC-CHECK.md` §8）；其中实测越了收口线的
- *    源档，§2 还必须有它的正向形分拆方案。两节判的都是**记录缺件**（越线那一节拿收口时的当前长度当触发物，
- *    判的仍是 §2 那一格）；语义单源 = `docs/core/standards/CODE-TIER.md` §2.2，位次 = 本档的判序第 ⑤ 臂）。
+ *    （`batch-tier-gate.mjs` 的 `assertTierPlan`——一支判据、一条拒文：本批改动面里实测越了收口线的在盘
+ *    码档，§2 必须有它的正向形分拆方案（判法 ∥ 拒文 = `docs/core/design/DOC-CHECK.md` §8）。判的是
+ *    **记录缺件**（越线那一支拿收口时的当前长度当触发物，判的仍是 §2 那一格）；语义单源 =
+ *    `docs/core/standards/CODE-TIER.md` §2.2，位次 = 本档的判序第 ⑤ 臂）。
  * ② `assertSectionFiveGate` —— §5 写入门（段序门）：两条合取——① `§3` 状态行 = `评审通过`；② `§3` 最近一轮
  *    轮次块自己携 pass 裁定行（块 = `lastRoundBlock`；裁定读数 = 骨架档 `verdictGapOf`，`append §3` 写入闸与
  *    签发面读同一个函数）。旧的第一条旁路（`§1` 声明 §3 不适用）已随本批删除：实现只发生在评审之后，没有例外段。
@@ -26,9 +26,8 @@
  *
  * 依赖单向（KD-4）：`skeleton ← closeout ← bind ← reopen ← lifecycle`——本档不 import lifecycle。
  */
-import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { isAbsolute, relative, resolve } from "node:path"
+import { resolve } from "node:path"
 
 import { owningProject } from "../manifest.mjs"
 import { batchProjectRoot } from "./batch-paths.mjs"
@@ -95,11 +94,9 @@ export function assertCloseoutChainComplete(src) {
  *   ② **`§3` 状态词臂**：`§3` 状态行 = `评审通过`（无条件）
  *   ③ 本批批内单测档门（仍在盘 ⇒ 拒——零留存的结构兜底）
  *   ④ 文档机检门（REFUSED ∥ ERROR ⇒ 拒）
- *   ⑤ **档位臂**（`batch-tier-gate.mjs` 的 `assertTierPlan`）：两节一趟判完，一条拒文——
- *      ① 读数支：本批改动面里在盘的码档，§2 机读清单那一行须带行读数且与**批起快照**一致；
- *      ② 越线方案支：其中实测越了收口线的档，§2 须带它的正向形分拆方案。无在盘码档就两节都不启动
- *      （**§2 缺块不是拒因**）。
- *      基线内容由本档交进去（`baseTextReaderOf`——门自己不读 git）。
+ *   ⑤ **档位臂**（`batch-tier-gate.mjs` 的 `assertTierPlan`）：一支判据、一条拒文——
+ *      本批改动面里实测越了收口线的在盘码档，§2 机读清单那一行须带它的正向形分拆方案。没有在盘码档
+ *      或没有越线档就不启动（**§2 缺块不是拒因**）。判域只由改动面与盘上长度定，本档不读 git。
  * 位次 = 既有拒因之后、写盘之前（任一被拒 ⇒ 档字节不变）。返回 `④` 的门结果供回执拼行（`null` = 未跑）；
  * `mode === "normal"` 时同一笔把 ⑤ 的取材读数挂上 `changedSurface`，回执行从它取「只报不判」的那一半。
  * @param {{abs:string, cwd:string, agent:object, src:string, action:"close"|"status", mode?:"normal"|"repair"|"supersede"}} o
@@ -126,7 +123,7 @@ export function assertCloseoutGates({ abs, cwd, agent, src, action = "close", mo
   if (mode === "normal") {
     const root = tierRootOf(abs, cwd)
     const surface = changedSurface(abs, root, agent)
-    assertTierPlan(src, root, surface.judged, baseTextReaderOf(abs, root))
+    assertTierPlan(src, root, surface.judged)
     // 只报不判的那一半随门结果交回调用面（同一笔取材，不取第二次——两次取才可能各说各的）。
     gate.changedSurface = surface
   }
@@ -169,7 +166,7 @@ export function changedSurfaceUnreadableError(root, baseSha) {
  * **基 sha 有了却读不出**（`committed.ok === false`）⇒ 抛拒（`changedSurfaceUnreadableError`），不静默少一腿：
  * 空集若被当成「本批没有提交改动」，不经记账工具写的档就一档都判不到，而收口照样冻记录。
  * 拒收口只属**本批自己的这一笔**：邻批那几笔读不出由 `neighborListClaims` 按「认领不成立」处置。
- * @returns {{root:string, judged:string[], reported:string[]}} `judged` = 交给档位臂判读数的档；
+ * @returns {{root:string, judged:string[], reported:string[]}} `judged` = 交给档位臂判方案行的档；
  *   `reported` = 认领成立、只进回执行的档（绝对路径）
  */
 export function changedSurface(abs, root, agent) {
@@ -205,7 +202,7 @@ export function changedSurface(abs, root, agent) {
 }
 
 /**
- * `[changed surface]` 收口回执段（判据单源 = 设计档 §4.18.1「被别的批认领的档只报不判」）：这些档不判读数，
+ * `[changed surface]` 收口回执段（判据单源 = 设计档 §4.18.1「被别的批认领的档只报不判」）：这些档不判方案行，
  * 但**点名它们**，请人确认「是否本批」——判据收窄了，这件事仍然看得见。
  * 认领的来源如实写成两源（本会话归属表 ∥ 盘上批档的 §2 清单）：观测源不按状态筛；计划源**状态可读即收**、
  * 上界随状态定（未收口取 HEAD、已收口取它自己的收口提交），所以串里不写「在途」那一个限定——回执说的必须是
@@ -219,7 +216,7 @@ export function changedSurfaceReceiptLine(surface) {
   const rows = surface?.reported ?? []
   if (rows.length === 0) return ""
   const items = rows.map((p) => `\n  ${displayRelOf(surface.root, p)}`).join("")
-  return `\n[changed surface] 只报不判：${rows.length} 档被别的批认领（本会话归属表 ∥ 盘上批档的 §2 清单），本批没判它们的读数——确认是否本批${items}`
+  return `\n[changed surface] 只报不判：${rows.length} 档被别的批认领（本会话归属表 ∥ 盘上批档的 §2 清单），本批没判它们的方案行——确认是否本批${items}`
 }
 
 /** 仓根（§2 机读清单的第一列是仓根相对路径）——解析式与文档机检门同式
@@ -228,53 +225,6 @@ export function changedSurfaceReceiptLine(surface) {
 function tierRootOf(abs, cwd) {
   const base = resolve(cwd)
   return owningProject(resolve(abs), base) ?? batchProjectRoot(base)
-}
-
-// ─── 读数支的基线内容（本档读 git 的唯一一处：门自己不读，内容由这里交进去）──────────────────
-
-/** 一次 git 调用（`-C <cwd>`）：失败不抛、返 `null`——分流判据在调用方（对象在不在 ∥ 路径在不在）。 */
-function gitRun(cwd, argv) {
-  try {
-    return execFileSync("git", ["-C", cwd, ...argv], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 8000,
-    })
-  } catch {
-    return null
-  }
-}
-
-/** 档在 git 树里的路径：快照的树以 **git 仓根**为基，§2 清单以**项目根**为基——项目根住大仓子目录时
- *  两基不同（解析式与 `committedDocs` 的 `base` 同一条）。 */
-function gitPathOf(top, root, relPath) {
-  const abs = isAbsolute(relPath) ? relPath : resolve(root, relPath)
-  const rel = relative(top, abs).replace(/\\/g, "/")
-  return rel === "" || rel.startsWith("../") || isAbsolute(rel) ? String(relPath).replace(/\\/g, "/") : rel
-}
-
-/**
- * 读数支的基线取值函数（判法单源 = `docs/core/design/DOC-CHECK.md` §8「两个失败怎么分开」）：
- * `git show <sha>:<档>` 对「快照里没这一档」与「对象读不到」报的错同形，照错文分流会把每个有新建档的批整批拒
- * （`新` 正是那条判据的地基）。故按三步问、各问一件：对象在不在 ⇒ 路径在不在 ⇒ 取内容。
- * **拒绝条件只有一条 = 记入行的 sha 指向的对象读不到**（`undefined`）；`refs/thincoder/baseline/<批档名>`
- * 在不在不进判据——ref 只负责让那个对象不被回收，不是取内容的入口。
- * @param {string} abs — 批档绝对路径（记入行 `批起 sha` 的取法单源 = `baseShaOf`）
- * @param {string} root — 项目根（清单第一列的基）
- * @returns {(relPath:string) => string|null|undefined} 串 = 该档在快照里的内容 ∥ `null` = 快照里没有这一档 ∥
- *   `undefined` = 基线不可判（门按整批一条拒）
- */
-function baseTextReaderOf(abs, root) {
-  const sha = baseShaOf(abs)
-  if (sha === null) return () => undefined
-  const top = (gitRun(root, ["rev-parse", "--show-toplevel"]) ?? "").trim() || root
-  let commitReadable = null // 一次收口只问一遍对象在不在
-  return (relPath) => {
-    if (commitReadable === null) commitReadable = gitRun(top, ["cat-file", "-e", `${sha}^{commit}`]) !== null
-    if (!commitReadable) return undefined
-    const gitPath = gitPathOf(top, root, relPath)
-    if (gitRun(top, ["cat-file", "-e", `${sha}:${gitPath}`]) === null) return null
-    const text = gitRun(top, ["show", `${sha}:${gitPath}`])
-    return text === null ? undefined : text // 取不到内容同样按「基线不可判」，不静默读成 `新`
-  }
 }
 
 /** 读档（本档只读一面——写盘归 lifecycle 与 bind；读错上抛不伪装）。 */

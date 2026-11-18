@@ -53,19 +53,16 @@ export const designerCtx = (root, touched = []) => ({ depth: 1, agent: { cwd: ro
 export const depth0 = batchTool(null)
 export const asDesigner = batchTool(BATCH_REL)
 
-/** §2 机读清单块（三列形 = 本批起的形；`reading === null` ⇒ 两格旧形——7-19 前半要的就是「那一行没有第三列」）。 */
-function machineListBlock(reading) {
-  if (reading === null) {
-    return ["**受影响文件（机读清单）**", "", "| 档 | 分拆方案 |", "|---|---|", `| \`${PROBE_REL}\` | — |`, ""]
-  }
-  return ["**受影响文件（机读清单）**", "", "| 档 | 分拆方案 | 行数 |", "|---|---|---|", `| \`${PROBE_REL}\` | — | ${reading} |`, ""]
+/** §2 机读清单块（**两列形** = 当前表形：`| 档 | 分拆方案 |`，一行一档）。 */
+function machineListBlock() {
+  return ["**受影响文件（机读清单）**", "", "| 档 | 分拆方案 |", "|---|---|", `| \`${PROBE_REL}\` | — |`, ""]
 }
 
 /** 六段批档全文（`sha` ⇒ §1 落 `批起 sha = <sha>` 记入行；`sha === null` ⇒ **不写**那行——非 git 仓 ∥ 无可取快照的现场，
  *  `baseShaOf` 届时回 `null`、diff 腿不启动；`sec1` = §1 正文；`sec5` = §5 正文；
- *  `reading` = §2 机读清单那一行第三列（缺省 = 快照上那一档的真读数 `1`；`null` ⇒ 两格旧形）；
+ *  §2 的机读清单是两列表、夹具那一行的方案格写 `—`；
  *  §2/§3/§4/§6 各有内容——close 的链门前置）。 */
-export const record = (sha, { sec1 = "夹具讨论。", sec5 = "夹具实施。", reading = "1" } = {}) => [
+export const record = (sha, { sec1 = "夹具讨论。", sec5 = "夹具实施。" } = {}) => [
   "# 夹具批 · 收口门范围",
   "",
   MAPPING,
@@ -83,9 +80,9 @@ export const record = (sha, { sec1 = "夹具讨论。", sec5 = "夹具实施。"
   "",
   "夹具任务。",
   "",
-  // 收口前置门（档位臂）的前提：§2 必带机读清单，且列进去的档须在盘；那一行的第三列是**批起快照上**的读数
-  // （本夹具的批起 sha 是一份祖先提交 ⇒ 收口臂按它取内容）。
-  ...machineListBlock(reading),
+  // 收口前置门（档位臂）的前提：§2 必带机读清单，且列进去的档须在盘；方案格写 `—`——夹具的档
+  // 都远不过收口线，越线那一支对它们不启动。
+  ...machineListBlock(),
   "## §3 设计评审（评审子代理）",
   "**状态行**：评审通过",
   "",
@@ -124,7 +121,7 @@ export function makeProject(tag) {
  * `pre` = 建档**之前**就在盘、也进快照的档（`[rel, text][]`；7-24 / 7-25 的夹具设计档就住这里）——
  * 只有它们在快照里，本批对它们的那一笔修改才有「变更区」可言。
  */
-export function gitRepo(root, { sec1, sec5, reading, pre = [] } = {}) {
+export function gitRepo(root, { sec1, sec5, pre = [] } = {}) {
   git(root, "init", "-q")
   for (const [rel, text] of pre) {
     mkdirSync(join(root, rel.split("/").slice(0, -1).join("/")), { recursive: true })
@@ -132,7 +129,7 @@ export function gitRepo(root, { sec1, sec5, reading, pre = [] } = {}) {
   }
   commit(root, "base")
   const sha = snapshot(root)
-  writeFileSync(join(root, BATCH_REL), record(sha, { sec1, sec5, reading }))
+  writeFileSync(join(root, BATCH_REL), record(sha, { sec1, sec5 }))
   writeFileSync(join(root, CLEAN_A), CLEAN)
   writeFileSync(join(root, CLEAN_B), CLEAN)
   commit(root, "本批两档 + 批档")

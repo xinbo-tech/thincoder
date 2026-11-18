@@ -22,7 +22,7 @@ import {
 
 after(cleanupTemp)
 
-/** 夹具 §2 的机读清单块头（粗体形）——前半后半都只换这一行，其下三列表一字不改。 */
+/** 夹具 §2 的机读清单块头（粗体形）——前半后半都只换这一行，其下两列表一字不改。 */
 const MACHINE_LIST_BOLD_HEAD = "**受影响文件（机读清单）**"
 /** 前半：同名小标题形（块头两形之一）。 */
 const headingFormList = (sha) => record(sha).replace(MACHINE_LIST_BOLD_HEAD, "### 受影响文件（机读清单）")
@@ -34,7 +34,7 @@ test('CLI 7-31 边界 · §2 清单写成小标题形 ⇒ 收口放行 ∥ 块�
     parentCtx(root, [join(root, PROBE_REL)]),
   )
 
-  // 前半：同一张表、只换块头形 ⇒ 清单读得出行、读数照核 ⇒ 放行（改前这一形读成零行，收口被拒且说「漏写了行」）
+  // 前半：同一张表、只换块头形 ⇒ 清单读得出行、越线那一支对它们不启动 ⇒ 放行（改前这一形读成零行，收口被拒且说「漏写了行」）
   const root = makeProject("r731")
   const sha = gitRepo(root)
   writeFileSync(join(root, BATCH_REL), headingFormList(sha))
@@ -58,11 +58,11 @@ test('CLI 7-31 边界 · §2 清单写成小标题形 ⇒ 收口放行 ∥ 块�
   await assert.rejects(
     () => close(root2),
     (e) => {
-      assert.match(e.message, /tier-reading gate/, `拒文点名门位：${e.message}`)
+      assert.match(e.message, /tier-plan gate/, `拒文点名门位：${e.message}`)
       assert.match(e.message, /读不出行/, `拒文说清是「读不出行」而不是缺行：${e.message}`)
       assert.ok(e.message.includes(MACHINE_LIST_BOLD_HEAD), `拒文点名粗体形：${e.message}`)
       assert.ok(e.message.includes("### 受影响文件（机读清单）"), `拒文点名小标题形：${e.message}`)
-      assert.match(e.message, /2–3 列/, `拒文点名列数判据：${e.message}`)
+      assert.match(e.message, /两列/, `拒文点名列数判据：${e.message}`)
       assert.match(e.message, /连续/, `拒文点名表行须连续：${e.message}`)
       assert.ok(e.message.includes(PROBE_REL), `拒文点名本批在盘码档：${e.message}`)
       assert.doesNotMatch(e.message, /清单里没有这一档的行/, `不再逐档报缺行：${e.message}`)

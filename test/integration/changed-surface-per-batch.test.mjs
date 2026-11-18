@@ -19,6 +19,7 @@ import { join } from "node:path"
 
 import { cleanupTemp, commit, depth0, git, snapshot } from "./close-gate-fixture.mjs"
 import { removeTempDirBestEffort } from "../teardown.mjs"
+import { countContentLines } from "../../thincoder-core/agent-tools/batch-tier-gate.mjs"
 import { recordAttribution } from "../../thincoder-core/agent/batch-attribution.mjs"
 
 const projects = []
@@ -27,7 +28,19 @@ after(() => {
   for (const p of projects) removeTempDirBestEffort(p)
 })
 
-/** 六段批档（链门 + §3 状态词臂的前置）；`rows` = §2 机读清单的行（`[仓根相对, 读数]`）；`status` = §1 状态词。 */
+/** 收口线 800 的实测形：801 行就过线（量法 = `countContentLines`，与门同一把尺）。 */
+const OVER_LINE = 801
+const overLineText = (tag) => {
+  const text = Array.from({ length: OVER_LINE }, (_, i) => `// ${tag} ${i + 1}`).join("\n") + "\n"
+  const n = countContentLines(text)
+  assert.ok(n > 800, `夹具前提：${tag} 的正文量出 ${n} 行，须越过收口线 800`)
+  return text
+}
+
+/** 正向形方案（点名带目录段的档 + 本批落步）：越线档在 §2 那一格该怎么写。 */
+const splitPlan = (rel) => `拆成 \`${rel.replace(/\.mjs$/, "-a.mjs")}\` ∥ \`${rel.replace(/\.mjs$/, "-b.mjs")}\`，实施轮落地`
+
+/** 六段批档（链门 + §3 状态词臂的前置）；`rows` = §2 机读清单的行（`[仓根相对, 方案格]`）；`status` = §1 状态词。 */
 const recordSrc = ({ baseSha, rows, status = "进行中" }) => [
   "# 并行批 · 改动面取材",
   "",
@@ -45,9 +58,9 @@ const recordSrc = ({ baseSha, rows, status = "进行中" }) => [
   "",
   "**受影响文件（机读清单）**",
   "",
-  "| 档 | 分拆方案 | 行数 |",
-  "|---|---|---|",
-  ...rows.map(([p, reading]) => `| \`${p}\` | — | ${reading} |`),
+  "| 档 | 分拆方案 |",
+  "|---|---|",
+  ...rows.map(([p, plan]) => `| \`${p}\` | ${plan} |`),
   "",
   "## §3 设计评审（评审子代理）",
   "**状态行**：评审通过",
@@ -78,7 +91,7 @@ const write = (root, rel, text) => writeFileSync(join(root, rel), text)
  * `attribution` = 本会话是否留下写时归属（关掉它 = 改前那一形：引擎没有这一源）。
  * `crossSession` = 是否放一份邻会话的在途批档 C。
  */
-function scene(tag, { attribution = true, crossSession = true, neighborRows = ["src/beta.mjs", "1"] } = {}) {
+function scene(tag, { attribution = true, crossSession = true, neighborRows = ["src/beta.mjs", splitPlan("src/beta.mjs")] } = {}) {
   const root = mkdtempSync(join(tmpdir(), `csurf-int-${tag}-`))
   projects.push(root)
   mkdirSync(join(root, "docs", "batches"), { recursive: true })
@@ -90,20 +103,23 @@ function scene(tag, { attribution = true, crossSession = true, neighborRows = ["
   commit(root, "base")
 
   const shaA = snapshot(root)
-  write(root, REL_A, recordSrc({ baseSha: shaA, rows: [["src/alpha.mjs", "1"]] }))
+  write(root, REL_A, recordSrc({ baseSha: shaA, rows: [["src/alpha.mjs", "—"]] }))
   const shaB = snapshot(root)
   write(root, REL_B, recordSrc({ baseSha: shaB, rows: [neighborRows] }))
   if (crossSession) {
     const shaC = snapshot(root)
-    write(root, REL_C, recordSrc({ baseSha: shaC, rows: [["src/gamma.mjs", "新"]] }))
+    write(root, REL_C, recordSrc({ baseSha: shaC, rows: [["src/gamma.mjs", splitPlan("src/gamma.mjs")]] }))
   }
   // 两批各自改一档并提交（同一工作树、依先后落盘——现场就是「后开的批先提交」那一形）。
+  // alpha 很短：它真进 A 的判域，而进判域的那一档不越收口线，放行就只说它自己没问题。
+  // beta ∥ gamma 都写到越过收口线：越线档一旦进判域，第二列没有方案就会被拒——所以「放行」正是
+  // 「它们两个没进判域」的证据（越线那一支就是这条证明用的判据）。
   write(root, "src/alpha.mjs", "// alpha v2\n")
   commit(root, "A: 改 alpha")
-  write(root, "src/beta.mjs", "// beta v2\n")
+  write(root, "src/beta.mjs", overLineText("beta"))
   commit(root, "B: 改 beta")
   if (crossSession) {
-    write(root, "src/gamma.mjs", "// gamma v1\n") // C 的那一档：只有它自己的批档列了它
+    write(root, "src/gamma.mjs", overLineText("gamma")) // C 的那一档：只有它自己的批档列了它
     commit(root, "C: 新增 gamma")
   }
 
@@ -141,7 +157,7 @@ test('CLI 7-32 正常 · 两批同工作树并行：各自收口只判本批改�
   assert.match(first, /\[changed surface\] 只报不判：2 档/, `A 的回执行点名两档邻批：${first}`)
   assert.match(first, /src\/beta\.mjs/, `观测源：B 那一档被认领：${first}`)
   assert.match(first, /src\/gamma\.mjs/, `计划源：另一会话在途批 C 那一档被认领：${first}`)
-  assert.doesNotMatch(first, /src\/alpha\.mjs — /, `本批那一档照判、不缺点行：${first}`)
+  assert.doesNotMatch(first, /src\/alpha\.mjs — /, `本批那一档照判、不出越线段：${first}`)
 
   // ② 再收 B（此时 A **已收口**）：B 的判域只有 beta；alpha 的归属仍在归属表里 ⇒ 仍只进回执行。
   const second = await close(root, agent, REL_B, [beta])
@@ -154,14 +170,14 @@ test('CLI 7-32 正常 · 两批同工作树并行：各自收口只判本批改�
     const line = readFileSync(join(root, rel), "utf8").split("\n").find((l) => l.startsWith("**状态行**："))
     assert.match(line, /已收口/, `${rel} 的 §1 状态行已写「已收口」`)
   }
-  // ④ 后半（同一编号的第二半）：另起一份夹具，两源都认领不到 beta —— 本会话没有写时归属，邻批 B 的 §2 列的是
-  // 它没提交过的 zeta.mjs（观测不成立）⇒ 按「拿不准就往判的方向倒」照判 ⇒ 收口被拒、拒文点名该档。
-  const red = scene("red", { attribution: false, crossSession: false, neighborRows: ["src/zeta.mjs", "新"] })
+  // ④ 后半（同一编号的第二半）：另起一份夹具，两源都认领不到 beta——本会话没有写时归属，邻批 B 的 §2 列的是
+  // 它没提交过的 zeta.mjs（观测不成立）⇒ 按「拿不准就往判的方向倒」照判 ⇒ 收口被拒：beta 越了收口线而 §2 无方案。
+  const red = scene("red", { attribution: false, crossSession: false, neighborRows: ["src/zeta.mjs", "—"] })
   const redAlpha = join(red.root, "src/alpha.mjs")
   const before = readFileSync(join(red.root, REL_A), "utf8")
   await assert.rejects(() => close(red.root, red.agent, REL_A, [redAlpha]), (e) => {
-    assert.match(e.message, /tier-reading gate/, `拒文点名门位：${e.message}`)
-    assert.match(e.message, /src\/beta\.mjs/, `拒文点名邻批那一档（仓根相对）：${e.message}`)
+    assert.match(e.message, /tier-plan gate/, `拒文点名门位：${e.message}`)
+    assert.match(e.message, /src\/beta\.mjs — 801 > 800/, `拒文点名邻批那一档（仓根相对）：${e.message}`)
     assert.match(e.message, /Nothing was written\./, `拒文收尾句：${e.message}`)
     return true
   })
@@ -194,17 +210,17 @@ function closedScene(tag) {
   commit(root, "base")
 
   const shaA = snapshot(root)
-  const rowsA = [["src/alpha.mjs", "1"], ["src/delta.mjs", "1"]]
+  const rowsA = [["src/alpha.mjs", "—"], ["src/delta.mjs", "—"]]
   write(root, CLOSED_A, recordSrc({ baseSha: shaA, rows: rowsA }))
-  write(root, "src/alpha.mjs", "// alpha v2\n")
+  write(root, "src/alpha.mjs", overLineText("alpha"))
   commit(root, "A: 改 alpha 并提交批档") // A 的最后一次提交（正常路径上的收口提交）
-  write(root, "src/delta.mjs", "// delta v2\n")
+  write(root, "src/delta.mjs", overLineText("delta"))
   commit(root, "later: 改 delta") // 落在 A 的区间之后
   write(root, CLOSED_A, recordSrc({ baseSha: shaA, rows: rowsA, status: "已收口" }))
 
-  // B：本次要收口的批——它的 §2 **没列** alpha（若被照判就会因缺读数被拒），批起快照取在全部提交之后。
+  // B：本次要收口的批——它的 §2 **没列** alpha（而 alpha 越了收口线：若被照判就会因无方案被拒），批起快照取在全部提交之后。
   const shaB = snapshot(root)
-  write(root, CLOSED_B, recordSrc({ baseSha: shaB, rows: [["docs/notes/readme.md", "1"]] }))
+  write(root, CLOSED_B, recordSrc({ baseSha: shaB, rows: [["docs/notes/readme.md", "—"]] }))
   const agent = { cwd: root, _touchedFiles: [], config: { agent: { engineering: true } } }
   return { root, agent }
 }
@@ -214,7 +230,8 @@ test('CLI 7-34 边界 · 已收口批的 §2 清单按它自己的收口提交�
   const alpha = join(root, "src/alpha.mjs")
   const delta = join(root, "src/delta.mjs")
 
-  // ① 区间内：A 已收口，alpha 在 A 自己的区间之内 ⇒ 认领成立 ⇒ 只进回执行（B 的 §2 没列它，照判就会拒）。
+  // ① 区间内：A 已收口，alpha 在 A 自己的区间之内 ⇒ 认领成立 ⇒ 只进回执行（B 的 §2 没列它，
+  //   而它越了收口线——照判就会因无方案被拒：放行即证它没进判域）。
   const first = await close(root, agent, CLOSED_B, [alpha])
   assert.match(first, /^batch: §1 status line → 「已收口 \d{4}-\d{2}-\d{2}」/, `B 收口放行：${first}`)
   assert.match(first, /\[doc-check gate\] DOC-CHECK GATE: PASS/, `B 的机检门放行：${first}`)
@@ -227,11 +244,11 @@ test('CLI 7-34 边界 · 已收口批的 §2 清单按它自己的收口提交�
   // ② 区间外：delta 也写在 A 的 §2 里，但它在 A 的收口提交之后才提交 ⇒ 不在 A 的区间内 ⇒ 不被认领、照本批判；
   //    D 的 §2 没列它而它在盘 ⇒ 档位臂拒收口并点名该档（正是「上界钉死之后认领退回确实改过的档」那一面）。
   const shaD = snapshot(root)
-  write(root, CLOSED_D, recordSrc({ baseSha: shaD, rows: [["docs/notes/readme.md", "1"]] }))
+  write(root, CLOSED_D, recordSrc({ baseSha: shaD, rows: [["docs/notes/readme.md", "—"]] }))
   const before = readFileSync(join(root, CLOSED_D), "utf8")
   await assert.rejects(() => close(root, agent, CLOSED_D, [delta]), (e) => {
-    assert.match(e.message, /tier-reading gate/, `拒文点名门位：${e.message}`)
-    assert.match(e.message, /src\/delta\.mjs/, `区间外那一档被照判（点名该档）：${e.message}`)
+    assert.match(e.message, /tier-plan gate/, `拒文点名门位：${e.message}`)
+    assert.match(e.message, /src\/delta\.mjs — 801 > 800/, `区间外那一档被照判（点名该档与两个数）：${e.message}`)
     assert.match(e.message, /Nothing was written\./, `拒文收尾句：${e.message}`)
     return true
   })

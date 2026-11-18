@@ -17,7 +17,7 @@
 | 11-4b | 同一夹具，压缩后重试仍回 400 越窗（二次越窗） | typed 错误浮出（`kind = "context_overflow"` · `retryable === false`）· 压缩恰 1（不再压）· 回合请求恰 2（无第三次）· 不静默截断 | — | `test/integration/context-overflow-guard.test.mjs` |
 | 11-5 | 恢复带样本的会话（槽带 `estimateSample`：`num 723_272` / `den 491_000` ⇒ 比 ≈ 1.473；窗口档 `providers[].modelContext: 320` ⇒ `limit` 262,144、压缩线 212,144），发一条消息 | 首请求按校准后估算越过 `limit`（未校准 ≈ 195,000 在线上、× 1.473 ≈ 287,000 越线）⇒ 触发压缩而非吃 400；业务可观察 = 重启后继续大会话不再 400 | 缺口来源 = 2026-10-27 上下文预算低估批；窗口档取 320K 是因为压缩线封顶后 1M 窗上「未校准在线上、校准后越线」不可达；回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「估算与校准」· `docs/core/design/CONTEXT-COMPACTION.md`「估算与样本」∥「触发与越窗」 | `test/integration/context-overflow-guard.test.mjs` |
 | 11-6 | CLI 会话用 128,000 窗档（压缩线 76,800），provider 桩带巨型工具 schema 使 `system + tools` 估算 > 76,800、`history` 仅数条短消息（复刻一次真实超窗事故的现场），发一条消息 | 压缩事件 0（`agent._lastCompressInfo` 未置位）· 摘要请求 0（`logCtx.stage === "compress"` 零发）· 回合请求 1 · 用户拿到答复 · 无 400 | 缺口来源 = 压缩判据把固定开销算进被判定的一侧 | `test/integration/context-overflow-guard.test.mjs` |
-| 11-7 | 同一档，`history` 堆出足量可摘中段，使 `history − middle + 注记 + 占位 + 开销` 的估算 ≤ 76,800，再发一条消息 | 压缩事件恰 1（`agent._lastCompressInfo.mode === "summary"`）· 摘要请求恰 1 · 回合请求恰 1 · 回复引用工具结果 | 同上 | `test/integration/context-overflow-guard.test.mjs` |
+| 11-7 | 同一档，`history` 堆出足量可摘中段，使 `history − middle + 压缩摘要 + 占位 + 开销` 的估算 ≤ 76,800，再发一条消息 | 压缩事件恰 1（`agent._lastCompressInfo.mode === "summary"`）· 摘要请求恰 1 · 回合请求恰 1 · 回复引用工具结果 | 同上 | `test/integration/context-overflow-guard.test.mjs` |
 | 11-8 | CLI 会话里让模型主动调 `context{action:'compact'}`——用户说一句「压一下上下文」即进入该回合，且压后仍超压缩线 | 压缩仍执行恰 1——门只拦阈值面，`force` 全文豁免 | — | `test/integration/context-overflow-guard.test.mjs` |
 | 11-9 | CLI 会话里粘一段超 `OVERSIZE_CONTENT_LIMIT` 的巨型日志发出去，且无中段可摘 | 走 `shrinkOversized`、体内出现截断标记；门不拦（零网络） | — | `test/integration/context-overflow-guard.test.mjs` |
 
@@ -104,8 +104,8 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 56-1 | 项目根夹具带一本在飞批档与四态各一条台账行；CLI 会话的机读线跨过压缩线（本机假 provider 只回摘要与回复，零外网），安全点自动压一次；随后同一会话再长出新的中段、再压一次 | 压完那一次请求里出现一条以 `[System reminder: work in flight at the moment of compaction:` 起头的块，住 `agent._inject` 的 `work-state` 那一格（12 格固定次序里排在 `note` ∥ `tasks` ∥ `plan` 之后；装配序 `system → C → 对话 → A → B`，即块在对话之后）；`agent.history` 末尾仍是对话最后一条。批档行给项目根相对路径 + `§1` 已定决定摘录，台账行按待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销四态各一行；压两次后全档只剩一条块，且仍住那一格 | — | `test/integration/compaction-work-state-block.test.mjs` |
-| 56-2 | 同一夹具，但把台账库档写成非库内容（在盘、读不开），再压一次 | 压缩照常完成（摘要请求发一次、压缩面板事件一次、无压缩失败），注入段里没有该块、`agent.history` 里零条；压缩注记照落 | 「库不在盘」不是这一态（那是空账，块照出）——本例只判读失败 | `test/integration/compaction-work-state-block.test.mjs` |
+| 56-1 | 项目根夹具带一本在飞批档与四态各一条台账行；CLI 会话的机读线跨过压缩线（本机假 provider 只回摘要与回复，零外网），安全点自动压一次；随后同一会话再长出新的中段、再压一次 | 压完那一次请求里出现一条以 `[System reminder: work in flight at the moment of compaction:` 起头的块，住 `agent._inject` 的 `work-state` 那一格（12 格固定次序里排在 `compaction-summary` ∥ `tasks` ∥ `plan` 之后；装配序 `system → C → 压缩摘要 → 对话 → A 其余 11 格 → B`，即块在对话之后）；`agent.history` 末尾仍是对话最后一条。批档行给项目根相对路径 + `§1` 已定决定摘录，台账行按待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销四态各一行；压两次后全档只剩一条块，且仍住那一格 | — | `test/integration/compaction-work-state-block.test.mjs` |
+| 56-2 | 同一夹具，但把台账库档写成非库内容（在盘、读不开），再压一次 | 压缩照常完成（摘要请求发一次、压缩面板事件一次、无压缩失败），注入段里没有该块、`agent.history` 里零条；压缩摘要照落 | 「库不在盘」不是这一态（那是空账，块照出）——本例只判读失败 | `test/integration/compaction-work-state-block.test.mjs` |
 
 ## CLI 57. 重启后装回的机读线与退出前逐条一致，摘要过的轮不再重装
 
@@ -114,7 +114,7 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 57-1 | 真 CLI 里四轮对话（第 1 轮带一次工具），第 4 轮请模型调 `context` 强制压一次，随后关进程重开同一会话再问一句 | 退出前槽里的 `contextHistory` 整条在场、且不含被摘要那轮的请求；重开后第一条请求以摘要注记开头，被摘要那轮的用户请求与工具调用不再出现，保留窗内的轮仍在；重开这一程落盘之后，槽里 `contextHistory` 的前段与退出前那条逐条同内容同序；两程上游无 role 类 400 | — | `test/integration/session-machine-line-restore.test.mjs` |
+| 57-1 | 真 CLI 里四轮对话（第 1 轮带一次工具），第 4 轮请模型调 `context` 强制压一次，随后关进程重开同一会话再问一句 | 退出前槽里的 `contextHistory` 整条在场、且不含被摘要那轮的请求；重开后第一条请求的头部是压缩摘要（排在 `system` 与累积段之后、对话首条之前），被摘要那轮的用户请求与工具调用不再出现，保留窗内的轮仍在；重开这一程落盘之后，槽里 `contextHistory` 的前段与退出前那条逐条同内容同序；两程上游无 role 类 400 | — | `test/integration/session-machine-line-restore.test.mjs` |
 | 57-2 | 同一夹具、同一条压缩过的槽，重开后读状态行的 `context X%` 段（读数面与 `CLI 16` 同一个） | 状态行读数 = `contextReading`（整量、实测优先；分母 `limit`、告警线取本回合 `threshold`），且随装回的那条线算；打开态读数仍是仅 history 的估算，两者不再相等；槽里 `turns` 多一条不在线上的轮记录，读数不变；读数低于同一槽按未压缩全史算出的高度 | — | `test/integration/session-machine-line-restore.test.mjs` |
 | 57-3 | VSC 端打开一个迁移前槽（只有人读线 `history` 两条真实消息，**没有** `contextHistory` 这一项），走面板自己的 `activeLines` 取线、再用 `saveLines` 保存一次 | 保存不抛；落盘的 `contextHistory` 是外层轮数组（每个元素带 `messages` 数组），原两条消息逐条还在、同序同内容 | 红侧读数 = 把 `activeLines` 的回退支改回扁平形（`history.map(stripTruncatedToolArgs)` 直接交出），该例抛 `contextHistory element 0 is not a turn` | `test/integration/session-machine-line-restore.test.mjs` |
 

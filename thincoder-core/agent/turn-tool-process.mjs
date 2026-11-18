@@ -34,7 +34,7 @@ export const TOOL_PROCESS_TURN_TOKENS = 8000
 export const FOLD_HINT_TOKENS = 1000
 /** 段首移出说明的标记（§1.2 载体）：它只活在副本里，读者是回查这条记录的人与端侧 `_turns` 的恢复面——
  *  不进机读线（线上不出现任何机制合成的消息），模型读不到；因此不受 `FOLD_HINT_TOKENS` 门。
- *  角色取 `user` 是记录面沿用既有形状（与压缩注记同形），不承担也不冲突任何配对语义。 */
+ *  角色取 `user` 是记录面沿用既有形状（与压缩摘要同形），不承担也不冲突任何配对语义。 */
 export const TOOL_PROCESS_DROP_MARK = "[Tool process trimmed]"
 
 /** 一条调用组的起点：`assistant(tool_calls)`——整组进出机读线的原子单位（§1.1）。 */

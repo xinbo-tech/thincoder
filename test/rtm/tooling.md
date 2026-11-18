@@ -15,7 +15,7 @@
 | 1-3 | 关掉进程，重开同一会话，历史回放后继续对话 | 回复接上新问题，没有 400；重开后的请求带每一轮的用户消息与助手文本、最近两轮的工具过程；第 1 轮的工具调用与结果不在线上；线上没有任务状态行 | 无 | `test/integration/anthropic-tool-roundtrip.test.mjs` |
 | 1-4 | 用本地假 Gemini 端点让真 CLI 调用 read，再继续对话 | 后续请求含带原签名的 functionCall 与含文件正文的 functionResponse；回复引用正文，无协议错误 | 无 | `test/integration/google-tool-roundtrip.test.mjs` |
 | 1-5 | 真 CLI 连续三轮对话（每轮用一次工具），第四轮的工具结果回来后上游拒掉那次请求（该轮不登记、进程仍在），随关进程重开同一会话再问一句 | 重开后的请求带每一轮的用户消息与助手文本、最近两轮（第 2、3 轮）的工具过程，以及未登记那一段的原文（在途 ∥ 异常段不丢）；第 3 轮及更早（第 1 轮）的工具过程不再携带；线上没有任何任务状态行；机读线上每条工具调用都有对应的结果；恢复后经 `read_history` 仍可取回更早轮的工具结果 | 无 | `test/integration/turn-history-projection.test.mjs` |
-| 1-6 | 真 CLI 里让上下文压过一次（本套件由模型主动调用 `context` 工具触发强制压缩：压缩线是 1M 窗格的 600K，固定开销（system + tools）只占其中一小段，自动阈值在本套件跑不到），再关进程重开同一会话问一句 | 重开后的请求以摘要注记开头，其后只装切割点之后的轮记录，不含被摘要轮的原文；压缩不重做（重开后首请求的 system ∥ tools 前缀与压缩后一次同形，摘要调用零新增）；被摘要轮仍可从 `read_history` 取回 | 无 | `test/integration/turn-history-projection.test.mjs` |
+| 1-6 | 真 CLI 里让上下文压过一次（本套件由模型主动调用 `context` 工具触发强制压缩：压缩线是 1M 窗格的 600K，固定开销（system + tools）只占其中一小段，自动阈值在本套件跑不到），再关进程重开同一会话问一句 | 重开后的请求里压缩摘要排在 `system` 与累积段之后、对话首条之前，其后只装切割点之后的轮记录，不含被摘要轮的原文；压缩不重做（重开后首请求的 system ∥ tools 前缀与压缩后一次同形，摘要调用零新增）；被摘要轮仍可从 `read_history` 取回 | 无 | `test/integration/turn-history-projection.test.mjs` |
 
 ## CLI 3. 网页抓取的后端故障不外溢
 

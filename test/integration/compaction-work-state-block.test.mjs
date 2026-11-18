@@ -20,7 +20,6 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 
 import { createAgent } from "../../thincoder-core/agent.mjs"
 import { runCompactionCheck } from "../../thincoder-core/agent/run-stages.mjs"
-import { COMPACTION_PREFIX } from "../../thincoder-core/context-echo.mjs"
 import { WORK_STATE_REINJECT_PREFIX } from "../../thincoder-core/compaction-work-state.mjs"
 import { INJECT_SLOTS } from "../../thincoder-core/context-push.mjs"
 import { ASCII_CHARS_PER_TOKEN } from "../../thincoder-core/provider/rate.mjs"
@@ -32,6 +31,8 @@ const { _resetLedgerDirForTest, _setLedgerDirForTest, ledgerDbPath, openLedger }
 const NOW = "2026-11-16T10:00:00.000Z"
 const BATCH_PATH = "docs/batches/2026-11-16-demo.md"
 const SUMMARIZE_SIG = "The conversation above is our work log so far"
+/** 夹具回给摘要请求的正文 = 本次压缩的摘要；压缩摘要判据就绑它（不再绑任何常量）。 */
+const SUMMARY_BODY = "SUMMARY: 压缩完成。"
 
 const MANIFEST = JSON.stringify({
   version: "0.0.0-test",
@@ -101,7 +102,7 @@ async function providerStub() {
       const compress = isCompressRequest(body)
       requests.push({ compress, body })
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" })
-      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: compress ? "SUMMARY: 压缩完成。" : "handled" }, finish_reason: null }] })}\n\n`)
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: compress ? SUMMARY_BODY : "handled" }, finish_reason: null }] })}\n\n`)
       res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`)
       res.write("data: [DONE]\n\n")
       res.end()
@@ -228,6 +229,7 @@ test("CLI 56-2 台账库档在盘但读不开 ⇒ 压缩照常完成、块不出
   assert.deepEqual(events.fail, [], "压缩不因该块读不到而失败")
   assert.equal(stub.compressCalls(), 1, "压缩照常完成（降级不拦压缩）")
   assert.equal(events.compress.length, 1, "压缩面板事件照出")
-  assert.ok(agent._compactCheckpoint?.note?.startsWith(COMPACTION_PREFIX.trimEnd()), "压缩注记照落（压缩确实发生了）")
+  assert.equal(agent._compactCheckpoint?.compactionSummary, SUMMARY_BODY, "压缩摘要 = 本次摘要正文本身（压缩确实发生了）")
+  assert.equal(agent._inject?.[INJECT_SLOTS.indexOf("compaction-summary")]?.content, SUMMARY_BODY, "压缩摘要格与检查点同值（两处都是本次摘要正文）")
   assert.equal(blockMessages(agent).length, 0, "读台账这一面失败 ⇒ 整块不出现")
 })

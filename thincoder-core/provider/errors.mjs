@@ -154,7 +154,7 @@ export function contextOverflowError(provider, prompt, budget, remedy) {
 
 /**
  * 非对话面（五项，§2.5 的 `fixed`）单独越线的 typed 错误（`CONTEXT-COMPACTION.md` §5.2）：history 归零、
- * 注记按预留额计，压后 `total` 仍等于 `fixedFloor` ⇒ 压缩无解。
+ * 压缩摘要按预留额计，压后 `total` 仍等于 `fixedFloor` ⇒ 压缩无解。
  * `kind` 仍取 `context_overflow`（同一种条件一个 kind——CLI ∥ VSC ∥ Desktop 三处渲染面不必多认一类），
  * `reason` 把处置分开：这一格不可通过压缩解决。
  * 报文按 §2.5 的五项分段各给一个量（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_pendingInject`）

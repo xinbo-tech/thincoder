@@ -189,8 +189,10 @@ export { escapeLiteralEscapes }
  *   round (round 1 design/code + round 2+ follow-up). Absent → legacy behavior.
  * @param {string|null} [designId] — F2a: injected next to the design token in
  *   the Approval Signal (round 1 + round 2+ — both values, verbatim anchor).
+ * @param {boolean} writesSection3 — 本评审实例是否持有 `§3` 写通道（`reviewHoldsBatchWrite` 的取值，由
+ *   `advisor/run.mjs` 算一次传进来）；透传给同档两处 `buildAdvisorUserMessage`。**不给默认值**。
  */
-export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, paths = null, priorParam = null, object = null, designId = null) {
+export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, paths = null, priorParam = null, object = null, designId = null, writesSection3) {
   // Deterministic convergence state (decision 2026-08-08): round 2+ requires
   // _advisorRound > 0 AND a stored prior review output. No history parsing.
   // priorParam (direct callers) wins over the stored output — same derivation
@@ -206,7 +208,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
   if (reviewType === "design") {
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
-      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId)) },
+      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)) },
     ]
   }
 
@@ -232,7 +234,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
       agent._advisorRound = 0
     }
     // Mutations exist → KEEP the round (attempts keep advancing through retries).
-    const user = buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId)
+    const user = buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
       {

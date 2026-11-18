@@ -7,7 +7,7 @@
  * （夹具 `test/integration/fixtures/acp-cli.mjs`；模型侧 = 本地脚本化假 Anthropic 端点，零外网、零付费端点）。
  * 两个用例共用同一次场景（同一条压缩过的槽、同一次重开）——夹具只跑一遍，结果两读。
  *
- * 可观察结果（57-1）：退出前那条机读线整条在槽里；重开后第一条请求以摘要注记开头、被摘要那一轮不再回来、
+ * 可观察结果（57-1）：退出前那条机读线整条在槽里；重开后第一条请求的头部是压缩摘要、被摘要那一轮不再回来、
  * 保留窗内的轮仍在；重开这一程落盘之后，槽里 `contextHistory` 的前段与退出前那条逐条同内容。
  * 可观察结果（57-2）：重开后的状态行百分比取自装回的那条线（读数面与 CLI 16 同一个：`ctxCacheOf` →
  * `renderStatus`）——槽里多一条只存在于 `turns` 的轮记录，读数不变；读数低于同一槽按未压缩全史算出的高度。
@@ -191,13 +191,16 @@ test("CLI 57-1 正常：重开后装回的机读线与退出前逐条一致，�
   assert.equal(Object.hasOwn(exitSlot, "activeRaw"), false, "槽里不再有只喂被删恢复面的 activeRaw 键")
   assert.equal(JSON.stringify(exitLine).includes(SUMMARIZED_PROBE), false, "前置：第 1 轮已被摘要吞出机读线")
 
-  // ② 重开后第一条请求带着摘要注记——注记住 A 段 `note` 格（装配序 `system → C → 对话 → A → B`），
-  //    所以它在请求里，但不在对话首条的位置上（§1.1「注记的位置」）。
+  // ② 重开后首条请求的头部就是压缩摘要——它住 A 段 `compaction-summary` 格，装配序
+  //    `system → C → 压缩摘要 → 对话 → A 其余 11 格 → B`（§1「压缩摘要的位置」）；本场景累积段为空，
+  //    所以它排在 `messages` 的第一条、对话首条之前。
   const opened = second.requests.map((r) => r.body)
   assert.ok(opened.length >= 1, "第二程确实发了请求")
   const openedTexts = textBlocks(opened[0].messages)
   const openedText = openedTexts.join("\n")
-  assert.equal(openedText.includes(SUMMARY_NOTE), true, `重开后请求里应带摘要注记，实际：${openedText.slice(0, 200)}`)
+  assert.equal(openedText.includes(SUMMARY_NOTE), true, `重开后请求里应带压缩摘要，实际：${openedText.slice(0, 200)}`)
+  const summaryAt = opened[0].messages.findIndex((m) => textBlocks([m]).includes(SUMMARY_NOTE))
+  assert.equal(summaryAt, 0, `压缩摘要应排在对话首条之前（累积段为空时紧随 system），实得下标 ${summaryAt}：${openedText.slice(0, 300)}`)
 
   // ③ 被摘要那一轮不回来：用户请求与它的工具调用 ∥ 结果都不在线上
   assert.equal(openedText.includes(SUMMARIZED_PROBE), false, `被摘要轮的用户请求不得再装回来：${openedText.slice(0, 2000)}`)

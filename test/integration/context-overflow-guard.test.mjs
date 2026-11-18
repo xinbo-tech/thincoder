@@ -232,7 +232,7 @@ test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在�
 
   // 业务可观察：压后的估算落在用户设的窗口里。读数口径 = `contextUsage`（history + system + tools），
   // 它**不含** A ∥ C ∥ B 三段注入，而真实请求另由 `assembleRequestMessages` 拼上那三段——所以「估算合规」
-  // 不等于「发出去的那条合规」。本行预期红（设计缺口）：注记住 `_inject`，压缩判定与这个读数都看不见它；
+  // 不等于「发出去的那条合规」。本行预期红（设计缺口）：压缩摘要住 `_inject`，压缩判定与这个读数都看不见它；
   // 源档不在本批笔下，故不在此例改口径，只把读数名写成它真量的那个量。
   const after = contextUsage(s.agent, s.agent._ctxBasis.overhead)
   assert.ok(after.total <= 262_144, `压后的估算 ${after.total} 应落在 limit 262,144 之内`)

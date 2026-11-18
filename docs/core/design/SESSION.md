@@ -28,7 +28,7 @@ version 2 含 history、contextHistory、轮记录 turns 与压缩检查点。sa
 | `history` | 人读线：slim 后的记录（§5）。端侧面板、`read_history` 与旧槽播种读它 |
 | `contextHistory` | 机读线本身：保存当刻 `agent.history` 的**嵌套数组**逐条原文（外层每元素一轮、内层这一轮自己的消息；机制注入一条都不在这条线上，三段去向见 `CONTEXT-COMPACTION.md` §1.1「注入的三段：按存活期分」），**唯一恢复来源** |
 | `turns` | 全部轮记录，含被摘要覆盖的那些（人读回查、VSC 端恢复 `_turns`、折叠续记）。不作机读线的恢复依据 |
-| `compactCheckpoint` = `{ note, turnsCovered }` | 压缩状态：`note` = 摘要注记原文；`turnsCovered` = 压缩当刻算出的已覆盖条数，判据按外层轮元素（`CONTEXT-COMPACTION.md` §6），不按运行期对象身份、也不按下标账。无压缩 ⇒ 键缺（不写 `null`、不写空对象） |
+| `compactCheckpoint` = `{ compactionSummary, turnsCovered }` | 压缩状态：`compactionSummary` = 压缩摘要原文；`turnsCovered` = 压缩当刻算出的已覆盖条数，判据按外层轮元素（`CONTEXT-COMPACTION.md` §6），不按运行期对象身份、也不按下标账。无压缩 ⇒ 键缺（不写 `null`、不写空对象）；旧键 `note` 装回时也认一次，写只写新键 |
 | `pendingInject` | 待发队（B 段一次性事件的载体）：条目 = 消息 `{ role, content }`，发送时拼在 A 段之后（请求末尾）、**回合结束时**清空。清的是投递副本：待处理账本 `_pendingAsyncResults` 一条不动，清副本时置该条的 `_daRedeliver = true` 而 `_daDelivered` 维持真，重投由待处理账本在每个系统轮驱动直到模型销账。旧键名 `pendingReminders` 装回时也认一次，写只写新键（`CONTEXT-COMPACTION.md` §1.1 的写入面 ∥ 装配线） |
 
 在途 ∥ 异常段不再单列键：它就是机读线的尾段，随 `contextHistory` 一起落盘、一起装回。
@@ -51,9 +51,9 @@ applySession 的恢复权威顺序单点定义如下，三支按序判、命中�
 
 恢复也把压缩状态播种回 agent：`agent._compactCheckpoint` = 槽里的 `compactCheckpoint`（键缺 ⇒ 不设，与「本会话还没压过」同义）；`agent._turns` = 归一后的轮记录。
 
-注记同时播进注入段：`agent._inject` 固定次序的第 1 格（`note`） = 槽里的 `note`——它已不落机读线，不播就丢了下一次请求的压缩上下文。
+压缩摘要同时播进注入段：`agent._inject` 固定次序的第 1 格（`compaction-summary`） = 槽里的 `compactionSummary`——它已不落机读线，不播就丢了下一次请求的压缩上下文。
 
-除 `note` 外的 A 段各格都不落槽：环境 ∥ 时间 ∥ OS ∥ 项目状态 ∥ 模式 ∥ 域文本 ∥ 端采集编辑器上下文由各自的写入方在下一轮 `prepareRun` 重新拼，任务回注与工作状态块在下一次压缩重新生成（`CONTEXT-COMPACTION.md` §6.1）。B 段的待发队走槽键 `pendingInject`（上表），不在这句的射程里。
+除 `compaction-summary` 外的 A 段各格都不落槽：环境 ∥ 时间 ∥ OS ∥ 项目状态 ∥ 模式 ∥ 域文本 ∥ 端采集编辑器上下文由各自的写入方在下一轮 `prepareRun` 重新拼，任务回注与工作状态块在下一次压缩重新生成（`CONTEXT-COMPACTION.md` §6.1）。B 段的待发队走槽键 `pendingInject`（上表），不在这句的射程里。
 
 保留窗起点不靠运行期的对象账，也不靠下标账：它由外层的轮元素位置给出（窗与起点的定义单源在 `CONTEXT-COMPACTION.md` §1.1「保留窗与跨轮清理」，此处不复述算式），`retentionWindowStart` 与跨轮清理都按这个位置读。线本身随槽走，位置随之恢复——不重扫线，也不重建身份表。
 

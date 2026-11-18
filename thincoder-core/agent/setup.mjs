@@ -63,7 +63,7 @@ export async function prepareRun(agent, input, callbacks, {
   agent._lastPromptTokens = null
   agent._usageAt = null
   // 真值那一刻的非对话面基线与 `_lastPromptTokens` 同址置 null（§2.5）：只清一就会让 measured 支拿旧基线去
-  // 量新的非对话面（旧注记的差算到新回合头上）。
+  // 量新的非对话面（旧压缩摘要的差算到新回合头上）。
   agent._usageFixedBase = null
   // §6.17 估算自校准比（`_tok` / `_tokRatio`）**不在本处清**：本函数是每 run 的 pre-flight，
   // 而在每轮用户消息上归零会让池化比退化成单样本（R2 失效）。初值在 `agent.mjs` 构造字面量，

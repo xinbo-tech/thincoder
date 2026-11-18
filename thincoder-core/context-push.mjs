@@ -8,8 +8,9 @@
  * 机读线形状：外层每个元素是一轮 `{ messages: Message[] }`，内层是该轮自己的消息；外层只有这一种元素。
  * 轮的位置由结构给出（第 k 轮 = 外层第 k 个元素），消息上不带 `turn`，也不另立下标账。
  *
- * 注入一条都不落 `agent.history`，按存活期分三段（判据与格位表 = 设计档 §1.1「注入的三段」）：
- *   A 当前状态 → `agent._inject`（固定 12 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序）
+ * 注入一条都不落 `agent.history`，按存活期分三段（判据与格位表 = 设计档 §1「注入的三段：按存活期分」）：
+ *   A 当前状态 → `agent._inject`（固定 12 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序，
+ *     唯一例外 = `compaction-summary` 一格，它装配在对话之前）
  *   B 一次性事件 → `agent._pendingInject`（回合结束时由调用方清空）
  *   C 累积内容 → `agent._retained`（按名字追加、同名替换）
  *
@@ -18,9 +19,10 @@
  * 弃数组承接就悄悄丢一条，而没有任何断言看得见）。
  */
 
-/** A 段格位闭集（次序 = 装配次序）。一格一个写入方，格位才替代得了消息上的身份字段。 */
+/** A 段格位闭集（次序 = 装配次序，唯一例外 = `compaction-summary` 一格装配在对话之前）。
+ *  一格一个写入方，格位才替代得了消息上的身份字段。 */
 export const INJECT_SLOTS = Object.freeze([
-  "note", "tasks", "plan", "work-state", "env", "peer", "os", "manifest", "time", "mode", "turn-domain", "editor",
+  "compaction-summary", "tasks", "plan", "work-state", "env", "peer", "os", "manifest", "time", "mode", "turn-domain", "editor",
 ])
 
 /**
@@ -192,21 +194,31 @@ export function positionOf(history, flatIndex) {
 }
 
 /**
- * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 对话 → A → B）。
- * 次序的理由：稳定前缀 = `system` ∥ C ∥ 对话——C 只在装技能时变，对话只追加；A 的格里有每回合都变的
- * （`time` ∥ `env`），B 每回合进出。把它们放到尾部，变化的格只落在请求尾部，缓存前缀不因它们失效。
+ * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话 → A 其余 11 格 → B）。
+ * 次序的理由：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；
+ * A 其余的格里有每回合都变的（`time` ∥ `env`），B 每回合进出。把它们放到尾部，变化的格只落在请求尾部，
+ * 缓存前缀不因它们失效。
+ * `compaction-summary` 是这条前缀规则的唯一例外：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，
+ * 排在对话之后就成了一条「比全部真实对话都新」的消息。例外只此一格，因此按格名摘这一个格，
+ * 不另立「哪几格该提前」的名单——闭集次序表仍是唯一顺序源。
  * 角色不补：A 与 C 的条目已经是 `role: "user"` 的消息；不换角色，也不新造第二条 `system`。
  * `stripLocalMessageFields`（`thincoder-core/escape.mjs`）在压平之后、格式分发之前剥本地字段——
  * 这与「载体项不新造身份字段」是同一条：剥离表本批不新增项，多一枚未登记字段就是严格 provider 的 400。
  */
 export function assembleRequestMessages(agent, { systemPrompt } = {}) {
+  // 三个载体各自判「在不在」（`Array.isArray`）再逐格判「空不空」（`if (m)`）：缺前者，`_inject` 为 `null`
+  // 时取下标与遍历当场抛；缺后者，没写过的格是 `null`，会照样进请求。
+  const summaryAt = INJECT_SLOTS.indexOf("compaction-summary")
+  const slots = Array.isArray(agent?._inject) ? agent._inject : []
   const out = [{ role: "system", content: systemPrompt }]
   for (const entry of Array.isArray(agent?._retained) ? agent._retained : []) {
     if (entry?.message) out.push(entry.message)
   }
+  // 压缩摘要：会话历史流的头部（`system` 与累积段之后、对话第一条消息之前）
+  if (slots[summaryAt]) out.push(slots[summaryAt])
   for (const m of flattenHistory(agent?.history)) out.push(m)
-  for (const m of Array.isArray(agent?._inject) ? agent._inject : []) {
-    if (m) out.push(m)
+  for (let i = 0; i < slots.length; i += 1) {
+    if (slots[i] && i !== summaryAt) out.push(slots[i])
   }
   for (const m of Array.isArray(agent?._pendingInject) ? agent._pendingInject : []) out.push(m)
   return out

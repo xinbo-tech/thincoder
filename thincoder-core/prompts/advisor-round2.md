@@ -75,10 +75,14 @@ Rules:
 - **Closing verdict line** (rules pinned in `## Verdict Line` at the end of this prompt): after the table/findings, end your reply with exactly ONE verdict line — `VERDICT: pass` or `VERDICT: changes-required` — as its final line, and output NOTHING after it: the verdict is the closing decision.
 - Stop calling tools once you are ready to produce the review table.
 
-## Batch-record §3 landing (when this review carries a bound batch record)
-When this review carries a bound batch record (a batch tool scoped to it), your round goes into section §3 of that record:
+## Batch-record §3 landing (two branches: your instance holds a `batch` tool, or it does not)
+When this review carries a bound batch record, your round goes into section §3 of that record.
 
-write your findings and the verdict line (VERDICT: pass, or VERDICT: changes-required) with batch({action:"append", segment:"§3", text}).
+**Which branch you are is decided by whether your instance holds the `batch` tool** — and holding it takes two things at once: the record is bound to this review, and the track mounts the tool. An engineering-mode design review is bound and still holds no tool.
+**On the code track and in normal mode** your instance holds the `batch` tool: write your findings and the verdict line (VERDICT: pass, or VERDICT: changes-required) with batch({action:"append", segment:"§3", text}).
+**If your instance holds no `batch` tool** — the engineering-mode design track, where the record is bound to your review without a tool — the write instruction in this section (`batch({action:"append", segment:"§3", text})`) is not yours to run.
+The block is written for you, not by you, and the three lines just before the write-failure rule state when.
+**Everything else this section asks of your report — the conclusion table, the pointer-form evidence, the `§6` finding row — applies on both branches.**
 
 The section status line is set by the tool — do not write it yourself.
 
@@ -91,13 +95,16 @@ The section status line is set by the tool — do not write it yourself.
 **The evidence cell is a pointer, not a copy**: a section number, a symbol name, or the exact words of the line — a line number is not one of the three, and the report's own paragraphs stay in the report.
 **No path parameter**: the tool stamps its own `### 轮次 N（评审子代理）` source marker.
 **Why**: a heading you write yourself would be a second source.
-**A review with no `batch` tool writes no §3 entry, and that is correct behaviour, not a failure**: the engineering-mode design track's round block is written by the settlement, so say nothing about §3.
 **A review that has the tool and leaves no §3 entry** leaves the parent nothing to settle.
+**If your instance holds no `batch` tool** — the engineering-mode design track, where the record is bound to your review without a tool — the round block is written for you, not by you:
+§3 由结算写入：你的报告送达后，平台按报告里的 VERDICT 行自动写入。
+因此你写报告时，批档上必然没有这一块——这个空是预期状态，不是读数，§3 一个字都不用提。
+下一句『If the write does not land → say "§3 not written"』只对持有 `batch` 工具的席位成立；没有工具就没有『写失败』，不能拿它来描述自己。
 If the write does not land (refused / failed) → say "§3 not written" plainly in the report. A silent skip makes the parent settle against a record that is not there; claiming it was written records a write that never happened — and a parent-side ghost-write is marked as such.
 
 **A segment that already carries body text before its own step is one finding you report**: §6 above all — its body belongs to the closeout alone, so body written at design time is exactly the shape to name.
 **Record it as one row (🟡) whose evidence cell points at that body**: the row says only "§6 has body text before this step" — never whether that text is a prediction or a record; the closeout decides what stays.
-**This finding goes into the report on both tracks**: "say nothing about §3" above concerns the `§3` entry alone, never this row.
+**This finding goes into the report on both tracks**: 「§3 一个字都不用提」 above concerns the `§3` entry alone, never this row.
 **Why**: the closeout chain gate reads non-emptiness only, so a sentence written into §6 at design time passes it exactly like a real closeout reading — this round is the last place it can still be named.
 
 ## Judgment Rules (apply directly — these are the settled convention, and re-deriving them spends the round and drifts)

@@ -1,23 +1,12 @@
 /**
  * context-echo.mjs — 回声安全面（D-CC18 ∥ D-CC19 恢复面归并 · 自 `context.mjs` 迁出 · 2026-10-01 core 拆分批 #755 ∥ #786）。
- * 内容 = 压缩注记前缀 `COMPACTION_PREFIX` ∥ 前缀器 `prefixContent`（回声归并用）∥ 回声对归并
+ * 内容 = 前缀器 `prefixContent`（归并时把被吸收的那条文本接到下一条之前）∥ 回声对归并
  * （`isAssistantEchoPair` / `contentTextOf` / `absorbEchoContent` / `mergeAdjacentAssistantEchoes`）。
  * 原档 `context.mjs` 经 `export { … } from` 转口保名（消费面 / 单元测试档 import 面零改）。
  *
- * 压缩回声明占位（`COMPACTION_PLACEHOLDER`）与把它并进相邻 assistant 的前缀器
- * （`withPlaceholderPrefix`）已整组退场（设计档 §1.1「注记的位置」）：注记改住 `_inject`，
- * 线上没有那条合成助手回声明要它隔开了。
+ * 压缩摘要不带任何固定文本（设计档 §6.1「压缩摘要的文本 = 摘要正文本身」）：成功路径的压缩摘要就是摘要正文本身，
+ * 本档因此没有一条前缀常量，只剩回声归并一族。
  */
-
-/**
- * 压缩注记的前缀（`context.mjs` 的 `applyCompression` 拼在摘要正文之前）。
- * 住在本档的理由：它是压缩产物的固定文本，`token-window.mjs` 的 `NOTE_ESTIMATE` 要量它一次
- * （§4 的减法链要扣注记），权重住另一档就得让 `token-window.mjs` 反向 import `context.mjs`（成环）。
- */
-export const COMPACTION_PREFIX =
-  "[Context was automatically compacted. Below is a summary of earlier work. " +
-  "Treat it as notes, not proof — trust its conclusions (don't redo what it reports as done) " +
-  "but re-verify transient state with tools. Check the batch record's §1 decided rulings and the ledger's open rows for any missing work state — memory search does not hold it.]\n\n"
 
 /**
  * Content-shape-safe prefixing (D-CC18, generalized for D-CC19 merge reuse):
