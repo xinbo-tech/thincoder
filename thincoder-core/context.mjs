@@ -42,8 +42,7 @@ Requirements:
 - Write in first person, present tense — these are "my" handover notes, continuing my own train of thought
 - Most important: preserve design decisions and their reasons — architecture choices, API contracts, naming conventions, trade-off rationale. These are the anchors the subsequent code must not deviate from
 - Distinguish COMPLETED vs IN-PROGRESS work: completed tasks get a ONE-LINE recap each (what was done, key outcome); spend the detail budget on unresolved issues, next steps, and the CURRENT task
-- The user's most recent request defines the current task — anchor on it. Earlier requests may already be completed and then need only the one-line recap; do NOT preserve their prose at full fidelity. A request still in flight is the exception: its detail belongs to the WORK STILL IN FLIGHT list, not to the recap
-- WORK STILL IN FLIGHT: list it as pointers, not prose — for every batch record and ledger row this conversation actually touched, the batch record's project-root-relative path / the row's \`#<row>\` plus its title, and one line each on what is left undecided or undone. List only what you have actually seen in this log: you cannot scan a directory, so never invent a path or a row number — a made-up pointer is worse than a missing one. Anything listed here is NOT completed, whatever its recap says
+- The user's most recent request defines the current task — anchor on it. Earlier requests are likely already completed and only need the one-line recap; do NOT preserve them at full fidelity
 - Explicitly list FILES CHANGED: every modified file path plus a one-line "why" — so post-compaction work can re-locate what was edited and where
 - Explicitly list UNRESOLVED ISSUES / TODOs: anything still open plus the next steps — so post-compaction recovery knows where to resume
 - Drop: pleasantries, repetition, fine-grained tool output details
@@ -270,8 +269,8 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   // the lifecycle is surfaced, never the summary body. N = the number of history messages being summarized.
   callbacks?.onCompressStart?.({ messages: middle.length })
   const startedAt = performance.now()
-  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（`SUMMARIZE_PROMPT` 除 §6.1「摘要指令的改法」
-  // 那两处外文本零改，焦点块只追加在指令末条；无 focus ⇒ 请求体逐字节同修前——compress-form.test.mjs 零回归）。
+  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（`SUMMARIZE_PROMPT` 文本零改，
+  // 焦点块只追加在指令末条；无 focus ⇒ 请求体逐字节同修前——compress-form.test.mjs 零回归）。
   const messages = buildCompressMessages(flat, split.tailStart, extras?.systemPrompt, SUMMARIZE_PROMPT)
   if (extras.focus) {
     const last = messages.at(-1)

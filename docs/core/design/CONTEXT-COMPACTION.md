@@ -970,45 +970,21 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要
 
 摘要是「对话历史怎么拼回来」，不是「工作状态怎么找回来」。后者本节单列：压缩之后模型必须还知道**有哪些活在飞**，以及**去哪儿读它们**。
 
-现行 `SUMMARIZE_PROMPT` 把保真度分给在飞项：判「已完成才压、在飞必列」的两句逐字见下（规范措辞，改一个字就是改本节）。多话题并发时那些活没完成，按已完成压成一行就会漏掉它们——那正是这两句要挡的。
+`SUMMARIZE_PROMPT` 的保真度分工只管正文深度：已完成项压成一行、详情预算留给未解问题与当前任务（§6 的那条既有要求，本节不动）。它不管工作状态的找回——指针不走摘要，见下。
 
-`KEEP_HEAD = 0` 建在同一条前提上（§4），原文一条不留；于是摘要漏掉一条在飞话题，机读线上没有任何残留。`KEEP_HEAD = 0` 不动：原文保留会把注意力锚在陈旧工作上，而本节要补的是**指针**，不是把旧任务正文拉回注意力。摘要把旧话题压成一行这件事也不动——动的是它凭什么压。
+`KEEP_HEAD = 0` 建在同一条前提上（§4），原文一条不留；于是摘要漏掉一条在飞话题时，机读线上没有任何残留——回注块是这条残留的唯一来源。`KEEP_HEAD = 0` 不动：原文保留会把注意力锚在陈旧工作上，而本节要补的是**指针**，不是把旧任务正文拉回注意力。
 
-两条载体各担一半，缺一条就漏一半：
+工作状态的找回只有一条载体：**机制回注**。压缩动作本身把一条工作状态块写进 `agent._inject` 的 `work-state` 那一格，不落机读线，不依赖模型自觉——摘要是模型写的，写漏了就是漏了；块是机制写的，只要压缩发生就一定有。
 
-- **摘要自带指针**：`SUMMARIZE_PROMPT` 增加一条硬要求——列出在飞批档路径、在途台账行号、各自未决项；同时把现行那句「大概率已完成」的前提改掉（两处逐字见下）。它随摘要正文走，模型与人读面都读得到，不占额外消息。
-- **机制回注**：压缩动作本身把一条工作状态指针消息写进 `agent._inject` 的 `work-state` 那一格，不落机读线，不依赖模型自觉。摘要是模型写的，写漏了就是漏了；回注是机制写的，只要压缩发生就一定有。
+摘要不承担这条，也不该承担：它的篇幅给正文（§6 的 ~1K 目标）。「列出每个碰过的批档路径与台账行号、各自一条未决项」是一条清单义务，它把「压多深」这条取舍换成「数得全不全」——摘要作者于是去清点、去复述机制本就能从盘上现读的事实，而一条已被推翻的裁定也会以「指针」的名义留下来。
 
-**摘要指令的改法**（两处，逐字写死在下面——这两段是 `SUMMARIZE_PROMPT` 的规范措辞，改一个字就是改本节，不是实现细节）：
+所以摘要的保真度分工只管正文深度（§6），指针一律走机制；摘要里「旧请求大概率已完成」这个前提也不必加在飞例外——压掉一条在飞话题的正文不会让这项工作消失，块照样把它指出来。
 
-① 判「是否已完成」的那一句（现行句，逐字）：
+块只给指针与既定边界（`§1` 已定决定的头两条摘录）；未决项的正文留在批档与台账里，按路径读——需求 §4 的同一句，块不替它复述。
 
-```text
-- The user's most recent request defines the current task — anchor on it. Earlier requests may already be completed and then need only the one-line recap; do NOT preserve their prose at full fidelity. A request still in flight is the exception: its detail belongs to the WORK STILL IN FLIGHT list, not to the recap
-```
+**压缩注记的尾句**：压缩后模型读到的第一段机制文字是 `COMPACTION_PREFIX`（`thincoder-core/context-echo.mjs`）——它与摘要正文一起拼成注记，写进 `agent._inject` 的 `note` 格，装配时落在对话之后（§1.1「注记的位置」）。
 
-② 紧跟其后新增一条：
-
-```text
-- WORK STILL IN FLIGHT: list it as pointers, not prose — for every batch record and ledger row this conversation actually touched, the batch record's project-root-relative path / the row's `#<row>` plus its title, and one line each on what is left undecided or undone. List only what you have actually seen in this log: you cannot scan a directory, so never invent a path or a row number — a made-up pointer is worse than a missing one. Anything listed here is NOT completed, whatever its recap says
-```
-
-**两句并存后的裁法**（摘要作者照此判，不留到实现时再定）：
-
-- **可压成一行**：该话题已做完且有验证读数，或批档 §1 状态行已收口，或台账行已核销 ∥ 已废弃。
-- **不许压成一行**：批档 §1 状态行非「已收口」，或台账行处四个未结态（待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销）。这类话题必须进 WORK STILL IN FLIGHT 清单并带继续点；正文仍可收紧，指针不许丢。
-
-为什么改写而不是与它并存：原句断言「大概率已完成」，而它压掉的正是「这条还要不要提」。留着原句，新指令与它并列时两句各自成立，模型可以自洽地漏掉在飞话题——裁量权落在摘要作者临场。
-
-改成「可能已完成 + 在飞例外」之后，「已完成才压、在飞必列」是一条裁法，不是两句。摘要在模型侧靠遵守；机制侧由回注块兜底（下条），回注块按 §1 状态行与台账状态**现读生成**，与摘要是否遵守无关。
-
-只有回注会缺「各自未决项」——块里只放指针，未决项的正文在批档与台账行里，块把它们指出来。只有摘要会缺确定性——一条指令要求敌不过一次摘要漏写。
-
-**压缩注记的尾句**：压缩后模型读到的第一段文字是 `COMPACTION_PREFIX`（`thincoder-core/context-echo.mjs`）——它与摘要正文一起拼成注记，压在机读线最前。
-
-现行尾句已把「缺什么去哪儿找」落成两个具名面（`thincoder-core/context-echo.mjs`，逐字）：工作状态不住在 memory 里——在飞批档在 `docs/batches/`，未结台账行在用户数据目录的台账库里。指向一个没有该事实的源，模型缺信息时就去空手翻一遍。
-
-这一句的规范措辞如下（逐字即规范）：
+尾句的规范措辞如下（逐字即规范）：
 
 ```text
 Check the batch record's §1 decided rulings and the ledger's open rows for any missing work state — memory search does not hold it.
@@ -1136,7 +1112,7 @@ Continue from where you left off; read the batch record before acting on these.]
 
 需求落点：本节承载需求 §4「摘要与双线」的「压缩后模型能看到机制回注的在飞工作状态块：在途批档的路径与其既定边界（`§1` 已定决定摘录）、台账未结项及其编号。块只给路径与继续点；未决项的正文留在批档里，按路径读。该块由机制生成，不落机读线（§5），不以摘要作者是否记得为准。读失败时压缩照常完成，且该块不出现；台账库不存在按空账处理，不算读失败，也不得回注「无在飞任务」的断言。」
 
-摘要那句改写承载同节的「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」。需求 §10「验收」的「压缩后回注块出现、二次压缩只留一份、台账读失败时压缩照常且该块不出现、台账库不存在时按空账处理并照出块」指的就是回注块这组读数。
+摘要那句承载同节的「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」，落点是 `SUMMARIZE_PROMPT` 的既有各条（§6）；指针那一半由本节这条机制载体承担。需求 §10「验收」的「压缩后回注块出现、二次压缩只留一份、台账读失败时压缩照常且该块不出现、台账库不存在时按空账处理并照出块」指的就是回注块这组读数。
 
 ## 7. context 工具
 
