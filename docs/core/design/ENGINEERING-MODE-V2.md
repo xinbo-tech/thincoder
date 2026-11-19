@@ -124,14 +124,14 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 整批放行（go-ahead）不是「解锁推进」的开关，而是一次把该批的范围圈进来并记录：授权按批给一次，批内推进是默认，不因轮次类型而变，只有停止才需要理由。它的详述只在一处——`thincoder-core/prompts/persona-engineering.md` 里标题为 `## Firing-rights boundary: you prepare and remind — self-firing spends the user's attention and token.` 的那一节（标题全文，不是前缀）。
 
-**详述节必须逐条在场**：定义（一句覆盖该批每一步点火的用户指令）· 判据是范围不是语气 · 不算放行的形状（无范围的「你看着办」类指令）· 授权面（批级授权覆盖该批的批准门，评审照跑）· 失效三条件（范围变 · 用户叫停 · 批跑完）· 仍停四形 · 盘上状态行（批档 §1 的 `自动推进` 行：范围 · 自 · 用户原话）——最后一条是**记录**。
+**详述节必须逐条在场**：定义（一句覆盖该批每一步点火的用户指令）· 判据是范围不是语气 · 不算放行的形状（无范围的「你看着办」类指令）· 授权面（批级授权覆盖该批的批准门，评审照跑）· 失效三条件（范围变 · 用户叫停 · 批跑完）· 仍停的形状 · 盘上状态行（批档 §1 的 `自动推进` 行：范围 · 自 · 用户原话）——最后一条是**记录**。
 
 **两态：覆盖得住就推进，覆盖不住就等用户的话**（判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」，本档不复述其内容）：
 
 - 判据是这一步有没有被一条授权覆盖，不是要不要出示证据。**有批级授权且未失效** ⇒ 批内每一步都往前走：评审点火、修正、实施启动、收口；用户回合与消化轮（异步结果送达时自动开始的那一轮）适用同一条规则，没有哪一类轮次要多出示一道手续。
 - **没有批级授权，或授权已失效** ⇒ 按工程模式当前规则执行：评审点火与实施启动等用户的话，设计席启动词闸门照旧。这不是「要证据」，而是这一步根本没有覆盖它的授权。
 - `自动推进` 行是一条**记录**，不是前提：它说清这条授权何时、以什么范围、凭用户哪一句原话给出，让压缩后的会话读盘与读记忆得到同一个状态。该行不出场也不阻断推进；任一处把它读成「先出示这一行才往前走」，即读错。
-- 仍停四形是唯一要理由的一侧：在批级授权有效的批内，四形之一成立才停，没有它们时推进不再向用户要一次许可。
+- 仍停的形状是唯一要理由的一侧：在批级授权有效的批内，其中一条成立才停，没有它们时推进不再向用户要一次许可。
 
 其余处只引用，不重述定义：
 
@@ -156,7 +156,7 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 **Why 单源**：同一机制两处详述时，两代写法并存，读者与模型只能取最保守的那句，于是「推进是默认、停才需要理由」与「每一步都等用户点」在同一份提示词里同时读得通。
 
-**边界**：判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」，授权面的判据另在 `docs/core/requirements/ENGINEERING-MODE-V2.md` §8.2「评审与批准」与 §13.14「整批授权（FR36）」；本节只写它在提示词里的落面——定义、授权面、失效条件、停手四形照需求原义，本档不收窄也不放宽。
+**边界**：判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」，授权面的判据另在 `docs/core/requirements/ENGINEERING-MODE-V2.md` §8.2「评审与批准」与 §13.14「整批授权（FR36）」；本节只写它在提示词里的落面——定义、授权面、失效条件、停手清单照需求原义，本档不收窄也不放宽。
 
 ### 2.4 模块依赖
 
@@ -206,7 +206,7 @@ VERIFY → 实际验证声明
 - 设计评审、用户批准、凭证签发与消费。
 - 用户批准、整批授权、暂停、范围变化与用户叫停各自的行为差异——判据在需求 §12 与需求 §8.2，本档不复述其内容。
 - 整批放行的详述只在提示词里标题为 `## Firing-rights boundary: you prepare and remind — self-firing spends the user's attention and token.` 的一节；`## In-flight ask — non-blocking steer during long runs` ∥ `## Advance & stop` ∥ `## Delivery-chain closure` ∥ `## Call chain (who writes what — the only form)` 四处只剩引用与该节自己的后果——读者在这四处找不到定义句、失效三条件的第二份写出，也找不到「不算放行的形状」那条判据（它在详述节）。
-- 每一句「由谁点火 / 什么解锁实施」的绝对句在两态下都读得对：有批级授权且未失效 ⇒ 批内推进，四形之一成立才停并等用户；没有批级授权 ⇒ 评审点火与实施启动等用户的话。在册五句：`Who fires` 一句、自判「讨论已定」就点火那句、`Only an explicit sign-off after review unlocks eng-coder` 一句、`## Call chain (who writes what — the only form)` 里 `→ user approves → spawn eng-coder to implement.` 一格、`- Without a batch-wide go-ahead, review firing and implementation starts still wait for the user's word as before` 一句。
+- 每一句「由谁点火 / 什么解锁实施」的绝对句在两态下都读得对：有批级授权且未失效 ⇒ 批内推进，其中一条成立才停并等用户；没有批级授权 ⇒ 评审点火与实施启动等用户的话。在册五句：`Who fires` 一句、自判「讨论已定」就点火那句、`Only an explicit sign-off after review unlocks eng-coder` 一句、`## Call chain (who writes what — the only form)` 里 `→ user approves → spawn eng-coder to implement.` 一格、`- Without a batch-wide go-ahead, review firing and implementation starts still wait for the user's word as before` 一句。
 - `自动推进` 行在详述节里读作记录，读不成前提：它出场时读出的范围与用户原话就是该批的授权面，它不出场不阻断推进；任何一节要求「先出示这一行」才往前走，即不成立——判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」。
 - 提示词面的机检：跑 `node scripts/prompt-refs-check.mjs`，本次改动**不新增命中**（命中集与改动前逐条相同）——放行详述以同文件内的节标题指位，不写文档名与节号，正是这条检查覆盖的形状；该档既有的命中落在本机制之外，不由本设计收回。
 - 收口由交付核验触发：实施席交付并通过核验后，§6 写入、交付门、台账结算和批档冻结在同一轮完成，不等用户指令；交付未经核验通过则不收口。

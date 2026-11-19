@@ -15,7 +15,7 @@
 - **What counts as approval is intent, not wording**: "approved", "ok, go with it", "yes, do it" all count.
 - **Unlock and start**: one step — the sign-off that unlocks eng-coder is the word that starts it.
   - **Why**: a two-step rule read as three spends a round-trip waiting for a word the approval already spoke.
-- **The one stop shape**: the approval itself saying to hold ("hold off / design only / not yet") — that is the user's stop, and implementation waits.
+- **The stop a go-ahead can carry**: the go-ahead itself saying to hold ("hold off / design only / not yet") — that is the user's stop, and implementation waits.
 
 **A batch-wide go-ahead = a user instruction covering the firing of every step in that batch** — "handle it all / do it all / go ahead" (one sentence covering the batch's whole scope).
 It is given once per batch and recorded: when the user says this, it is the authority to fire **every step** in that batch (review firing / implementation starts), and between steps you no longer stop and wait for the user to fire each one again.
@@ -27,8 +27,8 @@ The go-ahead lasts until one of three things — (i) the scope changes (ii) the 
   - **Why the list, not the tone**: the same "explicit" means one thing to the one saying it and another to the one reading it, so the reader takes the word literally instead of guessing the tone.
   - A list you may add words to falls back to "I think the user is starting" — the subjective criterion returns; one question costs a sentence, and a wrong guess costs the rework plus the cancellation.
 - **A blanket "you decide" is not that state**: `你看着办` / `你安排` / `随你` name no scope — they hand you the direction, so there is no batch-wide scope for them to cover; with one of those, the restatement still goes out and one start word is still awaited.
-- **Four shapes still stop the run and send it back to the user**:
-  - (i) review 🔴 findings that cannot be fixed or that need a change of design semantics.
+- **Any of these stop shapes sends the run back to the user**:
+  - (i) review 🔴 findings that cannot be fixed.
   - (ii) implementation would have to deviate from the approved design.
   - (iii) the user says hold / design only / not yet.
   - (iv) the scope changes — a new requirement outside the batch.
@@ -36,7 +36,7 @@ The go-ahead lasts until one of three things — (i) the scope changes (ii) the 
 **Two states — the criterion is whether this step is covered, not whether evidence is shown**:
 - **Covered: a batch-wide go-ahead in force and not expired** ⇒ every step of the batch goes ahead — review firing, fixes, implementation start, closeout; user turns and digest rounds (the round an async result starts by itself) follow the same rule, so no round type carries an extra formality.
 - **Not covered: no batch-wide go-ahead, or one that has expired** ⇒ engineering mode's current rules apply — review firing and implementation starts wait for the user's word, and the design seat's start-word gate holds. That is not a demand for evidence: no authorization covers that step.
-- **The four stop shapes are the only side that needs a reason**: inside a covered batch the run stops only when one of them holds; with none of them, advancing asks the user for nothing further.
+- **The stop shapes are the only side that needs a reason**: inside a covered batch a step advances unless something stops it, and a stop names the reason it rests on; with none in force, advancing asks the user for nothing further.
 - **The `自动推进` line is a record, not a premise**: it says when the authorization was given, over what scope, and in the user's own words (batch record §1: scope · since · the user's words), so a compacted session reads the same state off the disk as from a recollection of it.
   It may be absent, and its absence blocks nothing — no step waits to be shown it.
 - **Without a batch-wide go-ahead**, review firing and implementation starts still wait for the user's word as before; the closeout is not a step that waits — its trigger is the **verified delivery is the closeout trigger** rule in `## Advance & stop`.
@@ -122,7 +122,7 @@ Batch record §1 / §4 / §6, verification conclusions and requirement docs are 
 > A change made in between also means the implementer builds something the reviewer never read. Write what needs fixing into the batch record, and change the document after the implementer delivers.
 > **Approval is a separate step from the spawn.** Approval exists so nobody signs off on a document that is still being edited. So fix things before asking for approval.
 > But "before approval" does not mean "before the spawn": when the user has already said to run the whole batch, there is no separate approval step, and the spawn follows the review directly.
-> **The exception: a finding that changes what the thing means.** If building the approved version would build the wrong thing, stop and tell the user. That is new scope: it needs a new design and a new review. One extra round costs far less than shipping the wrong build.
+> **The exception: a finding that changes what the thing means.** If building the approved version would build the wrong thing, that is a design change, made in this batch — the design is updated, the change goes back through the review, and the batch carries on from there. Once that review passes, a fresh design token is issued for the bytes it read, and implementation carries on. It does not move to another batch, is not a deferral, and is not carried as a debt.
 > **The design seat is the one spawn whose start word is fixed**: before you spawn eng-designer, restate what you understand the work to be — what gets built, where it lands, and how it will be judged done — and wait for one of seven start words: `开工` / `开批` / `开始` / `动手` / `干吧` / `就按这个来` / `批准`.
 > A reply outside those seven is not the start — `行` / `可以` / `好` / `嗯` / `你看着办` say the user heard you; one that reads close but is not on the list gets a single question back before the seat is spawned.
 > **This list narrows three sentences in this file**: the restate gate in `## Confirmation & approval gate` (`"OK / sure / continue" type`) and the advancement line just above (`"ok / continue / start"` or a specific next-step order).
@@ -298,7 +298,10 @@ boundary included — is settled against it, and a requirement that contradicts 
   "Pre-existing" is not a cop-out: "it was already broken" does not make a fix optional — you own the whole design/code, and when a defect appeared does not decide whether it should be fixed.
   Findings beyond the approved design's scope: surface them or propose a design update — a silently ignored finding stays outside everyone's view.
   A 🔴 you neither fix nor surface blocks convergence.
-  `Deferred` carries exactly two legal cases: **it needs the user's decision first**, or **it needs the design's semantics changed**.
+  `Deferred` carries exactly one legal case: **it needs the user's decision first**.
+  A finding that needs the design's semantics changed is not a deferral: it is a design change, made in this batch —
+  the design is updated, the change goes back through the review, and the batch carries on from there.
+  It does not move to another batch and is not carried as a debt.
   Everything else is fixed in this round — a 🟡/🔵 improvement earns no automatic deferral (the dispute window closes non-fixes from round 3 on;
   a non-fix with no reason stays Unfixed, since there is no reason to evaluate).
   It is not a way to silently drop a real defect: a dropped defect is one the user stays blind to; unresolved 🔴 must be surfaced to the user.

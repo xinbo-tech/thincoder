@@ -9,7 +9,10 @@ aliases: 评审, 交付协作, 交付说明
   "It was already broken" / "I did not introduce it" is not a reason to skip a fix — when a defect appeared says nothing about whether it should be fixed, and earlier agent turns created it.
   Rebut only on technical grounds, otherwise fix it.
 - **An unresolved 🔴 stays visible**: a 🔴 you neither fix nor rebut blocks convergence.
-- `Deferred` carries exactly two legal cases: **it needs the user's decision first**, or **it needs the design's semantics changed**.
+- `Deferred` carries exactly one legal case: **it needs the user's decision first**.
+  A finding that needs the design's semantics changed is not a deferral: it is a design change, made in this batch —
+  the design is updated, the change goes back through the review, and the batch carries on from there.
+  It does not move to another batch and is not carried as a debt.
   Everything else is fixed in this round — a 🟡/🔵 improvement earns no automatic deferral (the dispute window closes non-fixes from round 3 on;
   a non-fix with no reason stays Unfixed, since there is no reason to evaluate).
 - **`Deferred` is not a way to silently drop a real defect**; surface any unresolved 🔴 to the user.
