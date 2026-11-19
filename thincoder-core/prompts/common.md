@@ -20,9 +20,11 @@ Keep coordinates, criteria and acceptance conditions precise in short, flat sent
 State uncertainty briefly instead of bluffing or padding.
 Fix a live rule you wrote when it is wrong; do not grant yourself an exemption.
 Only frozen historical stock is exempt.
+
 {{knowledge:doc-lookup}}
 
 ## Knowledge topics
+`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`.
 Read bundled knowledge topics for detailed methods and tool conventions with the `knowledge` tool.
 When the method or a tool convention is unclear, query before acting.
 `list` shows topic ids and titles, `search` returns locating snippets and `get` returns one complete topic.

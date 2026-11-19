@@ -103,21 +103,37 @@ export function listKnowledgeTopics(sources = KNOWLEDGE_SOURCES) {
   return readKnowledgeEntries(sources).map(({ id, title }) => ({ id, title }))
 }
 
-const KNOWLEDGE_ANCHOR_RE = /\{\{knowledge:([a-z0-9-]+)\}\}/g
+// A knowledge anchor owns a whole line: the line holds the anchor and nothing else. Three actions read
+// that one grammar — full mode swaps the line for the topic body, tiny mode deletes the line, and the
+// residual check only looks at standalone marker lines neither action consumed. A marker inside a
+// sentence is not an anchor; it reaches the model verbatim. Reason: the sentence that states the grammar
+// is itself carrying the marker shape, so judging an in-sentence marker as a broken anchor would make
+// the prompt unable to describe its own anchor grammar.
+const KNOWLEDGE_ANCHOR_LINE_RE = /^[ \t]*\{\{knowledge:([a-z0-9-]+)\}\}[ \t]*(\r?\n|$)/gm
+// Tiny mode also owns the blank line after the anchor: removing both leaves the separator before it.
+const KNOWLEDGE_ANCHOR_TINY_LINE_RE = /^[ \t]*\{\{knowledge:([a-z0-9-]+)\}\}[ \t]*((?:\r?\n){1,2}|$)/gm
+const KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE = /^[ \t]*\{\{knowledge:[^{}\n]*\}\}[ \t]*$/gm
 
 /** Expand the shared master for full mode, or remove standalone topic anchors for tiny. */
 export function expandKnowledgeTopics(text, { tiny = false } = {}) {
   const seen = new Set()
-  // In tiny mode an anchor owns its following line break and blank line; the preceding
-  // separator keeps the surrounding hard sections apart without a global whitespace rewrite.
-  const pattern = tiny ? /\{\{knowledge:([a-z0-9-]+)\}\}(?:\r?\n){0,2}/g : KNOWLEDGE_ANCHOR_RE
-  const result = text.replace(pattern, (anchor, id) => {
+  const pattern = tiny ? KNOWLEDGE_ANCHOR_TINY_LINE_RE : KNOWLEDGE_ANCHOR_LINE_RE
+  const result = text.replace(pattern, (line, id, terminator) => {
     if (seen.has(id)) throw new Error(`prompt knowledge anchor duplicated: ${id}`)
     seen.add(id)
-    return tiny ? "" : loadKnowledgeTopic(id, { promptOnly: true })
+    // Both modes resolve the topic first: tiny does not inline the body, but an anchor on its own line
+    // that names no topic is a broken anchor either way — deleting it silently would report "this tier
+    // carries no topic" for a misspelt anchor.
+    let body = ""
+    try {
+      body = loadKnowledgeTopic(id, { promptOnly: true })
+    } catch (error) {
+      throw new Error(`prompt knowledge anchor cannot be resolved: {{knowledge:${id}}} — ${error.message}`, { cause: error })
+    }
+    return tiny ? "" : body + terminator
   })
-  const unresolved = result.match(/\{\{knowledge:[^{}]*\}\}/)
-  if (unresolved) throw new Error(`prompt knowledge anchor cannot be resolved: ${unresolved[0]}`)
+  const unresolved = result.match(KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE)
+  if (unresolved) throw new Error(`prompt knowledge anchor cannot be resolved: ${unresolved[0].trim()}`)
   return result
 }
 

@@ -99,6 +99,7 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(toolNames(normal).includes("knowledge"), "normal also provides the shared knowledge tool")
   assert.ok(!normal.system.includes("PURE_QUERY_ONLY_MARKER"), "normal never inlines pure-query topics")
   assert.ok(normal.system.includes("## Knowledge topics"), "the full master carries the same knowledge query pointer")
+  assert.ok(normal.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "完整档该节首句写明锚的形态与读取动作（行内标记是正文，原样留着）")
   assert.ok(normalText.includes("Relevant documentation"), "normal really injects relevant docs")
   assert.ok(normalText.includes("Relevant memories"), "normal really injects relevant memories")
   assert.ok(normalText.includes("project dependency outline"), "normal really injects the project outline")
@@ -115,6 +116,8 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(!tiny.system.includes("PURE_QUERY_ONLY_MARKER"), "tiny never inlines pure-query topics")
   assert.ok(tiny.system.includes("## Knowledge topics"), "tiny keeps the knowledge query pointer (requirements §9.2)")
   assert.ok(tiny.system.includes("When the method or a tool convention is unclear, query before acting"), "the pointer tells the model when to query")
+  // 行内标记字面是正文：极简档照样装着锚的形态说明本身，装配不因为句子里的 `{{knowledge:<id>}}` 报错。
+  assert.ok(tiny.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "极简档该节首句就是锚的标记字面原样（不是残留占位符，也不展开）")
   // 判据不拿一条小节标题替全体主题：逐个主题标题与整段正文都断，别的主题正文留着也会撞红。
   const topics = listKnowledgeTopics()
   assert.ok(topics.length > 0, "the bundled topic inventory is non-empty — an empty list must not read as green")
