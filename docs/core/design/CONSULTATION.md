@@ -1,12 +1,14 @@
 # 会诊（CONSULTATION）· 设计
 
 > 需求 = `docs/core/requirements/CONSULTATION.md`。
-> 最近先例：`AGENT-LOOP-ASYNC-POOL.md` 的 pending/digest 与 `AGENT-LOOP-SUBAGENT.md` 的 role 工具面。对齐 = 只读子代理、全 settle 一次报告。
+> 相邻设计档：`AGENT-LOOP-ASYNC-POOL.md` 的 pending/digest 与 `AGENT-LOOP-SUBAGENT.md` 的 role 工具面。对齐 = 只读子代理、全 settle 一次报告。
 > 勘察证据：已读 consult_start/stop、main_history、会话状态与消费。相关 = 当前自动 digest。
 
 ## 1. 发起
 
 consult_start 从 agent.consultModels 过滤 models 子集，创建 _consultSessions 条目并启动独立 controller 的顾问。
+
+注册条件只有一条：池非空。会诊工具挂在主链（depth-0）段，工程模式与普通模式读同一份池、同一个工具面，模式不参与过滤（需求 = `docs/core/requirements/CONSULTATION.md` §2「行为」）。子代理段不挂会诊工具——会诊由父发起，子代理没有这个面。
 
 返回 {id,models}。每个 child 通过 resolveChildProvider 装配，effort 越出模型枚举时按当前规则丢弃。
 

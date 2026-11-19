@@ -1,7 +1,7 @@
 # 上下文压缩与文本预算（CONTEXT-COMPACTION）· 设计
 
 > 需求 = `docs/core/requirements/CONTEXT-COMPACTION.md`。
-> 最近先例：`ADVISOR-GUARDS.md` 的可用窗口预算、`SESSION.md` §2 的槽写面与恢复次序、`turn-projection.mjs` 的跨轮成形（成形面在 `turn-projection.mjs`，工具过程保留族在 `turn-tool-process.mjs`，轮事实账本与任务状态组装在 `turn-task-state.mjs`）。对齐 = 同源预算、记录不丢、一个面一处实现；「同源预算」的射程不含 advisor 的评审预算，那是 §2.1 的明确排除。
+> 相邻设计档：`ADVISOR-GUARDS.md` 的可用窗口预算、`SESSION.md` §2 的槽写面与恢复次序、`turn-projection.mjs` 的跨轮成形（成形面在 `turn-projection.mjs`，工具过程保留族在 `turn-tool-process.mjs`，轮事实账本与任务状态组装在 `turn-task-state.mjs`）。对齐 = 同源预算、记录不丢、一个面一处实现；「同源预算」的射程不含 advisor 的评审预算，那是 §2.1 的明确排除。
 > 勘察证据：已读触发、切割、降级、context 工具、预算和恢复决策；轮取形两面（验证面成员 `VERIFICATION_TOOLS`、原文通道 `capText`）与槽机读线的落盘 ∥ 装回（`saveSession` ∥ `applySession`——落的是那条线本身，装回逐条原文，两向都不按 `turns` 重投影）。相关 = 当前 context 工具三动作、轮取形两面。
 > 另读：读数族（`token-window.mjs` 的 `contextUsage` ∥ `historyReading` ∥ `historyPercent` ∥ `tokenRatioOf`、`agent-tools/context.mjs` 的 `statsReport`）∥ 四个有 agent 的消费面（CLI `render-loop.mjs` 的 `ctxCacheOf`、`statsReport`、Desktop `agent-host.mjs` 的 `ev:usage`、VSC `specs.mjs` ∥ `panel-callbacks.mjs` 的 `onUsage`）∥ 真值落点（`agent/turn-loop.mjs` 的 `_ctxBasis` ∥ `usage.prompt_tokens`、`session-lifecycle.mjs` 的打开态读数）∥ 注入面（`context-push.mjs` 的 `pushReal` ∥ `pushRecord`、`compaction-work-state.mjs` 的回注块生成 `workStateBlock`）∥ 轮坐标写点与三个读者（`turn-projection.mjs` 的 `retireTurnToolProcess` ∥ `coveredTurnCount`、`turn-tool-process.mjs` 的 `retentionWindowStart`）。
 > 读面收全 = 核内 `.mjs` 全扫、三条判据各量一次（读 `agent.history` ∥ `history.length` 作水位 ∥ `history[i]` 取下标）；命中的读点收敛进 §1「读面」一节的判据；其余是注释、人读线读点与已被写入面规则覆盖的写点。
@@ -80,7 +80,7 @@ B 的写入方（判决书里「全部保留」那一批，逐处归 B）：
 | `agent/image-heal.mjs` 的图像自愈注记 ∥ `agent/timers.mjs` 的计时器提醒 | 同上 |
 | `agent/run-start.mjs` 的消化要求 ∥ `agent-tools/context.mjs` 的工具回执行 | 同上 |
 | `agent/setup.mjs` 的进程重启通告 ∥ 槽位降级警告 ∥ consult 基线缺失报错 | 同上；槽位降级警告写之前先判 `agent._pendingInject` 里是否已有同文（B 段没有固定格，同文判重就是这一族的摘旧手段，做法照 `agent/setup-reminders.mjs` 的 `if (history.some((m) => m.content === line)) return false`），有则不推——每 run 推一条同文会随 run 数累积 |
-| `agent-tools/plan.mjs` 的两处 push ∥ `agent-tools/eng.mjs` 的两处 push ∥ `agent/helpers.mjs` 的 `injectEngineeringReminder` | 模式与计划的一次性提示；工程模式翻转两向各一条——翻转是事件，下一轮看到就够，归 B 不归 `mode` 格（`env` 格每回合已带 `mode` 字段，状态不因翻转提示离开 A 而丢） |
+| `agent-tools/plan.mjs` 的两处 push ∥ `agent-tools/eng.mjs` 的两处 push ∥ `thincoder-core/agent/turn-domain-text.mjs` 的 `injectEngineeringReminder` | 模式与计划的一次性提示；工程模式翻转两向各一条——翻转是事件，下一轮看到就够，归 B 不归 `mode` 格（`env` 格每回合已带 `mode` 字段，状态不因翻转提示离开 A 而丢） |
 | 异步族十档的 `pushReal`（`agent-tools/subagent-async.mjs` ∥ `consult.mjs` ∥ `parent-channel.mjs` ∥ `bash-async.mjs` ∥ `browser-async.mjs` ∥ `ssh-session.mjs` ∥ `async-settle.mjs` ∥ `async-discard.mjs` ∥ `advisor-async.mjs` ∥ `agent/digest-account.mjs`）∥ `agent/turn-loop.mjs` 的异步投递 | 异步结果、consult 结果、子 → 父消息、未结消化要求：原文只在这一次投递里给模型看，此后靠人读线 ∥ 记录存储 ∥ 未处理的 digest 重投
 
 C 只有一族：

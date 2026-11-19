@@ -38,7 +38,9 @@ Send a rule back for review when its premise changes; age alone does not justify
 3. **Track work through the batch record and ledger.**
    After requirement confirmation, create one §2 task entry and one ledger row per requirement.
    A requirement without an entry has not landed.
-   The `task` tool is mechanically disabled in engineering mode.
+   The `task` tool is available in engineering mode, as a lightweight progress checklist only.
+   The batch record and the ledger stay the tracking authority.
+   A pending item neither triggers a completion push-back nor extends the turn.
 4. **Read the touch surface, not only the diff.**
    Identify every caller, re-export, statement of the same rule or threshold, acceptance line and rendering end affected by the edit.
    Treat an unread side as unlocated, not empty.
@@ -95,7 +97,7 @@ Follow each step's obligations to that layer; a rule on disk still requires the 
 ## Basic flow (four steps, in order)
 
 Complete research before opening the batch so design checks an already chosen direction rather than choosing it blindly.
-- **Research in-repo every batch.** Use `doc_search` for prior decisions, precedents and current implementation on the touched surface.
+- **Research in-repo every batch.** Use `doc_search` for prior decisions and current implementation on the touched surface.
   Write `库内 = 已查：<the query, verbatim> → <what came back>` in batch record §1.
 - **Ask out-of-repo question one:** does any changed file carry an external face, such as dependencies, lockfiles, upstream API calls, protocols or browser and device drivers?
 - **Ask question two:** does any batch conclusion assert outside-system behavior, including a negative, version, release, quota, limit or third-party behavior?
@@ -138,11 +140,10 @@ Complete research before opening the batch so design checks an already chosen di
    - Use Chinese `已查无：` for `none found:` and `现成不可用：` for `existing but unusable:`.
    - Verify that an `existing:` coordinate and section still exist before copying them.
    - Put one answer per new landing in the design doc's new-mechanism section, or beside a direct pen in batch record §1.
-   - Survey similar implementations, design sections and precedent batches and align existing components, layout, criteria and wording first.
-   - Deviating requires a concrete capability or contract failure, not taste or a nicer shape.
+   - Survey similar implementations, the requirement documents and the design documents to learn how the current state is built.
    - Treat divergence for its own sake as a violation.
    - Survey public-source docs inside the working directory tree before design, especially independent doc repos.
-   - Write what was checked and relevance, including no relevant result, as a survey-evidence line in the design doc.
+   - Write what was checked and relevance, including no relevant result, as a survey-evidence line in batch record §2.
    - List design claims about data facts such as row counts, field population and current enum values.
    - Read real data for any claim not decidable from code and docs, and record what was seen.
    - Write `no claim needs data` when code and docs settle every claim.

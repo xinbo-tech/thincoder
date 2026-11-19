@@ -1,7 +1,7 @@
 /**
  * setup-reminders.mjs — 端侧提醒面残件（2026-09-29 parity-b1 · 批档 §2.2 行 8 ∕ §2.3 件 1
  * 「输入段三项落点」）：
- *   - 核单源转口：回合域文本基座四名（消费 = `./turn-domains.mjs` 组合单点）· 贴图指引
+ *   - 核单源转口：回合域文本基座三名（消费 = `./turn-domains.mjs` 组合单点）· 贴图指引
  *     `appendImagePointer`（消费 = 端装配段「调用前对 input 串施用」adapter）。
  *   - 端独有保留：R5 重启检测闸（**extension-host 重载语义**——模块级 `restartDetectionDone`
  *     一次性闸；装配段判真时置 `agent._processRestartPending = true`，核 `prepareRun` 消费发句
@@ -15,7 +15,6 @@
  */
 export {
   AUTO_TURN_DIGEST_DOMAIN,
-  AUTO_TURN_DIGEST_DOMAIN_ENG,
   UPSTREAM_TURN_DOMAIN,
   TIMER_TURN_DOMAIN,
 } from "@thincoder/core/agent/helpers.mjs"

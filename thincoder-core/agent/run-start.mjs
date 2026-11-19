@@ -18,10 +18,8 @@ import { beginTurn, pushInject, setInject } from "../context.mjs"
 import { createTurnLedger } from "./turn-projection.mjs"
 import {
   restoreGuard, // digest D-S6 读侧单点（AGENT-LOOP-ASYNC-POOL.md §6.8；P2 机制层端差批 §2.18——键清单归核）
-  AUTO_TURN_DIGEST_DOMAIN,
-  AUTO_TURN_DIGEST_DOMAIN_ENG, // §6.15.3（F10 第三面）：工程模式 digest 基座变体（task 指针改批次档 + 台账）
+  AUTO_TURN_DIGEST_DOMAIN, // §8.6：手动档消化轮基座（域文本按批准档分版，不按模式分版）
   AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE, // §8.6：AUTO 档消化轮域文本（审批全放行——不写机检拒）
-  AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG, // §8.6 工程变体（只换整理清单第二项）
   UPSTREAM_TURN_DOMAIN, // §6.27.12.8：上行唤醒轮域文本（手动档——ask 轮不沿用 digest 域文本）
   TIMER_TURN_DOMAIN, // §6.30.3 D-TW4：timer 唤醒轮域文本（第三变体——到期 timer 自动开轮）
 } from "./helpers.mjs"
@@ -124,7 +122,7 @@ async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, tu
   if ((autoTurn || upstreamTurn) && !agent.autoApprove) {
     // §2.5-A3（P4-I）：端壳经 `opts.turnDomainText` 供「核基座 + 端 overlay」组合串（组合点 =
     // 端 `turn-domains.mjs` composeTurnDomain）；缺省（null）⇒ 核基座逐字零变（选择序不变）。
-    const domainBase = upstreamTurn ? UPSTREAM_TURN_DOMAIN : timerTurn ? TIMER_TURN_DOMAIN : (agent.config?.agent?.engineering === true ? AUTO_TURN_DIGEST_DOMAIN_ENG : AUTO_TURN_DIGEST_DOMAIN)
+    const domainBase = upstreamTurn ? UPSTREAM_TURN_DOMAIN : timerTurn ? TIMER_TURN_DOMAIN : AUTO_TURN_DIGEST_DOMAIN
     text = turnDomainText ?? domainBase
   } else if (autoTurn && agent.autoApprove) {
     // AUTO 档消化轮域文本（设计 AGENT-LOOP-ASYNC-POOL.md §8.6）：审批全程放行 ⇒ 手动档文本里那句
@@ -133,7 +131,7 @@ async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, tu
     // 无实测场景——本批不动（设计 §8.6 末句）。不取端组合串 `turnDomainText`：组合串里嵌着手动档基座。
     const { isDigestRound } = await import("./digest-account.mjs")
     if (isDigestRound({ autoTurn, upstreamTurn, timerTurn })) {
-      text = agent.config?.agent?.engineering === true ? AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE_ENG : AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE
+      text = AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE
     }
   }
   setInject(agent, "turn-domain", text)

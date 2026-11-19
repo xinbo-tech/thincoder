@@ -24,7 +24,7 @@ depth-0 的 spawn、escalate、advisor 必须显式异步。depth>0 的 spawn �
 - resume 保留需要跨续跑的验证、评审和写序状态。
 - 用户中止优先于撞帽续跑。
 - 空响应、缺失 finishReason 和异常结束不得静默当成正常完成。
-- `task` 只作普通模式的轻量进度清单。pending 项不触发完成回推，不延长模型回合，也不改变异步 pool、digest、verify 或 advisor 的完成判据。
+- `task` 只作轻量进度清单。pending 项不触发完成回推，不延长模型回合，也不改变异步 pool、digest、verify 或 advisor 的完成判据。
 
 ### 2.4 Stop 钩子
 

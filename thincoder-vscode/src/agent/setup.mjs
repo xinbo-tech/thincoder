@@ -321,7 +321,8 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   // ——核 `prepareRun`（!resume 段）发句（句文本与序位 git → OS → restarted → outline 随核零变）。
   if (detectRestoredSession({ depth, resume, autoTurn, fullHistory })) agent._processRestartPending = true
   // §2.5-A3：回合域文本 = 核基座 + 端 overlay（组合单点 = `./turn-domains.mjs`）——核推送点消费。
-  opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, agent.config?.agent?.engineering === true, opts.timerTurn === true)
+  // 模式不进这个选择（设计 `AGENT-LOOP-ASYNC-POOL.md` §8.6）：域文本按批准档分版，不按工作模式分版。
+  opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)
   // 贴图指引（§2.3 件 1「贴图指针」行——adapter：核 `runAgent` 调用前对 input 串施用；非多模态 + 带图 ⇒ 抛错）。
   if (!resume && !autoTurn && Array.isArray(opts.images) && opts.images.length > 0) {
     const userMsg = { role: "user", content: input }

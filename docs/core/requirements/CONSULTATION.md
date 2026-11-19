@@ -16,6 +16,7 @@ agent.consultModels 配置多个候选模型。consult_start 对同一问题并�
 - consult_stop 取消在飞项并丢弃该次 digest。
 - 会话跨 turn；仅当前会话全停等规则终止。
 - 意见不是业务门或已验证事实。
+- 工程模式在主链（depth 0）同样可用；只要 agent.consultModels 非空，consult_start 与 consult_stop 即注册，不因模式隐藏。
 
 ## 3. 配置与资源
 

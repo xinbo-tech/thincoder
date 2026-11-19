@@ -1,10 +1,12 @@
 /**
  * turn-domains.mjs — 端侧回合域文本组合单点（批 2026-09-19-upstream-channel-availability ·
- * 设计权威 = `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6.27.12.5 L / §6.27.12.12 ④）。
+ * 设计权威 = `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6.27.12.5 L / §6.27.12.12 ④；
+ * 两入参形状 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6）。
  *
  * 端侧域文本 = **核基座（转口逐字——端侧零自持基座副本）+ 端 overlay（端特有呈递纪律，
- * 端侧自持）**：digest 轮与 ask 唤醒轮共用本组合点——选择仅换基座（轮型 → 模式两级），
- * 端 overlay 恒在场（入参 = 轮型 / 模式旗标，不出基座串 ⇒ 调用方无从绕过 overlay——fail-closed）。
+ * 端侧自持）**：digest 轮与 ask 唤醒轮共用本组合点——选择只换基座（轮型），
+ * 端 overlay 恒在场（入参只有轮型旗标，不出基座串 ⇒ 调用方无从绕过 overlay——fail-closed）。
+ * 模式不进本选择：域文本按批准档分版，不按工作模式分版；留一个模式入参就是留一份不存在的差异。
  *
  * 组合形态 = **收尾括号内拼接**：overlay 落于基座正文之后、闭合 `]` 之前（基座以 `]` 收尾
  * ⇒ 去尾插入；为假 ⇒ 尾接退化——端述句恒在场，不静默丢弃）。否决备选：① 括号外尾部追加
@@ -12,10 +14,11 @@
  * 锚点，而基座文本内容权在核侧——核侧改字面即静默失效）。
  *
  * 核单源守护：本档零核基座文本字面（基座只经 `./setup-reminders.mjs` 的 W15 转口表取）；
- * 端 overlay 住端侧 ⇒ 端特有述句不进核。W8 契约②：核 `agent/helpers.mjs` 已在端壳静态闭包内
- * （经 setup-reminders 转口）⇒ 本档不引新核侧静态边，`node:sqlite` 仍不入端壳静态链。
+ * 端 overlay 住端侧 ⇒ 端特有述句不进核。W8 契约②：核 `agent/helpers.mjs` 与其再出口的
+ * `agent/turn-domain-text.mjs` 已在端壳静态闭包内（经 setup-reminders 转口）⇒ 本档不引新核侧
+ * 静态边，`node:sqlite` 仍不入端壳静态链。
  */
-import { AUTO_TURN_DIGEST_DOMAIN, AUTO_TURN_DIGEST_DOMAIN_ENG, UPSTREAM_TURN_DOMAIN, TIMER_TURN_DOMAIN } from "./setup-reminders.mjs"
+import { AUTO_TURN_DIGEST_DOMAIN, UPSTREAM_TURN_DOMAIN, TIMER_TURN_DOMAIN } from "./setup-reminders.mjs"
 
 /** 端 overlay（端特有呈递纪律——逐字搬迁自端侧既有变体的端特有部分：advisor / consult /
  *  escalate 三族呈递规则；零新撰 / 零改写；源 as-of = 原 `thincoder-vscode/src/agent.mjs`
@@ -23,15 +26,16 @@ import { AUTO_TURN_DIGEST_DOMAIN, AUTO_TURN_DIGEST_DOMAIN_ENG, UPSTREAM_TURN_DOM
 export const VSC_TURN_OVERLAY =
   "(async advisor review reports: present the findings and suggested fixes verbatim — do not apply them; consultation reports: present each reply verbatim with your per-reply adoption judgment as text — do not apply anything; escalate reports: summarize the merged post-op work — further changes need a user message)"
 
-/** 端侧域文本组合（唯一组合点）：三级选择——轮型（`upstreamTurn` 真 ⇒ 唤醒轮基座；`timerTurn` 真 ⇒
- *  timer 轮基座〔§6.30.3 D-TW4〕）→ 模式（`engineering` 真 ⇒ digest 轮取工程变体 `AUTO_TURN_DIGEST_DOMAIN_ENG`；
- *  变体只挂 digest 基座——唤醒轮 / timer 轮与模式无关）；端 overlay 各轮各模式恒在场（差异项 = 0——§6.15.3 单源）。
- *  默认两旗标 `false` ⇒ 既有调用与断言逐字零回归；`upstreamTurn` 优先不回归（ask 轮更紧——与核选择序同源）。 */
-export function composeTurnDomain(upstreamTurn, engineering = false, timerTurn = false) {
+/** 端侧域文本组合（唯一组合点）：基座按轮型选一篇——`upstreamTurn` 真 ⇒ 唤醒轮基座；
+ *  `timerTurn` 真 ⇒ timer 轮基座〔§6.30.3 D-TW4〕；否则 digest 基座。`upstreamTurn` 优先不回归
+ *  （ask 轮是「有人在等回复」，比 timer 轮更紧——与核选择序同源）。端 overlay 各轮恒在场。
+ *  两入参必填、由唯一调用点给出、不给缺省：缺省会静默落到 digest 基座，错处要到域文本内容
+ *  不对时才显形。 */
+export function composeTurnDomain(upstreamTurn, timerTurn) {
   const base = upstreamTurn
     ? UPSTREAM_TURN_DOMAIN
     : timerTurn
       ? TIMER_TURN_DOMAIN
-      : (engineering ? AUTO_TURN_DIGEST_DOMAIN_ENG : AUTO_TURN_DIGEST_DOMAIN)
+      : AUTO_TURN_DIGEST_DOMAIN
   return base.endsWith("]") ? `${base.slice(0, -1)} ${VSC_TURN_OVERLAY}]` : `${base} ${VSC_TURN_OVERLAY}`
 }

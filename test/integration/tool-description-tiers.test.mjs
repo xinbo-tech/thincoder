@@ -1,6 +1,7 @@
 /**
  * CLI 50-4 — 三档工具描述：极简档只发常驻面，展开面经 `knowledge get` 取回，完整档由常驻面与展开面在锚处拼成。
  * CLI 50-5 — 写门参数面：两键仍在、`required` 不变、说明只剩身份句、完整口径只在工程纪律段出现一处。
+ * CLI 50-7 — 工程模式主链工具表：task 入表、plan 不入表，会诊池非空时 consult_start/stop 入表。
  * 进入口 = 真 CLI 命令（`/tiny` ∥ `/normal` ∥ `/eng` 的命令处理函数）+ 本地脚本化 Anthropic 端点；
  * 档位由命令落槽再掀下一轮，不由测试直接写 config。无外网、无付费端点。
  * 跑法（仓根）：node --test test/integration/tool-description-tiers.test.mjs
@@ -274,4 +275,44 @@ test("CLI 50-5 写门参数面：两键仍在、说明只剩一行身份句、�
     const engineeringSchema = schemaOf(body, name)
     assert.deepEqual(normalSchema, engineeringSchema, `${name} 的 input_schema 不因档位改写`)
   }
+})
+
+test("CLI 50-7 工程模式主链工具表带 task、不带 plan，会诊池非空时带 consult_start/stop", { timeout: 120_000 }, async (t) => {
+  const root = makeProject("50-7")
+  const store = mkdtempSync(join(tmpdir(), "tool-desc-store-"))
+  _setSessionsDirForTest(store)
+  const endpoint = await fakeAnthropic()
+  t.after(async () => {
+    _resetSessionsDirForTest()
+    await endpoint.close()
+    removeTempDirBestEffort(root)
+    removeTempDirBestEffort(store)
+  })
+
+  const runAndCollect = collector(endpoint)
+  const agent = await agentOf(root, endpoint.port, { mode: "normal" })
+  agent._slot = 1
+  saveSlotData(root, 1, newSlotData(root))
+  const ctx = { agent, pushLine() {}, pushLabel() {} }
+  const namesOf = (body) => toolsOf(body).map((tool) => tool.name)
+
+  // 真 CLI 命令落槽：`/eng` 从 normal 进工程档（进入门 = 项目可解析，makeProject 已备 manifest）。
+  await handleEngCommand(ctx)
+  assert.equal(agent.config.agent.mode, "engineering", "命令把会话档位落到 engineering")
+  assert.equal(agent.config.agent.engineering, true, "工程位随档位派生为真（装配读的就是它）")
+
+  // ── 空池：主链带 task、不带 plan，会诊面两个名字都不在表内 ─────────────────────
+  const emptyPoolNames = namesOf((await runAndCollect(agent, "Which tools does this session carry?"))[0])
+  assert.ok(emptyPoolNames.includes("task"), "工程模式主链带 task（需求 TOOLS §3）")
+  assert.ok(!emptyPoolNames.includes("plan"), "工程模式主链不带 plan（需求 TOOLS §3）")
+  assert.ok(!emptyPoolNames.includes("consult_start"), "空池不注册 consult_start")
+  assert.ok(!emptyPoolNames.includes("consult_stop"), "空池不注册 consult_stop")
+
+  // ── 同一会话配上会诊池：两工具入表，task ∥ plan 两个判据不变 ───────────────────
+  agent.config.agent.consultModels = [{ provider: "fake-anthropic", model: MODEL }]
+  const poolNames = namesOf((await runAndCollect(agent, "And with a consult pool configured?"))[0])
+  assert.ok(poolNames.includes("consult_start"), "池非空时 consult_start 入表（工程模式不因模式位隐藏会诊面）")
+  assert.ok(poolNames.includes("consult_stop"), "池非空时 consult_stop 入表")
+  assert.ok(poolNames.includes("task"), "池非空不挤掉 task")
+  assert.ok(!poolNames.includes("plan"), "池非空也不带 plan")
 })

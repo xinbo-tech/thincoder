@@ -1,7 +1,7 @@
 # 后台异步池与消化（AGENT-LOOP-ASYNC-POOL）· 设计
 
 > 需求 = `docs/core/requirements/AGENT-LOOP.md`。
-> 最近先例：`AGENT-LOOP.md` 的 run/finally 骨架。对齐 = settle 单点、投递与销账分离。
+> 相邻设计档：`AGENT-LOOP.md` 的 run/finally 骨架。对齐 = settle 单点、投递与销账分离。
 > 勘察证据：已读挂起、分域池、评审实例、消化账和两时点章节。相关 = 容器、队列、唤醒与回退面。
 
 ## 1. 挂起与 digest
@@ -143,11 +143,17 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 - 手动档：工具面另有机械拒绝，文本可以直说本轮的禁止项由机制兜住。
 - AUTO 档：审批全程放行，没有机制替文本兜底。文本照旧写禁止项，但把理由写成「限的是本轮目的，不是权限」——工具全通不等于这一轮该动文件。
 
-工程档另有一版，只换整理清单的第二项：task 工具在工程档停用，追踪权威是批次记录与台账，留给真实用户回合更新；普通档那一项是用 task 工具把已完工作标完成。
+域文本按批准档分两版（手动 ∥ AUTO），不按工作模式分版。task 在工程模式同样可用（需求 = `docs/core/requirements/TOOLS.md` §3「角色与模式」），tiny / normal / engineering 三档这一轮的整理清单逐字相同，没有只换一条子的模式变体。
 
-注入点单点 = 起跑期一处，域文本以 transient 推入历史。AUTO 档只覆盖消化轮；上行唤醒轮与 timer 轮各有一版自己的文本，两枚常量同在 `thincoder-core/agent/helpers.mjs`——`UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`（timer 的到期出列语义住 §7，域文本不在那一节）。AUTO 档暂不覆盖这两轮——没有实测场景。
+注入点单点 = 起跑期一处，域文本以 transient 推入历史。AUTO 档只覆盖消化轮；上行唤醒轮与 timer 轮各有一版自己的文本。域文本一族（含 `UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`）住 `thincoder-core/agent/turn-domain-text.mjs`，由 `thincoder-core/agent/helpers.mjs` 再出口——导入面不变；timer 的到期出列语义住 §7，域文本不在那一节。AUTO 档暂不覆盖上行唤醒轮与 timer 轮——没有实测场景。
 
 端壳的呈递 overlay 经 `turnDomainText` 组合注入，该组合点目前只覆盖手动档。AUTO 档注入核基座、不取组合串：组合串里嵌着手动档基座，其中「机检拒」在 AUTO 档是假话。
+
+组合点 = `thincoder-vscode/src/agent/turn-domains.mjs` 的 `composeTurnDomain(upstreamTurn, timerTurn)`：入参只有轮型，基座按轮型选一篇，模式不进这个选择——模式既已不分版，留一个模式入参就是留一份不存在的差异。
+
+两入参必填、由唯一调用点给出，不给缺省：缺省会静默落到 digest 基座，错处要到域文本内容不对时才显形（同一口径 = 本仓 `toOpenAISchema` 的 `mode`，见 `docs/core/design/TOOLS.md` §1）。
+
+唯一调用点 = `thincoder-vscode/src/agent/setup.mjs` 在 prepareRun 之前写 `opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)`；端 overlay 拼在基座收尾 `]` 之前，各轮恒在场。
 
 ## 9. 两种投递时点
 

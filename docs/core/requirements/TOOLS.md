@@ -24,7 +24,8 @@
 ## 3. 角色与模式
 
 - depth>0 不提供 question/ssh 等需要活人窗口的工具。
-- 工程模式 task 不使用，追踪由批次与 ledger 承担。
+- 工程模式在主链（depth 0）暴露 task，只作轻量进度清单；追踪权威仍是批次记录与 ledger，pending 项不触发完成回推。
+- 工程模式在主链（depth 0）配置了 agent.consultModels 时暴露 consult_start 与 consult_stop；会诊保持只读与 digest 机制。
 - tester 获得只读工具与 execute/bash，可创建运行验证所需的临时夹具；不得修改实现、文档、既有测试或断言，不写批次或台账，报告列出实际写入位置。
 - execute/bash 能写文件和执行真实命令；tester 的「只跑不改」是角色纪律，不是文件系统隔离或安全沙盒。
 - 只读角色获得当前允许的 action 级查询，不看到不可执行写说明。
