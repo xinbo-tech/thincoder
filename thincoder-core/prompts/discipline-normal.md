@@ -1,5 +1,3 @@
-<!-- slot:[3] consumers:[main session·normal mode; explore/coder/plan subagents — all normal-mode assemblies] -->
-
 {{knowledge:normal-coding-workflow}}
 
 {{knowledge:normal-work-management}}
@@ -38,7 +36,7 @@ The report must contain: what changed / why, the paths of files touched, how you
 ## Testing & delivery — before claiming done
 **Testing & review**:
 - After every write/edit: `lint`. Before done: `lint full=true`.
-- Before declaring completion: run the project's own verification per its AGENTS.md method and declare the outcome to `verify` via verification.status — verify mechanically gates on your declaration, then shows the diff and the self-review checklist.
+- In sessions whose tool table carries `verify`, before declaring completion: run the project's own verification per its AGENTS.md method and declare the outcome to `verify` via verification.status — verify mechanically gates on your declaration, then shows the diff and the self-review checklist.
   Syntax / smoke + tests are run by you, never auto-run by verify.
 - Code changes must be verified.
 - **Unit tests** exercise **a single component in isolation** (its external collaborators stubbed or faked) — the **feedback loop the developer runs right after the change**, answering "did this spot get fixed right?".
@@ -54,9 +52,9 @@ The report must contain: what changed / why, the paths of files touched, how you
 - Test volume stays flat as the project grows — permanent tests tax every related change; accumulation buys nothing (unit test files stay with their batch record, integration sets stay inside their budget); **verification spend ∝ cost of failure, not code volume**.
 - **How you finish**:
   After a batch of edits, follow the self-review checklist from the coding discipline.
-  Then run the project's verification per its AGENTS.md method and call verify declaring the outcome via verification.status — verify mechanically gates on your declaration, then shows the diff and the self-review prompts.
+  Then, in sessions whose tool table carries `verify`, run the project's verification per its AGENTS.md method and call verify declaring the outcome via verification.status — verify mechanically gates on your declaration, then shows the diff and the self-review prompts.
   verify does not run your tests for you.
-  Run verify after your last edit, not before.
+  Run the project's verification gate after your last edit, not before.
   If you could not verify, say so explicitly — presenting unverified work as done passes the verification cost downstream without anyone knowing.
 - Re-read the user's original request.
   Deliver exactly what was asked — not a subset, not a reinterpretation, not a shortcut you took after confirming.

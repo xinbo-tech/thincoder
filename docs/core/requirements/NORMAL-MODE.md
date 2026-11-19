@@ -19,7 +19,7 @@ Normal 模式 = 默认（非工程模式）会话的提示词基底。装配层�
 |---|---|---|
 | **F-NM1** | 场景 → 槽位**表驱动**装配 | 装配唯一入口 `assemblePrompt(scenario)`（`thincoder-core/prompt-overlays.mjs`）；场景与槽位文件的映射以 `SCENARIO_SLOT_FILES` 一张表为唯一权威（同档） |
 | **F-NM2** | `normal` 场景构成 | `normal` = 人格 + 公共 + 纪律三档（`SCENARIO_SLOT_FILES` 的 `normal` 项）——固定序拼接（人格 → 公共 → 纪律） |
-| **F-NM3** | 子场景复用 | `explore` / `coder` / `plan` / `eng-coder` / `eng-designer` 子场景各有角色人格档 + 公共 + 对应纪律层（`SCENARIO_SLOT_FILES` 的各子场景项）——同槽位复用、变体差异归人格层 |
+| **F-NM3** | 子场景复用 | `explore` / `coder` / `plan` / `tester` / `eng-coder` / `eng-designer` 子场景各有角色人格档 + 公共 + 对应纪律层（`SCENARIO_SLOT_FILES` 的各子场景项）——同槽位复用、变体差异归人格层 |
 | **F-NM4** | 特殊模块旁路 | 会诊（consult）走自含基底，不入主装配链（表内 `consult` 为 `null`；`assemblePrompt` 未命中即直出该基底） |
 | **F-NM5** | 槽位缺失**可见降级** | 槽位档缺失 ⇒ 该槽位跳过 + 醒目警告（`slotWarning`）——**层间隔离**：不从他槽位回退 |
 | **F-NM6** | 内容**字节稳定** | 同一场景每次装配结果字节稳定（槽位内容模块级加载一次；固定序；装配期不引入时间戳类变量） |
@@ -61,7 +61,7 @@ Normal 模式 = 默认（非工程模式）会话的提示词基底。装配层�
 | F5 | **完成前验证门** | 每次 write/edit 后 `lint`；宣布完成前按项目 AGENTS.md 的方法跑验证并向 `verify` 声明结果——**verify 机械把关但不代跑**；无法验证就明说，绝不把未验证说成完成 |
 | F6 | **交付透明** | 改了什么 / 为什么 / 简化了什么 / 没做什么——逐条交代（用户看不见代码，只听得见你说的话） |
 | F7 | **自动代码评审** | 改完代码调 `advisor`（须给 paths 或 documents）；评审后按裁决表回应；🔴 不得埋；按当前收敛协议复审，不设机械轮次上限；全清后跑 `verify` |
-| F8 | **委派** | 子代理 explore / coder / plan（普通模式装配；工程模式禁用 coder 角色） |
+| F8 | **委派** | 子代理 explore / coder / plan / tester（普通模式装配；工程模式禁用 coder 角色） |
 | F9 | **跨会话记忆** | `memory` 工具（search / put / list / delete / clear / maintain）——存 bug、约定、偏好 |
 | F10 | **任务跟踪** | 每档都用 `task`（同时只有一条 in_progress）；complex 档另建**台账条目**（跨会话持久、每条需求一条——`/ledger`） |
 

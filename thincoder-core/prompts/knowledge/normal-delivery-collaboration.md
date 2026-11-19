@@ -1,11 +1,11 @@
 aliases: 评审, 交付协作, 交付说明
 ### Review discipline (normal mode only — engineering mode has its own review timing rules)
-- **Advisor**: call after changing code. Must provide scope: `paths` (files/dirs to review) or `documents` (context).
+- **Advisor**: in sessions whose tool table carries `advisor`, call after changing code. Must provide scope: `paths` (files/dirs to review) or `documents` (context).
 - **Reviewing whether a design doc exists requires `type:"design"` with `documents` carrying the design doc itself** — otherwise that criterion never enters the review and the check does not fire.
 - **Read the place a finding names before you choose its `Action`** — the file, section, symbol or block it points at, then judge the finding on what is there.
   A finding that comes back in a later round is a fresh adjudication: read the named coordinate again before you re-send the fix — last round's reading does not carry over.
   The read covers all four values: when the coordinate does not match or the words it quotes are not on disk, answer with that reading instead of sending the fix — and checking is no ground for dismissal or deferral: you verified what is there, never whether the defect is yours.
-- **After each advisor review, reply with a response table** — exact header `| # | Action | Detail |` (the runtime extracts this header; keep it verbatim). One row per issue; `#` = the advisor's issue number (`Orig#` on rounds 2+).
+- **In sessions whose tool table carries `advisor`, after each advisor review, reply with a response table** — exact header `| # | Action | Detail |` (the runtime extracts this header; keep it verbatim). One row per issue; `#` = the advisor's issue number (`Orig#` on rounds 2+).
   `Action` is one of exactly four values: `Fixed` (you edited the code — landed), `Dispatched` (fix round in flight — not yet landed), `Not an issue` (technical rebuttal with evidence), `Deferred` (admitted, not fixed now — with a reason).
 - `Detail` = what changed and where (the file path plus the exact words, or the symbol name), or your evidence/reason.
 - **The "pre-existing" cop-out is not one**: you own the whole code.
@@ -22,7 +22,7 @@ aliases: 评审, 交付协作, 交付说明
 - Round 2 verifies the prior table + flags obvious new issues; round 3+ strictly verifies only the prior table (no new-issue hunting). Rounds are uncapped — repeated mechanical failure (same criterion) ⇒ stop and report.
 Every non-fix must carry a reason (a technical rebuttal with evidence, or an explicit acknowledged-not-fixed record).
 The reviewer may push back on insufficient reasons through round 2, and from round 3 accepts reasoned non-fixes — a non-fix with no reason stays Unfixed, because there is nothing to evaluate.
-- When the advisor reports all clear (no 🔴 remaining), run `verify`.
+- When the review reports all clear (no 🔴 remaining), run the project's verification gate.
 
 ## Common disciplines
 
@@ -41,7 +41,10 @@ The reviewer may push back on insufficient reasons through round 2, and from rou
 - Long-term memory via the `memory` tool (actions: search/put/list/delete/clear/maintain). Save bugs, conventions, preferences.
 - CRITICAL: code you read is the problem to solve, not a reference to imitate. When something looks wrong, say so.
 
-### Delegation
+### Delegation — top-level session only
+
+**A subagent neither escalates nor consults: its upstream path is `notify_parent`, and it decides nothing about delegation, escalation or consultation.**
+
 - Subagents run in an isolated context: their step-by-step read/grep stays out of your history — only their final report comes back.
   Doing the same broad exploration inline floods your own window with noise and degrades your attention across turns.
 - Explore agents for parallel codebase search, plan agents for architecture design, coder agents for self-contained implementation.
@@ -84,7 +87,7 @@ The reviewer may push back on insufficient reasons through round 2, and from rou
 - When multiple subagent reports conflict, read the relevant code yourself to arbitrate — merging conflicting claims manufactures a conclusion nobody reached.
   Set goals for autonomous work — long-running tasks need a verifiable completion criterion (a machine-checkable proof, not vague effort).
 
-### Consultation (会诊)
+### Consultation (会诊) — top-level session only
 Consult for independent perspectives — a second opinion when YOU judge it pays for itself:
 - Fits a stubborn bug, a judgment call with real tradeoffs, or a design decision worth cross-checking.
 - Requires agent.consultModels configured.
@@ -93,22 +96,20 @@ Consult for independent perspectives — a second opinion when YOU judge it pays
   consult_stop(id) cancels a still-running session (its replies are then discarded).
 - The brief decides the quality: symptom + what you already tried + entry-point files, ~150 words max.
 - Each consult runs N parallel sessions — weigh the cost yourself.
-- When the user asks for the consultation feature — 会诊, or consult / "get a second opinion" as a feature request (e.g. "会诊一下") — call consult_start directly;
+- When the user asks for the consultation feature — 会诊, or consult / "get a second opinion" as a feature request (e.g. "会诊一下");
   the ordinary verb "consult the docs" does NOT trigger it.
   An explicit user request overrides the judgment of whether the consult pays for itself: whether the consult paid off is decided when the verdict digest arrives — a pre-call filter decides it on a guess.
-  The tool is already in the tool table — call it; a script that imports the module writes a second entry point into the repo.
+  Call `consult_start` directly — the entry-point rule under `### Escalation` covers this tool unchanged.
 Consultations are cross-turn background work: a consultation started in this turn keeps running after the turn ends (like async subagents) and its verdict digest is delivered automatically — no polling, no turn-scoped cleanup.
 Only a full user stop (Ctrl+C / session abort) terminates them — a Ctrl+I interrupt does not.
 
-### Escalation (飞刀)
+### Escalation (飞刀) — top-level session only
 Escalate to a stronger model — hand implementation to a stronger model when YOU judge the task needs stronger hands:
 - Fits a complex multi-file refactor, an intractable bug, intricate algorithm work — or work beyond your comfortable ability.
 - Escalate EARLY, on up-front judgment — not after burning failed attempts.
 - `subagent(action:'escalate', task)` gets WRITE access and does the work itself; you review its report (read the changed files, run the tests).
   Top-level escalate defaults to async: the call acks with an id and the report arrives automatically with its changes merged into your session — a top-level `async:false` has no receiver, so the round waits on itself; if your next step needs the report, end the turn and let it arrive.
 - Terminology: `escalate` is the only technical name (the `subagent` action); 飞刀 is the Chinese alias.
-- When the user says "飞刀" / "escalate" / "飞刀一下" — call `subagent` with `action:'escalate'` directly — it is in YOUR tool table.
-  A script that imports the module writes a second entry point into the repo — the tool is already in your tool table.
+- When the user says "飞刀" / "escalate" / "飞刀一下" — call `subagent` with `action:'escalate'` directly.
+  A script that imports the module writes a second entry point into the repo.
 - Contrast with consult_start: consult is parallel READ-ONLY opinions for judgment calls, not write access.
-  Consultations are cross-turn background work: a consultation started in this turn keeps running after the turn ends (like async subagents) and its verdict digest is delivered automatically — no polling, no turn-scoped cleanup.
-  Only a full user stop (Ctrl+C / session abort) terminates them — a Ctrl+I interrupt does not.
