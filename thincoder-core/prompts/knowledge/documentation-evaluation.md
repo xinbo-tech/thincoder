@@ -37,7 +37,7 @@ aliases: 文档, 文档体系, 文档评审, 文档标准
     Only batch records cite state docs; requirement and design docs must not cite batch records or their unit-test files, including history lines.
     Do not make a criterion depend on a batch section or batch-owned test file.
     A change-trail line names what changed and its section or symbol, not the carrying batch.
-    Fix existing citation violations whenever you touch the document; their age gives no exemption.
+    Fix the citation violations this change creates or re-points; a violation elsewhere waits for that document's own round.
 12. Resolve inconsistent statements about one mechanism explicitly.
     Choose one authoritative location, reference it elsewhere and report the tension on discovery.
 

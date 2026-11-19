@@ -2,7 +2,7 @@
 
 > 板块：工程模式 / 文档体系自持——项目归属、仓内文档、批次与台账写权。
 > 需求层 = `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.4（文档体系各仓自持）。
-> 最近先例：`docs/core/design/LEDGER.md` 的项目根与 SQLite 存储、`docs/core/design/BATCH-RECORD.md` 的批次载体。对齐 = 同一项目根、同一批次指针和同一写权边界；偏离 = 本档只负责仓内归属与写权，不展开状态机或批次段契约。
+> 相邻设计档：`docs/core/design/LEDGER.md` 的项目根与 SQLite 存储、`docs/core/design/BATCH-RECORD.md` 的批次载体。对齐 = 同一项目根、同一批次指针和同一写权边界；偏离 = 本档只负责仓内归属与写权，不展开状态机或批次段契约。
 > 勘察证据：已读当前 LEDGER、DOC-SYSTEM、BATCH-RECORD 及 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.4。相关 = 工作树外 SQLite、项目根推导、各仓自持和主 agent 写权；未使用外部公共源。
 
 ## 1. 定位
@@ -41,13 +41,13 @@
 - 每个项目在自己的仓内维护需求、设计、批次和本地台账入口；本仓需求不得交由另一仓文档代管。
 - 本仓缺少当前工作需要的文档层时，在本仓补建并登记归属；另一仓已有同主题文档不构成省略理由。
 - 一个交付目标只开属于本仓的批次档。跨仓工作按仓拆批，各自记录受影响文件、验收和结算。
-- 文档读取不受仓界限制；写入仍归目标项目及其批次规则。读取权限不构成写权。
+- 文档读取的域与缺失源的处置归 `docs/core/design/CROSS-REPO-WRITE.md` §1「做法与理由」；写入仍归目标项目及其批次规则，读取权限不构成写权。
 
 ## 4. 写权与批次绑定
 
 本地台账的记录、状态推进、结算和物理写入只由主 agent 执行。子代理获得 `query` / `count` 只读面，新发现通过报告交回主代理，不直接写账。
 
-开批时，批次档头记录真实台账行号，行的 `task_book` 指回该档。接手、新建、补挂、收口、重开和取代使用同一批次绑定链，具体写序与补偿归 `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.20。
+开批时，批次档头记录真实台账行号，行的 `task_book` 指回该档。接手、新建、补挂、收口、重开和取代使用同一批次绑定链，具体写序与补偿归 `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.19。
 
 工程模式的适用写操作必须携带该项目的一条在途行。`project` 只声明归属，不改变命令执行目录；`writableRepos` 只按跨仓写门扩展目标范围，不转移条目或批次的归属。
 

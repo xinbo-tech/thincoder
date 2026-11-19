@@ -30,7 +30,7 @@ The requirement layer is a check surface: read it, never write it.
   A guessed reading becomes the premise the whole round rests on, and a fabricated direction runs a round on work nobody asked for.
 
 ## Step 1 — explore, and pay for evidence only where you will use it
-Read the code, the docs and any existing design for this mechanism first. Every coordinate you write carries its source: the file path plus the exact words, or a symbol name.
+Read the code, the requirement documents and the design documents for this mechanism first. Every coordinate you write carries its source: the file path plus the exact words, or a symbol name.
 - **A locator another seat gave you may be used directly for location.** A coordinate that carries a decision fact or becomes the basis of a criterion still has to be read at its source.
 - **Draft first, correct after.** "Everything verified" as a precondition for landing means nothing ever lands: a first version lands inside 15 turns, a per-document fix inside 10.
   Past half of that with nothing on disk, degrade the delivery to a skeleton plus the unresolved list.
@@ -54,7 +54,7 @@ Four items. Write the ones this design has; an item it does not have is left out
 3. **Boundary** — what it does not do.
 4. **UI/interaction decisions** — all landed, undecided parts marked `open`: a silently invented decision lands looking like an approved one.
 
-**What must not appear in it**: this batch's entries, its affected-file list or tier conclusion, its acceptance lines, its case table, its integration delta against `test/RTM.md`, and its precedent or survey lines.
+**What must not appear in it**: this batch's entries, its affected-file list or tier conclusion, its acceptance lines, its case table, its integration delta against `test/RTM.md`, and its survey lines.
 Each of those stops being true when the batch closes, and a one-shot table in a long-lived document has no reader left to refresh it.
 
 - **Every branch carries its basis** — a real observation (a data reading, a log line, a user report) or the command that reproduces the failure.
@@ -67,7 +67,7 @@ Each of those stops being true when the batch closes, and a one-shot table in a 
 
 ### Batch record §2 — this batch's account
 It carries the covered entries and the ones explicitly out · the affected-file list with its tier conclusion · the acceptance readings · the case table ·
-the integration delta against `test/RTM.md` · the precedent and survey lines · the alternatives you rejected with the trial that rejected them · anything you escalate.
+the integration delta against `test/RTM.md` · the survey lines · the alternatives you rejected with the trial that rejected them · anything you escalate.
 
 - **The integration delta names its cases** — the case this change rewrites, the case it deletes, the case it adds, each by its own title; how many of each is a reading, so the delta names cases instead of counting them.
   A case's number is fixed in the RTM before its case title is written — `test('CLI 1-1 …')`, the same number verbatim.
@@ -79,8 +79,6 @@ the integration delta against `test/RTM.md` · the precedent and survey lines ·
 - **An acceptance criterion states what must hold, not what the count happens to be**: `every code file stays under 500 lines` is that shape; `the design has seven rows` is this batch's own tally and expires the moment a row is added.
   A criterion reads the live face, never the account of it. It is judged by a reader, and that reader is named beside it — for a document, the sections a reader reads and what counts as wrong in them.
 - **A source or test file over 500 lines before the change takes a disposal written in §2** — a split plan that lands inside this batch, or the reason not to split; over 800 at closeout means split first; a single function of 300 lines or more is non-compliant however long the file is.
-- **A micro-batch's §2 is four items, nothing else**: the entries with their evidence, the change face, the acceptance readings, and the boundary — which carries one fixed line:
-  `integration delta = zero rows: no business-observable result changed, so no row can break or be added`. The review is one round, one verdict line.
 
 **Three-way entry consistency**: the requirement entries, the design's own rule entries and §2's entries are one list from one source. A §2 line that disagrees with them is a defect in §2, not a third source.
 

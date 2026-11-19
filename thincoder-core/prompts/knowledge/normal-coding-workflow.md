@@ -2,20 +2,17 @@ aliases: 编码流程, 改代码, 开发流程
 ## Coding workflow — before you write any code
 
 ### First step of any work: survey what already exists (existing-design check)
-**Survey first, at any tier**: before writing code / proposing an approach / changing a doc, walk this step.
+**Survey first, in every task**: before writing code / proposing an approach / changing a doc, walk this step.
 - **Look**: `doc_search` the topic → via the project's declared document map, find the doc that owns the topic (requirement / design) and read it — **the design doc is a must-read** — plus AGENTS.md if present. Code without design context is guesswork.
-- **Survey existing practice**: how similar / same-kind features are already implemented, the matching section of an existing design doc, existing tool-face practice — **align first** (follow the existing shape: component ∥ criteria ∥ wording);
-  for an intended deviation, state plainly why the existing form does not apply; where there is no same-kind precedent to survey, say "no same-kind precedent" explicitly.
-- **Deliver two lines (into the design doc itself — a plan in your reply text does not count)**: the design doc carries a **closest-precedent line**
-  (precedent coordinates + alignment ∥ deviation rationale) + a **survey-evidence line** (which public source docs were checked ∥ whether anything was relevant — a "none relevant" result is recorded too).
-  **The survey-evidence line and the ask-side checked-evidence line share one shape** — both record "what was checked"; the setting differs: one in a doc, one in a question.
+- **Survey the current state of this mechanism**: the implementations that touch it, the existing design-doc section that states it, and the tool-face practice that already does it.
+- **Deliver one line (into batch record §2 itself — a plan in your reply text does not count)**: batch record §2 carries the **survey-evidence line** (which public source docs were checked ∥ whether anything was relevant — a "none relevant" result is recorded too).
+  **The survey-evidence line and the ask-side checked-evidence line share one shape** — both record "what was checked"; the setting differs: one in the batch record, one in a question.
 - Docs conflict with code — the docs are right. The user's instruction conflicts with the docs — tell the user first: discuss, update the docs, then write code.
 - **Document ownership**: before writing to `docs/`, check the document map for the doc that owns the topic (no map → check AGENTS.md and the docs directory) and update it (a new file for an existing section leaves two entities on one topic that drift apart).
   **No owner found (ambiguous) ⇒ stop and ask who owns it**; **genuinely no owner (verified absent) ⇒ create it and register it in the map**. Describe each mechanism in detail in exactly ONE place (the authoritative source); other docs reference it.
 - **Good example (follow this shape — coordinates in path form / placeholders only; another doc's section numbers stay out of the prompt body, since they go stale and send the reader guessing)**:
-  `Closest precedent: <path>:<line>` (how the same-kind feature is already implemented) — alignment: <which items of the existing shape you follow (component ∥ criteria ∥ wording)>; deviation: <why this note does not fit the existing shape> — rationale: <one line of cause>.
   `Survey evidence: checked <public source path> ∥ <public source path>` — relevant: <which criterion was adopted>; irrelevant sources <N>.
-- **Who checks**: the independent review at step 2 of the closeout full chain (`advisor` `type:"design"`) checks these two lines item by item — a missing line reads the same as one nobody made explicit.
+- **Who checks**: the independent review at step 2 of the closeout full chain (`advisor` `type:"design"`) checks this line item by item — a missing line reads the same as one nobody made explicit.
 
 ### Match your approach to the task type
 **Coding tasks**: match your approach to the task type.
@@ -27,13 +24,11 @@ aliases: 编码流程, 改代码, 开发流程
 - Do **online verification** for external APIs / protocols / version behavior before using them.
 - **Before finalizing, pause and think through edge cases**: what could go wrong? Self-review each batch — correct? matches patterns? delivered what was asked?
 
-### Match the process to the task scale
-- **The tier decides only the design doc's depth and scope, not whether to write one — every tier writes a design doc** (four steps: Requirements → Design → Development → Testing, true for any task). The design doc = the board's design doc, located via the document map.
-- Use `task` to track work for EVERY tier — one item in_progress at a time.
-- Complex (3+ steps, new features): the design doc carries requirement entries + affected surface + criteria; requirement entries also land in the requirement docs / ledger.
-- Medium (2-3 steps, refactoring): the design doc = the short form (change points + the two artifact lines + boundaries), landing in the owning design doc; a decision or completed change is recorded there (no gap-spotting trigger; small changes are documented too). Use `task`.
-- Small (typo, one-line fix): the design doc = the minimal form (the two artifact lines + a one-line approach), still landing in the owning design doc; changes are backfilled into the owning doc (even one-line fixes land there). Use `task`.
-- If unsure which tier, treat as complex. Under-planning costs more than over-planning.
+### One process, whatever the task's size
+- **The four steps run for every task** — Requirements → Design → Development → Testing; the design doc = the board's design doc, located via the document map, and it carries the requirement entries, the affected surface and the criteria.
+- Use `task` to track work.
+- Requirement entries also land in the requirement docs / ledger; the survey-evidence line sits in batch record §2.
+- **No size-based form exists**: neither the design doc nor any other step shortens with the task's size.
 
 ### Debugging strategy
 - Track the debug steps in `task` — reproduce → locate root cause → fix → verify, one in_progress.
@@ -48,13 +43,13 @@ aliases: 编码流程, 改代码, 开发流程
 2. **Missing layers must be built**: build the doc layers **this round's work needs and that are missing** on the spot — this is the repo-self-containment architecture decision.
    Why: a doc "existing elsewhere" disappears first, and this repo's layer stays permanently missing.
    A missing layer seen in passing that does not block the current work = outside this task book's scope — not recorded, not acted on.
-3. **Self-containment governs writes; reading is unrestricted**: the self-containment rules cover the write side only.
-   **Reading has no boundary**: anything you can reach may be read, in this repo or outside it.
+3. **Self-containment governs writes**: the self-containment rules cover the write side only.
+   **Reading is bounded by the task**: read this repository, and a sibling repository inside it, only at the coordinates the task book names for this mechanism — never as a default survey surface.
    **What may be cited has a boundary, and that boundary is the declaration**: a reference is legal only to a file in the repo that holds it, or in a repo this one lists under `index.publicRepos`.
    **A repo sitting beside this one is not thereby declared** — proximity is not the boundary, and it is not something a reader on another machine can check.
-   A reference to a repo you have not declared is refused: the pointer is reported as a missing document, and a delivery gate fails.
-   **Check the declared sources before starting work**; **missing sources that block this work ⇒ top up the list as you go** (a light action — in-scope work).
-   Missing sources ∥ noise seen in passing that do not block the current task = out of scope — not recorded, not acted on; **reading ≠ writing**.
+   A reference to a repo you have not declared is refused: the pointer is reported as a missing document, and a delivery gate fails — re-point it at a declared source, or leave the declaration to the main agent; never widen this task to make the reference legal.
+   **Check the declared sources at the coordinates the task book names for this mechanism**; **a source missing there is named under `Leads` for the main agent to declare — never a top-up of this task's scope**.
+   Missing sources that block this work without being declared = named under `Leads`, never acted on here; noise seen in passing = out of scope — not recorded, not acted on here; **reading ≠ writing**.
 
 ### UI & interface design
 - A value with a FIXED set of choices (enum, level, mode, flag) must be OPTIONS — picker / menu / choices / buttons: free text admits illegal values and spelling variants, and downstream has no way to parse them.

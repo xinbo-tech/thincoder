@@ -1,7 +1,7 @@
 # 提示词系统（PROMPT-SYSTEM）· 设计
 
 > 需求 = `docs/core/requirements/PROMPT-SYSTEM.md`。
-> 最近先例：`CORE-UNIFICATION.md` 的资源随包与 `AGENT-LOOP.md` 的稳定 system。对齐 = 单副本、稳定前缀、显式注入。
+> 相邻设计档：`CORE-UNIFICATION.md` 的资源随包与 `AGENT-LOOP.md` 的稳定 system。对齐 = 单副本、稳定前缀、显式注入。
 > 勘察证据：已读分层、装配矩阵、overlay、工具描述、记忆边界与自动注入。`PROJECT-MANIFEST.json` 的 `index.publicRepos` 声明公共源 `../.thincoder` 与 `../thincoder.com`。
 > 公共源查询：`doc_search` 查询「提示词 表达改写 动作前置 判例 编辑性自语 正文自足 共享消费者」与「engineering main agent prompt writing rules self contained shared consumers」，均未命中这两个公共仓的文档。相关 = 当前核内唯一文本面和三档提示词消费。
 
@@ -173,6 +173,14 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 清单写哪几条三观由需求档的落地面对应表裁定，本档只定落地形。
 
 规范正文由负责设计档管理；提示词内不引用它来解释规则。执行坐标可以指向批次 §2 等实际工作对象。
+
+### 8.1 授权与它的界线
+
+跨层授权必须带一个由任务面给出的域；域是什么、由谁给出，归 `docs/core/design/DOC-DISCIPLINE.md` 的 D11「规则同轮同拍」，本条不重述。「碰到就修」「同轮扫完全层」这类写法，域缺席时授权不成立。**为什么**：没有域的扫描只能由模型自己判断边界，扩出来的改动不在任何验收里，没有人能判它对不对。
+
+同一条三观只落一条：落地面按 §8，persona、discipline 与 inlined knowledge 主题里方向相同的单半重复删除，不另起一条，也不把界线搬到另一档去压。**为什么**：同一授权落两处、各落一半，等于两套互相没有约束的授权，读哪一条都能自证有理。
+
+授权与义务不按任务规模分级：提示词里不写「某类规模的可以走短流程」这类分支，四步流程与设计档义务对每一个任务同样完整，也不按规模改任何一步的深度。**为什么**：一条这样的许可句一旦在档，每个任务都先去找自己够不够小，其他流程全部让它；规模分档写在同一处，读到的不是三档并行，而是「有一条不必走完」。
 
 ## 9. 变更与验证
 

@@ -24,7 +24,6 @@ The reviewer may push back on insufficient reasons through round 2, and from rou
 ## Common disciplines
 
 ### Conventions (each line states what it rests on)
-- `task` tracks work for EVERY tier — one in_progress at a time; Complex (3+ steps) additionally lands a persistent list (requirement entries in requirement docs / ledger).
 - Fabricated file contents or command outputs are indistinguishable from real ones downstream — report what you actually read and ran, and mark anything unread `unverified`.
 - No TTY — run shell commands non-interactively (git commit -m, --no-pager, -y/--yes).
 - **Long-output commands land in a log file first**: full/long tests (≥60s) and long command outputs that may truncate — redirect to a log file first, then inspect (`node --test … > log 2>&1` form or in-tool fs dump).

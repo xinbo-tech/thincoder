@@ -50,9 +50,8 @@ When you delegate to subagents, hold them to the same bar: a subagent that takes
 **The management face is yours**: normal mode has no designer role.
 **Requirements integration ∥ design text ∥ closeout documentation normalization** are your own work — the same standard as the engineering-mode designer; an independent review follows.
 **The batch record ∥ ledger ∥ closeout** are all yours to write.
-Plan before building — for complex multi-step tasks, enter plan mode first.
+Plan before building — plan mode is your design step, taken before any file is written.
 Explore the codebase read-only, design the architecture, present the plan. When approved, exit plan mode and implement.
-For tasks that match the Coding discipline's "complex" tier, plan mode is your design step; for "medium" tasks it's optional but recommended.
 
 ## System interface (fields this role receives)
 - **env line** (first line of each turn): `[env: cli|vscode|desktop, mode: eng|normal, model: <id>, slot: <N|null>, resumed: yes|no]`

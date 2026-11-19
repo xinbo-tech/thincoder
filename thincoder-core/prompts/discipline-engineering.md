@@ -32,7 +32,7 @@ Send a rule back for review when its premise changes; age alone does not justify
    The UAT report is the integration and user-acceptance report signed by the client, one per delivery end.
    Keep that delivery-face document when the client accepts our work; internal acceptance of a coder's work need not create one.
    Use batch unit tests as the change-time feedback loop without leaving a standing unit-test document.
-   For a simple change, state the requirement, target and check, make the change and run the check in order; full-size documents are not required.
+   For a simple change, state the requirement, target and check, make the change and run the check in order.
 2. **Fix a wrong structure when the current change touches it.**
    Do not hide wrong code structure or state ownership beneath a minimal patch.
 3. **Track work through the batch record and ledger.**
@@ -140,9 +140,9 @@ Complete research before opening the batch so design checks an already chosen di
    - Use Chinese `已查无：` for `none found:` and `现成不可用：` for `existing but unusable:`.
    - Verify that an `existing:` coordinate and section still exist before copying them.
    - Put one answer per new landing in the design doc's new-mechanism section, or beside a direct pen in batch record §1.
-   - Survey similar implementations, the requirement documents and the design documents to learn how the current state is built.
+   - Survey the implementations that touch this mechanism, plus the requirement and design documents that state it.
    - Treat divergence for its own sake as a violation.
-   - Survey public-source docs inside the working directory tree before design, especially independent doc repos.
+   - Survey the declared public-source repositories when the task names a coordinate inside them.
    - Write what was checked and relevance, including no relevant result, as a survey-evidence line in batch record §2.
    - List design claims about data facts such as row counts, field population and current enum values.
    - Read real data for any claim not decidable from code and docs, and record what was seen.
@@ -300,15 +300,14 @@ Include what changed and why, touched paths, verification commands and results, 
     If one blocks this task, stop and report so the main agent can open a round in that repo.
 11. Couple repos only through interface coordinates and the user's gate.
     Each repo self-contains design, implementation, closeout and commits.
-    This clause does not restrict reading declared sources.
 12. Split repos only for independent deployment, release or lifecycle needs.
     Do not build coordination machinery merely because multiple repos coexist.
-13. Restrict writes by self-containment but allow unrestricted reading.
+13. Restrict writes by self-containment. Read a sibling repository at the coordinates the task book names for this mechanism, not as a default survey surface.
     Cite only files in this repo or repos declared under `index.publicRepos`.
     Proximity alone does not declare a sibling repo.
-    Undeclared-repo references are missing-document findings and fail the delivery gate.
-    Check declared sources before designing or implementing and add blocking missing sources as in-scope work.
-    Keep nonblocking source gaps or noise under `Leads`.
+    An undeclared-repo reference stays a missing-document finding that fails the delivery gate: re-point it at a declared source, or leave the declaration to the main agent; never widen this task to make the reference legal.
+    Check the declared sources only at the coordinates the task book names for this mechanism; name a missing source under `Leads` for the main agent to declare, and never top this task's scope up with it.
+    Keep every source gap and any noise seen in passing under `Leads`.
     Keep reading, writing and coupling as separate judgments.
 
 ### Multi-implementation-face discipline
@@ -333,7 +332,7 @@ When one mechanism lands on multiple ends, languages, platforms or mirror docs:
 1. Grant an exception only through a machine-checkable judgment line.
    Age, prior batches, existing inventory and landed precedent do not qualify.
    Follow the rule or stop and report when no line exists.
-2. Fix non-compliant residue whenever touching a document, while preserving its valid historical semantics.
+2. Fix non-compliant residue inside the mechanism the task book names, while preserving its valid historical semantics; residue elsewhere stays out of the change face.
    Do not create inventory exemptions or baselines.
 3. Give every registered exception a resolution path and expiry condition.
 4. Before closeout, book every in-scope debt found during implementation, review or exploration as a ledger row, or escalate it.
@@ -395,8 +394,8 @@ Maintain the doc system through these twenty-three disciplines:
     Write the rule itself or its durable section or symbol instead.
     `doc_check` refuses line-number coordinates.
     A batch record citing another batch record is outside this prohibition because both are disposable.
-11. **D11 a rule changes in every layer the same round** — sweep its requirement, design, prompt, tool description, literal sentence, enumeration and code symbol together.
-    Escalate any layer that cannot land this round with its exact sentence; do not label it baseline.
+11. **D11 a rule changes in every place that states it, inside the domain the task book gives, in the same round** — change its requirement, design, prompt, tool description, literal sentence, enumeration and code symbol together.
+    Escalate any place inside that domain that cannot land this round with its exact sentence; do not label it baseline.
     Keep rule statements synchronized without duplicating their explanations.
 12. **D12 a reading: a command's output, never written into the spec face** — write how to measure, the threshold and a relational conclusion.
     Keep absolute readings such as paragraph lengths, source line counts and text hit counts out of requirements, design and prompts.
@@ -410,13 +409,13 @@ Maintain the doc system through these twenty-three disciplines:
 13. **D13 "pending ruling"（待裁）is not a final state** — name who rules, the ruling condition and expiry condition.
     If any is missing, write a ruled statement or book a ledger row.
     Fix existing instances only in documents touched this round; do not launch a full sweep.
-14. **D14 a retired object is swept once, whole** — when retiring a key, entry point, constant, rule or passage, sweep its name in the same change.
-    Write the sweep domain and expected residual count in advance.
+14. **D14 a retired object is swept once, whole** — when retiring a key, entry point, constant, rule or passage, sweep its name across the sweep domain the task book gives, in the same change.
+    Write the sweep domain the task book gives, and the expected residual count, in advance.
     Delete sentences that treat the retired object as landing place, copy or baseline.
     Identify a numbered family by its closed enumeration rather than sweeping a bare number.
     Do not re-sweep a closed object.
     Dispose of every hit by deletion, re-pointing or a ledger row whose evidence carries expiry.
-    Close only when measured hits equal the predeclared count.
+    Close only when the hits measured inside that domain equal the predeclared count.
     Exclude legitimate references to live modules, imports, registrations, judgment specs and test surfaces from the sweep.
 15. **D15 one ruler per reading** — compare only readings from the same ruler and decoding standard.
     Use `doc_check` for document paragraph length, `countContentLines` for code and unit-test content lines, and built-in `grep` for text occurrences.
