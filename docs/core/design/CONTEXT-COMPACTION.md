@@ -490,7 +490,7 @@ TINY_WINDOW_CAP = 262144
 
 advisor 不在本射程，这是明确排除而不是漏项。
 
-`advisorContextBudget(provider)`（`thincoder-core/advisor/compaction.mjs`）自算 `usableWindow(spec.context, outputReserve(provider, spec))`：它按自身模型的窗口现算评审预算，没有 workMode 这个输入维度，也不看主会话的槽。
+`advisorContextBudget(provider)`（`thincoder-core/advisor/compaction.mjs`）经 `requestBudget(provider)` 按自身模型的窗口现算评审预算，没有 workMode 这个输入维度，也不看主会话的槽。
 
 把它拉进单源，得先给它一个它没有的档位维度，代价大于收益。代价写在这里供推翻：tiny 会话里跑评审时，advisor 的评审上下文不受 262144 约束。
 
@@ -539,7 +539,7 @@ threshold = min(limit - INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS)
 
 两个 262144 不是一回事：本常量封的是**压缩线**，`TINY_WINDOW_CAP`（§2.1）封的是**窗口**。同值不同物——tiny 档把窗口压到 262144，压缩线再从那个窗口派生出更小的数；本常量不动窗口，只削压缩线。改一个不动另一个。
 
-`threshold ≤ 0` 不是可运行状态而是配置矛盾：窗口扣掉输出预留之后连注入余量都装不下，压缩线不存在。判据与处置见 §2.4。
+`threshold ≤ 0` 是配置矛盾，不是容量不足：窗口扣掉输出预留之后连注入余量都装不下，压缩线不存在。判据与处置见 §2.4。
 
 `usable` 不是预算对象的一个字段：它与 `limit` 是同一个数（`limit = window − reserve`），两个名字描述一个量就是第二个事实源。
 
@@ -579,7 +579,7 @@ tiny 档的判据随 `effectiveWindow` 走：`capWindow` 是 `effectiveWindow` �
 
 为什么不是「第二个魔数」：**它是服务端的事实，不是我们的旋钮**。三个数由 provider 文档规定，要改先改文档事实；而一个自选的固定预留（「absent 档一律留 32K」）是我们替服务端决定它生成多少，没有出处，也不随模型走。
 
-同一个函数还服务 `advisorContextBudget`（`thincoder-core/advisor/compaction.mjs`），它传自己的模型窗口，absent 档按服务端默认输出取较小者这一支在那儿一并生效。
+`advisorContextBudget`（`thincoder-core/advisor/compaction.mjs`）经 `requestBudget(provider)` 走同一派生，使用自己的模型窗口；absent 档按服务端默认输出取较小者这一支在那儿一并生效。
 
 §2.1 排出单源射程的是**有效窗口**这一维，不是预留的算式——预留只有一个算式、两个消费面。
 
@@ -596,7 +596,7 @@ tiny 档的判据随 `effectiveWindow` 走：`capWindow` 是 `effectiveWindow` �
 - absent 档按 `floor(window × (1 − COMPACT_RATIO))` 封顶 `reserve`：它修的是报错，不是「预留拿错了变量」——封顶值仍是我们的旋钮，而 absent 档实际发出的是服务端默认值。`reserve` 随窗口变化又让 §2.2 的单向派生断掉。
 - absent 档按自选固定预留：那是替服务端决定它生成多少，没有出处（见上）。
 
-`limit ≤ 0` 与 `threshold ≤ 0` 都在装载期拒绝（§2.4）。守卫面因此永远拿到一个正数 `limit`；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
+`limit ≤ 0` 与 `threshold ≤ 0` 按 §2.4 处置（响一声、夹住、放行）。守卫面因此永远拿到一个正数 `limit`；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
 
 显式 compactThreshold 优先；auto 派生只写运行时 compactThresholdResolved，不回写用户配置。
 
@@ -637,13 +637,36 @@ VSC 面不在这一族：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 四个点各算一次同一批值不构成第二个事实源：三个量都是当场读出的推导值，没有一处落盘。
 
-### 2.4 派生不成立即拒
+### 2.4 派生不成立：响一声、夹住、放行
 
-`reserve ≥ window` 时派生链没有解：没有任何输入装得下，`limit ≤ 0`、`threshold < 0`。
+`reserve ≥ window` 时派生链没有解：没有任何输入装得下，`limit ≤ 0`、`threshold < 0`。判据不因此松动，判据单点仍是 `usableWindow(context, reserve)`（`thincoder-core/window-policy.mjs`）：减法结果 ≤ 0 就是配置矛盾，报文点三个数（window ∥ reserve ∥ 差值）与三条出路（调大窗口 ∥ 调小 `maxTokens` ∥ 换掉 `maxOutput` 与窗口相等的模型配置）。
 
-这一格不静默兜底：配置不成立就在装载期抛。留到发送期才报的后果是报文说 `context_overflow`、指向会话内容，而真实原因是配置矛盾。
+处置是三件事一起做，少一件就变成静默兜底：
 
-判据单点 = `usableWindow(context, reserve)`（`thincoder-core/window-policy.mjs`）：减法结果 ≤ 0 即抛，报文点三个数（window ∥ reserve ∥ 差值）与三条出路（调大窗口 ∥ 调小 `maxTokens` ∥ 换掉 `maxOutput` 与窗口相等的模型配置）。
+- **响一声**：装载期在 `thincoder-core/agent/setup.mjs` 的判据点上记一条核日志（`ev = "budget:contradiction"`，带 window ∥ reserve ∥ 差值），并推一条 B 段提醒，正文点这三个数与三条出路。自动阈值档的状态行越线告警同时恒亮：判据是 `tokens >= threshold`（§2.5），夹住态上 `threshold = 1`，它恒成立；显式 `compactThreshold` 档仍读用户配置的压缩线，不保证恒亮，矛盾由核日志、B 段提醒与拒发报文告知。同一次 run 里同一条矛盾只响一次。
+- **夹住**：两个派生值夹成最小正值（`BUDGET_FLOOR_TOKENS` = 1，`limit` 与 `threshold` 同用这一格）；`window` ∥ `reserve` ∥ `windowSource` 照实报——夹的是派生值，不是事实。夹点单处 = `budgetOf`（`thincoder-core/window-policy.mjs` 的私有算式，两个出口共用）；`advisorContextBudget` 同走这一处，不另立第二套处置。
+- **放行**：进程继续，UI 起来，用户改配置。装载期不再因为它终止进程。
+
+**夹住不是兜底值代跑**：兜底值代跑是拿一个假装装得下的数让工作照走。夹住的两个数让每一条路都判成装不下，没有一个请求因此发得出去。
+
+矛盾预算上判 `contradiction` 的点六处（五处拒发 + 一处主动压缩回执），判据都读同一个字段，且都排在「非对话面越线」那一条之前：矛盾态上 `limit` 已被夹成 1，`fixedFloor > limit` 恒成立，先跑那一条就会报 `overhead_exceeds_limit`、讲「压不掉非对话面」，把真实原因挡在后面。
+
+| 判点 | 位置 | 处置 |
+|---|---|---|
+| 发送前守卫 | `enforceContextFit`（`thincoder-core/agent/run-stages.mjs`） | 抛 `kind: context_overflow`、`reason: "budget_contradiction"`，点三个数与三条出路，不进强压 |
+| run 装配预判 | `preflightWindowFit`（同档，run 装配后、首回合之前） | 同一个 typed error；它比 `fixedFloor > limit` 那一支先判 |
+| 四装配面净判 | `assertPromptFits`（`thincoder-core/provider/errors.mjs`） | 对话面的 prompt 在 `limit = 1` 下恒过不去；`stage` 为 `compress` ∥ `distill` ∥ `logCtx.isContinuation` 的三态在净判处早退——那三次调用不是对话面，由压缩链 ② 门先拒。判点排在估算判据之后、构造报文之前：`contradiction` 在场时抛矛盾报文（`reason: "budget_contradiction"`），不落「减少会话内容」那句出路——那是把配置矛盾说成会话内容问题 |
+| 压缩链 ② 门 | §5.1 的 `fixedFloor > limit` | 先返回，摘要请求零次 |
+| 主动压缩回执 | `runCompactionCheck` 的 no-op 注记（`thincoder-core/agent-tools/context.mjs` 的 `compactContradictionNote`） | 判据 = `budget.contradiction`，排在 `fixedFloor > limit` 之前；注记点矛盾三数、报 `reason: budget_contradiction`，不说「压不掉非对话面」 |
+| 标题生成 | `generateTitle`（`thincoder-core/generate-title.mjs`） | 返回 `null`、一条请求都不发；状态行标题按既有回退取首条真实用户消息 |
+
+标题这一格是同一句「矛盾未解前该渠道一律不发请求」的第五个落点，不是例外：它判 `requestBudget(provider).contradiction`（模型窗口出口，与策略出口同一次派生、不需 `workMode`），CLI ∥ 桌面 ∥ VSC 三端因此共用一处，调用点零改。标题生成本来非致命（原件 `catch` ⇒ 回落 `null`），这一格不新增失败路径。
+
+业务结果一件没变：配置矛盾上一个请求都发不出去，变的只是它不再杀掉进程。
+
+**为什么不再是装载期抛**：装载期的抛出发生在 UI 起来之前，用户拿到的是进程退出与一段读不清的报文，改配置的入口都进不去。矛盾要在用户能动手的地方响，不在他够不着的地方炸。
+
+夹住态在读数上的后果写明：状态行的分母是地板，百分比因此极大——读数不封顶（§2.5），这一态上它只标示「装不下」，不当作容量读数。
 
 落进这一格的是 `reserve` 不小于窗口的配置：显式把 `maxTokens` 设到窗口或窗口以上的（`maxTokens: 256000` 配 256,000 窗，`reserve = 256,000`，`usable = 0`）。
 
@@ -651,9 +674,7 @@ VSC 面不在这一族：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 它走 absent 档，`reserve = min(256000, 65536) = 65,536`，跑在 `limit` 190,464 上，不被拒。
 
-装载期的判据点 = run 装配（`thincoder-core/agent/setup.mjs`）在 provider 落定之后调一次 `usableWindow`，用户在与该模型的第一条读数之前就听到矛盾。
-
-`budgetOf` 与 `advisorContextBudget` 走同一个函数，运行期任何读数路径也拒绝同一种配置。
+判据点 = run 装配（`thincoder-core/agent/setup.mjs`）在 provider 落定之后的那一次派生：`resolveCompactThreshold` 与 `policyBudget` 各调一次，同一处判。矛盾在任一处出现即按上处置——用户进得去，改完配置下一次 run 现算即生效。
 
 `threshold ≤ 0` 同一处置，报文给 `window` ∥ `reserve` ∥ `INJECT_HEADROOM_TOKENS` 三个数。
 
@@ -928,6 +949,8 @@ usage.total > threshold && post(plan) <= threshold
 判据用实测优先的 `contextUsage`：切换前的最后一次响应给过真值，它比估算更接近服务端会看到的量。处置链跑完仍超 `limit` ⇒ 守卫照 §5 抛三实数，报文点明「切换后的模型装不下存量历史」。
 
 enforceContextFit 在发送前检查 usage.total > limit，可强压一次；仍超则 context_overflow，不发请求。
+
+预算带着 §2.4 的矛盾（`contradiction`）时，守卫先抛 `reason = "budget_contradiction"`、不进强压：压多少次都装不下，白付的摘要请求一次也不付。
 
 非对话面（五项，§2.5 的 `fixed`）压到最省仍越过 limit 时压缩无解：对话清零、压缩摘要按预留额计，压后 `total` 仍等于 §2.5 的 `fixedFloor`。这一格在强压之前判，判据 = `fixedFloor`；本节点的是它落在哪一格、报文说什么，不再写第二遍算式。
 
@@ -1236,7 +1259,7 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 也验证：压缩后的在途段边界重定、工具段双端截断后尾部结论仍在、保留窗在最小受支持窗口下仍完整落在保护尾里、固定开销单独越线的 typed error。
 
-验证常态：absent 档预留取服务端默认输出（未封顶的窗口段上两条线间距恒为注入余量）、派生链单调（窗口增大时 `limit` 与 `threshold` 都不减小）、压缩线在封顶处饱和（窗口再大也不超过 `RETAIN_CAP_TOKENS`，`limit` 仍随窗口增长）、派生不成立在装载期报错并点三个数。
+验证常态：absent 档预留取服务端默认输出（未封顶的窗口段上两条线间距恒为注入余量）、派生链单调（窗口增大时 `limit` 与 `threshold` 都不减小）、压缩线在封顶处饱和（窗口再大也不超过 `RETAIN_CAP_TOKENS`，`limit` 仍随窗口增长）、派生不成立时装载期不退出（响一声 ∥ 夹住 ∥ 放行），且矛盾预算上发送前守卫一律拒发、报文点三个数与三条出路。
 
 也验证：尾预算按减法链随窗口与固定开销移动、结构编辑后基线重定且下一次响应即自纠、压缩链先 prune 再重测（prune 够则不发摘要请求）、摘要失败一次即降级丢弃并报出丢弃条数。
 

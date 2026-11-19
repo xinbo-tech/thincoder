@@ -15,7 +15,8 @@
  * 派生链（§2.2）：`window` 是唯一输入。`reserve` 与窗口无关；`limit = window − reserve`；`threshold =
  * min(limit − INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS)`。三个量对窗口的斜率分别是 0 ∥ 1 ∥ 1，封顶段上
  * `threshold` 的斜率转 0 ⇒ 窗口增大时两线都不减小（恒定不算减小）。
- * 算式里没有比例项，也没有静默兜底：派生不成立就在装载期抛（§2.4）。
+ * 算式里没有比例项，也没有静默兜底：派生不成立时按 §2.4 响一声、夹住、放行——判据照旧抛，接住它的是
+ * `budgetOf`（返回带 `contradiction` 的预算，两个派生值夹到 `BUDGET_FLOOR_TOKENS`）。
  *
  * 依赖面 = `model-specs.mjs`（`providerSpec` ∥ `providerSpecResolution`）+ `config-migrate.mjs`
  * （`WORK_MODES`）——**零 import 环**（本档不 import `config.mjs`，只被它转口）。
@@ -40,6 +41,11 @@ export const INJECT_HEADROOM_TOKENS = 50000
  *  它封的是**压缩线**：`TINY_WINDOW_CAP`（同值 262144）封的是**窗口**——同值不同物，改一个不动另一个。
  *  只夹 `threshold`，不夹 `limit`：`limit` 是物理线（窗口减预留），把它压到之下会在真实越窗之前就报错。 */
 export const RETAIN_CAP_TOKENS = 262144
+
+/** 派生值的地板（`CONTEXT-COMPACTION.md` §2.4）：派生不成立时 `limit` 与 `threshold` 同夹到这一格。
+ *  夹住不是兜底值代跑——地板让每一条路都当场判成装不下（`estPrompt > 1` 近乎恒真），没有一个请求因此发得出去。
+ *  取 1 不取 `INJECT_HEADROOM_TOKENS + 1`：小请求会过我们的守卫、被服务端 400，白付一次往返与自愈。 */
+export const BUDGET_FLOOR_TOKENS = 1
 
 /** 模式入参的准入判据（§2.3 缺参即拒）：无默认值。合法值域单源 = `WORK_MODES`（不在此重列字面）。 */
 function assertWorkMode(workMode, fnName) {
@@ -102,15 +108,21 @@ export function outputReserve(provider, spec) {
   return Math.min(maxOutput, defaultOutput)
 }
 
+/** 派生链的减法一格（§2.2 的 `limit`）：`usableWindow` 判它与 `budgetOf` 报差值读同一个量——
+ *  两处各写一次减法，矛盾态上就会报出两个差数。 */
+function usableDelta(context, reserve) {
+  return (context ?? 0) - reserve
+}
+
 /**
  * Usable input window = window − output reservation (§2.2 的 `limit`)。判据单点（§2.4）：
  * `reserve ≥ window` 时派生链没有解——没有任何输入装得下，`limit ≤ 0`、`threshold < 0`。
- * 这一格不静默兜底：配置不成立就在装载期抛，报文点三个数（window ∥ reserve ∥ 差值）与三条出路。
- * 留到发送期才报的后果是报文说 `context_overflow`、指向会话内容，而真实原因是配置矛盾。
+ * 这一格不静默兜底：判据照旧抛，报文点三个数（window ∥ reserve ∥ 差值）与三条出路；接住它的是 `budgetOf`
+ * （按 §2.4 响一声、夹住、放行），装载期因此不再终止进程。
  */
 export function usableWindow(context, reserve) {
   const ctx = context ?? 0
-  const usable = ctx - reserve
+  const usable = usableDelta(ctx, reserve)
   if (usable <= 0) {
     throw new Error(
       `usableWindow: the output reservation ${reserve} leaves no input window — window ${ctx} − reserve ${reserve} = ${usable}. ` +
@@ -136,8 +148,37 @@ export function usableWindow(context, reserve) {
  *  - threshold: min(limit − INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS) — the compaction trigger line.
  *    The cap clamps the LINE only, never `limit`: the guard line must stay below the physical one, or a
  *    request that fits would be refused before it ever overflows.
- * 派生不成立（reserve ≥ window、threshold ≤ 0）都在这里抛（§2.4）：守卫面因此永远拿到一个正数 `limit`。
+ * 派生不成立（reserve ≥ window、threshold ≤ 0）都在这里接住（§2.4）：判据的语音仍是 `deriveLines` 的两处抛，
+ * 本函数把它们折成 `contradiction`（带 window ∥ reserve ∥ 差值 ∥ 压缩线原值），并把 `limit` ∥ `threshold` 夹到
+ * `BUDGET_FLOOR_TOKENS`——守卫面因此永远拿到一个正数 `limit`，而矛盾预算上每一条路都判装不下。
  */
+
+/** 派生链的三行（§2.2）：`limit` 与压缩线。两处无解都在这里抛——判据的语音不变，接住它们的是 `budgetOf`
+ *  （§2.4）。抛出的错误带 `contradiction`：同一次算出的四个数，报文只从它取数，不另算一遍。 */
+function deriveLines(window, reserve) {
+  let limit
+  try {
+    limit = usableWindow(window, reserve)
+  } catch (err) {
+    // 无解格一（reserve ≥ window）：差值 = 同一次减法；压缩线 = 这一格上会算出的那个值。
+    const usable = usableDelta(window, reserve)
+    err.contradiction = { window, reserve, usable, threshold: Math.min(usable - INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS) }
+    throw err
+  }
+  // 封顶只夹压缩线（§2.2）：RETAIN_CAP_TOKENS 是正数 ⇒ 下面的非正判据只可能出自第一个臂。
+  const threshold = Math.min(limit - INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS)
+  if (threshold <= 0) {
+    const err = new Error(
+      `budgetOf: the compaction line does not exist — window ${window} − reserve ${reserve} = ${limit} input tokens, ` +
+      `but the injected context needs ${INJECT_HEADROOM_TOKENS} of headroom above the line. ` +
+      `The window fits the output reservation and not the injection: raise the window or lower provider.maxTokens.`,
+    )
+    err.contradiction = { window, reserve, usable: limit, threshold }
+    throw err
+  }
+  return { limit, threshold }
+}
+
 function budgetOf(provider, spec, window, windowSource) {
   const explicitRaw = Number(provider?.maxTokens)
   const explicit = Number.isFinite(explicitRaw) && explicitRaw > 0 ? explicitRaw : undefined
@@ -145,17 +186,17 @@ function budgetOf(provider, spec, window, windowSource) {
   const maxTokens = explicit ?? (anthropicAlwaysSends ? spec?.maxOutput ?? 0 : undefined)
   const maxTokensSource = explicit != null ? "explicit" : anthropicAlwaysSends ? "spec" : "absent"
   const reserve = outputReserve(provider, spec)
-  const limit = usableWindow(window, reserve)
-  // 封顶只夹压缩线（§2.2）：RETAIN_CAP_TOKENS 是正数 ⇒ 下面的非正判据只可能出自第一个臂。
-  const threshold = Math.min(limit - INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS)
-  if (threshold <= 0) {
-    throw new Error(
-      `budgetOf: the compaction line does not exist — window ${window} − reserve ${reserve} = ${limit} input tokens, ` +
-      `but the injected context needs ${INJECT_HEADROOM_TOKENS} of headroom above the line. ` +
-      `The window fits the output reservation and not the injection: raise the window or lower provider.maxTokens.`,
-    )
+  let lines
+  let contradiction = null
+  try {
+    lines = deriveLines(window, reserve)
+  } catch (err) {
+    if (!err?.contradiction) throw err // 只接派生不成立；别的错误照旧上传
+    contradiction = err.contradiction
+    lines = { limit: BUDGET_FLOOR_TOKENS, threshold: BUDGET_FLOOR_TOKENS }
   }
-  return { window, windowSource, maxTokens, maxTokensSource, reserve, limit, threshold }
+  const budget = { window, windowSource, maxTokens, maxTokensSource, reserve, limit: lines.limit, threshold: lines.threshold, contradiction }
+  return budget
 }
 
 /** Request budget — the MODEL-window exit (§2.2). Single source for the actually-sent max_tokens

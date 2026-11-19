@@ -118,3 +118,12 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 57-2 | 同一夹具、同一条压缩过的槽，重开后读状态行的 `context X%` 段（读数面与 `CLI 16` 同一个） | 状态行读数 = `contextReading`（整量、实测优先；分母 `limit`、告警线取本回合 `threshold`），且随装回的那条线算；打开态读数仍是仅 history 的估算，两者不再相等；槽里 `turns` 多一条不在线上的轮记录，读数不变；读数低于同一槽按未压缩全史算出的高度 | — | `test/integration/session-machine-line-restore.test.mjs` |
 | 57-3 | VSC 端打开一个迁移前槽（只有人读线 `history` 两条真实消息，**没有** `contextHistory` 这一项），走面板自己的 `activeLines` 取线、再用 `saveLines` 保存一次 | 保存不抛；落盘的 `contextHistory` 是外层轮数组（每个元素带 `messages` 数组），原两条消息逐条还在、同序同内容 | 红侧读数 = 把 `activeLines` 的回退支改回扁平形（`history.map(stripTruncatedToolArgs)` 直接交出），该例抛 `contextHistory element 0 is not a turn` | `test/integration/session-machine-line-restore.test.mjs` |
 
+## CLI 58. 配置矛盾的模型：进程照常起、首条发送给出可读的配置拒绝
+
+> 目的：provider 的 `maxTokens` 不小于模型窗口时（现场形 = 未登记模型名落在回落规格 262,144 上 + 显式 `maxTokens: 262144`），派生链无解。改前装载期抛，用户进不去 UI、也改不到配置；改后进程起得来，日志与拒发报文都点名 window ∥ reserve ∥ 差值。
+> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「双线与安全点」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §2.4「派生不成立：响一声、夹住、放行」∥ `docs/core/design/MODEL-SPECS.md` §3「匹配」；交互组件 = 装载期派生（`thincoder-core/window-policy.mjs` 的 `budgetOf`）⟷ run 装配预判 ∥ 发送前守卫（`thincoder-core/agent/run-stages.mjs` 的 `preflightWindowFit` ∥ `enforceContextFit`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）；进入口 = CLI 里配一个 `maxTokens` 不小于窗口的渠道（现场形：未登记模型名 + `maxTokens: 262144`，回落窗同为 262,144），起会话读 UI，再发一句话读拒绝报文；两档（行序）= 58-1 正常 · 58-2 错误（矛盾）。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 58-1 | 同一夹具但 `maxTokens: 131072`（低于回落窗，仍是一份常见输出预留），起会话发一句话 | 请求真的到了端点并拿到答复；核日志零行 `budget:contradiction`；状态行读到的压缩线 = 262,144 − 131,072 − 50,000 = 81,072（两线分离，读数由 `ctxCacheOf` 一处带出） | 红侧读数 = 把回落窗改回 128,000：同一份预留算出负的输入窗口，本例发不出请求 | `test/integration/budget-contradiction-startup.test.mjs` |
+| 58-2 | 未登记模型名 + `maxTokens: 262144`（不小于回落窗），起会话发一句话 | 进程起得来（装配跑完、run 标识 +1；改前这里就抛）；核日志一行 `budget:contradiction`，带 window 262144 ∥ reserve 262144 ∥ 差值 0；首条发送被拒：`kind = context_overflow`、`reason = budget_contradiction`，报文含三个数、不出现「reduce the conversation / compact / prune」，且零出网 | 报文落成 `overhead_exceeds_limit`（先判固定开销）即本例红 | `test/integration/budget-contradiction-startup.test.mjs` |

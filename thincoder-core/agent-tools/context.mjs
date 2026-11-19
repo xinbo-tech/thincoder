@@ -7,7 +7,7 @@
  */
 import { contextUsage, estimateTokens, collectStaleToolOutputs, contextReading, overheadSegments, tokenRatioOf, PRUNE_MIN_TOKENS } from "../token-window.mjs"
 // 预算面 = **有效窗口**（`CONTEXT-COMPACTION.md` §2.2：stats ∥ 守卫 ∥ 压缩同一个预算对象）
-import { policyBudget, resolveWorkMode } from "../config.mjs"
+import { policyBudget, resolveWorkMode, INJECT_HEADROOM_TOKENS } from "../config.mjs"
 import { pruneStaleToolOutputs } from "../context.mjs"
 import { flattenHistory, flatIndexOf, pushInject } from "../context.mjs"
 // 保留窗起点（#2431）：stats 的 prunable 读数与 prune 本体同一个合格集——两处传同一值，不自成第二套（§1.2）。
@@ -41,6 +41,21 @@ export function compactOverheadNote(usage, limit, window) {
     ` Segments ~: ${listed} — largest is ${largest} (${largestTokens}).` +
     ` Compaction cannot help (that face stays after the history is summarized): lower max_tokens,` +
     ` switch to a larger-window model, or trim ${largest}.]`
+}
+
+/** 压缩 no-op 注记——配置矛盾（`CONTEXT-COMPACTION.md` §2.4）：与守卫抛出的 typed error **同一个原因**，
+ *  回执带 `reason: budget_contradiction` 与矛盾三数，并把方向指到配置上（不指向会话内容——那个方向是错的）。
+ *  `contradiction` = 预算对象上的 `{ window, reserve, usable, threshold }`（`window-policy.mjs` 的 `budgetOf` 夹点时算出的那四个数）。
+ */
+export function compactContradictionNote(contradiction) {
+  const c = contradiction ?? {}
+  const numbers = (c.usable ?? 0) <= 0
+    ? `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
+    : `window ${c.window} · reserve ${c.reserve} · injection headroom ${INJECT_HEADROOM_TOKENS}`
+  return `${CONTEXT_NOTE_PREFIX} did nothing right now: this channel's configuration has no solution — ${numbers} —` +
+    ` reason: budget_contradiction. Compaction cannot help: no request can be sent until the configuration changes` +
+    ` (raise the window via providers[].modelContext / a larger-context model, lower provider.maxTokens,` +
+    ` or use a model whose maxOutput is smaller than its window). The context is unchanged.]`
 }
 
 /** 压缩失败注记（§6.16.2 回执面②——模型面告知缺口）。§5.1 之后**没有「第 N 次 / 共 3 次」**：摘要在失败当次

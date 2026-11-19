@@ -40,6 +40,7 @@ const DISPLAY_SPECS = [
   ["qwen3.7-plus", 1_000_000, 131_072],
   ["qwen3.8-flash", 1_000_000, 131_072, true],
   ["qwen3.8-max", 1_000_000, 131_072, true],
+  ["qwen4-max", 1_000_000, 393_216],
   ["qwen3.8-omni-flash", 1_000_000, 131_072, true],
   ["qwen3.8-27b", 262_144, 131_072, true],
   ["qwen3.6-flash", 1_000_000, 65_536, true],

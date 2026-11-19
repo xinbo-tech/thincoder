@@ -45,7 +45,7 @@ check("preflight.1：枚举面六项对齐腿（① 全合法 / ② provider 缺
   const r1 = enumerationPreflight({ entries: [entryOf({ label: "no-provider", provider: "nope" })], providers })
   assert.equal(r1.blockers.length, 1)
   assert.match(r1.blockers[0], /模型 no-provider：provider「nope」不在用户 config/)
-  // ③ spec 未命中（项②）⇒ 阻断（真 spec 表：未在册名 ⇒ 兜底 128K / 32K——尺寸静默低估面）
+  // ③ spec 未命中（项②）⇒ 阻断（真 spec 表：未在册名 ⇒ 兜底 256K / 32K——尺寸静默低估面）
   const r2 = enumerationPreflight({ entries: [entryOf({ label: "unknown", model: "no-such-model-x" })], providers })
   assert.equal(r2.blockers.length, 1)
   assert.match(r2.blockers[0], /模型 unknown：spec 未命中「no-such-model-x」/)

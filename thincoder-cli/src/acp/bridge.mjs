@@ -199,7 +199,7 @@ export function buildAcpCallbacks({ sessionId, agent, notify, request, log = () 
     },
     // §2.1（ACP-PROTOCOL-COMPLIANCE）：`UsageUpdate.required = ["used","size"]`——
     // used = 本轮 prompt + completion（量级近似「当前在上下文中的 token」）；size = 模型上下文
-    // 窗口（`providerSpec` 单源——含 providers[].context 覆写；未知模型 128_000 兜底）。
+    // 窗口（`providerSpec` 单源——含 providers[].context 覆写；未知模型 262_144 兜底）。
     // agent 为活引用：切模型后 size 随动（不得构造期固化）。
     onUsage: (usage) => update("usage_update", {
       used: (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0),

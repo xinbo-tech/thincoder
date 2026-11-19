@@ -242,7 +242,7 @@ export function createModelPicker(ctx) {
     pushLine(
       matched
         ? `Model: ${item.provider}:${item.model} — spec found (ctx ${formatContextK(spec.context)} / out ${formatContextK(spec.maxOutput)})`
-        : `Model: ${item.provider}:${item.model} — spec not found in MODEL_SPECS — default 128K ctx / 32K out; set context in /config to override`,
+        : `Model: ${item.provider}:${item.model} — spec not found in MODEL_SPECS — default 256K ctx / 32K out; set context in /config to override`,
       matched ? C.tool : C.error,
     )
     if (!agent.provider.apiKey) {

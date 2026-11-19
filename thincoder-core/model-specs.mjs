@@ -118,6 +118,13 @@ const MODEL_SPECS = [
   ["qwen3.7-plus",      { context: 1_000_000, maxOutput: 131_072, thinking: true, partialMode: true,  thinkApi: "effort", tempRange: [0, 2] }],
   ["qwen3.8-flash",     { context: 1_000_000, maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tempRange: [0, 2] }],
   ["qwen3.8-max",       { context: 1_000_000, maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["xhigh", "medium", "low"], tempRange: [0, 2] }],
+  // qwen4-max（2026-11-19 批）——行注即标级（`MODEL-SPECS.md` §1「逐字段记录当前一手来源或实测证据；不能从名字猜能力」）：
+  // context 1_000_000 = **官方口径**（`https://help.aliyun.com/zh/model-studio/qwen4-max-preview` 原文「Context length,
+  // 1M tokens」）；maxOutput 393_216 = **官方口径**（同页原文「Maximum output, 393,216 tokens, shared by thinking and
+  // the final answer」）；thinking = 同句（thinking 与最终答案共享输出上限 ⇒ 该模型走 thinking）。
+  // partialMode ∥ multimodal ∥ thinkApi ∥ reasoningEffortEnum ∥ tempRange = **未探**（不声明——不拿邻行猜值）；
+  // thinkApi 不声明 ⇒ 无 off 路径，UI 不给假 off（`MODEL-SPECS.md` §4）。
+  ["qwen4-max",         { context: 1_000_000, maxOutput: 393_216, thinking: true }],
   // qwen3.8-omni-flash / qwen3.8-27b — parent 80-token probe (batch §1.8-①): reasoning_content
   // present, reasoning_tokens 49, `effort:"none"` removes it ⇒ thinking MEASURED; enum / maxOutput
   // / image intake measured the same way. omni-flash: context = doc/web statement (1M class, not
@@ -130,7 +137,7 @@ const MODEL_SPECS = [
   // undeclared (cross-turn echo unverified — R-4).
   ["qwen3.8-27b",       { context: 262_144,   maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tempRange: [0, 2] }],
   // No generic "qwen" fallback row: unlisted qwen names deliberately resolve to DEFAULT_SPEC
-  // (128K / 32K, no vision) — per-name disposition in docs/core/design/MODEL-SPECS.md §2.4.
+  // (256K / 32K, no vision) — per-name disposition in docs/core/design/MODEL-SPECS.md §3.
   // Do not re-add a blanket prefix row (silent inheritance is how missing rows stayed invisible).
 
   // qwen3.6 系五行（批 2026-09-20-qwen36-family-rows · 五名同形，取证叙述落此一处全量）：
@@ -246,7 +253,10 @@ const MODEL_SPECS = [
   // 生效值同值）；行键 = 裸名（渠道名录形 stepfun/step-3.7-flash——命名空间剥离同命中）。
   ["step-3.7-flash",    { context: 262_144, maxOutput: 32_000 }],
 ]
-const DEFAULT_SPEC = { context: 128_000, maxOutput: 32_000 }
+// 回落规格（`MODEL-SPECS.md` §3）：窗口 262_144 / 输出 32_000。窗口取 256K 不取 128K 的理由不对称——
+// 常见输出预留 131,072 落在 128K 窗上算出负的输入窗口（128,000 − 131,072 < 0），回落因此连一条请求都发不出；
+// 256K 让同一份预留仍留出输入窗口。
+const DEFAULT_SPEC = { context: 262_144, maxOutput: 32_000 }
 
 /** 查表规则（单源 = PROVIDER.md §6.9 · 用户 2026-10-23 17:34 裁定「匹配 / 拆分以后的最后一段」）：
  *
@@ -279,14 +289,14 @@ function lookupSpec(model) {
 }
 
 /** Unknown model: warn ONCE (not per request) so a typo'd ID or a missing alias surfaces
- *  instead of silently degrading to the 128K default (IK5VGJ). The dedupe set is shared by
+ *  instead of silently degrading to the 256K default (IK5VGJ). The dedupe set is shared by
  *  specForModel / specMatch (PROVIDER.md §16 M5). */
 function warnUnknownModel(model) {
   // 非串 model（脏载）归一空串 ⇒ 不警告（未登记 ≠ 拼错——不刷屏；#638 与 lookupSpec 同归一）
   const m = (typeof model === "string" ? model : "").toLowerCase()
   if (m && !warnedModels.has(m)) {
     warnedModels.add(m)
-    console.warn(`[config] model "${model}" not found in MODEL_SPECS — using default spec (128K context, 32K output). Check the model ID or add an alias.`)
+    console.warn(`[config] model "${model}" not found in MODEL_SPECS — using default spec (256K context, 32K output). Check the model ID or add an alias.`)
   }
 }
 
@@ -333,13 +343,13 @@ export function formatDeclaredContextK(k) {
  *   L2 `providers[].context`（旧键，K；仅未被 L1 点名的模型） → ×1024（同一乘点）
  *   L3 `/models` 自报（三字段任一，token）                   → 不乘
  *   L4 `MODEL_SPECS` 静态表（token）                          → 不乘
- *   L5 `DEFAULT_SPEC`（128K，token）                          → 不乘
+ *   L5 `DEFAULT_SPEC`（256K，token）                          → 不乘
  *
  * L2 位于 L3 之上：旧键也是人工声明（2026-10-23 17:30 裁定「人工声明 > 列表」），只是粒度不对、
  * 单位事故出过两次；`modelContext` 点名的模型一律走 L1，L2 不参与。L2 实际被用到时告警一次
  * （provider 名去重——装载期告警会在 L1 已完全覆盖时误报）。
  *
- * 量级守卫（R32）：L1 ∥ L2 的 K 值换算后 > 静态表 ×4（表无行时 = 4 × 128K）⇒ 照用 + 告警一次，
+ * 量级守卫（R32）：L1 ∥ L2 的 K 值换算后 > 静态表 ×4（表无行时 = 4 × 256K）⇒ 照用 + 告警一次，
  * 不截断、不拒写——与 L3 的 4× 守卫对称。守卫住在核里：值可能来自手改 JSON（不经任何界面），
  * 端上守不到；手改 ∥ CLI ∥ VSC ∥ 桌面四条来源在这里同判。
  *
@@ -352,7 +362,7 @@ export function formatDeclaredContextK(k) {
  * 与其余能力位仍取静态表 ∥ DEFAULT_SPEC（需求边界：不改 maxOutput 来源）。
  *
  * `source` 闭集五值（`windowSource` 的唯一来源，不并类）：`modelContext` ∥ `provider-override` ∥
- * `list` ∥ `spec` ∥ `default`。`warnUnknownModel` 只在链落到 L4/L5 时触发（L1-L3 供值时 128K 告警为假）。
+ * `list` ∥ `spec` ∥ `default`。`warnUnknownModel` 只在链落到 L4/L5 时触发（L1-L3 供值时 256K 告警为假）。
  */
 export function providerSpecResolution(provider) {
   const model = provider?.model ?? ""

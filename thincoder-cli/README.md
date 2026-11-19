@@ -405,7 +405,7 @@ with click-to-expand — folding now has real objects in everyday sessions.
 
   Compaction summaries stay silent to the frontend — nothing streams into the conversation — and task re-injection is deduplicated.
 
-Unknown model names now warn once instead of silently degrading to the 128K default.
+Unknown model names now warn once instead of silently degrading to the 256K default.
 - **Kimi For Coding support** — new `kimi-code` preset (`api.kimi.com/coding/v1`, model `k3`, platform.kimi.com, `sk-kimi-` keys — NOT interchangeable with Moonshot); `MODEL_SPECS` gains the `k3` alias (1M context / multimodal / partialMode / reasoningEcho); 401 errors hint at
 the two-platform key mismatch; README documents the split
 - **Ctrl+C double-confirm** — idle-state first Ctrl+C only warns (3s window), second press exits; picker-cancel and in-flight abort semantics unchanged

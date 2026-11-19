@@ -10,7 +10,7 @@
  * advisor-loop-split 批：loop 的压缩检查点归位本档（`compactContextIfNeeded`——`context_limit` 尾串生成点同迁；时间线面 ⇒ `advisor/timeline.mjs`）。
  */
 
-import { providerSpec, outputReserve, usableWindow } from "../config.mjs" // 第 25 批：预算派生（与 loop.mjs 的 providerSpec 同源导入）；`outputReserve`/`usableWindow` = 2026-10-06 预留裁定（#975）
+import { requestBudget } from "../config.mjs" // 预算派生单源（`providerSpec` ∥ `outputReserve` ∥ `usableWindow` 都经 `budgetOf` 这一处合流）；`requestBudget` = 模型窗口出口，含 §2.4 的夹点
 // B4（群 B 批，ADVISOR-GUARDS.md §9——F32）：CJK 加权单源（provider/rate.mjs 叶子向无环）
 import { estimateText } from "../provider/rate.mjs"
 
@@ -30,11 +30,13 @@ const COMPACT_TRIGGER_RATIO = 0.8       // 压缩触发 = 判死线 × 0.8（既
 
 /** 评审上下文预算（纯函数——两档阈值可机测；provider 为 null 时退化默认规格）。
  *  基数 = **可用窗口 = 窗口 − 完成预留**（#975／用户 2026-10-06 裁定——预留坐在窗口里 ⇒
- *  先压缩、不许 provider 先拒：provider 口径 = 输入 + max_tokens ≤ 窗口；预留 = `outputReserve`）。 */
+ *  先压缩、不许 provider 先拒：provider 口径 = 输入 + max_tokens ≤ 窗口；预留 = `outputReserve`）。
+ *  派生走 `requestBudget`（模型窗口出口的同一次算式、同一处判据与夹点，`CONTEXT-COMPACTION.md` §2.4）：
+ *  并立第二套处置会让这条线在配置矛盾上抛，而主链已是响应一声、夹住、放行。
+ *  矛盾预算上 `limit` 已被夹到 `BUDGET_FLOOR_TOKENS`，比例项随之落到 0——评审面自己按「上下文受限」收尾
+ *  （`compactContextIfNeeded` 的 `context_limit` 尾），不抛。 */
 export function advisorContextBudget(provider) {
-  const spec = providerSpec(provider)
-  const usable = usableWindow(spec.context, outputReserve(provider, spec))
-  const limit = Math.floor(usable * CONTEXT_LIMIT_RATIO)
+  const limit = Math.floor(requestBudget(provider).limit * CONTEXT_LIMIT_RATIO)
   return { limit, compactAt: Math.floor(limit * COMPACT_TRIGGER_RATIO) }
 }
 

@@ -143,7 +143,7 @@ function buildStatusLine(state, agent, { cols, slashCommands }) {
     ? ` ${t("status.quiet", { s: Math.floor((Date.now() - lastOut) / 1000) })}`
     : ""
   const statusText = state.processing ? `${state.status}${toolHint}${elapsed}${quietHint}` : state.status
-  // 2026-09-02 Q1（SESSION.md §6.8）：provider 可为 null —— 核 `providerSpec(null)` 保守 128K 不抛错。
+  // 2026-09-02 Q1（SESSION.md §6.8）：provider 可为 null —— 核 `providerSpec(null)` 保守 256K 不抛错。
   // 2026-09-02 §15 ∥ context-percent-parity：窗口 / 校准比 / 两值全在核 `contextReading` 内解析（`ctxCacheOf` 缓出）——
   // 本段零自算式，只格式化核读数的返回值；零值不显示门 `ctxPct > 0` 留在端侧（空历史口径已登记）。
   // CONTEXT-COMPACTION.md §2.5「显示与判定同基准」：分母 = `limit`（用户实际可填的量）；告警判据 = `tokens >= threshold`

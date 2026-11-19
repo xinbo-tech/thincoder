@@ -62,7 +62,7 @@ function checkFace({ who, provider, model, effort, temperature, user, providers 
     note("阻断", `${who}：provider「${provider}」不在用户 config（项①）`)
   }
   const spec = specMatch(model)
-  if (!spec.matched) note("阻断", `${who}：spec 未命中「${model}」——兜底 128K / 32K（尺寸静默低估，项②）`)
+  if (!spec.matched) note("阻断", `${who}：spec 未命中「${model}」——兜底 256K / 32K（尺寸静默低估，项②）`)
   if (isEffortExempt(model, user)) {
     if (effort != null) {
       const why = String(model ?? "").includes("/") ? "model 含 /（路由形态名）" : `format = ${user?.format}`

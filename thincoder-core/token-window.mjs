@@ -77,7 +77,7 @@ function assertTailArgs(fnName, fixedOverhead, ratio) {
 
 export function keepTailSize(provider, historyLen, workMode) {
   // provider is guaranteed at every call site (runAgent always builds one); the window below
-  // degrades to DEFAULT_SPEC (128K) only if provider is somehow absent — acceptable
+  // degrades to DEFAULT_SPEC (256K) only if provider is somehow absent — acceptable
   // because the 40% history cap still bounds the tail. providers[].context override
   // (K units) is honored here (PROVIDER.md §6.15 T-C2: tail formula follows the window).
   // 窗口 = **有效窗口**（§2.1/§4）：tiny 把窗口压小，尾部跟着变短，不另立一套尾部规则。
