@@ -385,7 +385,7 @@ export async function injectAsyncResult(agent, entry) {
   // （used===0 不判超）。
   const raw = String(body)
   const over = digestBudgetOver(agent, raw.length)
-  // TIMEOUT-DIGEST.md §2.2：轮累计超预算 ⇒ 清单行（正文不进请求体）；否则无条件落盘——`force` 跳过
+  // TIMEOUT-DIGEST.md §2：轮累计超预算 ⇒ 清单行（正文不进请求体）；否则无条件落盘——`force` 跳过
   // 长度门（≤64K 的报告也上盘，父回合丢了还能按路径回读）；渲染二分全在 offloadToolResult。
   const preview = (over && await persistOverflowReport(raw, { tag: `async-subagent-${entry.id}` }))
     || await offloadToolResult(raw, `async-subagent-${entry.id}`, _digestOffloadDirForTest(), { force: true })

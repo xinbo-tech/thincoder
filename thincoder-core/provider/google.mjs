@@ -240,7 +240,7 @@ export async function parseGeminiStream(response, { onToken, onReasoning, signal
   if (!response.body) throw new Error("No stream response body")
   // 2026-09-01 读侧 idle 超时（同 sse.mjs）：body 有数据流动即不超时；连续 `idleMs` 无新 chunk 判死
   // （首 chunk 之前改用首 chunk 窗，见下）
-  // 首 chunk 两态臂（TIMEOUT-DIGEST.md §2.4）：首个 body 字节前用 `firstChunkMs`，之后每次重挂用 `idleMs`
+  // 首 chunk 两态臂（TIMEOUT-DIGEST.md §1.2）：首个 body 字节前用 `firstChunkMs`，之后每次重挂用 `idleMs`
   let idleTimer = null
   let idleError = null
   let gotFirstChunk = false

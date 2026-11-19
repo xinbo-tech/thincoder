@@ -202,7 +202,7 @@ export async function readSSE(response, { onToken, onReasoning, rules, signal, f
   // 直连 fetch 与 proxyFetch 统一走这里（proxy 的 _bodyIdleMs 语义与之等价，双保险）。
   let idleTimer = null
   let idleError = null
-  // 首 chunk 两态臂（TIMEOUT-DIGEST.md §2.4）：首次挂用 `firstChunkMs`，收到第一个 body 字节后
+  // 首 chunk 两态臂（TIMEOUT-DIGEST.md §1.2）：首次挂用 `firstChunkMs`，收到第一个 body 字节后
   // 每次重挂改用 `idleMs`——翻转不可逆（流中途不会退回「等首 chunk」态）。
   let gotFirstChunk = false
   const armIdle = () => {

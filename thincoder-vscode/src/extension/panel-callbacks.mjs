@@ -186,8 +186,8 @@ export function buildPanelCallbacks(panel, deps) {
       if (relaySubagentContentChunk(panel, "think", r)) return
       panel._panel?.webview.postMessage({ type: "reasoning", text: r })
     },
-    // Machine-only sub-turn boundary (advisor/verify/pending-task guard pushback
-    // + continue): the webview resets its block pointers so the next reasoning/
+    // Machine-only sub-turn boundary (advisor/verify guard pushback + continue):
+    // the webview resets its block pointers so the next reasoning/
     // content starts fresh — covers non-thinking models too (no reasoning stream
     // to trigger the webview's heuristic).
     onSubTurnBreak: () => { panel._panel?.webview.postMessage({ type: "turnBreak" }) },

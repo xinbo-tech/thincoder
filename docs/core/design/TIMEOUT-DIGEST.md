@@ -1,8 +1,8 @@
-# 超时、报告落盘与完成门（TIMEOUT-DIGEST）· 设计
+# 超时与报告落盘（TIMEOUT-DIGEST）· 设计
 
 > 需求分布 = `AGENT-PARAMS.md`、`AGENT-LOOP.md`、`TOOLS.md`。
 > 最近先例：`AGENT-LOOP-ASYNC-POOL.md` 的 digest 账与 `PROVIDER.md` 的分阶段超时。对齐 = 同一预算与真实池态。
-> 勘察证据：已读 body/first-chunk 分窗、offload、pending task 门。相关 = 配置 UI 与失败可见。
+> 勘察证据：已读 body/first-chunk 分窗与 offload。相关 = 配置 UI 与失败可见。
 
 ## 1. 响应超时
 
@@ -31,14 +31,6 @@ offloadToolResult 的 force 支让 subagent/advisor/escalate 报告无条件落�
 
 persistOverflowReport 与 offloadToolResult 使用同一测试目录缝；生产目录位于当前用户工具结果目录。
 
-## 3. 完成门
+## 3. 验证
 
-pending-task 推回只在 depth-0、普通模式、poolLive(agent)=false 时考虑。后台条目在飞时不因 pending task 拖住收尾。
-
-task 更新重置当前提醒预算；池在飞时更新不制造推回。
-
-poolLive 与挂起尾使用同一判据，不另算池状态。
-
-## 4. 验证
-
-验证默认与非法超时、settings/UI、首帧慢、首帧后停摆、短/长报告、超轮预算、落盘失败、池在飞与池空后的完成门。
+验证默认与非法超时、settings/UI、首帧慢、首帧后停摆、短/长报告、超轮预算与落盘失败。

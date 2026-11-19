@@ -127,3 +127,13 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 |---|---|---|---|---|
 | 58-1 | 同一夹具但 `maxTokens: 131072`（低于回落窗，仍是一份常见输出预留），起会话发一句话 | 请求真的到了端点并拿到答复；核日志零行 `budget:contradiction`；状态行读到的压缩线 = 262,144 − 131,072 − 50,000 = 81,072（两线分离，读数由 `ctxCacheOf` 一处带出） | 红侧读数 = 把回落窗改回 128,000：同一份预留算出负的输入窗口，本例发不出请求 | `test/integration/budget-contradiction-startup.test.mjs` |
 | 58-2 | 未登记模型名 + `maxTokens: 262144`（不小于回落窗），起会话发一句话 | 进程起得来（装配跑完、run 标识 +1；改前这里就抛）；核日志一行 `budget:contradiction`，带 window 262144 ∥ reserve 262144 ∥ 差值 0；首条发送被拒：`kind = context_overflow`、`reason = budget_contradiction`，报文含三个数、不出现「reduce the conversation / compact / prune」，且零出网 | 报文落成 `overhead_exceeds_limit`（先判固定开销）即本例红 | `test/integration/budget-contradiction-startup.test.mjs` |
+
+## CLI 59. pending task 不拖回合
+
+> 目的：普通模式里模型留了一条没做完的清单项就收尾时，用户不再被多问一轮——清单只是进度展示，完成守卫不读它。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」；设计回指 = `docs/core/design/AGENT-LOOP.md` §6「完成守卫」∥ §11 `D-AL30`；交互组件 = 完成守卫（`thincoder-core/agent/completion.mjs` 的 `handleCompletion`）⟷ 调它的回合环（`thincoder-core/agent/turn-loop.mjs`）⟷ task 工具（`thincoder-core/agent-tools/task.mjs` 的清单写入）⟷ 本机假 SSE 端点；进入口 = CLI 会话里让模型调 `task` 留一条 pending 项后收尾；两态（行序）= 59-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 59-1 | CLI 会话（真 `createAgent` + `runAgent`，模型侧 = 本机假 OpenAI SSE 端点，零外网）第 1 轮让模型调 `task` 留一条 pending 项，第 2 轮纯正文收尾 | 用户拿到收尾正文；请求恰好 2 次（工具轮 + 收尾轮），两次请求体都不含 `you still have pending tasks`；收尾时 `agent.tasks` 里仍有那条 pending 项（前提不空，不许被「清单本来就空」绿掉） | 红侧读数 = 保留 pending 推回分支：同一夹具 3 次请求（收尾被提醒推回一轮） | `test/integration/pending-task-no-pushback.test.mjs` |
+

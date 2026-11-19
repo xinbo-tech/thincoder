@@ -74,7 +74,7 @@ export function effectiveFetchTimeoutMs(provider) {
   return Number.isFinite(provider?.fetchTimeoutMs) && provider.fetchTimeoutMs > 0 ? provider.fetchTimeoutMs : 600_000
 }
 
-/** body 阶段读侧空闲超时（TIMEOUT-DIGEST.md §2.1 —— 唯一解析点，各消费点同读本函数）：
+/** body 阶段读侧空闲超时（TIMEOUT-DIGEST.md §1.1 —— 唯一解析点，各消费点同读本函数）：
  *  键 `agent.bodyIdleTimeoutMs` 经 loadConfig 提升为 `provider.bodyIdleTimeoutMs`；
  *  非法 ∥ 缺省 ⇒ 回退 DEFAULT_BODY_IDLE_MS（不抛错、不解释成「禁用」）。 */
 export function effectiveBodyIdleMs(provider) {

@@ -71,7 +71,7 @@ export function onToken(text) {
 
 export function onTurnBreak() {
   // Explicit sub-turn boundary sent by the host when the agent loop pushes a
-  // machine-only reminder and `continue`s (advisor/verify/pending-task guards).
+  // machine-only reminder and `continue`s (advisor/verify guards).
   // The webview otherwise cannot see that boundary — no toolCall/toolResult
   // fires — so the onReasoning heuristic (reasoning-after-content) is the only
   // backup. This explicit reset covers BOTH thinking and non-thinking models.

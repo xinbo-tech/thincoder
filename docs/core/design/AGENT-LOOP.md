@@ -89,10 +89,11 @@ assistantToolCallMessage 统一构造工具轮 assistant 消息。reasoningEcho=
 ## 6. 完成守卫
 
 1. 空响应：isSubstantiveResponse 统一判空与复位。正文或 toolCalls 任一存在即实质；连续空响应达到当前上限后失败。
-2. pending task：按池状态和当前推回预算提醒。
-3. verify guard：普通模式 opt-in，工程模式由流程链承担。
-4. advisor guard：普通模式 opt-in，不完整或 stale 不算覆盖。
-5. 通过后提交 assistant 正文并结束。
+2. verify guard：普通模式 opt-in，工程模式由流程链承担。
+3. advisor guard：普通模式 opt-in，不完整或 stale 不算覆盖。
+4. 通过后提交 assistant 正文并结束。
+
+task 清单只作进度展示与上下文重注入，完成守卫不读它：pending 项不推回、不开子回合边界、不延长模型回合，与异步池状态无关。
 
 guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成。
 
@@ -129,6 +130,7 @@ digest-budget.mjs 统一各族的轮累计预算、超限记账和完整报告�
 | D-AL20 | digest 预算共享 | 防止各族规则漂移 |
 | D-AL28 | 实质响应复位连续空计数 | 计数语义与实现一致 |
 | D-AL29 | 复位在取得响应后 | 覆盖正文与工具两条路径 |
+| D-AL30 | 完成守卫不读 task 清单 | 清单只是进度展示；催更不改变收尾结果，只延长回合 |
 
 ## 12. 验证
 

@@ -1,14 +1,13 @@
 /**
  * agent/completion.mjs — handle model response with no tool calls
  *
- * Checks: pending tasks, verify guard, advisor guard.
+ * Checks: verify guard, advisor guard.
  * Returns { action: 'continue' | 'done', content?, guardPushbacks, honestReminderInjected, advisorPushbacks }
  * 子回合边界（#628）：六推回点各触 `callbacks.onSubTurnBreak?.()` —— 零参可选（缺省 no-op）；`onTurnEnd` 超集语义零改。
  */
 import { hasCodeMutations } from "../advisor/repos.mjs"
 import { pushReal, pushInject } from "../context.mjs"
 import { advisorReviewPending, effectiveAdvisorRound } from "../agent-tools/advisor-async.mjs"
-import { poolLive } from "./suspension.mjs"
 
 const MAX_VERIFY_PUSHBACKS = 2
 const MAX_VERIFY_RETRIES = 3
@@ -31,7 +30,7 @@ export function isSubstantiveResponse(response) {
 }
 
 /**
- * Handle a model turn with zero tool calls. May push back (verify/advisor/pending tasks)
+ * Handle a model turn with zero tool calls. May push back (verify/advisor)
  * or accept the completion.
  *
  * @param {object} agent
@@ -66,28 +65,6 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
       "Try lowering reasoning effort if this persists (/think in TUI). " +
       `Provider: ${agent.provider.model}`
     )
-  }
-
-  // Pending tasks: remind the model ONCE before it declares itself done.
-  // Deliberately capped at one pushback (reported pain: unbounded looping when a
-  // pending item can't be resolved). After the single reminder the model is free
-  // to finish — updating the task list (task tool) resets the budget, so a fresh
-  // list state earns one fresh reminder.
-  // F10（催更门连带）：工程模式下 task 工具机械停用（装配摘除 + execute 拒）⇒ 不再发指向被拒
-  // 工具的提醒（死胡同提醒防线）；列表本体与 `_taskPushbacks` 预算语义零改。
-  // TIMEOUT-DIGEST.md §2.3（#29）：后台池 live 时不推回——池在飞时回合本就还会被 settle 唤醒，
-  // 此时催 task 只会拖回合；判据复用 `poolLive`（与挂起尾巴同一口径，不立第二处）。
-  if (depth === 0 && !agent.config?.agent?.engineering && !poolLive(agent) && agent.tasks.some((t) => t.status === "pending") && (agent._taskPushbacks ?? 0) < 1) {
-    agent._taskPushbacks = (agent._taskPushbacks ?? 0) + 1
-    const pending = agent.tasks.filter((t) => t.status === "pending").map((t) => t.title).join(", ")
-    pushReal(agent, { role: "assistant", content: response.content })
-    pushInject(agent, {
-      role: "user",
-      content: `[System reminder: you still have pending tasks: ${pending}. Update their status with the task tool before finishing — if they're done, mark them done; if they're not applicable, remove them. (This is your only reminder — if you choose not to, finish anyway.)]`,
-    })
-    callbacks.onSubTurnBreak?.()
-    callbacks.onTurnEnd?.(agent, turn)
-    return { action: "continue", guardPushbacks, honestReminderInjected, advisorPushbacks }
   }
 
   // --- verify guard: push model to verify mutated files before completion ---

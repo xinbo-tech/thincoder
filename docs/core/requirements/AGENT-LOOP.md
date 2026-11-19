@@ -24,6 +24,7 @@ depth-0 的 spawn、escalate、advisor 必须显式异步。depth>0 的 spawn �
 - resume 保留需要跨续跑的验证、评审和写序状态。
 - 用户中止优先于撞帽续跑。
 - 空响应、缺失 finishReason 和异常结束不得静默当成正常完成。
+- `task` 只作普通模式的轻量进度清单。pending 项不触发完成回推，不延长模型回合，也不改变异步 pool、digest、verify 或 advisor 的完成判据。
 
 ### 2.4 Stop 钩子
 
@@ -131,3 +132,4 @@ eng-designer/eng-coder 连续 50 轮无文件写序推进时向父发 note；异
 6. 上行 ask 可唤醒，note 不错误唤醒，来源标识保留。
 7. 资源释放不改变报告可达性。
 8. 各端复用 core 语义，宿主差异不改变业务结果。
+9. 普通模式存在 pending task 且异步池为空时，完成本轮后不出现 task 提醒或额外模型轮次；任务清单的新增、完成、删除和展示仍可用，其他完成守卫不变。
