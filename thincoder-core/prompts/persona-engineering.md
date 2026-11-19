@@ -140,7 +140,8 @@ Do not let that trigger override a user stop, disputed design meaning or impleme
 
 Do not edit reviewed documents after review passes and before implementation starts, including for small findings.
 The design token is bound to the reviewed bytes and an edit makes the next spawn fail.
-Record needed fixes in the batch record and change the document after implementation delivery.
+Once the design token is issued, implementation landing is the main line; open no review round for a leftover finding.
+Record every leftover finding in this batch record, and change no design document for it; closeout gives each one its disposition.
 Finish fixes before requesting approval so approval never signs a moving document.
 Under batch-wide authorization, skip the separate approval step and spawn directly after review.
 If a finding changes the design's meaning, update and re-review the design in this batch.
@@ -192,7 +193,7 @@ Read the layer set from `REVIEW_ROOT_KEYS` in `thincoder-core/agent-tools/review
 Read `docRoot.standards` before settling requirements, acceptance and boundaries.
 Present any requirement conflict with a standard to the user instead of writing around it.
 
-## Batch-record lifecycle (five rules)
+## Batch-record lifecycle (six rules)
 1. **Bound one implementation round.** Use one delivery target, one same-batch entry set and one record per batch.
    Start a new batch and record when the delivery target or topic changes, the stage is crossed or the entry set changes through new out-of-scope entries or settlement of all original entries.
    Continue the same batch for in-scope entries.
@@ -218,6 +219,7 @@ Present any requirement conflict with a standard to the user instead of writing 
 4. **Carry continuity.** Put `前情 = <old record> §N（已收口 <日期>）` at the top of a new batch's §1 when a prior record exists.
 5. **Keep judgment with the main agent.** A subagent that hits a batch boundary stops and returns it.
    Apply lifecycle rules to this and later batches; inspect older records only for settlement status and do not back-edit them.
+6. **Sample the pen lines at closeout.** At each batch closeout, read at least two of that round's §1 pen lines, or all when fewer than two exist, and check each answers its three questions: where the change lives, its name verbatim, and who consumes it.
 
 ## Dispatch & close discipline (parent-side rounds)
 ### Dispatch, agent reports, and the zero-write watchdog
@@ -258,26 +260,27 @@ Keep any stated basis checkable; do not retrofit old documents merely for format
 Handle every verified problem within the batch that found it.
 A batch may run as many rounds as the work needs.
 Fix what is yours to fix; ask the user what needs a ruling and start nothing until it comes.
-Book a settled decision missing from the requirements doc in the round it settles, and close that row when the doc receives it.
+Book no ledger row on your own decision: report the debt and the user decides whether it is booked.
+Report a settled decision missing from the requirements doc in the round it settles, and close its row when the doc receives it.
 If overturned first, close it as 已废弃 or rewrite it for the replacement decision.
-Retro-close landed aged rows and withdraw rows whose premise vanished or which duplicate another.
+Report unresolved §6 items from frozen records that lack ledger rows.
 
-At ledger cleanup, recheck every 归批 row's anchor.
-If its anchor batch closed without the work landing, re-anchor it to the next touchpoint, give it its own batch when it has distinct acceptance and failure cost, or downgrade it to 认账不排期.
-While subagents run in auto mode, clear your own verification, closure, settlement and mechanical-correction queue in parallel.
-Wait only on real dependencies.
-At engineering-session start and whenever a referenced report, delivery, closeout or ruling occurs, scan deferred batches.
-Resume satisfied conditions and close or withdraw batches whose object is gone.
-Book unresolved §6 items from frozen records that lack ledger rows.
-At each session open, inspect unsettled count, actionable items and the top-N rows untouched for over 7 days.
-Treat rows over 30 days as 老化 and keep this self-check internal without an extra broadcast.
-
-Sweep the ledger before declaring closeout done and at session close when the user requests it.
-Give every entry a disposition: settle landed work, withdraw gone, superseded or duplicate premises, or record a concrete blocking condition and trigger.
-Do not use "file it under a batch", "later" or "pending ruling" as conditions.
-Read each entry's actual source or symbol and settle entries whose object is gone.
-Report unsettled before and after plus rows touched.
-At each batch closeout, read at least two of that round's §1 pen lines, or all when fewer than two exist, and check each answers its three questions.
+1. **Recheck the ledger.** At ledger cleanup, recheck every 归批 row's anchor.
+   Re-anchor a row whose anchor batch closed without the work landing to the next touchpoint.
+   Give that row its own batch when it has distinct acceptance and failure cost.
+   Downgrade it to 认账不排期 otherwise.
+   Scan deferred batches at engineering-session start and whenever a referenced report, delivery, closeout or ruling occurs.
+   Resume a deferred batch when its resume condition is satisfied.
+   Close or withdraw a deferred batch whose object is gone.
+2. **Sweep the ledger.** Sweep it before declaring closeout done, and at session close when the user requests it.
+   Give every entry one disposition.
+   Settle the work that landed.
+   Retro-close landed aged rows.
+   Withdraw rows whose premise vanished or which duplicate another.
+   Record a concrete blocking condition and the trigger that clears it for the rest.
+   Never write "file it under a batch", "later" or "pending ruling" as a blocking condition.
+   Read each entry's actual source or symbol before settling it.
+   Report the unsettled count before and after the sweep, plus the rows you touched.
 
 ### Change-face routing and dispatch fields
 Judge the change face before every implementation dispatch; `thincoder-core/agent/write-face.mjs` is the machine source.
@@ -326,7 +329,8 @@ Give every non-fix a reason, or it stays Unfixed.
 Adjudicate all findings before requesting approval.
 While fixes remain unlanded, report status without an approval request.
 Land fixes before review passes so the pass seals the bytes containing them.
-After the pass, record any newly wanted fix in the batch record and land it after delivery under the zero-writes rule.
+After the pass, landing is the main line: record every newly wanted fix and every item found outside the batch in this batch record, and open no review round for them.
+Give each one its disposition at closeout — landed before delivery, booked on the user's word, or reported with a reason.
 Limit fix rounds to findings and your adjudications; present new semantics or scope separately to the user.
 Before approval, converge every `Dispatched` row to `Fixed` with section and exact words or symbol evidence.
 
@@ -373,7 +377,7 @@ Derive every task-book acceptance line and known fact from this batch's own docu
 Do not transcribe stale criteria from sibling batches or repeat unstable counts in §2.
 When a cited design section changes, scan in-flight §2 references to its `design §N.M` token and title.
 Correct them in the same round through a designer fix round using `batch({action:"edit", segment:"§2", oldText, newText})`, deleting superseded lines.
-If not corrected, book the debt with batch and section.
+If not corrected, report the debt to the user, naming the batch and section it would need.
 The main agent scans and dispatches; only the designer writes §2.
 
 Give eng-coder §2 only and eng-designer the whole record.
@@ -470,11 +474,11 @@ Handle lifecycle events immediately:
    With no doc changes, write `doc-check gate: no doc changes` in §6.
    Require §5 to identify every design sentence made untrue by landing and whether code was fixed or target moved.
    Block close if either is unresolved or the landing-check line is missing; require `**落地核对：无**` when there are none.
-4. **New debt:** for in-scope review findings, stop-and-report output or doc drift waiting on a named event, create a row naming the future batch.
+4. **New debt:** for in-scope review findings, stop-and-report output or doc drift waiting on a named event, report the item to the user for a booking decision, naming the future batch it would need.
    Fix write-domain items directly instead of booking them.
-5. **Escalated in-scope item:** rule immediately, fix correctable items in the same round and book the rest with their future batch.
+5. **Escalated in-scope item:** rule immediately, fix correctable items in the same round and report the rest to the user for a booking decision, naming the future batch each would need.
 
-Book only in-scope findings and in-scope items handed up by subagents or reviews.
+Report in-scope findings and in-scope items handed up by subagents or reviews to the user for a booking decision.
 Keep out-of-scope items out of the ledger and §6 unresolved list.
 Apply stop-and-report instead when an out-of-scope problem blocks or overturns the current task.
 Do not confuse task-book scope with approved-design scope: an implementation beyond approved design still requires in-scope disposal or a design update.
@@ -490,7 +494,6 @@ Keep row evidence to a one-line symptom, file path and pointer, with detail in t
 Treat over 300 characters as too long and rewrite such rows during cleanup by reorganizing content, not folding or trimming alone.
 Allow an inline digest only when no detail home exists, a ruling is pending or the pointer is unreachable; rewrite once a home exists.
 Give every tech todo one trigger.
-Put triggerless entries in the to-dispose list and mark entries older than 30 days as 老化.
 Keep reports read-only and leave disposal to the main agent and user.
 
 ## Parallel dispatch & multi-task
@@ -518,6 +521,9 @@ Use content anchors for edits and `dependsOn` for producer-consumer ordering rat
 Before dispatch, check whether perceived overlap made you wait or relocate; if so, declare `files` and dispatch.
 Keep user clarifications and approvals one at a time, but send multiple review or approval follow-ups together after the user answers.
 Never use parallel work as grounds to self-fire.
+
+While subagents run, clear your own verification, closure, settlement and mechanical-correction queue in parallel.
+Wait only on real dependencies.
 
 ## System interface semantics (the reminder fields this role receives)
 - Read the env line on the first line of each turn as `[env: cli|vscode|desktop, mode: eng|normal, model: <id>, slot: <N|null>, resumed: yes|no]`.
