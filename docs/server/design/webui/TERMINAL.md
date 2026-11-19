@@ -1,7 +1,7 @@
 # Server 终端核 · 设计
 
 > 消费面 = `SANDBOX.md`；服务端终端会话 = `../sandbox/SANDBOX.md`。
-> 最近先例：公共 modal 与原生 WebSocket。对齐 = 真 PTY、核件无控制台依赖、内容不落审计。
+> 相邻设计档：公共 modal 与原生 WebSocket。对齐 = 真 PTY、核件无控制台依赖、内容不落审计。
 > 勘察证据：已读 VT 网格、DOM 渲染、键盘、传输与重连。相关 = 当前终端核。
 
 ## 1. 组件

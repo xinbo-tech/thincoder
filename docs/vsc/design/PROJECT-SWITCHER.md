@@ -1,7 +1,7 @@
 # VSC 当前项目切换 · 设计
 
 > 需求 = `docs/vsc/requirements/PROJECT.md`。
-> 最近先例：`docs/core/design/WORKSPACE.md` 的项目锚与 `SESSION.md` 的 cwd 隔离。对齐 = 单 cwd 入口、显式选择。
+> 相邻设计档：`docs/core/design/WORKSPACE.md` 的项目锚与 `SESSION.md` 的 cwd 隔离。对齐 = 单 cwd 入口、显式选择。
 > 勘察证据：已读 override、锚记忆、无工作区守卫和恢复。相关 = 当前 multi-root 面板。
 
 ## 1. cwd

@@ -11,7 +11,7 @@
       "docs/server/requirements",
       "docs/RELEASE.md"
     ],
-    "specs": "docs/core/requirements",
+    "specs": null,
     "design": [
       "docs/core/design",
       "docs/cli/design",

@@ -1,7 +1,7 @@
 # TUI 输入框 · 设计
 
 > 需求 = `docs/cli/requirements/TUI.md`；busy 机制 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md`。
-> 最近先例：`TUI.md` 的模态分派。对齐 = 单一输入状态、后台不写输入框。
+> 相邻设计档：`TUI.md` 的模态分派。对齐 = 单一输入状态、后台不写输入框。
 > 勘察证据：已读 codepoint、竖移、历史、多行和 busy 队列。相关 = 当前输入键面。
 
 ## 1. 状态

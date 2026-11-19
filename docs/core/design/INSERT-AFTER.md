@@ -1,7 +1,7 @@
 # insert_after 工具（INSERT-AFTER）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；共享底层 = `EDIT-HELPERS.md`。
-> 最近先例：`EDIT.md` 的行号锚。对齐 = 同一漂移判据、纯插入。
+> 相邻设计档：`EDIT.md` 的行号锚。对齐 = 同一漂移判据、纯插入。
 > 勘察证据：已读 after_line/after_regex、优先级与记账。相关 = 当前 read-before-insert 门。
 
 ## 1. 参数

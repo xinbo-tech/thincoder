@@ -1,7 +1,7 @@
 # 子代理工具与装配（AGENT-LOOP-SUBAGENT）· 设计
 
 > 需求 = `docs/core/requirements/AGENT-LOOP.md`；工程规格 = `ENGINEERING-MODE-V2-SPEC-DELEGATION.md`。
-> 最近先例：`ADVISOR-CONVERGENCE.md` §4.2 的 fresh session（每轮重建会话、旧 read 输出不进新会话）与 `BATCH-RECORD.md` §4.2 的档绑定（装配点 = `subagent-spawn.mjs` 的 `batchBound` / `child._batchDoc`）。对齐 = 参数门与调度事实分离：门只判参数形态，装配读绑定后的调度事实。
+> 相邻设计档：`ADVISOR-CONVERGENCE.md` §4.2 的 fresh session（每轮重建会话、旧 read 输出不进新会话）与 `BATCH-RECORD.md` §4.2 的档绑定（装配点 = `subagent-spawn.mjs` 的 `batchBound` / `child._batchDoc`）。对齐 = 参数门与调度事实分离：门只判参数形态，装配读绑定后的调度事实。
 > 勘察证据：已读本仓参考系 `thincoder-core/agent-tools/subagent-spawn.mjs`（`buildSpawnChild` 的 `spawnBlocks` 收集序）∥ `subagent.mjs`（async 参数形与拒文）∥ `spawn-gates.mjs`（`ENGINEERING_ROLES`、任务书参数门）∥ `audit-block.mjs`（`buildAuditBlock`）∥ `subagent-async.mjs`（`ASYNC_POOL_LIMITS`、`poolDomainOf`）∥ `batch-skeleton.mjs`（段界正则）。外部源码档 = 已查，无相关：本档机制全在本仓代码内。
 
 ## 1. 角色

@@ -1,7 +1,7 @@
 # apply_patch 工具（APPLY-PATCH）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；共享底层 = `EDIT-HELPERS.md`。
-> 最近先例：`EDIT.md` 的部分失败回执。对齐 = hunk 预检、写后如实报告。
+> 相邻设计档：`EDIT.md` 的部分失败回执。对齐 = hunk 预检、写后如实报告。
 > 勘察证据：已读统一 diff、hunk 定位、两段写与编辑器注入。相关 = 当前多文件写面。
 
 ## 1. 语法

@@ -1,7 +1,7 @@
 # 轮末探索蒸馏时序（SEND-STALL-DISTILL）· 设计
 
 > 需求 = `docs/core/requirements/SEND-STALL-DISTILL.md`。
-> 最近先例：`CONTEXT-COMPACTION.md` 的双线与 `AGENT-LOOP.md` 的 run 收尾。对齐 = 先释放 UI，再异步落位。
+> 相邻设计档：`CONTEXT-COMPACTION.md` 的双线与 `AGENT-LOOP.md` 的 run 收尾。对齐 = 先释放 UI，再异步落位。
 > 勘察证据：已读 pending、下一轮 await、onDistilled、独立 signal 与退出 flush。相关 = 当前 depth-0 面。
 
 ## 1. 时序

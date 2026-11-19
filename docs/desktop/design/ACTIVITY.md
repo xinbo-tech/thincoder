@@ -1,7 +1,7 @@
 # Desktop 活动池与消化 · 设计
 
 > 需求 = `docs/desktop/requirements/ACTIVITY.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的 subblocks/scroll 与 core suspension。对齐 = 核状态机、宿主薄胶水。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的 subblocks/scroll 与 core suspension。对齐 = 核状态机、宿主薄胶水。
 > 勘察证据：已读活动块、startSuspension、digest/subagent 记录和池宽。相关 = 当前活动域。
 
 ## 1. 活动块

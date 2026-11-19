@@ -1,7 +1,7 @@
 # verify 通用验证门禁（VERIFY-REDESIGN）· 设计
 
 > 需求 = `docs/core/requirements/VERIFY-REDESIGN.md`。
-> 最近先例：`ADVISOR-GUARDS.md` 的声明/证据分离。对齐 = 机械判声明，不伪造运行事实。
+> 相邻设计档：`ADVISOR-GUARDS.md` 的声明/证据分离。对齐 = 机械判声明，不伪造运行事实。
 > 勘察证据：已读 verification 参数、doc-only、guard 与 goal 分支。相关 = basis 仅提示。
 
 ## 1. 参数

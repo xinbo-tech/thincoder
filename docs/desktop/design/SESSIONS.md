@@ -1,7 +1,7 @@
 # Desktop 会话 · 设计
 
 > 需求 = `docs/desktop/requirements/SESSIONS.md`。
-> 最近先例：`docs/core/design/SESSION.md` 的槽与 `docs/vsc/design/WEBVIEW.md` 的会话栏。对齐 = core 槽单源、VSC 形控制。
+> 相邻设计档：`docs/core/design/SESSION.md` 的槽与 `docs/vsc/design/WEBVIEW.md` 的会话栏。对齐 = core 槽单源、VSC 形控制。
 > 勘察证据：已读端标识、列表、删除、标题和重启恢复。相关 = 当前桌面会话域。
 
 ## 1. core 接入

@@ -1,7 +1,7 @@
 # Desktop 菜单 · 设计
 
 > 需求 = `docs/desktop/requirements/MENU.md`。
-> 最近先例：`SHELL.md` 的宿主原生面与 `SETTINGS.md` 的组弹窗。对齐 = 原生菜单、窄 IPC。
+> 相邻设计档：`SHELL.md` 的宿主原生面与 `SETTINGS.md` 的组弹窗。对齐 = 原生菜单、窄 IPC。
 > 勘察证据：已读 menuTemplate、menu-actions、theme:state 和重建时机。相关 = 当前五组菜单。
 
 ## 1. 菜单

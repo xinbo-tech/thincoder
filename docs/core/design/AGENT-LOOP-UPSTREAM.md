@@ -1,7 +1,7 @@
 # 子代理上行通道（AGENT-LOOP-UPSTREAM）· 设计
 
 > 需求 = `docs/core/requirements/AGENT-LOOP.md`。
-> 最近先例：`AGENT-LOOP-SUBAGENT.md` 的 send 边界与 `AGENT-LOOP-ASYNC-POOL.md` 的交付轮。对齐 = 非阻塞、复用队列与回复通道。
+> 相邻设计档：`AGENT-LOOP-SUBAGENT.md` 的 send 边界与 `AGENT-LOOP-ASYNC-POOL.md` 的交付轮。对齐 = 非阻塞、复用队列与回复通道。
 > 勘察证据：已读 notify_parent、唤醒、零产出提醒和标识章节。相关 = ask/note、队列门和投递时点。
 
 ## 1. 通道

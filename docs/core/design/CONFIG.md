@@ -1,7 +1,7 @@
 # 配置系统（CONFIG）· 设计
 
 > 需求 = `docs/core/requirements/CONFIG.md`。
-> 最近先例：`docs/core/design/SETTINGS-TOOL.md` 的原子写和热应用。对齐 = 同一配置文件、同一写链；偏离 = 本档负责装载与迁移，不复制 settings 工具契约。
+> 相邻设计档：`docs/core/design/SETTINGS-TOOL.md` 的原子写和热应用。对齐 = 同一配置文件、同一写链；偏离 = 本档负责装载与迁移，不复制 settings 工具契约。
 > 勘察证据：已读当前 CONFIG / SETTINGS-TOOL 文档，并核对 `manifest-schema.mjs` 与配置工具描述的现行键面。相关 = 配置分层与声明边界。
 
 ## 1. 模块归属

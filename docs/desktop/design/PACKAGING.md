@@ -1,7 +1,7 @@
 # Desktop 打包与发行 · 设计
 
 > 需求 = `docs/desktop/requirements/PACKAGING.md`。
-> 最近先例：`PORTABILITY.md` 的随包资源与 `docs/RELEASE.md` 的发布流程。对齐 = 源树物化、产物可验证。
+> 相邻设计档：`PORTABILITY.md` 的随包资源与 `docs/RELEASE.md` 的发布流程。对齐 = 源树物化、产物可验证。
 > 勘察证据：已读 electron-builder 配置、check-dist、签名、更新和 Linux 分流。相关 = 当前发行面。
 
 ## 1. 构建

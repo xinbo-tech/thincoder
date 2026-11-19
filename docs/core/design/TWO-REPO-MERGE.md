@@ -1,7 +1,7 @@
 # 单仓多产品（TWO-REPO-MERGE）· 设计
 
 > 需求 = `docs/core/requirements/TWO-REPO-MERGE.md`。
-> 最近先例：`PORTABILITY.md` 的项目归属与 `ARCHITECTURE.md` 的 core/端壳边界。对齐 = 单仓不等于无边界。
+> 相邻设计档：`PORTABILITY.md` 的项目归属与 `ARCHITECTURE.md` 的 core/端壳边界。对齐 = 单仓不等于无边界。
 > 勘察证据：已读当前仓目录、文档地图与 core 架构；相关 = 产品目录、共享核、独立发布与声明式写权。
 
 ## 1. 当前布局

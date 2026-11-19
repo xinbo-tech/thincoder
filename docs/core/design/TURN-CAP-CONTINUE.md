@@ -1,7 +1,7 @@
 # 撞轮数墙可继续（TURN-CAP-CONTINUE）· 设计
 
 > 需求 = `docs/core/requirements/TURN-CAP-CONTINUE.md`。
-> 最近先例：`AGENT-LOOP-UPSTREAM.md` 的 ask/send 与 `AGENT-LOOP.md` 的 resume。对齐 = 同一执行体、父侧裁定。
+> 相邻设计档：`AGENT-LOOP-UPSTREAM.md` 的 ask/send 与 `AGENT-LOOP.md` 的 resume。对齐 = 同一执行体、父侧裁定。
 > 勘察证据：已读 ContinueError、四执行体、检查点和跨段编号。相关 = 当前子代理不自动续期。
 
 ## 1. 统一语义

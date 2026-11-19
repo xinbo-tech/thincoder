@@ -1,7 +1,7 @@
 # settings 工具（SETTINGS-TOOL）· 设计
 
 > 需求 = `docs/core/requirements/SETTINGS-TOOL.md`。
-> 最近先例：`docs/core/design/CONFIG.md` 的原子写与派生视图。对齐 = 同一配置、同一写链；偏离 = 本档负责工具 schema、寻址、遮蔽与热应用。
+> 相邻设计档：`docs/core/design/CONFIG.md` 的原子写与派生视图。对齐 = 同一配置、同一写链；偏离 = 本档负责工具 schema、寻址、遮蔽与热应用。
 
 ## 1. 定位
 

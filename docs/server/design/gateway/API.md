@@ -1,7 +1,7 @@
 # Server Gateway · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；公网入口 = `PUBLICNET.md`。
-> 最近先例：server 注册行分派与 core OpenAI 客户端。对齐 = 选择性中继、逐块透传、服务端判权。
+> 相邻设计档：server 注册行分派与 core OpenAI 客户端。对齐 = 选择性中继、逐块透传、服务端判权。
 > 勘察证据：已读 OpenAI 三面、provider 管理、系统/沙盒/agent/团队路由。相关 = 当前 gateway。
 
 ## 1. 路由与鉴权

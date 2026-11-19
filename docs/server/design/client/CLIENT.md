@@ -1,7 +1,7 @@
 # Server 客户端接入 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；端侧 = `docs/core/design/TEAM.md`。
-> 最近先例：accounts 具名 key 与 core 团队登录。对齐 = 一枚 token 兼作模型与团队凭据。
+> 相邻设计档：accounts 具名 key 与 core 团队登录。对齐 = 一枚 token 兼作模型与团队凭据。
 > 勘察证据：已读 login/logout/rotate/me 与派生 provider 边界。相关 = 当前 client。
 
 ## 1. Token

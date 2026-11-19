@@ -1,7 +1,7 @@
 # Desktop 渲染工艺 · 设计
 
 > 通道 = `IPC.md`；界面 = `UI.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的帧、流式与滚动。对齐 = 状态驱动、增量更新、全史在盘。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的帧、流式与滚动。对齐 = 状态驱动、增量更新、全史在盘。
 > 勘察证据：已读 store、flowOps、记录、窗口与跟滚。相关 = 当前 renderer。
 
 ## 1. 状态与帧

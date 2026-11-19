@@ -1,7 +1,7 @@
 # 团队客户端（TEAM）· 设计
 
 > 服务协议 = `docs/server/design/client/CLIENT.md`；配置 = `CONFIG.md`；provider = `PROVIDER.md`。
-> 最近先例：`PROVIDER.md` 的派生条目与 `MULTI-INSTANCE-COLLAB.md` 的原子配置写。对齐 = 单写者、同拍一致。
+> 相邻设计档：`PROVIDER.md` 的派生条目与 `MULTI-INSTANCE-COLLAB.md` 的原子配置写。对齐 = 单写者、同拍一致。
 > 勘察证据：已读登录、退出、轮换、teamVerify 和派生 provider。相关 = 当前 team.token 登录态。
 
 ## 1. 配置

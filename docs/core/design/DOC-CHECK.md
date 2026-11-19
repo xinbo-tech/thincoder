@@ -1,7 +1,7 @@
 # 文档检查（DOC-CHECK）· 设计
 
 > 需求层 = `docs/core/requirements/DOC-CHECK.md`。写作要求 = `docs/core/design/DOC-DISCIPLINE.md`。
-> 最近先例：`docs/core/design/DOC-SYSTEM.md` 的「板块优先、分层明确、逐档登记」。对齐 = 声明面、判据、实现坐标和验收分开；偏离 = 本档只描述当前检查机制，不保存施工记录。
+> 相邻设计档：`docs/core/design/DOC-SYSTEM.md` 的「板块优先、分层明确、逐档登记」。对齐 = 声明面、判据、实现坐标和验收分开；偏离 = 本档只描述当前检查机制，不保存施工记录。
 
 ## 1. 只判三件事
 

@@ -1,7 +1,7 @@
 # Server 对话页 · 设计
 
 > 管理机制 = `../agent/ADMIN-AGENT.md`；成员机制 = `../agent/MEMBER-AGENT.md`；渲染核 = `docs/render-core/design/RENDER-CORE.md`。
-> 最近先例：VSC/Desktop 会话页。对齐 = 四轴同形、核件直用、无源控件不伪造。
+> 相邻设计档：VSC/Desktop 会话页。对齐 = 四轴同形、核件直用、无源控件不伪造。
 > 勘察证据：已读管理/成员布局、消息、composer、状态和审批。相关 = 当前对话页。
 
 ## 1. 共同呈现

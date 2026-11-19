@@ -1,7 +1,7 @@
 # Server 管理面 Agent · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；页面 = `../webui/CHAT.md`；成员面 = `MEMBER-AGENT.md`。
-> 最近先例：core 工具环与三端会话。对齐 = 同工具语义、服务端 DB/帧/管理适配。
+> 相邻设计档：core 工具环与三端会话。对齐 = 同工具语义、服务端 DB/帧/管理适配。
 > 勘察证据：已读聊天驱动、工具、审批、环境、唤醒和网关出口。相关 = 当前管理 agent。
 
 ## 1. 会话与回合

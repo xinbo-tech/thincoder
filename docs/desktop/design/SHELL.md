@@ -1,7 +1,7 @@
 # Desktop 宿主适配 · 设计
 
 > 需求 = `docs/desktop/requirements/SHELL.md`；IPC = `IPC.md`。
-> 最近先例：`docs/core/design/CORE-UNIFICATION.md` 的壳装配与 `PORTABILITY.md` 的平台边界。对齐 = 主进程唯一 Node 面。
+> 相邻设计档：`docs/core/design/CORE-UNIFICATION.md` 的壳装配与 `PORTABILITY.md` 的平台边界。对齐 = 主进程唯一 Node 面。
 > 勘察证据：已读进程树、协议、预载、装配和右键菜单。相关 = 当前 Electron 壳。
 
 ## 1. 进程与资源

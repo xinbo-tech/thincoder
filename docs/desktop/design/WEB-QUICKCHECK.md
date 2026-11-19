@@ -1,7 +1,7 @@
 # Desktop Web 快筛 · 设计
 
 > 权威验证 = `E2E-TESTING.md` 的真 Electron。
-> 最近先例：Electron app:// 双根与宿主注入窄桥。对齐 = 同源 renderer、有限 stub、fail-loud。
+> 相邻设计档：Electron app:// 双根与宿主注入窄桥。对齐 = 同源 renderer、有限 stub、fail-loud。
 > 勘察证据：已读 serve、host-shim、run 的启动与断言。相关 = 当前 quickcheck 工具。
 
 ## 1. 定位

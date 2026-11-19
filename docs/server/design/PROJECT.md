@@ -1,7 +1,7 @@
 # ThinCoder Server · 设计总览
 
 > 需求 = `docs/server/requirements/PROJECT.md`。
-> 最近先例：`docs/core/design/ARCHITECTURE.md` 的模块边界与 `CORE-UNIFICATION.md` 的核复用。对齐 = 服务端专有域自持、共有 agent/render 件取核。
+> 相邻设计档：`docs/core/design/ARCHITECTURE.md` 的模块边界与 `CORE-UNIFICATION.md` 的核复用。对齐 = 服务端专有域自持、共有 agent/render 件取核。
 > 勘察证据：已读十二域责任、双主链、core 依赖与演进断点。相关 = 当前 server 架构。
 
 ## 1. 架构

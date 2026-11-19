@@ -1,7 +1,7 @@
 # 可移植性（PORTABILITY）· 设计
 
 > 需求 = `docs/core/requirements/PORTABILITY.md`。
-> 最近先例：`docs/core/design/DOC-SYSTEM.md` 的项目声明消费面。对齐 = 项目根、manifest 和文档根都使用声明；偏离 = 本档额外解释分类与写门的不同判据。
+> 相邻设计档：`docs/core/design/DOC-SYSTEM.md` 的项目声明消费面。对齐 = 项目根、manifest 和文档根都使用声明；偏离 = 本档额外解释分类与写门的不同判据。
 > 勘察证据：已读 `thincoder-core/conventions.mjs` 的 `classifyPath`、`thincoder-core/declaration.mjs` 的 `loadProjectDeclaration` 和 `declarationForTarget`、`thincoder-core/agent/write-face.mjs` 的 `faceDetail`。相关 = 当前分类优先级、缓存、降级和四格写门。
 
 ## 1. 当前边界

@@ -1,7 +1,7 @@
 # Server 公网入口 · 设计
 
 > 需求 = `docs/server/requirements/PROJECT.md` 的 TLS 与公网入口；路由 = `API.md`。
-> 最近先例：server 配置校验、固定窗限流与审计。对齐 = 内置 TLS、无前置反代依赖。
+> 相邻设计档：server 配置校验、固定窗限流与审计。对齐 = 内置 TLS、无前置反代依赖。
 > 勘察证据：已读证书、重定向、限流、cookie 与轮换。相关 = 当前公网面。
 
 ## 1. TLS

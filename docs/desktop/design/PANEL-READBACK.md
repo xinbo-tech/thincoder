@@ -1,7 +1,7 @@
 # Desktop 子代理面板回读 · 设计
 
 > 活动机制 = `ACTIVITY.md`；核 panel 工具 = `docs/core/design/AGENT-LOOP-SUBAGENT.md`。
-> 最近先例：CLI panel view/freeze 与 core suspension 的 reclaim。对齐 = 渲染实况、done 必达、归档幂等。
+> 相邻设计档：CLI panel view/freeze 与 core suspension 的 reclaim。对齐 = 渲染实况、done 必达、归档幂等。
 > 勘察证据：已读 panel:state、readout、freeze 和自愈扫。相关 = 当前桌面回读链。
 
 ## 1. 上报与缓存

@@ -1,7 +1,7 @@
 # Desktop 界面与视觉 · 设计
 
 > 需求 = `docs/desktop/requirements/UI.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的视觉/构件与 CLI 状态行。对齐 = 同核件、桌面布局。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的视觉/构件与 CLI 状态行。对齐 = 同核件、桌面布局。
 > 勘察证据：已读布局、状态段、卡片、主题与空态。相关 = 当前桌面 UI。
 
 ## 1. 布局与状态

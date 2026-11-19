@@ -1,7 +1,7 @@
 # 工具输出额度与截断（TOOL-OUTPUT-LIMITS）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md` 的资源与输出上限条目；报告注入 = `TIMEOUT-DIGEST.md`。
-> 最近先例：`CONTEXT-COMPACTION.md` 的双线保留。对齐 = 内联有界、全文可达。
+> 相邻设计档：`CONTEXT-COMPACTION.md` 的双线保留。对齐 = 内联有界、全文可达。
 > 勘察证据：已读 offload、UTF-16 切片、advisor 截断和 read 尾窗。相关 = 当前 64K 预算。
 
 ## 1. 工具与报告

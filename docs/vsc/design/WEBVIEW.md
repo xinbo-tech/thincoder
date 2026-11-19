@@ -1,7 +1,7 @@
 # VSC Webview 结构与活动区 · 设计
 
 > 需求 = `docs/vsc/requirements/WEBVIEW.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的共享构件与 core 的 SESSION。对齐 = UI 薄壳、核件直用。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的共享构件与 core 的 SESSION。对齐 = UI 薄壳、核件直用。
 > 勘察证据：已读布局、活动块、工具卡、模型与恢复。相关 = 当前 VSC webview。
 
 ## 1. 边界

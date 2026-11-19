@@ -1,7 +1,7 @@
 # 工作区约定（WORKSPACE）· 设计
 
 > 需求 = `docs/core/requirements/WORKSPACE.md`。
-> 最近先例：`docs/core/design/ARCHITECTURE.md` 的 core 与端壳边界。对齐 = 共享机制进 core，宿主差异留端侧。
+> 相邻设计档：`docs/core/design/ARCHITECTURE.md` 的 core 与端壳边界。对齐 = 共享机制进 core，宿主差异留端侧。
 > 勘察证据：已核 `thincoder-core/skills.mjs` 的发现与排序、`thincoder-vscode/src/extension/skills.mjs` 的核转口，以及 core 和端侧相关模块的实际存在性。相关 = 当前单源和转口形态。
 
 ## 1. 模块归属

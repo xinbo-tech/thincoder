@@ -1,7 +1,7 @@
 # MCP 客户端（MCP）· 设计
 
 > 需求 = `docs/core/requirements/MCP.md`。
-> 最近先例：`TOOLS.md` 的原生工具面与 `CONFIG.md` 的原子配置。对齐 = 无网关、失败隔离。
+> 相邻设计档：`TOOLS.md` 的原生工具面与 `CONFIG.md` 的原子配置。对齐 = 无网关、失败隔离。
 > 勘察证据：已读展开、三传输、探活、配置和生命周期。相关 = 当前 mcp.servers。
 
 ## 1. 展开

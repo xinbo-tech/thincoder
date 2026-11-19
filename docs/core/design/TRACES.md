@@ -1,7 +1,7 @@
 # 轨迹存储（TRACES）· 设计
 
 > 需求 = `docs/core/requirements/TRACES.md`。
-> 最近先例：`LOGGING.md` 的脱敏与 `TOOL-OUTPUT-LIMITS.md` 的有界文本。对齐 = 诊断不改业务、全文有预算。
+> 相邻设计档：`LOGGING.md` 的脱敏与 `TOOL-OUTPUT-LIMITS.md` 的有界文本。对齐 = 诊断不改业务、全文有预算。
 > 勘察证据：已读 chat 采集、双层额度、在途上限与清理。相关 = 当前 traces.enabled 默认关。
 
 ## 1. 采集与落盘

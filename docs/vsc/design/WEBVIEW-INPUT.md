@@ -1,7 +1,7 @@
 # VSC 输入与消息渲染 · 设计
 
 > 需求 = `docs/vsc/requirements/WEBVIEW.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的 composer/md 与 core queued。对齐 = 共享键面、宿主权威队列。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的 composer/md 与 core queued。对齐 = 共享键面、宿主权威队列。
 > 勘察证据：已读 Enter 五态、busyQueued、待发送带与 inline。相关 = 当前 VSC 输入面。
 
 ## 1. Enter 与历史

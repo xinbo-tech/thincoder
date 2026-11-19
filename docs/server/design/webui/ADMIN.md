@@ -1,7 +1,7 @@
 # Server 管理数据页 · 设计
 
 > 壳 = `WEBUI.md`；数据 = `../gateway/API.md`、`../accounts/ACCOUNTS.md`、`../metering/METERING.md`。
-> 最近先例：公共 dialog 与 VSC provider 表单。对齐 = 弹窗复用、同一读写链、草稿可测。
+> 相邻设计档：公共 dialog 与 VSC provider 表单。对齐 = 弹窗复用、同一读写链、草稿可测。
 > 勘察证据：已读成员、服务模型、Provider 与 modal。相关 = 当前管理数据面。
 
 ## 1. 公共弹窗

@@ -1,7 +1,7 @@
 # 会话与历史（SESSION）· 设计
 
 > 需求 = `docs/core/requirements/SESSION.md`。
-> 最近先例：`CONTEXT-COMPACTION.md` 的双线与 `MULTI-INSTANCE-COLLAB.md` 的三态属主。对齐 = 主存有界读、派生面零权威。
+> 相邻设计档：`CONTEXT-COMPACTION.md` 的双线与 `MULTI-INSTANCE-COLLAB.md` 的三态属主。对齐 = 主存有界读、派生面零权威。
 > 勘察证据：已读槽存储、认领、记录 sidecar、索引、盘面清单和账本自愈。相关 = 当前槽与记录契约。
 
 ## 1. 文件模型

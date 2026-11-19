@@ -1,7 +1,7 @@
 # 超时与报告落盘（TIMEOUT-DIGEST）· 设计
 
 > 需求分布 = `AGENT-PARAMS.md`、`AGENT-LOOP.md`、`TOOLS.md`。
-> 最近先例：`AGENT-LOOP-ASYNC-POOL.md` 的 digest 账与 `PROVIDER.md` 的分阶段超时。对齐 = 同一预算与真实池态。
+> 相邻设计档：`AGENT-LOOP-ASYNC-POOL.md` 的 digest 账与 `PROVIDER.md` 的分阶段超时。对齐 = 同一预算与真实池态。
 > 勘察证据：已读 body/first-chunk 分窗与 offload。相关 = 配置 UI 与失败可见。
 
 ## 1. 响应超时

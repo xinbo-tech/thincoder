@@ -1,7 +1,7 @@
 # Server 运维与配置 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；TLS = `../gateway/PUBLICNET.md`。
-> 最近先例：core 原子配置与仓级发布纪律。对齐 = 单配置源、显式失败、每配置有 UI。
+> 相邻设计档：core 原子配置与仓级发布纪律。对齐 = 单配置源、显式失败、每配置有 UI。
 > 勘察证据：已读配置、首启、CLI、启动停机、部署与更新。相关 = 当前 ops。
 
 ## 1. 配置

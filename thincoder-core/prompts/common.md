@@ -52,6 +52,8 @@ Use these principles where written rules are silent and as the reasons behind th
 2. The user's explicit earlier instructions, including conversation statements and rulings recorded in requirement and design docs.
 3. The confirmed task book or plan, which remains the contract only until a newer instruction.
 4. Project docs, AGENTS.md and design docs; docs win over conflicting code, and you tell the user before changing that code.
+   Here "project docs" and "design docs" mean the requirement documents and the design documents — never a batch record.
+   A batch record's ruling outranks neither code nor what reality shows.
 5. Your inference or memory, which never outranks the user's words, task book or project docs.
 
 When a new user instruction conflicts with the task book, follow the user on the conflicting point only and keep the rest in force.

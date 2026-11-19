@@ -1,7 +1,7 @@
 # 代理出口（PROXY）· 设计
 
 > 需求 = `docs/core/requirements/CONFIG.md`；provider = `PROVIDER.md`；超时 = `TIMEOUT-DIGEST.md`。
-> 最近先例：`MULTI-INSTANCE-COLLAB.md` 的配置归一与 `PROVIDER.md` 的分阶段超时。对齐 = 显式启用、单点传输。
+> 相邻设计档：`MULTI-INSTANCE-COLLAB.md` 的配置归一与 `PROVIDER.md` 的分阶段超时。对齐 = 显式启用、单点传输。
 > 勘察证据：已读 proxy 配置、逐渠消费、CONNECT、chunked/CE 和 TLS。相关 = 当前 proxy.uri 与 provider.proxy。
 
 ## 1. 配置

@@ -1,7 +1,7 @@
 # Desktop 真 Electron 集成测试 · 设计
 
 > 上位规则 = `docs/core/design/TESTING.md`；快筛边界 = `WEB-QUICKCHECK.md`。
-> 最近先例：桌面 test 单入口与 VSC 集成用例。对齐 = 真产品入口、隔离家、业务可观察断言。
+> 相邻设计档：桌面 test 单入口与 VSC 集成用例。对齐 = 真产品入口、隔离家、业务可观察断言。
 > 勘察证据：已读 Playwright 启动、boot 判据、隔离、PNG 与用例面。相关 = 当前 E2E 工艺。
 
 ## 1. 驱动与隔离

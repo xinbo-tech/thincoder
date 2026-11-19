@@ -1,7 +1,7 @@
 # bash 执行器身份（BASH-EXECUTOR-FACE）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；提示词注入 = `PROMPT-SYSTEM.md`。
-> 最近先例：`PROXY.md` 的运行时配置与 `PROMPT-SYSTEM.md` 的字符串注入。对齐 = 实际执行链与描述同源。
+> 相邻设计档：`PROXY.md` 的运行时配置与 `PROMPT-SYSTEM.md` 的字符串注入。对齐 = 实际执行链与描述同源。
 > 勘察证据：已读 shell-identity、Executor 注入和 hint 门。相关 = 当前 bash-terminal-face。
 
 ## 1. 身份解析

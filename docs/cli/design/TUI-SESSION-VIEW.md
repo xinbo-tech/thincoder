@@ -1,7 +1,7 @@
 # TUI 会话视图与驱动 · 设计
 
 > 需求 = `docs/cli/requirements/TUI.md`；持久化 = `docs/core/design/SESSION.md`。
-> 最近先例：`SESSION.md` 的历史窗口与 `AGENT-LOOP-ASYNC-POOL.md` 的挂起。对齐 = 磁盘权威、恢复同 live。
+> 相邻设计档：`SESSION.md` 的历史窗口与 `AGENT-LOOP-ASYNC-POOL.md` 的挂起。对齐 = 磁盘权威、恢复同 live。
 > 勘察证据：已读恢复、懒加载、缓存、回合尾和显示预算。相关 = 当前 CLI 会话视图。
 
 ## 1. 恢复与分页

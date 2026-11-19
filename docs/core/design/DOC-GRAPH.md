@@ -1,7 +1,7 @@
 # 文档锚点图（DOC-GRAPH）· 设计
 
 > 需求 = `docs/core/requirements/DOC-GRAPH.md`。
-> 最近先例：`LEDGER.md` 的同库读写和 `DOC-CHECK.md` 的逐行解析。对齐 = 同库、同解析；偏离 = 图按 scope 整档换边，而非逐行迁移。
+> 相邻设计档：`LEDGER.md` 的同库读写和 `DOC-CHECK.md` 的逐行解析。对齐 = 同库、同解析；偏离 = 图按 scope 整档换边，而非逐行迁移。
 > 勘察证据：已读当前 doc_graph 工具契约、DOC-CHECK 与 LEDGER。相关 = 动作、六类边、投影和只读子代理面。
 
 ## 1. 方案

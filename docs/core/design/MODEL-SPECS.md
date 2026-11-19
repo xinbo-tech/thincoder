@@ -1,7 +1,7 @@
 # 模型规格表（MODEL-SPECS）· 设计
 
 > 需求 = `docs/core/requirements/PROVIDER.md`；调用机制 = `PROVIDER.md`。
-> 最近先例：`PROVIDER.md` 的五级窗口链与统一 chat。对齐 = 数据与机制分离、未知不伪造能力。
+> 相邻设计档：`PROVIDER.md` 的五级窗口链与统一 chat。对齐 = 数据与机制分离、未知不伪造能力。
 > 勘察证据：已读规格字段、匹配、effort/off、模态和预设章节。相关 = 当前代码行是模型取值真源。
 
 ## 1. 数据责任

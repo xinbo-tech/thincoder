@@ -1,7 +1,7 @@
 # 模型基准套件（MODEL-BENCH）· 设计
 
 > 需求与运行说明 = `bench/README.md`；模型机制 = `PROVIDER.md`。
-> 最近先例：`TESTING.md` 的可重复证据与 `PROVIDER.md` 的 usage。对齐 = 同题同判据、失败也是读数。
+> 相邻设计档：`TESTING.md` 的可重复证据与 `PROVIDER.md` 的 usage。对齐 = 同题同判据、失败也是读数。
 > 勘察证据：已读 run、题集版本、判官、计时、报告和价格口径。相关 = 当前 bench 独立评估面。
 
 ## 1. 范围

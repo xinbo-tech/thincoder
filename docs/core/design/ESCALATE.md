@@ -1,7 +1,7 @@
 # 飞刀（ESCALATE）· 设计
 
 > 需求 = `docs/core/requirements/ESCALATE.md`。
-> 最近先例：`AGENT-LOOP-SUBAGENT.md` 的 coder 与 `AGENT-LOOP-ASYNC-POOL.md` 的 other 池。对齐 = 同一动作面与结算。
+> 相邻设计档：`AGENT-LOOP-SUBAGENT.md` 的 coder 与 `AGENT-LOOP-ASYNC-POOL.md` 的 other 池。对齐 = 同一动作面与结算。
 > 勘察证据：已读候选池、权限、异步结算和撞帽。相关 = 当前顶层异步参数门。
 
 ## 1. 参数与准入

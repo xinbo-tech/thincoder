@@ -1,7 +1,7 @@
 # 诊断日志（LOGGING）· 设计
 
 > 需求 = `docs/core/requirements/LOGGING.md`。
-> 最近先例：`SESSION-OBSERVABILITY.md` 的槽事件与 `AGENT-LOOP-ASYNC-POOL.md` 的异步账。对齐 = 单入口、字段有界。
+> 相邻设计档：`SESSION-OBSERVABILITY.md` 的槽事件与 `AGENT-LOOP-ASYNC-POOL.md` 的异步账。对齐 = 单入口、字段有界。
 > 勘察证据：已读 logEvent、事件面、脱敏和失败降级。相关 = 当前本地日志面。
 
 ## 1. 通道

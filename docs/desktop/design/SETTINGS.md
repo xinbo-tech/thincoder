@@ -1,7 +1,7 @@
 # Desktop 设置与首启 · 设计
 
 > 需求 = `docs/desktop/requirements/SETTINGS.md`。
-> 最近先例：`docs/vsc/design/SETTINGS.md` 的控件与 `CONFIG.md` 的原子写。对齐 = 同值同行为、设置面复用。
+> 相邻设计档：`docs/vsc/design/SETTINGS.md` 的控件与 `CONFIG.md` 的原子写。对齐 = 同值同行为、设置面复用。
 > 勘察证据：已读七段、弹窗、向导、provider/MCP 和保存面。相关 = 当前桌面设置域。
 
 ## 1. 设置与弹窗

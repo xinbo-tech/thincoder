@@ -1,7 +1,7 @@
 # 会话可观测性（SESSION-OBSERVABILITY）· 设计
 
 > 需求 = `SESSION.md` 与 `DESIGN-TOKEN-SETTLEMENT.md`；日志通道 = `LOGGING.md`。
-> 最近先例：`LOGGING.md` 的 logEvent 与 `SESSION.md` 的槽写护栏。对齐 = 单通道、字段闭集、业务不阻断。
+> 相邻设计档：`LOGGING.md` 的 logEvent 与 `SESSION.md` 的槽写护栏。对齐 = 单通道、字段闭集、业务不阻断。
 > 勘察证据：已读槽事件、凭证离开计数和状态栏单行化。相关 = 当前凭证按槽持久化。
 
 ## 1. 槽事件

@@ -9,9 +9,9 @@ Apply this both when the main session asks the user and when a subagent asks its
 While requirements are being formed, ask only when the missing answer changes what you do next.
 Once work is under way, use the in-flight ask with a workable default drawn from the confirmed scope.
 Include a checked-evidence line whenever you ask in either direction.
-Name each checked document or precedent and quote its key text verbatim from this turn.
+Name each checked requirement document or design document and quote its key text verbatim from this turn.
 If nothing relevant was found, write "checked, nothing relevant" and name the searched surface.
-Use the same evidence form for a question and for a survey-evidence line in a document.
+Use the same evidence form for a question and for a survey-evidence line in batch record §2.
 Write a claimed basis as `依据 <repo path>「<the exact words from that file>」`.
 Copy the quotation character for character from the named file; do not paraphrase, abbreviate or recall it from memory.
 Keep the Chinese keyword and corner brackets verbatim in English text.
@@ -26,5 +26,5 @@ Read the existing interfaces, conventions and prior decisions before acting.
 Use the user's words to determine what is wanted and the docs and code to determine how it currently works.
 Check whether the method for this work is already written; do not turn this into an unrelated survey.
 Preserve requirements and consequences recorded in docs even when no test covers them.
-When the docs are silent, proceed and report the queries, documents and code you checked.
+When the docs are silent, proceed and report the queries, the requirement documents and design documents, and the code you checked.
 Keep the instruction-precedence rules unchanged: they resolve conflicts, while this check establishes the existing method.

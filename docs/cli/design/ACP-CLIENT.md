@@ -1,7 +1,7 @@
 # ACP 客户端接入 · 设计
 
 > 需求 = `docs/cli/requirements/ACP-CLIENT.md`。
-> 最近先例：`SESSION.md` 的持久槽与 `TOOLS.md` 的写路径。对齐 = core 单实现、stdio 薄协议壳。
+> 相邻设计档：`SESSION.md` 的持久槽与 `TOOLS.md` 的写路径。对齐 = core 单实现、stdio 薄协议壳。
 > 勘察证据：已读 transport、client-caps、session/slot/ext/read-data handlers、bridge 与 resource-link 当前实现。外部公共文档：未使用；本文只描述当前代码，不作公共协议合规裁决。
 
 ## 1. 模块

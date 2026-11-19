@@ -1,7 +1,7 @@
 # Desktop 总体设计
 
 > 需求 = `docs/desktop/requirements/PROJECT.md`。
-> 最近先例：`docs/core/design/ARCHITECTURE.md` 的薄壳与 `docs/render-core/design/RENDER-CORE.md` 的共享渲染。对齐 = 不新建第四套机制。
+> 相邻设计档：`docs/core/design/ARCHITECTURE.md` 的薄壳与 `docs/render-core/design/RENDER-CORE.md` 的共享渲染。对齐 = 不新建第四套机制。
 > 勘察证据：已读进程、会话、UI、IPC、设置和发行分域。相关 = 当前 Electron 桌面端。
 
 ## 1. 架构

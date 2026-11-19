@@ -45,7 +45,7 @@ Report when a search finds nothing.
 After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file.
 Report `doc_search: none found` beside that `grep` result.
 
-Treat a hit in a process document as a lead, not a finding.
+A hit in a process document is neither a criterion nor a lead: it grounds no finding, and it never stands in for the requirement or design document's own words.
 Batch records and project-declared archived pages are outside the declared index domain.
 Open the requirement or design state document identified by such a hit before relying on it.
 Do not turn a past batch draft into the current standard.

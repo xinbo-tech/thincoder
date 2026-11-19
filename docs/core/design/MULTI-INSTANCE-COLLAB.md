@@ -1,7 +1,7 @@
 # 多实例协作（MULTI-INSTANCE-COLLAB）· 设计
 
 > 需求 = `docs/core/requirements/MULTI-INSTANCE-COLLAB.md`。
-> 最近先例：`docs/core/design/SESSION.md` 的端标记与判活、`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` 的交付轮与自续闩。对齐 = 复用会话身份、业务失败可见。
+> 相邻设计档：`docs/core/design/SESSION.md` 的端标记与判活、`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` 的交付轮与自续闩。对齐 = 复用会话身份、业务失败可见。
 > 勘察证据：已读 `thincoder-core/peer-instances.mjs` ∥ `peer-claims.mjs` ∥ `peer-domains.mjs` ∥ `process-probe.mjs` ∥ `instance-registry.mjs` ∥ `instance-inbox.mjs` ∥ `instance-inbox-watch.mjs` ∥ `config-io.mjs` ∥ `session-slots.mjs`，以及两端装配面。相关 = 当前三工具面。
 
 ## 1. 感知

@@ -1,7 +1,7 @@
 # designToken 生命周期（ENG-TOKEN-BINDING）· 设计
 
 > 需求 = `docs/core/requirements/ENG-TOKEN-BINDING.md`。
-> 最近先例：`DESIGN-TOKEN-SETTLEMENT.md` 的多槽权威持久面。对齐 = 同一格式与 TTL；分工 = 本档不管落盘细节。
+> 相邻设计档：`DESIGN-TOKEN-SETTLEMENT.md` 的多槽权威持久面。对齐 = 同一格式与 TTL；分工 = 本档不管落盘细节。
 > 勘察证据：已读当前 eng-coder spawn、design-slots 与 consume-design 契约。相关 = 显式凭证、多槽和消费。
 
 ## 1. designToken 是什么

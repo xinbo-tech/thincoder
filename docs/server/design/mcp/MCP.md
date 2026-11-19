@@ -1,7 +1,7 @@
 # Server MCP · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；核机制 = `docs/core/design/MCP.md`。
-> 最近先例：三端 core MCP 装配与 server 凭据管理。对齐 = 核协议单源、服务端清单单源。
+> 相邻设计档：三端 core MCP 装配与 server 凭据管理。对齐 = 核协议单源、服务端清单单源。
 > 勘察证据：已读 chat 挂载、CRUD、探活、审批与成员桥。相关 = 当前 MCP。
 
 ## 1. 管理会话

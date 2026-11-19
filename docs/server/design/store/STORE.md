@@ -1,7 +1,7 @@
 # Server 存储 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`。表的业务语义归各域档，本档拥有迁移工艺。
-> 最近先例：core SQLite WAL 与 server 域拆分。对齐 = 单写者、顺序迁移、可重建派生。
+> 相邻设计档：core SQLite WAL 与 server 域拆分。对齐 = 单写者、顺序迁移、可重建派生。
 > 勘察证据：已读 DatabaseSync、PRAGMA、v1–当前各域增段。相关 = 当前 store。
 
 ## 1. 库

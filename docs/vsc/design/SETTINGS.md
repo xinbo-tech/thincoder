@@ -1,7 +1,7 @@
 # VSC 配置面板 · 设计
 
 > 配置语义 = `docs/core/design/CONFIG.md`；provider = `docs/core/design/PROVIDER.md`。
-> 最近先例：`CONFIG.md` 的原子写与 `WEBVIEW-PROTOCOL.md` 的快照。对齐 = config 单源、差异提交。
+> 相邻设计档：`CONFIG.md` 的原子写与 `WEBVIEW-PROTOCOL.md` 的快照。对齐 = config 单源、差异提交。
 > 勘察证据：已读六类设置、打开快照、回填、MCP、删除与 watch。相关 = 当前 VSC 设置面。
 
 ## 1. 信息架构

@@ -1,7 +1,7 @@
 # Render Core · 设计
 
 > 需求 = `docs/render-core/requirements/RENDER-CORE.md`。
-> 最近先例：`docs/server/design/gateway/API.md` 按对象、规则和验证组织契约；本档对齐字段、状态、异常与边界，只记录当前实现。
+> 相邻设计档：`docs/server/design/gateway/API.md` 按对象、规则和验证组织契约；本档对齐字段、状态、异常与边界，只记录当前实现。
 > 勘察证据：已读 `thincoder-render-core/package.json` 及全部运行模块的公开导出；外部公共文档未使用。
 
 ## 1. 模块职责

@@ -1,7 +1,7 @@
 # 结构债处置（STRUCTURE-DEBT）· 设计
 
 > 需求 = `docs/core/requirements/STRUCTURE-DEBT.md`。
-> 最近先例：`LEDGER.md` 的债务范围与 `CODE-TIER.md` 的结构判据。对齐 = 事实入账、当前任务优先修复。
+> 相邻设计档：`LEDGER.md` 的债务范围与 `CODE-TIER.md` 的结构判据。对齐 = 事实入账、当前任务优先修复。
 > 勘察证据：已读原结构债需求与当前 ledger/doc_check 规则。相关 = 不再保留平行债表。
 
 ## 1. 处置顺序

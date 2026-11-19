@@ -1,7 +1,7 @@
 # 崩溃捕获与取证 · 设计
 
 > 需求 = `docs/cli/requirements/CRASH-REPORTS.md`。
-> 最近先例：`LOGGING.md` 的诊断事件与 `TUI.md` 的终端清理。对齐 = 同步尽力取证、业务不阻断。
+> 相邻设计档：`LOGGING.md` 的诊断事件与 `TUI.md` 的终端清理。对齐 = 同步尽力取证、业务不阻断。
 > 勘察证据：已读 prepareCrashReporting、heap watch、stderr 包装与恢复。相关 = 当前 CLI 入口。
 
 ## 1. 入口与文件

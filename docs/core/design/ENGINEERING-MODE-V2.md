@@ -1,7 +1,7 @@
 # 工程模式（ENGINEERING-MODE-V2）· 架构设计
 
 > 需求 = `docs/core/requirements/ENGINEERING-MODE-V2.md`。
-> 最近先例：`docs/core/design/ARCHITECTURE.md` 的共享核与端壳边界。对齐 = 工程机制进 core；偏离 = 本档只描述工程流程与模块关系。
+> 相邻设计档：`docs/core/design/ARCHITECTURE.md` 的共享核与端壳边界。对齐 = 工程机制进 core；偏离 = 本档只描述工程流程与模块关系。
 > 勘察证据：已读当前工程需求、MANIFEST、PORTABILITY、TESTING 和工具角色契约。相关 = 当前角色、写门、批次和凭证关系。
 
 ## 1. 需求层

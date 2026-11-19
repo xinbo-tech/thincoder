@@ -1,7 +1,7 @@
 # 项目状态档（MANIFEST）· 设计
 
 > 需求 = `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-MANIFEST.md`。
-> 最近先例：`docs/core/design/PORTABILITY.md` 的声明投影和目标项目归属。对齐 = 同一项目根与同一读取器；偏离 = 本档负责 schema、完整读写和情境行。
+> 相邻设计档：`docs/core/design/PORTABILITY.md` 的声明投影和目标项目归属。对齐 = 同一项目根与同一读取器；偏离 = 本档负责 schema、完整读写和情境行。
 > 勘察证据：已读 `manifest-schema.mjs` 的 `DEFAULT_MANIFEST`、`validateManifest`、`fillDefaults`，`manifest-discovery.mjs` 的发现与归属导出，`manifest.mjs` 的读写入口，以及 `tool-docs/manifest.md` 的工具契约。
 
 ## 1. 需求层

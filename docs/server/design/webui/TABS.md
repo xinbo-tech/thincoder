@@ -1,7 +1,7 @@
 # Server 公共标签页 · 设计
 
 > 壳 = `WEBUI.md`；消费面 = `SANDBOX.md`、`PROJECTS.md`。
-> 最近先例：公共 modal。对齐 = 路由无关、键盘可达、面板保活。
+> 相邻设计档：公共 modal。对齐 = 路由无关、键盘可达、面板保活。
 > 勘察证据：已读 createTabs、ARIA、懒建和地址子段。相关 = 当前 tabs。
 
 ## 1. 组件

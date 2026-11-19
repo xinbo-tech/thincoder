@@ -1,7 +1,7 @@
 # Server 账号与审计 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；客户端 token = `../client/CLIENT.md`。
-> 最近先例：core 的凭据零回显与 server 单库。对齐 = key 与网页会话分族、逐请求鉴权。
+> 相邻设计档：core 的凭据零回显与 server 单库。对齐 = key 与网页会话分族、逐请求鉴权。
 > 勘察证据：已读 key、scrypt、会话、防爆破、禁用与审计。相关 = 当前 accounts。
 
 ## 1. Key

@@ -1,7 +1,7 @@
 # hashline_edit 工具（HASHLINE-EDIT）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；共享底层 = `EDIT-HELPERS.md`。
-> 最近先例：`EDIT.md` 的行号锚。对齐 = 内容身份取代易漂移行号。
+> 相邻设计档：`EDIT.md` 的行号锚。对齐 = 内容身份取代易漂移行号。
 > 勘察证据：已读 hash 域、连续块、not-found 与写回。相关 = 当前 read(hashes=true)。
 
 ## 1. 参数

@@ -1,7 +1,7 @@
 # 设计评审凭证结算（DESIGN-TOKEN-SETTLEMENT）· 设计
 
 > 需求 = `docs/core/requirements/DESIGN-TOKEN-SETTLEMENT.md`。
-> 最近先例：`SESSION.md` 的槽安全写与 `LEDGER.md` 的失败可见。对齐 = 权威持久面、同步结算；分工 = 本档只管凭证。
+> 相邻设计档：`SESSION.md` 的槽安全写与 `LEDGER.md` 的失败可见。对齐 = 权威持久面、同步结算；分工 = 本档只管凭证。
 > 勘察证据：已读当前 subagent 槽清点/消费契约、评审守卫与批次收口。相关 = 多槽、选择器、批次与封印。
 
 ## 1. 定位

@@ -1,7 +1,7 @@
 # write 工具（WRITE）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；共享底层 = `EDIT-HELPERS.md`。
-> 最近先例：`EDIT.md` 的写路径。对齐 = 整文件语义、写前门与记账一致。
+> 相邻设计档：`EDIT.md` 的写路径。对齐 = 整文件语义、写前门与记账一致。
 > 勘察证据：已读整文件写、EOL、语法检查和编辑器路径。相关 = 当前 writeTool。
 
 ## 1. 参数与用途

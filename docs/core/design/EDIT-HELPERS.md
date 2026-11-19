@@ -1,7 +1,7 @@
 # 编辑共享底层（EDIT-HELPERS）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`；消费方 = EDIT、APPLY-PATCH、WRITE、HASHLINE-EDIT、INSERT-AFTER。
-> 最近先例：`TOOL-OUTPUT-LIMITS.md` 的 UTF-16 安全。对齐 = 匹配/写回域分离、判据单源。
+> 相邻设计档：`TOOL-OUTPUT-LIMITS.md` 的 UTF-16 安全。对齐 = 匹配/写回域分离、判据单源。
 > 勘察证据：已读 EOL、失败候选、行号锚与批量帧。相关 = 当前 write-path 记账。
 
 ## 1. EOL

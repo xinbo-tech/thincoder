@@ -1,7 +1,7 @@
 # 供应商与模型（PROVIDER）· 设计
 
 > 需求 = `docs/core/requirements/PROVIDER.md`。
-> 最近先例：`CONTEXT-COMPACTION.md` 的请求预算与 `TIMEOUT-DIGEST.md` 的分窗。对齐 = 单点装配、同源规格。
+> 相邻设计档：`CONTEXT-COMPACTION.md` 的请求预算与 `TIMEOUT-DIGEST.md` 的分窗。对齐 = 单点装配、同源规格。
 > 勘察证据：已读 chat、retry、模型清单、窗口链、请求头、wait 与凭证守卫。相关 = 当前统一 core 面。
 
 ## 1. 模块

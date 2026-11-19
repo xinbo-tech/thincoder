@@ -1,7 +1,7 @@
 # Server 沙盒控制面 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；执行细节 = `EXECUTION.md`。
-> 最近先例：server 域表与 Docker API。对齐 = 容器强制、引擎真源、server 启动独立。
+> 相邻设计档：server 域表与 Docker API。对齐 = 容器强制、引擎真源、server 启动独立。
 > 勘察证据：已读两平面、对象、节点、容器、镜像、卷与审计。相关 = 当前控制面。
 
 ## 1. 形态与对象

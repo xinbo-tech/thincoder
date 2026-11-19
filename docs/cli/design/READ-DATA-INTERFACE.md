@@ -1,7 +1,7 @@
 # 只读数据接口 · 设计
 
 > 需求 = `docs/cli/requirements/READ-DATA-INTERFACE.md`。
-> 最近先例：`LEDGER.md` 的只读查询与 `ACP-CLIENT.md` 的处理器装配。对齐 = 核导出、协议薄壳。
+> 相邻设计档：`LEDGER.md` 的只读查询与 `ACP-CLIENT.md` 的处理器装配。对齐 = 核导出、协议薄壳。
 > 勘察证据：已读 ledgerExport、readOnly、batch-read 与指纹通知。相关 = 当前 CLI/ACP 双出口。
 
 ## 1. 核读取

@@ -1,7 +1,7 @@
 # VSC 消息协议与忙态 · 设计
 
 > 需求 = `docs/vsc/requirements/WEBVIEW.md` 与 `docs/vsc/requirements/PROJECT.md`。
-> 最近先例：`docs/server/design/gateway/API.md` 的对象、规则和验证组织方式。对齐 = 消息方向、字段、错误形状与消费职责均可独立验收。
+> 相邻设计档：`docs/server/design/gateway/API.md` 的对象、规则和验证组织方式。对齐 = 消息方向、字段、错误形状与消费职责均可独立验收。
 > 勘察证据：已读 `webview/chat-messages.js` 的完整 switch、`src/extension/panel-messages.mjs` 的上行路由、回调装配、权限门、会话与设置推送；未使用外部公共文档。
 
 ## 1. 消息族

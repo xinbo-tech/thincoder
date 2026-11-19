@@ -1,7 +1,7 @@
 # Server 团队台账 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；权限 = `../project/PROJECTS.md`；端侧 = `docs/core/design/TEAM-LEDGER.md`。
-> 最近先例：core 本机 ledger 六态与 server 项目能力。对齐 = 同状态词，不同存储与代码路径。
+> 相邻设计档：core 本机 ledger 六态与 server 项目能力。对齐 = 同状态词，不同存储与代码路径。
 > 勘察证据：已读全局表、两面端点、上送、老化与审计。相关 = 当前团队账。
 
 ## 1. 数据与权限

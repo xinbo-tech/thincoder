@@ -1,7 +1,7 @@
 # 团队台账客户端（TEAM-LEDGER）· 设计
 
 > 服务机制 = `docs/server/design/ledger/LEDGER.md`；登录 = `TEAM.md`；本机账 = `LEDGER.md`。
-> 最近先例：`LEDGER.md` 的五动作与 `TEAM.md` 的 team.token。对齐 = 两账独立、当前仓自动派生。
+> 相邻设计档：`LEDGER.md` 的五动作与 `TEAM.md` 的 team.token。对齐 = 两账独立、当前仓自动派生。
 > 勘察证据：已读 team_ledger 参数、登录门、repo 派生与子代理变体。相关 = 当前服务端一本账。
 
 ## 1. 工具

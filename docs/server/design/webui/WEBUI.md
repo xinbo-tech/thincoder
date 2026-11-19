@@ -1,7 +1,7 @@
 # Server WebUI · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`。
-> 最近先例：VSC/Desktop 原生 ESM 与 render-core。对齐 = 零框架、零构建、自托管。
+> 相邻设计档：VSC/Desktop 原生 ESM 与 render-core。对齐 = 零框架、零构建、自托管。
 > 勘察证据：已读静态双根、hash 路由、页面分档、判权和多语言。相关 = 当前 WebUI 壳。
 
 ## 1. 静态与路由

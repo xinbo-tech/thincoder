@@ -1,7 +1,7 @@
 # TUI 界面核心 · 设计
 
 > 需求 = `docs/cli/requirements/TUI.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的显示宽度和 core 的队列机制。对齐 = 纯渲染、宿主薄壳。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的显示宽度和 core 的队列机制。对齐 = 纯渲染、宿主薄壳。
 > 勘察证据：已读输入管线、状态、帧布局、模态、滚动与回合收尾。相关 = 当前 ANSI TUI。
 
 ## 1. 管线

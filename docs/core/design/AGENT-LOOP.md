@@ -1,7 +1,7 @@
 # agent 主循环（AGENT-LOOP）· 设计
 
 > 需求 = `docs/core/requirements/AGENT-LOOP.md`。
-> 最近先例：`PORTABILITY.md` 的会话锚与 `ADVISOR-CONVERGENCE.md` 的确定性状态。对齐 = core 单源、宿主注入。
+> 相邻设计档：`PORTABILITY.md` 的会话锚与 `ADVISOR-CONVERGENCE.md` 的确定性状态。对齐 = core 单源、宿主注入。
 > 勘察证据：已读主循环、异步、子代理、上行分面及当前工具契约。相关 = 调度、写序、投递与权限。
 
 ## 1. 归属

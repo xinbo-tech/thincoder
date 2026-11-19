@@ -1,7 +1,7 @@
 # Desktop 对话流 · 设计
 
 > 需求 = `docs/desktop/requirements/CHAT.md`。
-> 最近先例：`docs/render-core/design/RENDER-CORE.md` 的块构件与 `RENDERER.md` 的流模型。对齐 = 共享块形、真实受理。
+> 相邻设计档：`docs/render-core/design/RENDER-CORE.md` 的块构件与 `RENDERER.md` 的流模型。对齐 = 共享块形、真实受理。
 > 勘察证据：已读用户块、工具卡、审批提问、文件链接与复制。相关 = 当前对话流域。
 
 ## 1. 块与事件

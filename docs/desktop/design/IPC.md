@@ -1,7 +1,7 @@
 # Desktop IPC · 设计
 
 > 宿主边界 = `SHELL.md`；需求 = `docs/desktop/requirements/PROJECT.md`。
-> 最近先例：`docs/vsc/design/WEBVIEW-PROTOCOL.md` 的双向消息表。对齐 = 白名单、显式载荷、显式回执；只记录当前实现。
+> 相邻设计档：`docs/vsc/design/WEBVIEW-PROTOCOL.md` 的双向消息表。对齐 = 白名单、显式载荷、显式回执；只记录当前实现。
 > 勘察证据：已读 `src/preload/preload.cjs` 的 CHANNELS/EVENT_CHANNELS、`src/main/ipc-registry.mjs` 的 HANDLERS、回调桥与 `suspensions.mjs` 门表。
 
 ## 1. 主到渲染

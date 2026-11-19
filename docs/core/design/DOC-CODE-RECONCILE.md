@@ -2,7 +2,7 @@
 
 > 本档规定文档、代码和测试如何保持一致，以及发现不一致后如何处置。
 > 文档归属与引用形态 = `docs/core/design/DOC-SYSTEM.md`；写作与失效删除 = `docs/core/design/DOC-DISCIPLINE.md`；机械检查 = `docs/core/design/DOC-CHECK.md`。
-> 最近先例：`docs/cli/requirements/FEATURES.md` 的「对外文档契约面」。对齐 = 对外文档必须与实装可达能力一致；偏离 = 本档同时覆盖需求、设计、代码和测试之间的语义对账，不定义另一套检查器。
+> 相邻设计档：`docs/cli/requirements/FEATURES.md` 的「对外文档契约面」。对齐 = 对外文档必须与实装可达能力一致；偏离 = 本档同时覆盖需求、设计、代码和测试之间的语义对账，不定义另一套检查器。
 > 勘察证据：已读 `docs/core/requirements/PHILOSOPHY.md` 的「设计文档是 spec」、`docs/core/requirements/DOC-CHECK.md` 的检查边界、`docs/cli/requirements/FEATURES.md` 的对外契约规则。外部公共源无相关需求。
 
 ## 1. 定位

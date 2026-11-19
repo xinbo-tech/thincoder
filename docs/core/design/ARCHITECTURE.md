@@ -2,7 +2,7 @@
 
 > 本档是仓级模块地图、硬约束和模块接口速览的权威入口。机制正文各归所属板块文档，本档不复制。
 > 需求与原则 = `docs/core/requirements/PROJECT.md` · `docs/core/requirements/PHILOSOPHY.md`。
-> 最近先例：`docs/README.md` 的板块归属。对齐 = 模块地图与文档地图使用同一组板块；偏离 = 本档只保留架构关系，不保存模块清单读数。
+> 相邻设计档：`docs/README.md` 的板块归属。对齐 = 模块地图与文档地图使用同一组板块；偏离 = 本档只保留架构关系，不保存模块清单读数。
 > 勘察证据：已读 `PROJECT-MANIFEST.json` 的文档根、`docs/README.md` 的当前板块索引和根 `README.md` 的包布局。相关 = 当前模块与文档归属；未使用外部公共源。
 
 ## 1. 定位与硬约束

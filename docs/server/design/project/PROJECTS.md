@@ -1,7 +1,7 @@
 # Server 团队项目与权限 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；页面 = `../webui/PROJECTS.md`。
-> 最近先例：accounts 判权与 credential-crypto。对齐 = 未授权不可见、git 平台单向为源。
+> 相邻设计档：accounts 判权与 credential-crypto。对齐 = 未授权不可见、git 平台单向为源。
 > 勘察证据：已读源、项目、三档矩阵、同步、webhook 和删除。相关 = 当前 project。
 
 ## 1. 对象与能力

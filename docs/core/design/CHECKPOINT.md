@@ -1,7 +1,7 @@
 # 检查点与 git 恢复（CHECKPOINT）· 设计
 
 > 需求 = `docs/core/requirements/CHECKPOINT.md`。
-> 最近先例：`TOOLS.md` 的 git 调度与 `SESSION.md` 的 cwd 归一。对齐 = 先快照、逐文件恢复、格式跨端。
+> 相邻设计档：`TOOLS.md` 的 git 调度与 `SESSION.md` 的 cwd 归一。对齐 = 先快照、逐文件恢复、格式跨端。
 > 勘察证据：已读 v2 副本、触发、上限、commit 清理和恢复。相关 = 当前 checkpoint 五动作。
 
 ## 1. v2 快照

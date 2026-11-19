@@ -1,7 +1,7 @@
 # 核心统一（CORE-UNIFICATION）· 设计
 
 > 需求 = `docs/core/requirements/CORE-UNIFICATION.md`。
-> 最近先例：`TWO-REPO-MERGE.md` 的产品边界与 `PORTABILITY.md` 的归属。对齐 = 包边界、显式注入、独立验证。
+> 相邻设计档：`TWO-REPO-MERGE.md` 的产品边界与 `PORTABILITY.md` 的归属。对齐 = 包边界、显式注入、独立验证。
 > 勘察证据：已读当前核包消费、提示词加载、兼容与测试章节。相关 = 包依赖、VSIX 内嵌和单副本。
 
 ## 1. 目标形态

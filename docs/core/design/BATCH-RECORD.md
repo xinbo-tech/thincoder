@@ -1,7 +1,7 @@
 # 批次档与段写入（BATCH-RECORD）· 设计
 
 > 需求 = `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md`。
-> 最近先例：`docs/core/design/LEDGER.md` 的逐行写核和 `PATH-RESOLUTION.md` 的统一解析。对齐 = 写前校验、失败零假成功；偏离 = 本档负责六段与生命周期。
+> 相邻设计档：`docs/core/design/LEDGER.md` 的逐行写核和 `PATH-RESOLUTION.md` 的统一解析。对齐 = 写前校验、失败零假成功；偏离 = 本档负责六段与生命周期。
 > 勘察证据：已读当前 batch 工具契约、批次需求与联动设计。相关 = 动作、段写权、状态行和收口。
 
 ## 1. 载体机制

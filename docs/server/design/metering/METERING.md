@@ -1,7 +1,7 @@
 # Server 计量与配额 · 设计
 
 > 总览 = `docs/server/design/PROJECT.md`；转发 = `../gateway/API.md`。
-> 最近先例：SQLite 事务与 core 的 usage 原值。对齐 = usage 真源、派生可重算、准入不预估。
+> 相邻设计档：SQLite 事务与 core 的 usage 原值。对齐 = usage 真源、派生可重算、准入不预估。
 > 勘察证据：已读三写、三级配额、报表、导出与对账。相关 = 当前 metering。
 
 ## 1. 记账

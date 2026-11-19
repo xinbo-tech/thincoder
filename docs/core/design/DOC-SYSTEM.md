@@ -1,7 +1,7 @@
 # 文档体系（DOC-SYSTEM）· 设计
 
 > 需求层 = `docs/core/requirements/DOC-SYSTEM.md`。当前逐档地图 = `docs/README.md`。
-> 最近先例：`docs/README.md` 的板块—需求—设计组织。对齐 = 板块优先、分层明确、逐档登记；偏离 = 本档只描述当前结构，不再承担迁移执行。
+> 相邻设计档：`docs/README.md` 的板块—需求—设计组织。对齐 = 板块优先、分层明确、逐档登记；偏离 = 本档只描述当前结构，不再承担迁移执行。
 > 勘察证据：已读 `PROJECT-MANIFEST.json` 的 `docRoot`、`docs/README.md` 的当前地图、`docs/core/design/DOC-DISCIPLINE.md` 的 D2 与 D17。相关 = 声明根、主题归属、单一权威源和终态性；未使用外部公共源。
 
 ## 1. 定位

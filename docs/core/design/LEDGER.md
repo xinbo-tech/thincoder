@@ -1,7 +1,7 @@
 # 台账机制（LEDGER）· 设计
 
 > 需求 = `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-LEDGER.md`。
-> 最近先例：`docs/core/design/MANIFEST.md` 的项目归属和 `BATCH-RECORD.md` 的批次生命周期。对齐 = 同一项目根、同一批次指针；偏离 = 本档负责 SQLite 状态与工作项证据。
+> 相邻设计档：`docs/core/design/MANIFEST.md` 的项目归属和 `BATCH-RECORD.md` 的批次生命周期。对齐 = 同一项目根、同一批次指针；偏离 = 本档负责 SQLite 状态与工作项证据。
 > 勘察证据：已读当前 LEDGER 需求、设计和 ledger 工具契约。相关 = 六态、指针、证据、批级结算和查询读数。
 
 ## 1. 机制目标与范围

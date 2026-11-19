@@ -1,7 +1,7 @@
 # TUI 工具输出 · 设计
 
 > 需求 = `docs/cli/requirements/TUI-TOOL-OUTPUT.md`。
-> 最近先例：`TUI.md` 的行类型与 `TOOL-OUTPUT-LIMITS.md` 的全史。对齐 = UI 预览与模型结果分离。
+> 相邻设计档：`TUI.md` 的行类型与 `TOOL-OUTPUT-LIMITS.md` 的全史。对齐 = UI 预览与模型结果分离。
 > 勘察证据：已读 onToolOutput、载体 settle、恢复与分流。相关 = 当前 `_toolBlock`。
 
 ## 1. 生命周期

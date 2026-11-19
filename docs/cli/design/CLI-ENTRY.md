@@ -1,7 +1,7 @@
 # CLI 命令入口 · 设计
 
 > 需求 = `docs/cli/requirements/FEATURES.md`。
-> 最近先例：`PORTABILITY.md` 的平台判定与 `READ-DATA-INTERFACE.md` 的严格机器输出。对齐 = 薄分发、核行为。
+> 相邻设计档：`PORTABILITY.md` 的平台判定与 `READ-DATA-INTERFACE.md` 的严格机器输出。对齐 = 薄分发、核行为。
 > 勘察证据：已读 shim、argv、命令树与补全。相关 = 当前 CLI 入口。
 
 ## 1. 启动门

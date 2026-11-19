@@ -1,7 +1,7 @@
 # Server 成员面 Agent · 设计
 
 > 需求与总览 = `docs/server/requirements/PROJECT.md`、`../PROJECT.md`；沙盒 = `../sandbox/EXECUTION.md`。
-> 最近先例：管理 chat 与三端 core 壳。对齐 = 盒内核同件、服务器纯中转、本人资源判权。
+> 相邻设计档：管理 chat 与三端 core 壳。对齐 = 盒内核同件、服务器纯中转、本人资源判权。
 > 勘察证据：已读盒内会话真源、双杆、拉仓、权限、帧与工具。相关 = 当前成员面。
 
 ## 1. 三链与真源

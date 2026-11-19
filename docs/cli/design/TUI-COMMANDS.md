@@ -1,7 +1,7 @@
 # TUI 命令与选择面 · 设计
 
 > 需求 = `docs/cli/requirements/TUI.md`。
-> 最近先例：`TUI.md` 的模态与 `CONFIG.md` 的原子配置。对齐 = 命令薄壳、配置单写者。
+> 相邻设计档：`TUI.md` 的模态与 `CONFIG.md` 的原子配置。对齐 = 命令薄壳、配置单写者。
 > 勘察证据：已读 slash 注册、picker、wizard、provider/MCP/team 与删除门。相关 = 当前 CLI 交互面。
 
 ## 1. 命令

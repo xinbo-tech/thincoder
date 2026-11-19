@@ -1,7 +1,7 @@
 # Desktop 输入区 · 设计
 
 > 需求 = `docs/desktop/requirements/COMPOSER.md`。
-> 最近先例：`docs/vsc/design/WEBVIEW-INPUT.md` 的 composer 与 core 的 SESSION/queued。对齐 = 共享控件、宿主权威。
+> 相邻设计档：`docs/vsc/design/WEBVIEW-INPUT.md` 的 composer 与 core 的 SESSION/queued。对齐 = 共享控件、宿主权威。
 > 勘察证据：已读模型档位、附件、队列、@ 与 slash。相关 = 当前输入区。
 
 ## 1. 模型偏好

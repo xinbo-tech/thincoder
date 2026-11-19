@@ -1,7 +1,7 @@
 # 浏览器工具（BROWSER-TOOL）· 设计
 
 > 需求 = `docs/core/requirements/BROWSER-TOOL.md`。
-> 最近先例：`TOOLS.md` 的动作权限与 `AGENT-LOOP-ASYNC-POOL.md` 的后台任务。对齐 = 真实浏览器、串行会话、失败可见。
+> 相邻设计档：`TOOLS.md` 的动作权限与 `AGENT-LOOP-ASYNC-POOL.md` 的后台任务。对齐 = 真实浏览器、串行会话、失败可见。
 > 勘察证据：已读 CDP 模块、十八动作、共享池与状态校验。相关 = 当前 browser 工具表。
 
 ## 1. 模块

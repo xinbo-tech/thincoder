@@ -1,7 +1,7 @@
 # 工具参数默认值（TOOL-PARAM-ZERO-DEFAULTS）· 设计
 
 > 需求 = `docs/core/requirements/TOOLS.md`。
-> 最近先例：`DOC-CHECK.md` 的显式 target 与 `AGENT-LOOP-SUBAGENT.md` 的显式 async。对齐 = 缺参不造业务决定。
+> 相邻设计档：`DOC-CHECK.md` 的显式 target 与 `AGENT-LOOP-SUBAGENT.md` 的显式 async。对齐 = 缺参不造业务决定。
 > 勘察证据：已读定位参数、四式 timer、observe recent、async 与 verify 声明。相关 = 当前必填门。
 
 ## 1. 判据

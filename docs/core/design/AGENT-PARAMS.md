@@ -1,7 +1,7 @@
 # Agent 运行参数（AGENT-PARAMS）· 设计
 
 > 需求 = `docs/core/requirements/AGENT-PARAMS.md`。
-> 最近先例：`SETTINGS-TOOL.md` 的装载/热应用与 `TURN-CAP-CONTINUE.md` 的段预算。对齐 = 单源默认、下一消费点生效。
+> 相邻设计档：`SETTINGS-TOOL.md` 的装载/热应用与 `TURN-CAP-CONTINUE.md` 的段预算。对齐 = 单源默认、下一消费点生效。
 > 勘察证据：已读 advisor timeout、maxTurns、subagentTurns 读取链。相关 = promoted 视图与配置 UI。
 
 ## 1. 默认值

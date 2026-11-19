@@ -1,7 +1,7 @@
 # 提示词效果夹具（PROMPT-FIXTURE）· 设计
 
 > 提示词机制 = `PROMPT-SYSTEM.md`；运行参数以 `prompt-fixture/run.mjs` 当前入口为准。
-> 最近先例：`TESTING.md` 的可复现证据与 `MODEL-BENCH.md` 的报告对。对齐 = 副本实验、读数不代替验收。
+> 相邻设计档：`TESTING.md` 的可复现证据与 `MODEL-BENCH.md` 的报告对。对齐 = 副本实验、读数不代替验收。
 > 勘察证据：已读物化、场景、工具桩、统计与报告。相关 = 当前独立 prompt-fixture 工具。
 
 ## 1. 范围
