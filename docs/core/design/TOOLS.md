@@ -156,6 +156,23 @@ VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、DOC-G
 
 配置键的消费点落在各自的工具面上，写入口是 `settings` 工具：`set` 把值写进 `config.json` 并对当前会话热应用，`list` ∥ `get` 只读。一个键没有消费点时它不该存在——配置项与消费它的那段代码同批落地。
 
+### 7.1 检索与浏览类工具的过程层默认排除
+
+`grep` · `glob` · `ls` · `tree` 四个检索与浏览工具带 `includeProcessDocs`；`doc_search` 与 `read` 不带。规则与语义（判据、取回、两处不排除）住 `docs/core/design/DOC-SYSTEM.md` §3.2，本节只定工具面的形态。
+
+- 层标识的位置：`grep` · `glob` · `doc_search` 的档结果行以 `[<层键>]` 起首；`ls` 与 `tree` 的标识跟在条目标名之后（`DOC-SYSTEM.md [design]`），因为这两行的字形与列宽本身是结构。`ls` 与 `tree` 的目录行都不带标识。
+- `grep` 行首已是既有过程档前缀时，层标识紧随其后：`[process doc: not a design basis] [design] path:line: text`。
+- 参数 `includeProcessDocs` 进这四个工具的 schema，**不写 `default` 键**：省略即排除是该规则的语义，不是代码替调用方选值。
+- `tree` 的排除按条目名过滤，不过滤目录节点；先过滤再排版，`├──` ∥ `└──` 的末项字形不会落在被排除的条目上。
+- 排除在结果截断之前生效，被排除的档不占配额：`grep` 的命中上限、`glob` 与 `ls` 的条目上限、`tree` 的条目计数与 `…（更多项已省略）` 的触发点，都按留下来的条目算。否则只堆过程档的目录会把输出挤成空，而报数行还说着排除了多少。报数的 N 按本次输出被判为过程档的行（`grep`）或条目（`glob` · `ls` · `tree`）计。
+- 报数行在结果集内过程档行数大于零时追加，为零时不加行：
+  - 排除模式：`[process docs: N of this output's rows come from process docs — excluded by default; pass includeProcessDocs=true to include them]`
+  - 取回模式：`[process docs: N of this output's rows come from process docs — included by request]`
+- `doc_search` 不带该参数：文档索引的语料本身不含过程档，它没有可排除可取回的行。
+- `read` 带层标识、不带该参数，理由见 `docs/core/design/DOC-SYSTEM.md` §3.2「两处不参与默认排除」。
+
+模型面的文字分两处，各有职责。工具 schema 的每个属性 `description` 由代码写出，是 tiny 档下唯一可见的参数面；参数正文与工具介绍住 `thincoder-core/prompts/knowledge/tool-<tool>.md`，由 `thincoder-core/tool-docs/<tool>.md` 里的 `{{knowledge:tool-<tool>}}` 锚在正常档展开。`tool-docs/<tool>.md` 只有一句简介与那个锚，不复制参数正文；改参数时同轮改 schema 与对应主题。
+
 ## 8. 验证
 
 验证角色工具表、描述与执行一致、权限与业务负例、批量部分写、git 零/多仓、后台退出、网络失败、SSH 凭据和输出回查。

@@ -18,4 +18,5 @@ Parameters:
 Notes:
 - Always prefer this over `cat` or shell-based reading - it caps output and avoids large dumps.
 - Use `offset` for pagination when the file is large.
+- The first output line is the document's layer label, e.g. `[design]`: it names the doc layer this file belongs to under the project's doc-root declaration, and reads `[unlayered]` when the file sits under none of the declared roots. Read it as "which kind of document this is", never as file content.
 - When you plan to edit the file, take `hashes: true` in the same read: hash-based editing is immune to whitespace and encoding mismatches.

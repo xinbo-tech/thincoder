@@ -5,8 +5,9 @@
  * 业务入口：用户在会话里让助手查一个词 ⇒ 命中行落在批档（过程档）里时，读的人**当场**看见
  * 「这行不能作为设计依据」；落在状态档里时输出与今天逐字节相同。
  *
- * 判据原文 = `test/RTM.md` 第 31 节；机制 + 验收 1–14 单源 = `docs/core/design/TOOLS.md` §6.28
- * （需求侧回指 = `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.19 条 3-补，其验收 ④ 指回该表）。
+ * 判据原文 = `test/rtm/tooling.md` 的 `## CLI 31.` 节（索引行 = `test/RTM.md`）；工具面形态单源 =
+ * `docs/core/design/TOOLS.md` §7.1（检索与浏览类工具的过程层默认排除）；打标行为本身的验收 = 本档 31-1 ∥ 31-2 两行
+ *（需求侧回指 = `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.19 条 3-补，其验收 ④ 指回该表）。
  *
  * 交互组件 = `grep` ∥ `bash`（核同步）∥ `bash`（核后台摘要）∥ `execute` ∥ VSC 端 `bash` 两出口的输出渲染
  * ⟷ 声明谓词 `isExcludedRelPath` ⟷ 盘上路径解析。四面共用一份文案 ∥ 一个谓词 ∥ 一个 helper（
@@ -45,6 +46,9 @@ mkdirSync(SCRATCH, { recursive: true })
 const MARK = "[process doc: not a design basis]"
 const MARK_LINE = `${MARK} `
 const SUMMARY_RE = /^\[process doc: (\d+) of this output's lines come from process docs — not a design basis\]$/
+// 检索与浏览类工具的报数行（`includeProcessDocs` 两式；逐字硬编码同理）。
+const EXCLUDED_RE = /^\[process docs: (\d+) of this output's rows come from process docs — excluded by default; pass includeProcessDocs=true to include them\]$/
+const INCLUDED_RE = /^\[process docs: (\d+) of this output's rows come from process docs — included by request\]$/
 
 const fixtures = []
 const logDirs = []
@@ -58,6 +62,11 @@ const markedCount = (text) => text.split("\n").filter((l) => l.startsWith(MARK_L
 /** 末行汇总的 N；没有汇总行 ⇒ null。 */
 const summaryOf = (text) => {
   const m = SUMMARY_RE.exec(text.split("\n").at(-1) ?? "")
+  return m ? Number(m[1]) : null
+}
+/** 末行报数的 N（两式通用）；没有报数行 ⇒ null。 */
+const reportOf = (text, re) => {
+  const m = re.exec(text.split("\n").at(-1) ?? "")
   return m ? Number(m[1]) : null
 }
 
@@ -94,7 +103,8 @@ function makeProject(tag) {
   fixtures.push(root)
   writeFileSync(join(root, "PROJECT-MANIFEST.json"), JSON.stringify({
     version: 1,
-    docRoot: { batches: "docs/batches" },
+    // `design` 声明在位：状态档才有层可判（层标识断言的口径面）；`_archive` 落在它之外 ⇒ unlayered。
+    docRoot: { design: "docs/design", batches: "docs/batches" },
     index: { excludePaths: ["docs/core/design/_archive"] },
   }, null, 2))
   for (const rel of ["docs/batches", "docs/design", "docs/core/design/_archive", "scripts", "sub/docs/batches"]) {
@@ -142,24 +152,37 @@ test("CLI 31-1 过程档行在 grep / bash / execute / VSC bash 四面都带「�
   logDirs.push(logDir)
   _setBgTaskLogDirForTest(logDir)
 
-  await t.test("grep 面：过程档命中带前缀（batches 段 ∥ 面① _archive）、状态档逐字节不变", async () => {
+  await t.test("grep 面：默认不给过程档正文并报排除量；取回时命中带既有前缀", async () => {
     const out = await grepTool.execute({ pattern: "NEEDLE_Q", path: join(root, "docs") }, ctx)
-    const lines = out.split("\n")
-    assert.equal(lines.length, 3, `命中集不该被改动：${out}`)
-    // 2 · 排除集外档的命中行逐字节相同（全等断言；同时坐实 cwd 归一与本档的 `root` 同形）
-    const stateLine = lines.find((l) => l.includes("state.md"))
-    assert.equal(stateLine, `${stateAbs}:1: NEEDLE_Q state line`)
-    // 1 · 面⑥ 段序列命中（docRoot.batches）
-    assert.equal(lines[0], `${MARK_LINE}${join(root, "docs/batches/probe.md")}:1: NEEDLE_Q batch line`)
+    const blocked = out.split("\n")
+    // 2 · 排除集外的档照常命中，且行首带层标识（层标识是信息，不改命中正文）
+    const stateLine = blocked.find((l) => l.includes("state.md"))
+    assert.equal(stateLine, `[design] ${stateAbs}:1: NEEDLE_Q state line`)
+    // 1 ∥ 3 · 过程档正文一行都不在默认输出里（面⑥ 段序列 ∥ 面① 前缀两条判据同向）
+    assert.ok(!out.includes("NEEDLE_Q batch line"), `默认不给批档正文：${out}`)
+    assert.ok(!out.includes("NEEDLE_Q archive line"), `默认不给面① 命中的档：${out}`)
+    assert.equal(markedCount(out), 0, "默认模式没有带过程档前缀的行")
+    assert.equal(reportOf(out, EXCLUDED_RE), 2, "末行报被排除的行数")
+
+    // 取回：命中集与既有形态一致（既有前缀 + 层标识 + path:line: text）
+    const got = await grepTool.execute({ pattern: "NEEDLE_Q", path: join(root, "docs"), includeProcessDocs: true }, ctx)
+    const lines = got.split("\n")
+    const batchLine = lines.find((l) => l.includes("probe.md"))
+    assert.ok(batchLine.startsWith(`${MARK_LINE}[batches] `), `既有前缀在前、层标识紧随：${batchLine}`)
+    assert.ok(batchLine.endsWith(`${join(root, "docs/batches/probe.md")}:1: NEEDLE_Q batch line`), batchLine)
     // 3 · 面① 前缀命中（_archive 只由 index.excludePaths 命中——专测第三参传 decl.root 这一点）
-    assert.equal(lines[1], `${MARK_LINE}${join(root, "docs/core/design/_archive/old.md")}:1: NEEDLE_Q archive line`)
-    // 不是门：不改命中集、也不加尾部汇总（grep 面不加此形）
-    assert.equal(summaryOf(out), null, "grep 面不加末尾汇总行")
-    assert.equal(markedCount(out), 2)
+    const archiveLine = lines.find((l) => l.includes("old.md"))
+    assert.ok(archiveLine.startsWith(`${MARK_LINE}[unlayered] `), `_archive 只靠面① 命中：${archiveLine}`)
+    assert.ok(archiveLine.endsWith(`${join(root, "docs/core/design/_archive/old.md")}:1: NEEDLE_Q archive line`), archiveLine)
+    // 不是门：grep 面不加命令面那种末尾汇总
+    assert.equal(summaryOf(got), null, "grep 面不加末尾汇总行")
+    assert.equal(markedCount(got), 2)
+    assert.equal(reportOf(got, INCLUDED_RE), 2, "取回模式末行报包含量")
   })
 
   await t.test("grep 面：上下文两形同标（命中行 `:` 形 ∥ 上下文行 `-` 形）", async () => {
-    const out = await grepTool.execute({ pattern: "NEEDLE_Q", path: join(root, "docs"), before: 1, after: 1 }, ctx)
+    // 取回模式才看得到过程档行（默认排除下它们不进命中集，也就不进上下文区）。
+    const out = await grepTool.execute({ pattern: "NEEDLE_Q", path: join(root, "docs"), before: 1, after: 1, includeProcessDocs: true }, ctx)
     const lines = out.split("\n")
     const batchHit = lines.find((l) => l.includes("probe.md:1:"))
     assert.ok(batchHit?.startsWith(MARK_LINE), `命中行带前缀：${batchHit}`)
@@ -173,11 +196,12 @@ test("CLI 31-1 过程档行在 grep / bash / execute / VSC bash 四面都带「�
     }
   })
 
-  await t.test("grep 面：`(no matches)` 逐字不变、参数面 schema 零新增键", async () => {
+  await t.test("grep 面：`(no matches)` 逐字不变、参数面只多 `includeProcessDocs`", async () => {
     assert.equal(await grepTool.execute({ pattern: "NO_SUCH_NEEDLE_42", path: join(root, "docs") }, ctx), "(no matches)")
     assert.deepEqual(Object.keys(grepTool.parameters.properties).sort(), [
-      "after", "before", "glob", "ignoreCase", "literal", "path", "pattern",
+      "after", "before", "glob", "ignoreCase", "includeProcessDocs", "literal", "path", "pattern",
     ])
+    assert.equal("default" in grepTool.parameters.properties.includeProcessDocs, false, "省略即排除是规则的语义，schema 不写 default 键")
   })
 
   await t.test("参数面：`bash` ∥ `execute` 的 schema 只多写门两键（`ledger` ∥ `project`，都不进 `required`）", async () => {

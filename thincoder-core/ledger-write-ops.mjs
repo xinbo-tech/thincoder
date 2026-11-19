@@ -17,11 +17,12 @@
  *    「解析出的档在盘」，先写指针后落档必被自己的门当场拒。
  * ③ **回收只回 `待核销`**（§2.13）：`已核销` 是终态，重开不回收、回执点名；其余状态一律不动。
  */
-import { basename, isAbsolute, resolve } from "node:path"
+import { basename, isAbsolute, relative, resolve } from "node:path"
 
 import { ALLOWED_MIGRATIONS, nowIso, openLedger, PENDING_STATUSES, resolveLedgerRoot } from "./ledger-db.mjs"
 import { declaredPublicRoots, resolveDeclaredRef } from "./declaration.mjs"
-import { assertAnchorBatchSettleable, assertCloseOutProof, filePartOf, isReservedPointer, namesPointer } from "./ledger-close-proof.mjs"
+import { batchDirs, isBatchFace } from "./doc-check/existence.mjs" // 批档根集与前缀包含判据单源（§6.4 第三支——不另造根枚举）
+import { assertAnchorBatchSettleable, assertCloseOutProof, filePartOf, isReservedPointer, namesPointer, RESERVED_POINTER_MARKER } from "./ledger-close-proof.mjs"
 
 /** 解析基准（设计档 §6.1 口径 2 同一子表达式——与台账库键同源）：`resolveLedgerRoot(cwd, boundary)?.root
  *  ?? resolve(cwd ?? ".")`。`boundary` = 会话锚（与 `openLedger` 同一枚上界——同一笔动作的判据不能两界）。 */
@@ -70,14 +71,30 @@ export function assertEvidenceValue(fnName, evidence) {
   if (evidence != null && String(evidence).trim() === "") throw new Error(`${fnName}：evidence 为空（非空字符串）`)
 }
 
-/** 预定指针拒文（逐字 = `docs/core/design/LEDGER.md` §6.4 拒文表两分支）。 */
+/** 预定指针拒文（三支；规则出处 = `docs/core/design/LEDGER.md` §6.4 预定指针）：前两支字面沿用（第二支有集成用例逐字断言），第三支按 §6.4「落在批档根之外的指针不是预定……写入时即拒并点名该指针与合法形」点名两者。 */
 const reservedNotRelativeError = (value) => `task_book：预定指针须写项目相对路径（不带声明源前缀 / 绝对路径）：${value}`
 const reservedOnDiskError = (value) => `task_book：预定指针所指的档已在盘（去掉「（预定）」标记即可）：${value}`
+/** 第三支的合法形 = 本项目各批档根的项目相对前缀（根集单源 = `batchDirs`）；`docRoot.batches` 显式 `null`
+ *  ⇒ 根集空 ⇒ 本项目没有批档面（§6.4 第三句），同一句拒文把这条一并说清——不另立第二条串。 */
+const reservedOutsideBatchRootError = (value, base) => {
+  const roots = batchDirs(base).map((dir) => relative(base, dir).replace(/\\/g, "/") || ".")
+  const legal = roots.length
+    ? roots.map((dir) => `${dir}/<档名>.md${RESERVED_POINTER_MARKER}`).join(" ∥ ")
+    : "无——PROJECT-MANIFEST.json 的 docRoot.batches 显式为 null ⇒ 本项目没有批档面"
+  return `task_book：预定指针须落在本项目的批档根之下（合法形 = ${legal}）：${value}`
+}
 
-/** 预定指针（§6.4 写门臂② 两支）：两条件全成立才放过——① **项目相对**（不带声明源前缀、不是绝对路径、
+/** 预定指针 → 普通形（§6.4「在途行被接手时……同笔改写成普通形式」）：只剥值尾标记，`§` 段号等其余部分
+ *  原样保留——收编去掉的只是「档未建」这一层已失效的语义，不改这行指针的其余内容。 */
+const plainPointerOf = (v) => String(v).trim().slice(0, -RESERVED_POINTER_MARKER.length).trim()
+
+/** 预定指针（§6.4 写门臂② 三支）：三条件全成立才放过——① **项目相对**（不带声明源前缀、不是绝对路径、
  *  不带盘符）：认领以 `batch create` 的目标路径 P 为键（P 恒项目相对），值带声明源前缀 ∥ 绝对路径时认领按 P
  *  解析、走另一个基准 ⇒ 同一行在认领里永远认不到；② **不在盘**（已在盘 ⇒ 标记多余，读数面会撒谎：
- *  `taskBookOnDisk` 报 `false` 而档在盘）。在盘判据与普通指针同一函数（`resolveDeclaredRef`），零二写。 */
+ *  `taskBookOnDisk` 报 `false` 而档在盘）；③ **落在本项目的批档根之下**：解析基准 = 本项目的根（`baseOf`
+ *  给出、认领探针同基），判据 = `isBatchFace` 的前缀包含（根集单源 `batchDirs` ⇒ `docRootPaths`）。
+ *  根外的指针不是「档还没建」的合法态，而是一条永远认领不到的死指针：认领探针按项目根相对形解析目标，
+ *  这类行恒不命中 ⇒ 写入时即拒。② ③ 两判吃同一个解析结果（`resolveDeclaredRef` 的 `abs`），零二写。 */
 function assertReservedPointer(cwd, value, boundary) {
   const base = baseOf(cwd, boundary)
   const part = filePartOf(value)
@@ -86,7 +103,9 @@ function assertReservedPointer(cwd, value, boundary) {
   const declared = declaredPublicRoots(base)
   const withPrefix = declared.some((root) => segs[0] === basename(root))
   if (isAbsolute(part) || /^[a-zA-Z]:/.test(part) || withPrefix) throw new Error(reservedNotRelativeError(value))
-  if (resolveDeclaredRef(base, part).ok) throw new Error(reservedOnDiskError(value))
+  const hit = resolveDeclaredRef(base, part)
+  if (hit.ok) throw new Error(reservedOnDiskError(value))
+  if (!isBatchFace(hit.abs, base)) throw new Error(reservedOutsideBatchRootError(value, base))
 }
 
 /** 写门·指针点名（设计档 §6.1 两臂 · AC-M2-10 ∥ AC-M2-29）：判**本笔写入面**——两臂之外零判。
@@ -94,8 +113,8 @@ function assertReservedPointer(cwd, value, boundary) {
  *  （缺 / 空串 / 全空白 ⇒ 拒「必填」）；**不判在盘**（列值事实，不随盘面翻转——DDL 咬合 CHECK 为该半幅防线）。
  *  臂②（本笔新指名）：本笔新写 `task_book`（非空值）∥ 本笔新写 `trigger = 归批` ⇒ 绑定指针非空 ∧ 文件部分
  *  可解析 ∧ 解析出的档**在盘**（判定单源 = `resolveDeclaredRef`，零二写）。
- *  **预定指针一支例外**（§6.4）：值尾带 `（预定）` 标记 ⇒ 臂② 改判两支（项目相对 ∥ 不在盘），
- *  不判在盘——未建档是它的合法态。
+ *  **预定指针一支例外**（§6.4）：值尾带 `（预定）` 标记 ⇒ 臂② 改判三支（项目相对 ∥ 不在盘 ∥ 落在本项目的
+ *  批档根之下），不判在盘——未建档是它的合法态。
  *  **「档此刻在不在盘」不入臂①**：批档可随时整体清理 ⇒ 当结果行判据则合法账务被拒、而出路正是被拒字段
  *  （死锁）；存量指针失效只体现为读数 `taskBookOnDisk = false`（§7.1）。 */
 export function assertTaskBookGate(cwd, fnName, face, boundary) {
@@ -294,7 +313,7 @@ async function sameFaceScan({ cwd, boundary, face }) {
  *   `BEGIN IMMEDIATE` → （新建）INSERT 一行 `待讨论`（无指针；`trigger` 不填——`trigger=归批` 与
  *   `task_book` 同在下一步一笔写，否则臂① 会把无指针的行当场拒）→ `writeRecord(#N)` 写批档 →
  *   `applyRowUpdateTx` 迁 `在途` + 写 `task_book`（过写门）→ `COMMIT`。接管路径同一条道理：`#N` 已知 →
- *   `writeRecord` → `applyRowUpdateTx` → `COMMIT`。
+ *   `writeRecord` → （指针带预定标记时同笔一次 `applyRowUpdateTx` 收编标记）→ `COMMIT`。
  *
  * 崩在窗口内（行已 INSERT ∥ 已改、`COMMIT` 未执行、档已落盘）：SQLite 回滚事务 ⇒ 行回原态；档留在盘上而
  * 台账里没有它的行（写锁只问「这个项目里有没有 `在途` 行」，不读指针——设计档 §2.3）。清理只删**本笔所建**的档（`created` 由调用方按返回值判断——`wx` 撞已有
@@ -312,8 +331,9 @@ async function sameFaceScan({ cwd, boundary, face }) {
  *   `newDebt` = 非空字符串（为什么这不是候选里那几条）；空串 ∥ 全空白 ⇒ 按未给判；与 `ledger` 同携 ⇒ 拒。
  * @param {(id:number)=>void} writeRecord — 写批档（`wx` 独占创建；真实行号已可得）
  * @returns {Promise<{id:number, created:boolean, claimed?:boolean, tookOver:"new"|"discussed"|"designed"|"live",
- *   sameFace:{face:string|null, n:number, m:number, declared:string|null}|null}>} `claimed` = 本笔认领了预定行
- *   （不开新行）；`sameFace` = 同面判读数（`null` = 接手 ∥ 认领路径——两支都不判同面）；
+ *   normalized:boolean, sameFace:{face:string|null, n:number, m:number, declared:string|null}|null}>} `claimed` = 本笔认领了预定行
+ *   （不开新行）；`normalized` = 接手支把带预定标记的指针同笔改写成普通形（`true` ⇒ 本笔有一次台账写；
+ *   普通指针接手恒 `false` = 零台账写）；`sameFace` = 同面判读数（`null` = 接手 ∥ 认领路径——两支都不判同面）；
  *   `n` = 本面未决数 · `m` = 他面未决数（读数，不拦）· `declared` = 声明的新事理由
  */
 export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, targetAbs, taskBook, title, kind = "tech_todo", board = null, boundary, executorSessionId = null, agent = {} }, writeRecord) {
@@ -368,12 +388,19 @@ export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, ta
         if (row.status === "待核销") throw new Error(bindSettledError(id))
         if (row.status === "在途") {
           const part = filePartOf(row.task_book)
-          const hit = part === "" ? { ok: false, abs: "" } : resolveDeclaredRef(base, part)
-          if (!hit.ok || pathKey(hit.abs) !== pathKey(targetAbs)) throw new Error(bindOwnedError(id, row.task_book))
-          // 接管（不动状态、零台账写）：档可能已不在盘（残留态）——照写一次 `wx`，撞已有档时由调用方报
+          const abs = part === "" ? "" : resolveDeclaredRef(base, part).abs
+          // 接手判据只比解析结果（§6.4）：`create` 里指针先写、档后落，此刻还要求「档在盘」会把一条合法接手
+          // 判成「另一批持有」——`hit.ok` 判的恰恰是在盘。
+          if (pathKey(abs) !== pathKey(targetAbs)) throw new Error(bindOwnedError(id, row.task_book))
+          // 接管（不动状态）：档可能已不在盘（残留态）——照写一次 `wx`，撞已有档时由调用方报
           writeRecord(id)
+          // 接手同笔收编预定标记（§6.4）：档此刻已由本批建立，标记的「档未建」语义当场失效；留着的指针还会
+          // 让一致性检查把它当预定行整条豁免（`ledger-consistency` 对 `isReservedPointer` 的行不判）⇒ 从此
+          // 不再受检。普通指针这一支零台账写——带标记才是接手支唯一的那笔 UPDATE，且档已落盘、过得了写门。
+          const normalized = isReservedPointer(row.task_book)
+          if (normalized) applyRowUpdateTx(db, cwd, row, { task_book: plainPointerOf(row.task_book) }, executorSessionId, boundary, { base, agent })
           db.exec("COMMIT")
-          return { id, created: false, tookOver: "live", sameFace }
+          return { id, created: false, tookOver: "live", normalized, sameFace }
         }
       }
       // 步 3：落档——必须先于步 4（写门两形都判「解析出的档在盘」）
@@ -383,7 +410,7 @@ export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, ta
       // 该行此后是普通行集成员（`filePartOf` 同址，选行判据零改）。
       applyRowUpdateTx(db, cwd, row, { status: "在途", task_book: taskBook, trigger: "归批" }, executorSessionId, boundary, { base, agent })
       db.exec("COMMIT")
-      return { id, created, claimed: !!claim, tookOver: created ? "new" : row.status === "待设计" ? "designed" : "discussed", sameFace }
+      return { id, created, claimed: !!claim, normalized: false, tookOver: created ? "new" : row.status === "待设计" ? "designed" : "discussed", sameFace }
     } catch (e) {
       try { db.exec("ROLLBACK") } catch { /* 事务未开 / 已结 */ }
       throw e

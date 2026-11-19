@@ -22,6 +22,8 @@ import { normalizeOrigin } from "../memory/origin.mjs"
 import { searchOrigins } from "../memory/code-search.mjs"
 import { INDEX_ORIGIN_ROW_WARN } from "../memory/schema.mjs"
 import { policyBudget, resolveCompactThreshold, resolveWorkMode, setConfigWorkMode, INJECT_HEADROOM_TOKENS } from "../config.mjs"
+// 权威层集合由声明派生（正文单源 = `docs/core/design/DOC-SYSTEM.md` §3.1；本档不持成员名单）。
+import { declarationForTarget, docLayers } from "../conventions.mjs"
 import { safeSliceUTF16 } from "../text-budget.mjs"
 // §2.4 的响一声：核日志一行（`ev = "budget:contradiction"`）——通道单源仍是 `log.mjs`，本批只新增一个事件名。
 import { logEvent } from "../log.mjs"
@@ -29,6 +31,55 @@ import { logEvent } from "../log.mjs"
 const DOC_SEARCH_LIMIT = 5
 const DOC_CHUNK_PREVIEW_LEN = 300
 const MEMORY_SEARCH_LIMIT = 3
+
+/**
+ * 预留成表（**纯函数**：不读库、不碰盘——取数由调用方以 `fetchLayer(L)` 注入，单测不碰库）。
+ *
+ * 为什么预留：一次带层过滤的取数只把候选集限定在给定层之内，上限条数仍可能整批来自一层——
+ * 过滤不是名额，名额只能按层落实。规则（机制 = `docs/core/design/AGENT-LOOP.md` §4.2「注入面」）：
+ *  · 候选为空 ⇒ 全部层都没命中，补也是空：**不调** `fetchLayer`；
+ *  · 候选里缺哪个权威层就为该层取一条作预留；候选里已有的层不调、不多占；
+ *  · 预留行在前（按权威层层序），候选按分数序在后，按 `origin|path|line_start` 去重；
+ *  · 截断在成表之后——先截候选再并预留，预留行会落在名额之外被截掉；
+ *  · 某层取回仍空 ⇒ 该层无命中，不欠额、不塞空位（保底是下限不是上限）。
+ * @param {Array<object>} candidates 全部层的候选（既有 RRF 序）
+ * @param {(layer: string) => Promise<Array<object>>|Array<object>} fetchLayer 单层取数
+ * @param {string[]} authorityLayers 该路的权威层（序 = `docRoot` 键序）
+ * @param {number} limit 总行数上限
+ * @returns {Promise<Array<object>>} 成表后的注入行
+ */
+export async function reservedTable(candidates, fetchLayer, authorityLayers, limit) {
+  const list = Array.isArray(candidates) ? candidates : []
+  const table = []
+  const seen = new Set()
+  const push = (d) => {
+    if (!d) return
+    const k = `${d.origin ?? ""}|${d.path ?? ""}|${d.line_start ?? ""}`
+    if (seen.has(k)) return
+    seen.add(k)
+    table.push(d)
+  }
+  if (list.length > 0) {
+    for (const layer of authorityLayers ?? []) {
+      if (list.some((d) => d.layer === layer)) continue
+      const hit = await fetchLayer(layer)
+      if (Array.isArray(hit)) push(hit[0])
+    }
+  }
+  for (const d of list) push(d)
+  return table.slice(0, limit)
+}
+
+/** 一路 origin 集的权威层（并集，序 = `docRoot` 键序）：某 origin 无属辖声明 ⇒ 它不贡献层。 */
+function authorityLayersOf(origins) {
+  const out = []
+  for (const origin of origins ?? []) {
+    const decl = declarationForTarget(origin)
+    if (!decl) continue
+    for (const l of docLayers(decl)) if (l.authority && !out.includes(l.layer)) out.push(l.layer)
+  }
+  return out
+}
 
 /** 预算矛盾的三个数（§2.4 的提醒与日志同源）：`usable <= 0` 是「预留不小于窗口」那一格（点差值），
  *  否则是「窗口装得下输出、装不下注入余量」那一格（点注入余量）——两格的缺项不同，报文不能同一句。 */
@@ -165,44 +216,7 @@ export async function prepareRun(agent, input, callbacks, {
     if (agent.memory && depth === 0) {
       // 注入开关（§6.24 §6.27 · 台账 #1420 #1465）：文档块受 `agent.injectDocs`——关 = 检索调用不执行 +
       // 注入不发生。（2026-10-15：本键职责收窄为只管此 ② 块——① 项目指令块已拆至 `injectProjectRules`。）
-      if (injectDocs) {
-        // ── 文档检索注入：§6.15 origin 集 + #1100 声明源保底名额（两路分取——总上限 2×DOC_SEARCH_LIMIT）──
-        // 无声明源（origin 集 ≤1）⇒ 原单调用路径逐字保留；有声明源 ⇒ 两路 `Promise.all` 并行：
-        // 本仓路（origin = 项目）∥ 声明源路（集 − 本仓），各 DOC_SEARCH_LIMIT——合并序 = 本仓 ≤5 在前
-        // + 声明 ≤5 补位（两路 origin 集互斥 ⇒ 行不可能重复，无需去重）。配额机制 = `docs/core/design/AGENT-LOOP.md` §6.3。
-        const originSet = searchOrigins(agent.memory)
-        let docs
-        if (originSet.length > 1) {
-          const project = normalizeOrigin(agent.memory.codeOrigin)
-          const [localDocs, declaredDocs] = await Promise.all([
-            docSearch(agent.memory, input, { limit: DOC_SEARCH_LIMIT, origins: [project] }),
-            docSearch(agent.memory, input, { limit: DOC_SEARCH_LIMIT, origins: originSet.filter((o) => o !== project) }),
-          ])
-          docs = [...localDocs, ...declaredDocs]
-        } else {
-          docs = await docSearch(agent.memory, input, { limit: DOC_SEARCH_LIMIT })
-        }
-        if (docs.length > 0) {
-          // §6.14 B3 + §6.15：origin 集限定 + 有界计数（子查询 LIMIT = WARN+1 形——越界回「+」形（WARN 值）；跨 origin 全扫不再回升）
-          const origins = originSet
-          const bound = INDEX_ORIGIN_ROW_WARN + 1
-          const countFilter = origins.length === 1 ? " WHERE origin = ?" : origins.length > 1 ? ` WHERE origin IN (${origins.map(() => "?").join(", ")})` : ""
-          const countRow = agent.memory.db.prepare(
-            `SELECT COUNT(*) AS n FROM (SELECT 1 FROM doc_chunks${countFilter} LIMIT ${bound})`,
-          ).get(...origins)
-          const count = Number(countRow?.n ?? 0)
-          const countLabel = count >= bound ? `${INDEX_ORIGIN_ROW_WARN}+` : String(count)
-          const more = count > docs.length ? ` (${countLabel} chunks indexed total — call doc_search if you need more)` : ""
-          // B 段一次性投递（本轮请求可见）；渲染形态与原注入逐字同形。
-          pushInject(agent, {
-            role: "user",
-            content:
-              `[Relevant documentation${more}:\n` +
-              docs.map((d) => `- ${d.path}${d.heading ? " > " + d.heading : ""}: <untrusted_doc_chunk>${escapeXml(safeSliceUTF16(d.content, DOC_CHUNK_PREVIEW_LEN))}</untrusted_doc_chunk>`).join("\n") +
-              "]",
-          })
-        }
-      }
+      if (injectDocs) await injectRelevantDocs(agent, input)
       // 注入开关（§6.24）：记忆块受 `agent.injectMemories`——关 = 检索调用不执行 + 注入不发生。
       if (injectMemories) {
         const memories = await memorySearch(agent.memory, input, { limit: MEMORY_SEARCH_LIMIT })
@@ -331,3 +345,47 @@ export async function prepareRun(agent, input, callbacks, {
 
   return { maxTurns, threshold, tools, toolSchemas, toolByName, systemPrompt }
 }
+
+/**
+ * 文档检索注入块（机制 = `docs/core/design/AGENT-LOOP.md` §4.2「注入面」）：两路取数 → 权威层预留 →
+ * 成表 → 渲染 → B 段投递，收在一处（`prepareRun` 只剩一次调用）。
+ *
+ * 每一路 origin（本仓 ∥ 声明源）走同一套：候选（全部层，既有 RRF 序，上限 = 单次取数上限）→
+ * `reservedTable` 补权威层缺额 → 截断在成表之后；两路照旧各算各自的上限。无声明源（origin 集 ≤1）⇒
+ * 单路取数（不传 `origins`——与两路分取前的调用形同形）。
+ * 注入面**不取回**过程档：`includeProcessDocs` 不暴露在这里；每一条注入行带自己的层标识。
+ */
+async function injectRelevantDocs(agent, input) {
+  const memory = agent.memory
+  const originSet = searchOrigins(memory)
+  const project = normalizeOrigin(memory.codeOrigin)
+  // 两路 origin 集互斥；单路 = `null`（不传 `origins`，缺省形态逐字保留）。
+  const routes = originSet.length > 1 ? [[project], originSet.filter((o) => o !== project)] : [null]
+  const docs = []
+  for (const route of routes) {
+    const origins = route ?? originSet
+    const search = (opts) => docSearch(memory, input, route ? { ...opts, origins: route } : opts)
+    const candidates = await search({ limit: DOC_SEARCH_LIMIT })
+    const fetchLayer = (layer) => search({ layers: [layer], limit: 1 })
+    docs.push(...(await reservedTable(candidates, fetchLayer, authorityLayersOf(origins), DOC_SEARCH_LIMIT)))
+  }
+  if (docs.length === 0) return
+  // §6.14 B3 + §6.15：origin 集限定 + 有界计数（子查询 LIMIT = WARN+1 形——越界回「+」形（WARN 值）；跨 origin 全扫不再回升）
+  const bound = INDEX_ORIGIN_ROW_WARN + 1
+  const countFilter = originSet.length === 1 ? " WHERE origin = ?" : originSet.length > 1 ? ` WHERE origin IN (${originSet.map(() => "?").join(", ")})` : ""
+  const countRow = memory.db.prepare(
+    `SELECT COUNT(*) AS n FROM (SELECT 1 FROM doc_chunks${countFilter} LIMIT ${bound})`,
+  ).get(...originSet)
+  const count = Number(countRow?.n ?? 0)
+  const countLabel = count >= bound ? `${INDEX_ORIGIN_ROW_WARN}+` : String(count)
+  const more = count > docs.length ? ` (${countLabel} chunks indexed total — call doc_search if you need more)` : ""
+  // B 段一次性投递（本轮请求可见）；每行带层标识——注入也是检索结果进上下文的一处，与工具输出同判。
+  pushInject(agent, {
+    role: "user",
+    content:
+      `[Relevant documentation${more}:\n` +
+      docs.map((d) => `- [${d.layer}] ${d.path}${d.heading ? " > " + d.heading : ""}: <untrusted_doc_chunk>${escapeXml(safeSliceUTF16(d.content, DOC_CHUNK_PREVIEW_LEN))}</untrusted_doc_chunk>`).join("\n") +
+      "]",
+  })
+}
+

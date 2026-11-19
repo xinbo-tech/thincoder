@@ -11,6 +11,8 @@ import { join, basename, extname } from "node:path"
 // 两项旧值随之退场：`turbo`（无点，笔误——另三份都是 `.turbo`）、`bin`（`thincoder-cli/bin/**`
 // 是 CLI 入口、产品代码，不该从任何面上被剪掉）。
 import { SKIP_DIRS } from "../skip-dirs.mjs"
+// 过程档默认排除 + 层标识（机制 = `docs/core/design/TOOLS.md` §7.1）：只对**档结果**判，目录节点照留。
+import { isProcessDocPath, docLayerName, processDocsReport } from "./process-doc-mark.mjs"
 
 const MAX_ENTRIES = 200
 const DEFAULT_DEPTH = 3
@@ -38,6 +40,7 @@ export const treeTool = {
     properties: {
       path: { type: "string", description: "Root directory (default cwd)" },
       depth: { type: "integer", description: `Tree depth (default ${DEFAULT_DEPTH}, max 6)` },
+      includeProcessDocs: { type: "boolean", description: "Include process-layer docs (batch records, archived material) — omitted = excluded by default; true = include them" },
     },
     required: [],
   },
@@ -51,13 +54,22 @@ export const treeTool = {
     const d = Number(args.depth)
     const maxDepth = Number.isInteger(d) && d > 0 ? Math.min(d, 6) : DEFAULT_DEPTH
     const lines = [basename(root) + "/"]
-    const state = { count: 1, capped: false }
-    await walk(root, 0, maxDepth, "", lines, state)
-    return truncate(lines.join("\n"))
+    // 被排除的档先移出 `items`，再算 `├──` ∥ `└──` 与 `state.count`：末项字形不落在被排除的条目上，
+    // 「…（更多项已省略）」也落在存活条目之后。`MAX_ENTRIES` 与 `truncate` 都不变。
+    const opts = {
+      includeProcessDocs: args.includeProcessDocs === true,
+      procCache: new Map(),
+      layerCache: new Map(),
+    }
+    const state = { count: 1, capped: false, excluded: 0, included: 0 }
+    await walk(root, 0, maxDepth, "", lines, state, opts)
+    const body = truncate(lines.join("\n"))
+    const n = opts.includeProcessDocs ? state.included : state.excluded
+    return n > 0 ? `${body}\n${processDocsReport(n, opts.includeProcessDocs)}` : body
   },
 }
 
-async function walk(dir, depth, maxDepth, prefix, lines, state) {
+async function walk(dir, depth, maxDepth, prefix, lines, state, opts) {
   if (state.capped) return
   let entries
   try { entries = await readdir(dir, { withFileTypes: true }) } catch { return }
@@ -68,17 +80,27 @@ async function walk(dir, depth, maxDepth, prefix, lines, state) {
     if (isDir) { if (SKIP_DIRS.has(e.name)) continue; items.push({ name: e.name, isDir: true }) }
     else if (!BINARY_EXTS.has(extname(e.name).toLowerCase())) items.push({ name: e.name, isDir: false })
   }
-  items.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+  const kept = []
+  for (const it of items) {
+    if (it.isDir) { kept.push(it); continue }
+    const proc = isProcessDocPath(join(dir, it.name), opts.procCache)
+    if (proc && !opts.includeProcessDocs) { state.excluded += 1; continue }
+    if (proc) state.included += 1
+    kept.push(it)
+  }
+  kept.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
 
-  for (let i = 0; i < items.length; i++) {
+  for (let i = 0; i < kept.length; i++) {
     if (state.capped) return
     if (state.count >= MAX_ENTRIES) { state.capped = true; lines.push(prefix + "…（更多项已省略）"); return }
-    const { name, isDir } = items[i]
-    const isLast = i === items.length - 1
-    lines.push(prefix + (isLast ? "└── " : "├── ") + (isDir ? name + "/" : name))
+    const { name, isDir } = kept[i]
+    const isLast = i === kept.length - 1
+    // 层标识跟在条目名之后（本行字形是结构）；目录行不带——目录不是档。
+    const text = isDir ? name + "/" : `${name} [${docLayerName(join(dir, name), opts.layerCache)}]`
+    lines.push(prefix + (isLast ? "└── " : "├── ") + text)
     state.count++
     if (isDir && depth + 1 < maxDepth) {
-      await walk(join(dir, name), depth + 1, maxDepth, prefix + (isLast ? "    " : "│   "), lines, state)
+      await walk(join(dir, name), depth + 1, maxDepth, prefix + (isLast ? "    " : "│   "), lines, state, opts)
     }
   }
 }

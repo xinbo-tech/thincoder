@@ -43,6 +43,17 @@ function makeProject(tag) {
   return root
 }
 const ctxOf = (root) => ({ depth: 0, agent: { cwd: root, config: { agent: { engineering: true } } } })
+/** 工作区 + 子项目（会话锚 = 工作区，批档所属项目根 = 子项目根）：13-5 的工作区相对形那一支要用它——
+ *  工作区自身不带 manifest，台账根与批档根只能由子项目推。 */
+function makeWorkspace(tag) {
+  mkdirSync(SCRATCH, { recursive: true })
+  const ws = mkdtempSync(join(SCRATCH, `bind-ws-${tag}-`))
+  fixtures.push(ws)
+  const proj = join(ws, "proj")
+  mkdirSync(join(proj, "docs/batches"), { recursive: true })
+  writeFileSync(join(proj, "PROJECT-MANIFEST.json"), JSON.stringify({ version: 1, docRoot: { batches: "docs/batches" } }, null, 2))
+  return { ws, proj }
+}
 /** 收口用 ctx：`engineering: false` ⇒ 零设计凭证段（本例只断言理由引文行）。 */
 const closeCtxOf = (root) => ({ depth: 0, agent: { cwd: root, config: { agent: { engineering: false } } } })
 /** 补齐收口链（§2 / §3 / §4 / §6 各有内容 + §3 状态行 = 评审通过）—— 13-4 要跑真收口。 */
@@ -130,7 +141,7 @@ test("CLI 13-4 同面有未决行：省略 ledger ⇒ 拒并列该行（零写�
   assert.ok(receipt.includes(`  新事理由（#${created.id}）：这是另一件事`), "本批收口回执引该理由一行")
 })
 
-test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去标记指未建档 ⇒ 拒；建档认领同一行；两条指一档 ⇒ 拒并点名", async () => {
+test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去标记指未建档 / 带仓库目录段的指针 ⇒ 拒；建档认领同一行；在途行带号接手；两条指一档 ⇒ 拒并点名", async () => {
   const root = makeProject("13-5")
   const MARK = "（预定）"
   const reserved = `docs/batches/w.md${MARK}`
@@ -141,7 +152,7 @@ test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去�
   // ② 同值去掉标记 ⇒ 既有串逐字拒（档未建）
   await assert.rejects(
     () => ledgerTool.execute({ action: "update", id, task_book: "docs/batches/w.md" }, ctxOf(root)),
-    (e) => /task_book 指向的档不存在：docs\/batches\/w\.md/.test(e.message),
+    (e) => e.message === `ledgerUpdate：task_book 指向的档不存在：docs/batches/w.md（解析 = ${join(root, "docs/batches/w.md")}）`,
   )
   // ③ 标记指在盘档 ⇒ 拒（标记多余）
   writeFileSync(join(root, "docs/batches/on-disk.md"), "# 在盘\n")
@@ -149,7 +160,19 @@ test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去�
     () => ledgerTool.execute({ action: "update", id, task_book: `docs/batches/on-disk.md${MARK}` }, ctxOf(root)),
     (e) => e.message === `task_book：预定指针所指的档已在盘（去掉「（预定）」标记即可）：docs/batches/on-disk.md${MARK}`,
   )
-  // ④ 建档 ⇒ 认领同一行（不开新行）、指针变规范形、行 在途
+  // ④ 带仓库目录段的工作区相对形 ⇒ 写入即拒，拒文含该指针字面（②）：按项目根相对形解析恒认不到
+  const w = makeWorkspace("13-5w")
+  const dead = "proj/docs/batches/d.md" + MARK
+  await assert.rejects(
+    () => ledgerTool.execute({ action: "add", kind: "tech_todo", title: "认不到的活", task_book: dead, trigger: "归批" }, ctxOf(w.ws)),
+    (e) => {
+      assert.match(e.message, /^task_book：预定指针须落在本项目的批档根之下/)
+      assert.ok(e.message.includes(dead), "拒文含该指针字面")
+      return true
+    },
+  )
+  assert.equal(rowsOf(w.proj).length, 0, "台账零行写入")
+  // ⑤ 建档 ⇒ 认领同一行（不开新行）、指针变规范形、行 在途
   const created = await tool.execute({ action: "create", path: "docs/batches/w.md", topic: "w", source: "集成夹具" }, ctxOf(root))
   assert.match(created, /claimed/, `回执点名认领：${created}`)
   const mine = rowsOf(root).filter((r) => r.task_book === "docs/batches/w.md")
@@ -157,7 +180,19 @@ test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去�
   assert.equal(mine[0].id, id)
   assert.equal(mine[0].status, "在途")
   assert.match(headerOf(root, "docs/batches/w.md"), new RegExp(`^> 台账 = #${id}（`), "档头写的就是认领到的号")
-  // ⑤ 两条预定行指同一档 ⇒ create 拒并逐行点名（先清掉上一步的认领，才回到「两条预定」的形）
+  // ⑥ 在途行、指针正确而档不在盘 ⇒ 带 ledger:"#N" 接手成功，标记同笔变普通形（③）
+  const root3 = makeProject("13-5c")
+  const liveId = ledgerAdd({ cwd: root3, row: { kind: "tech_todo", title: "在途的活", task_book: `docs/batches/live.md${MARK}`, trigger: "归批" }, boundary: root3 })
+  ledgerUpdate({ cwd: root3, id: liveId, patch: { status: "在途" }, boundary: root3 })
+  assert.equal(existsSync(join(root3, "docs/batches/live.md")), false, "前提：档不在盘")
+  const took = await tool.execute({ action: "create", path: "docs/batches/live.md", topic: "live", source: "集成夹具", ledger: `#${liveId}` }, ctxOf(root3))
+  assert.match(took, /taken over/, `回执点名接手：${took}`)
+  assert.doesNotMatch(took, /another batch owns it/, "不再误报另一批持有")
+  const liveRow = rowsOf(root3).find((r) => r.id === liveId)
+  assert.equal(liveRow.status, "在途", "状态不动")
+  assert.equal(liveRow.task_book, "docs/batches/live.md", "标记同笔变普通形")
+  assert.match(headerOf(root3, "docs/batches/live.md"), new RegExp(`^> 台账 = #${liveId}（`), "档头写接手到的号")
+  // ⑦ 两条预定行指同一档 ⇒ create 拒并逐行点名（另起一本夹具：与上一步的认领无关，无需清理）
   const root2 = makeProject("13-5b")
   const a = ledgerAdd({ cwd: root2, row: { kind: "tech_todo", title: "甲", task_book: `docs/batches/z.md${MARK}`, trigger: "归批" }, boundary: root2 })
   const b = ledgerAdd({ cwd: root2, row: { kind: "tech_todo", title: "乙", task_book: `docs/batches/z.md${MARK}`, trigger: "归批" }, boundary: root2 })

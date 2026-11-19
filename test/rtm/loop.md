@@ -137,3 +137,13 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 |---|---|---|---|---|
 | 59-1 | CLI 会话（真 `createAgent` + `runAgent`，模型侧 = 本机假 OpenAI SSE 端点，零外网）第 1 轮让模型调 `task` 留一条 pending 项，第 2 轮纯正文收尾 | 用户拿到收尾正文；请求恰好 2 次（工具轮 + 收尾轮），两次请求体都不含 `you still have pending tasks`；收尾时 `agent.tasks` 里仍有那条 pending 项（前提不空，不许被「清单本来就空」绿掉） | 红侧读数 = 保留 pending 推回分支：同一夹具 3 次请求（收尾被提醒推回一轮） | `test/integration/pending-task-no-pushback.test.mjs` |
 
+## CLI 62. 权威层在注入里有保底名额，过程层挤不掉
+
+> 目的：一次检索的上限条数可能整批来自同一层——某层命中最强就把其余权威层挤没了。每回合起会话时，每个在语料里有命中的权威层至少露一条；过程层（批档）从不进注入。
+> 节注：需求回指 = `docs/core/requirements/DOC-SYSTEM.md` §2 FR13；设计回指 = `docs/core/design/AGENT-LOOP.md` §4.2「注入面」；权威层成员单源 = `docs/core/design/DOC-SYSTEM.md` §3.1；交互组件 = 注入块（`thincoder-core/agent/setup.mjs` 的 `injectRelevantDocs` ∥ `reservedTable`）⟷ 层过滤与回执层字段（`thincoder-core/memory/docs.mjs` 的 `docSearch`）⟷ 层投影（`thincoder-core/declaration.mjs` 的 `docLayers`）⟷ 本机假 Anthropic 端点；进入口 = CLI 会话里问一句只在设计层有大量命中的话；两态（行序）= 62-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 62-1 | 临时项目（`os.tmpdir()` 内，真 `docSync` 建语料）里设计层 8 段短命中、标准层与需求层各一份长档只提一次、批档同含该词；真 `createAgent` + `runAgent` 起一次会话，读请求体里的注入块 | 注入块存在且非空；每条注入行以 `- [<层名>]` 起首（层名逐字取 `docRoot` 键名）；条目数 ≤ 单次取数上限 5；设计层、标准层、需求层各至少一条（保底是下限，不是上限）；批档一条都不进——注入面不取回过程档 | 红侧读数 = 去掉预留那一遍（单次取数直出）：候选 5 条全是 `design`，标准层与需求层消失 | `test/integration/doc-injection-authority-slots.test.mjs` |
+
+

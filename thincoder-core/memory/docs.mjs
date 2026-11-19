@@ -12,10 +12,11 @@ import { _upsertDocFile, yieldTick } from "./code-index.mjs"
 import { markIndexedCommit, listProjectFiles, indexExtensions, declaredRootEntries } from "./code-sync.mjs"
 import { searchOrigins } from "./code-search.mjs"
 import { createRowBudget, rowCountOfPath, sweepStaleRows } from "./sync-tail.mjs"
-import { loadProjectDeclaration, declaredIndexScope } from "../conventions.mjs" // 面① 谓词经 `decl` 传 `sweepStaleRows`
+import { loadProjectDeclaration, declaredIndexScope, declarationForTarget, docLayerOf } from "../conventions.mjs" // 面① 谓词经 `decl` 传 `sweepStaleRows`；层判据 = `docLayerOf`（机制 = `docs/core/design/DOC-SYSTEM.md` §3.1）
 import { createReadGate } from "./read-gate.mjs" // 面⑥∪面⑦ 读面准入单源（#1372 抽件——两档原各持一份逐字相同的 rowHidden）
 import { logEvent } from "../log.mjs"
 import { safeSliceUTF16 } from "../text-budget.mjs"
+import { resolve as resolvePath } from "node:path"
 import { DESC } from "../tools/shared.mjs" // #15 描述外置：文本单点 = tool-docs/*.md（DESC 单解析面，缺档抛错语义不变）
 
 const DOC_EMBED_BATCH = 64
@@ -107,9 +108,13 @@ export async function syncDocRoot(memory, dir, { onProgress, yieldFn = yieldTick
  * Falls back to pure FTS when no embedder; falls back to pure vector when ftsQuery is empty and embedder is present.
  * `origins`（可选覆盖参 · 2026-10-10 #1100）：缺省 `null` ⇒ 现行为（本函数自取 `searchOrigins`）**逐字**；
  * 给定 ⇒ 以其为 origin 集（复用既有单/多 origin SQL 形）；空数组 ⇒ 现「不过滤」语义（本设计调用方不产此形）。
- * 消费方 = `thincoder-core/agent/setup.mjs` 注入块两路分取（配额策略 = `docs/core/design/AGENT-LOOP.md` §6.3）。
+ * `layers`（可选层过滤）：层名数组；缺省 ∥ 空数组 ⇒ **不筛**（不是筛成某几层）。筛在**候选准入处**
+ * （与 `rowHidden` 同一处、在各自的 `slice(0, limit)` 之前）——先截 `limit` 再筛层会产出「该层有命中却 0 条」，
+ * 补位遍因此永远补不到人。层判据 = `docLayerOf`（属辖声明 + 根相对最长前缀）。
+ * 回执每行带 `origin` · `layer` · `authority`：工具行、`doc_search` 与注入块读这三个字段，不各自再算一遍。
+ * 消费方 = `thincoder-core/agent/setup.mjs` 注入块两路分取（配额机制 = `docs/core/design/AGENT-LOOP.md` §4.2「注入面」）。
  */
-export async function docSearch(memory, query, { limit = 5, origins: originsOverride = null } = {}) {
+export async function docSearch(memory, query, { limit = 5, origins: originsOverride = null, layers = null } = {}) {
   const ftsQuery = buildFtsQuery(query)
   if (!ftsQuery && !memory.embedder) return []
 
@@ -122,44 +127,75 @@ export async function docSearch(memory, query, { limit = 5, origins: originsOver
   // 存量行不删（收尾保护位）；窗口欠额接受。
   const { rowHidden } = createReadGate()
   const ftsNeedOrigin = origins.length !== 1 // 单 origin 形 SQL 零改；多 origin ∥ 无过滤形补 `origin` 列（行 origin 随行可得）
+  // 层判定（按 `origin|path` 记忆）：属辖声明沿祖先链取（`declarationForTarget`——与工具面同一把尺），
+  // 声明公共源里的行因此按那个仓自己的 `docRoot` 判层，不借会话项目的根。
+  const layerCache = new Map()
+  const UNLAYERED = { layer: "unlayered", authority: false }
+  const layerAt = (origin, path) => {
+    const key = `${origin}|${path}`
+    const hit = layerCache.get(key)
+    if (hit) return hit
+    const abs = resolvePath(String(origin ?? ""), String(path ?? ""))
+    const decl = declarationForTarget(abs)
+    const value = decl ? docLayerOf(abs, decl) : UNLAYERED
+    layerCache.set(key, value)
+    return value
+  }
+  const layerWanted = Array.isArray(layers) && layers.length > 0 ? new Set(layers) : null
+  const admitLayer = (origin, path) => !layerWanted || layerWanted.has(layerAt(origin, path).layer)
+  // 候选窗口：层判据只能在 JS 侧施加（层由路径 + 属辖声明派生，不是一列），而 SQL 的 `LIMIT` 在它之前。
+  // 所以单层取数（`layers` 在场——注入的保底名额走这一支）把窗口放宽：窗口取小，就会把「该层命中排在窗口外」
+  // 读成「该层无命中」。仍不是穷尽取数：语料大到命中落在窗口外时取不到，那不是「语料里没有这一层」。
+  const windowSize = layerWanted ? Math.max(limit * 40, 200) : Math.max(limit * 4, 20)
+  /** 回执行盖三个字段（同一行的 origin 不论从 SQL 列还是从单-origin 形得出，都走这一处）。 */
+  const stamp = (row, origin) => {
+    const l = layerAt(origin, row.path)
+    row.origin = origin
+    row.layer = l.layer
+    row.authority = l.authority
+    return row
+  }
+  const ftsRowOrigin = (r) => (origins.length === 1 ? origins[0] : r.origin)
+  const finish = (list) => list.slice(0, limit).map((r) => stamp(r, ftsRowOrigin(r)))
 
   const ftsList = ftsQuery ? memory.db.prepare(`
     SELECT d.rowid, d.path, d.language, d.heading, d.content, d.line_start, d.line_end, bm25(doc_chunks_fts) AS rank${ftsNeedOrigin ? ", d.origin" : ""}
     FROM doc_chunks_fts JOIN doc_chunks d ON d.rowid = doc_chunks_fts.rowid
     WHERE doc_chunks_fts MATCH ? ${ftsOriginFilter}
     ORDER BY rank LIMIT ?
-  `).all(ftsQuery, ...originParams, Math.max(limit * 4, 20))
-    .filter((r) => !rowHidden(origins.length === 1 ? origins[0] : r.origin, r.path)) : []
+  `).all(ftsQuery, ...originParams, windowSize)
+    .filter((r) => !rowHidden(origins.length === 1 ? origins[0] : r.origin, r.path) && admitLayer(ftsRowOrigin(r), r.path)) : []
 
-  if (!memory.embedder) return ftsList.slice(0, limit)
+  if (!memory.embedder) return finish(ftsList)
 
   let docEnsured
   try { docEnsured = await ensureDocEmbeddings(memory) } catch (e) {
     console.error(`[docs] embedding ensure failed, falling back to FTS-only: ${e.message}`)
-    return ftsList.slice(0, limit)
+    return finish(ftsList)
   }
   if (docEnsured?.mismatch) { // §6.14 B7 读面零写：模型键失配 ⇒ 本面向量通道降级 FTS-only（一行可见；失效执行归维护口）
     console.warn("[docs] embedding model changed — vector channel degraded to FTS-only (rebuild runs at maintenance: sync tail / reindex)")
-    return ftsList.slice(0, limit)
+    return finish(ftsList)
   }
   let qvec
   try { [qvec] = await embed(memory.embedder, [query]) } catch (e) {
     console.error(`[docs] query embedding failed, falling back to FTS-only: ${e.message}`)
-    return ftsList.slice(0, limit)
+    return finish(ftsList)
   }
   // TUI-OOM-ROOTCAUSE（MEMORY.md §10.3）：分块扫描 + 有界 top-K（原全表 .all()——峰值 = 块 + K）
   // TUI 假死批（§6.10 修法 A1/A2）：游标 = PK 去等值过滤前缀列（有 origin 过滤 ⇒ 2 元组；
   // 无过滤 ⇒ 全 PK）；scanVectors = async（让出）。SELECT 须携键列（游标值源）。
   const cursorKey = origins.length > 0 ? ["path", "line_start"] : ["origin", "path", "line_start"]
   const keyCols = cursorKey.join(", ")
-  const top = createTopK(Math.max(limit * 4, 20))
+  const top = createTopK(windowSize)
   // §6.15 多 origin ⇒ 逐 origin 分趟（每趟单 origin 等值 + 游标键去等值前缀列——与单 origin 快径同形）
   const vecSql = `SELECT rowid, ${keyCols}, embedding FROM doc_chunks WHERE embedding IS NOT NULL ${origins.length ? "AND origin = ?" : ""}`
   for (const origin of origins.length ? origins : [null]) {
     await scanVectors(memory.db, vecSql, origin ? [origin] : [], {
       cursorKey,
-      onRow: (r) => { // §6.14 面⑥∪面⑦ 准入（top-K push 前；无过滤形行 origin = 游标键 `origin` 列）
-        if (!rowHidden(origin ?? r.origin, r.path)) top.push({ id: r.rowid, rowid: r.rowid, score: cosine(qvec, fromBlob(r.embedding)) })
+      onRow: (r) => { // §6.14 面⑥∪面⑦ 准入（top-K push 前；无过滤形行 origin = 游标键 `origin` 列）；层过滤同一处
+        const rowOrigin = origin ?? r.origin
+        if (!rowHidden(rowOrigin, r.path) && admitLayer(rowOrigin, r.path)) top.push({ id: r.rowid, rowid: r.rowid, score: cosine(qvec, fromBlob(r.embedding)) })
       },
     })
   }
@@ -171,7 +207,7 @@ export async function docSearch(memory, query, { limit = 5, origins: originsOver
   vecList.forEach((r, i) => scores.set(r.rowid, (scores.get(r.rowid) ?? 0) + 1 / (K + i + 1)))
 
   const fetchChunk = memory.db.prepare(`
-    SELECT path, language, heading, content, line_start, line_end FROM doc_chunks WHERE rowid = ?
+    SELECT path, language, heading, content, line_start, line_end, origin FROM doc_chunks WHERE rowid = ?
   `)
   const sorted = [...scores.entries()]
     .sort((a, b) => b[1] - a[1])
@@ -181,7 +217,7 @@ export async function docSearch(memory, query, { limit = 5, origins: originsOver
       const chunk = fetchChunk.get(rowid)
       if (!chunk) return null
       chunk._score = Math.round(score * 100) / 100
-      return chunk
+      return stamp(chunk, chunk.origin)
     })
     .filter(Boolean)
 }
@@ -234,7 +270,7 @@ export function docSearchTool(memory) {
       const results = await docSearch(memory, args.query, { limit: args.limit ?? 5 })
       if (results.length === 0) return "(no matching documentation)"
       return results.map((r) =>
-        `${r.path}${r.heading ? ` > ${r.heading}` : ""} (L${r.line_start}-L${r.line_end}, relevance ${r._score?.toFixed(2) ?? "?"}):\n${r.content.slice(0, 2000)}`
+        `[${r.layer}] ${r.path}${r.heading ? ` > ${r.heading}` : ""} (L${r.line_start}-L${r.line_end}, relevance ${r._score?.toFixed(2) ?? "?"}):\n${r.content.slice(0, 2000)}`
       ).join("\n\n---\n\n")
     },
   }

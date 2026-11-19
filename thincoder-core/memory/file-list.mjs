@@ -3,6 +3,10 @@
  * 内容 = `indexExtensions`（内置扩展名表 ∪ 项目声明并集）∥ `listProjectFiles`（git 列面 + 非 git walk
  * 回退 + unlisted 计数；准入 = 排除（§6.14 面①∪面⑥——git 列面筛行 ∥ walk 剪枝）+ 声明范围门
  * （§6.14 面⑦——双径逐文件判 ∥ walk 不剪枝））——迁出块逐字。
+ *
+ * 本档的排除面也是「过程档不进文档索引语料」的实证：过程档在**列**面就被挡在语料外，所以
+ * `doc_search` 既没有可排除的行，也没有可取回的行（机制 = `docs/core/design/DOC-SYSTEM.md` §3.2）。
+ * 过程层内容的检索路径 = 四个浏览类工具加 `read`。
  * 原档 `memory/code-sync.mjs` 经 `export { … } from` 转口保名（消费面 / 单元测试档 import 面零改）。
  */
 import { CODE_EXTS, DOC_EXTS } from "./schema.mjs"
@@ -41,6 +45,8 @@ export function indexExtensions(dir) {
  * no pruning on the walk (a segment-sequence face may match at any depth).
  * `truncated` = the non-git walk hit its file cap (capped trees are logged, never
  * silently indexed-partial; out-of-scope files spend no budget). opts.maxFiles = the walk cap (test seam).
+ * 过程档（面⑥ 批次段 ∥ 面① 声明前缀）在同一道排除里被挡在**语料**外：文档索引不带 `includeProcessDocs`
+ * 类开关，因为这里已经没有它的行可排可收（机制 = `docs/core/design/DOC-SYSTEM.md` §3.2）。
  */
 export async function listProjectFiles(dir, exts, { maxFiles } = {}) {
   const { execFile: _execFile } = await import("node:child_process")

@@ -61,7 +61,7 @@
 | 13-2 | 传一条 `待讨论` 行的号建一档 | 该行变 `在途`、指针回填本档；不新建行（行数不变） | — | `test/integration/batch-ledger-bind.test.mjs` |
 | 13-3 | 传一条 `已核销` 行的号建一档 | 拒（拒文含 `an archived row cannot carry a new batch record`）；档零落盘；行逐列零改 | — | `test/integration/batch-ledger-bind.test.mjs` |
 | 13-4 | 同一 `board` 面预置一条未决行（`待讨论`），再省略 `ledger` 建一档；随后改携 `newDebt` 重试 | 第一次拒：拒文列该行（`#<id> <status> <title>`）、批档零落盘、台账零行写入；第二次成功：档落盘、新行 `evidence` 含 `新事理由：` 前缀、本批收口回执引该理由一行 | — | `test/integration/batch-ledger-bind.test.mjs` |
-| 13-5 | 先用 `ledger add` 登记带值尾标记 `（预定）` 的意图行（所指档未建），再 `batch create` 建该档；另跑「同值去标记」「标记指在盘档」「两条预定行指同一档」三支 | 登记通过、`taskBookOnDisk = false`；去标记 ⇒ 拒（既有串逐字）；标记指在盘档 ⇒ 拒（点名「标记多余」）；建档 ⇒ **认领同一行**（不开新行）、指针变规范形、行 `在途`、档头写认领到的号；两条指同一档 ⇒ `create` 拒并逐行点名、批档零落盘 | — | `test/integration/batch-ledger-bind.test.mjs` |
+| 13-5 | 先用 `ledger add` 登记带值尾标记 `（预定）` 的意图行（所指档未建），再 `batch create` 建该档；另跑「同值去标记」「标记指在盘档」「指针写成带仓库目录段的工作区相对形」「同一行置 `在途` 而档不在盘后带 `ledger:"#N"` 接手」「两条预定行指同一档」五支 | 登记通过、`taskBookOnDisk = false`；去标记 ⇒ 拒（既有串逐字）；标记指在盘档 ⇒ 拒、点名「标记多余」；指针写成带仓库目录段的工作区相对形 ⇒ 拒、拒文含该指针字面（②）；建档 ⇒ **认领同一行**（不开新行）、指针变规范形、行 `在途`、档头写认领到的号；在途行接手 ⇒ 成功、不抛「another batch owns it」，指针带标记时同笔变普通形（③）；两条指同一档 ⇒ `create` 拒并逐行点名、批档零落盘 | — | `test/integration/batch-ledger-bind.test.mjs` |
 | 13-6 | 已建档且一条 `在途` 行绑在该档；`attach` 补第二行后把它退回解绑，再往档头加缺号；另以 `onWrite` 置只读 + UPDATE 触发器执行真实 attach 双失败；`check` 后从档头删号 | 行仍存在但已解绑不命中；缺号与真实 attach 残态均 ⇒ `consistent = false`、`headerRows` 点名 `inLedger = false`、命中 `header-row-missing` 并给删号主路径与 `attach` 次路前置；删号后本批仍有 1 行 `在途`，六类均不命中、`consistent = true` | 回指 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md`「attach」∥「一致性读数」 | `test/integration/batch-ledger-bind.test.mjs` |
 
 ## CLI 14. 评审过、完成清单收口、重开回、被取代冻结

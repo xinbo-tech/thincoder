@@ -140,6 +140,7 @@
 | 消费面 | 使用内容 |
 |---|---|
 | 文档检查与文档图 | docRoot 层、docCheckExcludePaths |
+| 检索与工具输出 | docRoot 派生的层标识与层级权威性（§2.13） |
 | 评审 | 文档根、标准层、项目状态 |
 | 分类与索引 | codePaths、index 扩展名和范围 |
 | 写门 | 目标项目、docRoot、manifest-state、writableRepos |
@@ -186,6 +187,23 @@ value 先按 JSON 解析，失败后按字面字符串。`null` 是 docRoot 的�
 - 全部可读：注入各文档定位注和正文。
 
 标准层进入 REVIEW_ROOT_KEYS，使写面、评审范围与文档图使用同一层集合。内容超过注入预算时明确截断，不把残缺标准当作完整输入。
+
+### 2.13 层投影
+
+`docRoot` 的六个键既解析为目录，也解析为层。层投影与目录解析共用 `docRootPaths` 的同一套归一与去重，不另写路径运算。
+
+`loadProjectDeclaration` 的回执带 `docRoot` 一档：每个 `docRoot` 键一张根相对路径表，`null` 键原样保留为 `null`（声明了「本仓没有这一层」）。投影只在这里发生一次；层标识与索引范围面（`entryDocPaths` ∥ `declaredIndexScope`）共用这份表，不各自再展开一次声明。
+
+| 导出 | 契约 |
+|---|---|
+| `docLayers(decl)` | 有序层表 `[{ layer, authority, roots }]`；`null` 或缺失的层不出行 |
+| `docLayerOf(absPath, decl)` | `{ layer, authority }`；`decl` = `absPath` 的属辖声明（调用面经 `declarationForTarget` 取，按档记忆）；折根相对后按最长声明根前缀判层，出辖或未落入该声明的任何根 ⇒ `{ layer: "unlayered", authority: false }` |
+
+层键取 `docRoot` 的键名逐字。归属按最长声明根前缀判：`modules` 根嵌在 `design` 根之内时，模块档归 `modules`。
+
+权威层集合住在 `docs/core/design/DOC-SYSTEM.md` §3.1，本档只负责把声明投影成该集合可判的形状。
+
+投影只读声明，不读盘上是否存在：声明了却不在盘的根不产出命中，也不报错。存在性归消费面。
 
 ## 3. 验证
 

@@ -157,7 +157,8 @@ function baseShaForCreate(root, abs) {
  * 不传 `ledger` ⇒ 新建一行（`在途` · `kind` = `board` 给则 `requirement` 否则 `tech_todo` · `title` = `topic` ·
  * `task_book` = 本档相对指针 · `trigger` = 归批）——**同面（本笔 `board`）无未决行时如此；有则须 `newDebt:"<一句理由>"`，
  * 两者皆无 ⇒ 拒并列候选**（设计档 `docs/core/design/LEDGER.md` §6.3）；传 `#N` ⇒ 接管该行（`待讨论` / `待设计` → `在途`；
- * `在途` 且指针指回本档 ⇒ 零台账写；其余 ⇒ 三形拒文，见 §2.4）。
+ * `在途` 且指针指回本档 ⇒ 接管——普通指针零台账写，指针仍带 `（预定）` 标记时同笔一次台账写把它改写成
+ * 普通形（§6.4）；其余 ⇒ 三形拒文，见 §2.4）。
  * 档头 `台账` 行由**真实行号**填（`board` 未给 ⇒ 括注 `—`，不拒）。
  * @returns {Promise<string>} 成功消息（含落盘绝对路径、行号与同面判读数）
  */
@@ -257,9 +258,15 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
     if (!recordResult) throw e // 写前拒保持原串；本笔尚未落档，不另加清理结果。
     throw new Error(`${e?.message ?? e}\n（台账事务未提交：本笔未走到 COMMIT；${recordResult}）`)
   }
+  // 接手支的两读法（§6.4）：普通指针接手 = 零台账写；带预定标记的行同笔收编标记，那一次改写必须报出来——
+  // 「zero ledger write」在这支为假，回执不能照搬。
   const took = result.claimed
     ? "claimed (a reserved row pointing at this path is now this record's row — no new row was opened)"
-    : result.tookOver === "new" ? "opened" : result.tookOver === "live" ? "taken over (already live — zero ledger write)" : "taken over"
+    : result.tookOver === "new" ? "opened"
+      : result.tookOver === "live" ? (result.normalized
+        ? "taken over (already live — the 预定 marker on its task_book was rewritten to the plain form in the same ledger write)"
+        : "taken over (already live — zero ledger write)")
+        : "taken over"
   // B8（TOOLS.md §6.29 ④）：父会话历史窗口的起点 = 本批创建时刻（depth-0 根 agent 上按规范化批档存）。
   // 旧批没有起点时由首次绑定 spawn 记一次（`subagent-spawn.mjs`）——那里不回填更早的消息。
   recordBatchHistoryStart(ctx?.agent, abs, Date.now())
@@ -310,7 +317,8 @@ const attachTitleError = () => "batch: attach needs title when it opens a new le
  *  - **不动已核销行**（J4）：只开新行或接管未决行；核销过的行没有回退边（`ledgerBindBatch` 已拒归档 / 待核销行）。
  *
  * 幂等：行号已在档头列表 ⇒ 零写 + 回执点名「已在列表」——为的是同一个回调在 `ledgerBindBatch` 的
- * 「行已 live、零台账写」分支上也安全（重放 `attach{ledger:"#N"}` 落到的就是那条）。
+ * 「行已 live」分支上也安全（重放 `attach{ledger:"#N"}` 落到的就是那条）；该分支在指针仍带 `（预定）` 标记时
+ * 会做一次台账写（同笔改写成普通形，§6.4），回执的那一支按实报，不称零写。
  * 拒面（全 fail-closed：档零字节 / 台账零写）：门态非 `进行中` · 档头 `台账` 行缺失 · 本面有未决行而无 `newDebt` ·
  * 开新行而缺 `title` · 台账库不可达 ∥ 事务失败。
  * **台账事务失败**（写档头之后那一半）⇒ 用写前全文回写档头再抛拒（第一条串）；回写也失败 ⇒ 第二条串点名
@@ -386,7 +394,9 @@ export async function attachBatchRecord({ args, ctx, review, cwd, pickTarget, on
     throw new Error(attachLedgerFailedError(cause))
   }
   const head = header.already
-    ? `batch: ledger row #${result.id} is already in the header 台账 line of ${abs} — zero write (idempotent: the row is live and already listed; nothing changed).`
+    ? (result.normalized
+      ? `batch: ledger row #${result.id} is already in the header 台账 line of ${abs} — the header was not rewritten (idempotent: the row is live and already listed), and this same call rewrote its task_book （预定） marker to the plain form in the ledger.`
+      : `batch: ledger row #${result.id} is already in the header 台账 line of ${abs} — zero write (idempotent: the row is live and already listed; nothing changed).`)
     : `batch: attached ledger row #${result.id} to ${abs} — header 台账 line is now \`${header.line}\` (row status = 在途 · task_book = ${taskBook} · trigger = 归批).`
   return `${head}${sameFaceReceiptLine(result.sameFace)}`
 }

@@ -81,7 +81,7 @@
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 31-1 | 会话里对一个词跑 `grep`、`bash`（脚本印同一批行：相对形 ∥ 驱动绝对形 ∥ MSYS 形）、`execute`（`code` 里 `readFileSync` 打印同两份档）、后台径再起一条 `async` 后台任务读其结算文本，VSC 端再以 `terminal` 缺省与 `"visible"` 各跑一次 `bash`；该词同时出现在一份批档、一份 `_archive` 档与一份状态档里 | 各面分别：过程档行以 `[process doc: not a design basis]` 开头且行其余部分逐字不变；状态档行逐字等于 `<file>:<line>: <text>`（无前缀）；命令面（`bash` ∥ 后台摘要 ∥ `execute` ∥ VSC 两出口）输出末尾多一行汇总且 N = 实标行数；`grep` 面零汇总行；`filter` 按原始行命中（前缀不参与过滤） | — | `test/integration/grep-process-doc-mark.test.mjs` |
+| 31-1 | 会话里对一个词跑 `grep`（默认一次、带 `includeProcessDocs: true` 再跑一次）、`bash`（脚本印同一批行：相对形 ∥ 驱动绝对形 ∥ MSYS 形）、`execute`（`code` 里 `readFileSync` 打印同两份档）、后台径再起一条 `async` 后台任务读其结算文本，VSC 端再以 `terminal` 缺省与 `"visible"` 各跑一次 `bash`；该词同时出现在一份批档、一份 `_archive` 档与一份状态档里 | `grep` 面：默认输出不含过程档正文、末行报 `[process docs: N … excluded by default …]` 且 N = 被排除的行数；取回时过程档行以 `[process doc: not a design basis]` 开头、紧随该档的层标识，末行报 `… included by request`；状态档行以层标识起首、其后仍为 `<file>:<line>: <text>`；命令面（`bash` ∥ 后台摘要 ∥ `execute` ∥ VSC 两出口）：过程档行带既有前缀、行其余部分逐字不变，状态档行零变化，输出末尾多一行汇总且 N = 实标行数；`filter` 按原始行命中（前缀不参与过滤） | — | `test/integration/grep-process-doc-mark.test.mjs` |
 | 31-2 | 同一次命令面输出里只用「长得像路径、盘上不存在」的日志行；另在一个祖先链无 manifest 的目录里跑同一件事 | 该行零打标、不进汇总计数（N = 0 ⇒ 无汇总行，输出逐字节不变）；出辖目录的命中行同样零打标 | — | `test/integration/grep-process-doc-mark.test.mjs` |
 
 ## CLI 34. 多实例共用一个浏览器（首开末关 · 用者计数）
@@ -210,5 +210,26 @@
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 55-1 | 真 CLI 起会话，在仓内造一个未 `git add` 的新档与一个已跟踪档，派 `git` 的 `commit` 携这两个路径；再单独派一次只携未跟踪档的 `commit` | ① 两次都以可读原因拒绝，报文点名未跟踪的那几个路径，并给「先 `git add`」与「不带 `path` 全量提交」两条出路；② 报文里不出现原始 `pathspec '…' did not match any file(s) known to git`；③ 拒绝后 `git log` 条数不变——该新档与其余档都没进提交（全有或全无，含已 staged 的改动） | 回落分支不构成拒：探针 `ls-files` 非零退出（路径规格语法错、HEAD 尚未出生）⇒ 该路径不判、由 git 报它自己的错 | `test/integration/git-commit-untracked-path.test.mjs` |
+
+## CLI 60. 检索与浏览默认不给过程档，取回时说清排除了多少
+
+> 目的：过程层（批档、归档件）是执行记录而不是设计依据——默认不让它挤进检索与浏览结果；真要它时显式取回，输出说清这一批被排除/取回了多少，读者不必猜结果集被裁过。
+> 节注：回指 = `docs/core/requirements/DOC-SYSTEM.md` §2 FR10 ∥ §3 N5；判据 = `docs/core/design/DOC-SYSTEM.md` §3.2「取回」；工具面形态 = `docs/core/design/TOOLS.md` §7.1；交互组件 = 四个浏览类工具的执行体（`thincoder-core/tools/search.mjs` 的 `grep` ∥ `glob` ∥ `ls`，`thincoder-core/tools/tree.mjs` 的 `tree`）⟷ 判据单源 `isExcludedRelPath` ⟷ `read` 的点名读面；进入口 = 用户在会话里让助手查一个词、列一个目录、看一眼目录树；两态（行序）= 60-1 正常 · 60-2 边界。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 60-1 | 临时项目里设计档与批档同含一个词，`grep` ∥ `glob` ∥ `ls` ∥ `tree` 各走一次默认与一次 `includeProcessDocs: true`；另在上一级目录跑一次 `ls` | 默认：四个工具的输出都不含过程档正文/条目，末行报 `[process docs: N …excluded by default…]` 且 N = 被排除的行或条目数；取回：同一查询出现正文/条目，`grep` 行首带既有 `[process doc: not a design basis]` 前缀，末行报 `…included by request`；过程层记下的隐藏不占配额；上一级 `ls` 里过程层目录仍在、目录行不产生报数 | 无 | `test/integration/process-doc-default-exclusion.test.mjs` |
+| 60-2 | 按名 `read` 一份批档 | 编号正文之前单起一行 `[batches]`，正文照常读到，且不产生报数行——点名读是显式请求，不存在「只能被排除、读不到」的档 | 无 | `test/integration/process-doc-default-exclusion.test.mjs` |
+
+## CLI 61. 文档命中自带层标识，改声明就跟着变
+
+> 目的：结果里每一份档自带它所属的层，读者不必回查 `docRoot` 就知道这一条来自需求、设计还是标准层；把某个根改到别处，标识随之变，代码一行不改。
+> 节注：回指 = `docs/core/requirements/DOC-SYSTEM.md` §2 FR9；判据 = `docs/core/design/DOC-SYSTEM.md` §3.1「层标识」；投影接口 = `docs/core/design/MANIFEST.md` §2.13；交互组件 = 层投影（`thincoder-core/declaration.mjs` 的 `docLayers` ∥ `docLayerOf`）⟷ 工具输出面（`grep` ∥ `ls` ∥ `read`）；进入口 = 用户在会话里让助手查一个词或读一份档；两态（行序）= 61-1 正常 · 61-2 边界。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 61-1 | 夹具项目声明 `requirements` ∥ `design` ∥ `modules`（根嵌在 `design` 根内）∥ `batches` ∥ `standards`，`specs` 显式 `null`；分别 `grep` 设计档、模块档、标准档，`ls` 设计目录，`read` 模块档 | 设计档行以 `[design]` 起首；模块档行以 `[modules]` 起首（最长声明根前缀优先，不被外层的 `design` 吃掉）；标准档行以 `[standards]` 起首；`ls` 的档行带层、目录行不带；`read` 的编号正文之前单起一行层标识 | 无 | `test/integration/doc-layer-label.test.mjs` |
+| 61-2 | 只改 `PROJECT-MANIFEST.json`：`docRoot.design` 搬到另一目录，再跑同一查询与同一次 `read` | 原来标 `[design]` 的那份档改标 `[unlayered]`（不落在任何声明根下），同一份声明里没动的 `modules` 层标识不变，代码零改 | 无 | `test/integration/doc-layer-label.test.mjs` |
+
 
 

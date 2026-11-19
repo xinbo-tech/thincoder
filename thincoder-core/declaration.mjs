@@ -7,7 +7,7 @@
  */
 import { existsSync, readdirSync, statSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from "node:path"
-import { DEFAULT_MANIFEST, MANIFEST_REL, docRootPaths, manifestFilePath, onManifestInit, owningProject, readManifest } from "./manifest.mjs"
+import { DEFAULT_MANIFEST, MANIFEST_REL, docRootBase, docRootPaths, manifestFilePath, onManifestInit, owningProject, readManifest } from "./manifest.mjs"
 import { isSkippedRelPath } from "./memory/file-walk.mjs" // 面⑦ 子目录扫描的跳过段谓词单源（零环：file-walk 不引本档）
 import { logEvent } from "./log.mjs"
 
@@ -79,6 +79,7 @@ function buildDeclaration(m, root = null) {
   const publicRepos = normalizePathList(m?.index?.publicRepos)
   const writableRepos = normalizePathList(m?.index?.writableRepos)
   const batchRecords = batchSegments(m?.docRoot?.batches) // §6.14 面⑥ 声明值投影（`declared` 旗不涉——docRoot 族现状零改）
+  const docRoot = docRootTables(m?.docRoot, root) // 层投影（机制 = `docs/core/design/DOC-SYSTEM.md` §3.1「层标识」）
   const defaults = normalizeCodePaths(DEFAULT_MANIFEST.codePaths) ?? []
   const pathsDiffer = codePaths.length !== defaults.length || codePaths.some((p, i) => p !== defaults[i])
   const declared = pathsDiffer || codeExtensions.length > 0 || docExtensions.length > 0 || excludePaths.length > 0 || publicRepos.length > 0
@@ -86,6 +87,7 @@ function buildDeclaration(m, root = null) {
     declared,
     codePaths: Object.freeze(codePaths),
     batchRecords: Object.freeze(batchRecords.map((s) => Object.freeze(s))),
+    docRoot,
     index: Object.freeze({
       codeExtensions: Object.freeze(codeExtensions),
       docExtensions: Object.freeze(docExtensions),
@@ -112,6 +114,29 @@ function batchSegments(v) {
     if (segs.length && !out.some((q) => q.length === segs.length && q.every((s, i) => s === segs[i]))) out.push(segs)
   }
   return out
+}
+
+/** `docRoot` 六键 → 每键一张**根相对路径表**（`null` = 本仓没有这一层，原样保留；空表 = 声明了但展开为空）。
+ *  键序 = 模式表键序（`DEFAULT_MANIFEST.docRoot`），与声明文件里的书写序无关——层的出场序由此定。
+ *  展开单源 = `docRootPaths`（F7：归一 / 去重 / 禁 `..` 值都在那一处）；本函数只把绝对形折回根相对
+ *  并剔除越根值，不另写路径运算——索引范围面与层投影吃同一张表（不各自再展开一次声明）。 */
+function docRootTables(docRoot, root) {
+  const base = docRootBase(root ?? undefined)
+  const src = docRoot !== null && typeof docRoot === "object" && !Array.isArray(docRoot) ? docRoot : {}
+  const out = {}
+  for (const key of Object.keys(DEFAULT_MANIFEST.docRoot)) {
+    // 「本面无」是声明值（#944），不是缺键：原样保留 null，不折成空表、不补默认根。
+    if (src[key] === null) { out[key] = null; continue }
+    const rels = []
+    for (const abs of docRootPaths(src[key], root ?? undefined)) {
+      const rel = relative(base, abs).replace(/\\/g, "/")
+      const norm = rel === "" ? "." : rel
+      if (norm === ".." || norm.startsWith("../") || isAbsolute(norm)) continue // 越根值：条目子树内永不可命中
+      if (!rels.includes(norm)) rels.push(norm)
+    }
+    out[key] = Object.freeze(rels)
+  }
+  return Object.freeze(out)
 }
 
 /** 约定段（面⑥——`DEFAULT_MANIFEST.docRoot.batches` 单源派生；默认值改名/迁移两处同动）。 */
@@ -148,26 +173,77 @@ export function isExcludedRelPath(rel, decl, base = null) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 文档层投影（机制 = `docs/core/design/DOC-SYSTEM.md` §3.1「层标识」；接口 = `docs/core/design/MANIFEST.md` §2.13）：
+// 输入 = `loadProjectDeclaration` 回执的 `docRoot` 表，本族不读 manifest、不碰盘。键名逐字即层名。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 层的权威属性（逐键：这层算不算权威层，仅供读者取用；层表本体由声明投影得出，不住本表）。
+ *  成员正文单源 = `docs/core/design/DOC-SYSTEM.md` §3.1「权威层 = `standards` ∪ `requirements` ∪ `design`。
+ *  其余层不享受检索注入的保底名额。」——消费者读 `docLayers` 的 `authority` 标志，不另持一份名单。 */
+const LAYER_AUTHORITY = Object.freeze({ requirements: true, specs: false, design: true, modules: false, batches: false, standards: true })
+
+/** 层表（有序 = `docRoot` 键序）：`[{ layer, authority, roots }]`；`roots` = 根相对声明根表。
+ *  `null` 或缺失的键不出行（声明了「本仓没有这一层」，不产出空层名）；空表同理。
+ * @param {Readonly<object>|null} decl `loadProjectDeclaration` 回执
+ * @returns {Array<{layer: string, authority: boolean, roots: string[]}>}
+ */
+export function docLayers(decl) {
+  const tables = decl?.docRoot
+  if (!tables || typeof tables !== "object") return []
+  const out = []
+  for (const layer of Object.keys(tables)) {
+    const roots = tables[layer]
+    if (!Array.isArray(roots) || roots.length === 0) continue
+    out.push({ layer, authority: LAYER_AUTHORITY[layer] === true, roots: [...roots] })
+  }
+  return out
+}
+
+/** 出辖 / 未入任何声明根的层标识（显式一档，不是空串）。 */
+const UNLAYERED = Object.freeze({ layer: "unlayered", authority: false })
+
+/** 档 → 层：`absPath` 按 `decl.root` 折成根相对，再按**最长**声明根前缀判层——`modules` 根嵌在
+ *  `design` 根之内，按声明序或最短前缀判会把模块档判成权威层。
+ *  出辖（`decl` 缺 ∥ 根未知 ∥ 路径在该根之外）与未落入该声明的任何声明根 ⇒ `unlayered`、非权威。
+ *  `decl` = 该路径的**属辖声明**（调用面经 `declarationForTarget` 取）：声明公共源里的档因此按那个仓
+ *  自己的 `docRoot` 判层，不借会话项目的根。
+ * @param {string} absPath 档的绝对路径
+ * @param {Readonly<object>|null} decl `absPath` 的属辖声明
+ * @returns {{layer: string, authority: boolean}}
+ */
+export function docLayerOf(absPath, decl) {
+  if (!decl || typeof decl.root !== "string" || decl.root === "") return UNLAYERED
+  let rel = relative(decl.root, resolve(String(absPath ?? ""))).replace(/\\/g, "/")
+  if (rel === "") rel = "."
+  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return UNLAYERED
+  let best = null
+  for (const { layer, authority, roots } of docLayers(decl)) {
+    for (const p of roots) {
+      const hit = p === "." || rel === p || rel.startsWith(`${p}/`)
+      if (!hit) continue
+      const depth = p === "." ? 0 : p.length
+      if (!best || depth > best.depth) best = { layer, authority, depth }
+    }
+  }
+  return best ? { layer: best.layer, authority: best.authority } : UNLAYERED
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // §6.14 面⑦ 索引范围声明化（结构门——2026-10-13 · 台账 #1367）：范围 = 锚的**管辖 manifest**
 // 声明目录 ∪ **一级子目录**（带档者）声明目录——「未声明 ⇒ 不进」；条目集空 ⇒ 零索引
 // （不回落全树）。键面 = `docRoot.*`（五子键合并）∪ `codePaths`——两键各按自身既有语义
 // （本规 = 新增消费点，键值语义零改）。写面（收录）∥ 读面（存量行准入）共用本谓词族。
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 文档面前缀集合（条目根相对——`docRoot.*` 五子键合并展开；解析单源 = `docRootPaths`，F7）：
+/** 文档面前缀集合（条目根相对）：读 `loadProjectDeclaration` 回执的 `docRoot` 表（层投影与索引范围面
+ *  共用同一张表——本函数不再自己展开一次声明，也没有第二次读 manifest 的入口）。
  *  值 = 根相对字面前缀（恰等 ∨ 后随 `/`——路径及子树；文件值如 `docs/RELEASE.md` ⇒ 恰该文件）；
- *  `"."` = 该条目根自身（整根面）；越根值（`../` 形）剔除——条目子树内的文件永不可命中它。
- *  去重保序。 */
-function entryDocPaths(docRoot, root) {
+ *  `"."` = 该条目根自身（整根面）。去重保序（序 = `docRoot` 键序）。 */
+function entryDocPaths(tables) {
   const out = []
-  if (docRoot === null || typeof docRoot !== "object" || Array.isArray(docRoot)) return out
-  for (const key of Object.keys(DEFAULT_MANIFEST.docRoot)) {
-    for (const abs of docRootPaths(docRoot[key], root)) {
-      const rel = relative(root, abs).replace(/\\/g, "/")
-      if (rel === "" || rel === ".") { if (!out.includes(".")) out.push("."); continue }
-      if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) continue
-      if (!out.includes(rel)) out.push(rel)
-    }
+  if (!tables || typeof tables !== "object") return out
+  for (const key of Object.keys(tables)) {
+    for (const rel of tables[key] ?? []) if (!out.includes(rel)) out.push(rel)
   }
   return out
 }
@@ -188,12 +264,10 @@ function hasSegmentRun(face, seq) {
  *  （坏 JSON ∥ 形态错）⇒ 两族按默认值参与 + 既有可见告警（声明链 KD-M1-32——`loadProjectDeclaration`
  *  的降级告警单源，本档零第二实现）——不静默成零。 */
 function scopeEntryOf(root) {
-  const decl = loadProjectDeclaration(root)
-  const r = readManifest(root)
-  const docRoot = r.ok ? r.manifest.docRoot : DEFAULT_MANIFEST.docRoot // 档在场才补默认（无档 = 无条目，不走本函数）
+  const decl = loadProjectDeclaration(root) // 声明的**一次**读取（层投影与文档面同吃回执的 `docRoot`）
   return Object.freeze({
     root,
-    docPaths: Object.freeze(entryDocPaths(docRoot, root)),
+    docPaths: Object.freeze(entryDocPaths(decl.docRoot)),
     codePaths: Object.freeze([...decl.codePaths]),
   })
 }
@@ -349,8 +423,12 @@ function warnRetiredCarrier(root) {
  * read error) → defaults + `console.warn` + a log event (visible degradation, never a throw).
  * A retired `.thincoder/conventions.json` at the manifest's project root → one warning
  * per cache miss (content zero-parsed, zero effect on the readings — KD-M1-34).
+ * `docRoot` = the layer projection (ONE place: the six keys → one root-relative table each;
+ * `null` = "this repository has no such layer", kept as `null`). It is the single input of
+ * `docLayers` / `docLayerOf` and of the index-scope face — neither re-expands the declaration.
  * @param {string} cwd — project dir / anchor (root resolved by manifest.mjs)
  * @returns {Readonly<{declared: boolean, codePaths: readonly string[], batchRecords: readonly (readonly string[])[],
+ *   docRoot: Readonly<Record<string, readonly string[]|null>>,
  *   index: {codeExtensions: string[], docExtensions: string[], excludePaths: string[], publicRepos: string[],
  *   writableRepos: string[]},
  *   root: string|null}>}

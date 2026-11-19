@@ -10,8 +10,9 @@ import {
 // 排除名单单源（零依赖叶档 `../skip-dirs.mjs`——2026-10-27 四份名单合一）：旧名 `IGNORED_DIRS`
 // 退场，本档三处直接引 `SKIP_DIRS`（一词一物）。
 import { SKIP_DIRS } from "../skip-dirs.mjs";
-// 过程档标记（TOOLS.md §6.28）：命中行的**档**在索引排除集内 ⇒ 行首逐字前缀。只加可读信息，不改命中集。
-import { PROCESS_DOC_MARK, isProcessDocPath } from "./process-doc-mark.mjs";
+// 过程档标记 + 文档层标识（机制 = `docs/core/design/TOOLS.md` §7.1）：命中行的**档**在索引排除集内 ⇒ 行首逐字前缀；
+// 每行再带它自己的层标识。只加可读信息，不改命中集。
+import { PROCESS_DOC_MARK, isProcessDocPath, docLayerName, processDocsReport } from "./process-doc-mark.mjs";
 import { readFile, readdir, stat, lstat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -19,6 +20,11 @@ import { join } from "node:path";
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
+
+/** 四个检索与浏览工具的同一个参数：省略即排除、`true` 取回。schema 上**不写 `default` 键**——
+ *  省略即排除是规则的语义，不是代码替调用方选值（`docs/core/design/TOOL-PARAM-ZERO-DEFAULTS.md` §1）。
+ *  `description` 的最短语义是 tiny 档唯一的参数面（那里看不见知识主题）。 */
+const INCLUDE_PROCESS_DOCS_DESC = "Include process-layer docs (batch records, archived material) — omitted = excluded by default; true = include them"
 
 // ---------------------------------------------------------------- glob
 
@@ -30,12 +36,14 @@ export const globTool = {
     properties: {
       pattern: { type: "string", description: "Glob pattern — supports **, *, ?, [..], {a,b} braces, and space-separated exclusion (\"**/*.js !test/**\")" },
       path: { type: "string", description: "Directory to search in (default cwd)" },
+      includeProcessDocs: { type: "boolean", description: INCLUDE_PROCESS_DOCS_DESC },
     },
     required: ["pattern"],
   },
   readonly: true,
   async execute(args, ctx) {
     const base = resolveInCwd(ctx, args.path ?? ".")
+    const includeProcessDocs = args.includeProcessDocs === true
     // TOOLS.md §6.7 调用侧拆分（评审 #5 职责分层）：空格分隔 include !exclude 多模式在这里拆；
     // globToRegex 只收单个模式（数组由 compileGlobMatchers 收）。
     let match
@@ -47,6 +55,9 @@ export const globTool = {
       return `glob error: invalid pattern "${args.pattern}": ${e.message}`
     }
     const results = []
+    const procCache = new Map()
+    const layerCache = new Map()
+    let excluded = 0
     // §2.5 #65 并入（VSC「路径不存在明确报错」）：目标路径缺失不再静默空清单。
     try {
       await stat(base)
@@ -54,13 +65,17 @@ export const globTool = {
       return `glob error: path not found: ${base}`
     }
     for await (const relPath of walkFiles(base)) {
-      if (match(relPath)) {
-        results.push(relPath)
-        if (results.length >= 1000) break
-      }
+      if (!match(relPath)) continue
+      // 默认排除在截断之前生效：被排除的档不占 1000 条配额（否则只堆过程档的目录会把输出挤成空）。
+      if (!includeProcessDocs && isProcessDocPath(join(base, relPath), procCache)) { excluded += 1; continue }
+      results.push(relPath)
+      if (results.length >= 1000) break
     }
-    if (results.length === 0) return "(no matches)"
-    return truncate(results.sort().join("\n"))
+    const n = includeProcessDocs ? results.filter((p) => isProcessDocPath(join(base, p), procCache)).length : excluded
+    const body = results.length === 0
+      ? "(no matches)"
+      : truncate(results.sort().map((p) => `[${docLayerName(join(base, p), layerCache)}] ${p}`).join("\n"))
+    return n > 0 ? `${body}\n${processDocsReport(n, includeProcessDocs)}` : body
   },
 }
 
@@ -100,6 +115,7 @@ export const grepTool = {
       literal: { type: "boolean", description: "Literal string match — no regex interpretation (default false)" },
       before: { type: "integer", description: "Lines of context to show before each match (grep -B). Default 0" },
       after: { type: "integer", description: "Lines of context to show after each match (grep -A). Default 0" },
+      includeProcessDocs: { type: "boolean", description: INCLUDE_PROCESS_DOCS_DESC },
     },
     required: ["pattern"],
   },
@@ -132,8 +148,11 @@ export const grepTool = {
     const before = Math.max(0, Math.floor(args.before ?? 0))
     const after = Math.max(0, Math.floor(args.after ?? 0))
     const wantCtx = before > 0 || after > 0
+    const includeProcessDocs = args.includeProcessDocs === true
     const hits = [] // { file, line(1-based), text }
     const fileLines = new Map() // file -> string[] (cached only when context lines requested)
+    const procCache = new Map() // 档 → 是否过程档（一次调用一个记忆表）
+    let excludedRows = 0 // 被默认排除的命中行数（报数用；N = 0 不加行）
 
     async function search(file) {
       let content
@@ -145,13 +164,17 @@ export const grepTool = {
       } catch {
         return // Skip unreadable files; binary files will be read as UTF-8 and searched (may produce garbled matches)
       }
+      // 默认排除在**命中处**生效：被排除的档不占 200 条配额，也不进上下文区。
+      // 首次命中时才判定（整仓 grep 不必为每个扫到的档付一次属辖声明探测）。
+      let skipProcess = null
       const lines = content.split("\n")
       if (wantCtx) fileLines.set(file, lines)
       for (let i = 0; i < lines.length; i++) {
-        if (regex.test(lines[i])) {
-          hits.push({ file, line: i + 1, text: lines[i] })
-          if (hits.length >= 200) return
-        }
+        if (!regex.test(lines[i])) continue
+        if (skipProcess === null) skipProcess = !includeProcessDocs && isProcessDocPath(file, procCache)
+        if (skipProcess) { excludedRows += 1; continue }
+        hits.push({ file, line: i + 1, text: lines[i] })
+        if (hits.length >= 200) break
       }
     }
 
@@ -179,16 +202,22 @@ export const grepTool = {
     }
 
     await walk(base, "")
-    if (hits.length === 0) return "(no matches)"
 
-    // §6.28：一次调用一个档记忆表；命中行与上下文行都在原有文案前镀前缀（判据是**档**不是行——
-    // 不标则同一档的上下文行读起来像普通档的内容）。打标在 `truncate` 之前，不新增截断点。
+    // §7.1：一次调用一个档记忆表；命中行与上下文行都在原有文案前镀前缀（判据是**档**不是行——
+    // 不标则同一档的上下文行读起来像普通档的内容）。层标识紧随既有过程档前缀之后：
+    // `[process doc: not a design basis] [design] path:line: text`。打标在 `truncate` 之前，不新增截断点。
     const markCache = new Map()
+    const layerCache = new Map()
     const mark = (f) => (isProcessDocPath(f, markCache) ? `${PROCESS_DOC_MARK} ` : "")
+    const lead = (f) => `${mark(f)}[${docLayerName(f, layerCache)}] `
+    // 报数 N = 本次输出里被判为过程档的行（排除模式 = 被排掉的行；取回模式 = 进来的行）。
+    const reported = includeProcessDocs ? hits.filter((h) => isProcessDocPath(h.file, markCache)).length : excludedRows
+    const withReport = (body) => (reported > 0 ? `${body}\n${processDocsReport(reported, includeProcessDocs)}` : body)
+    if (hits.length === 0) return withReport("(no matches)")
 
-    // No context: keep original path:line: content format
+    // No context: one line per hit — layer label first, then the original path:line: content shape.
     if (!wantCtx) {
-      return truncate(hits.map((h) => `${mark(h.file)}${h.file}:${h.line}: ${h.text}`).join("\n"))
+      return withReport(truncate(hits.map((h) => `${lead(h.file)}${h.file}:${h.line}: ${h.text}`).join("\n")))
     }
 
     // With context: matching lines use ':', context lines use '-' (like ripgrep); overlapping ranges in same file are merged and de-duplicated
@@ -206,10 +235,10 @@ export const grepTool = {
       }
       for (const l of [...lineSet].sort((a, b) => a - b)) {
         const sep = matchedLines.has(l) ? ":" : "-"
-        out.push(`${mark(file)}${file}${sep}${l}${sep} ${lines[l - 1]}`)
+        out.push(`${lead(file)}${file}${sep}${l}${sep} ${lines[l - 1]}`)
       }
     }
-    return truncate(out.join("\n"))
+    return withReport(truncate(out.join("\n")))
   },
 }
 
@@ -221,6 +250,7 @@ export const lsTool = {
     properties: {
       path: { type: "string", description: "Directory path (default cwd)" },
       filter: { type: "string", description: "Only list entries matching this glob (e.g. '*.mjs', '*test*')" },
+      includeProcessDocs: { type: "boolean", description: INCLUDE_PROCESS_DOCS_DESC },
     },
   },
   readonly: true,
@@ -234,24 +264,42 @@ export const lsTool = {
       if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new Error(`ls: ${args.path ?? "."} — ${e.code === "ENOTDIR" ? "not a directory" : "not found"}`, { cause: e })
       throw e
     }
+    // 默认排除只判**档结果**、不判目录节点（目录不是档；否则过程层目录自身从上一级列表消失）。
+    // 名额窗口 = 能渲染到的那 500 条：扫到第 500 条就停，两种模式因此在**同一批条目**上计数——
+    // 否则排除式数全目录、取回式只数前 500，报数字描述的就不是同一批条目。
+    const includeProcessDocs = args.includeProcessDocs === true
+    const procCache = new Map()
+    const layerCache = new Map()
+    let excluded = 0
+    const kept = []
+    for (const e of entries) {
+      if (filterRe && !filterRe.test(e.name)) continue
+      if (kept.length >= 500) break
+      if (!includeProcessDocs && !e.isDirectory() && isProcessDocPath(join(abs, e.name), procCache)) { excluded += 1; continue }
+      kept.push(e)
+    }
     const rows = await Promise.all(
-      entries
-        .filter((e) => !filterRe || filterRe.test(e.name))
-        .slice(0, 500)
-        .map(async (e) => {
+      kept.map(async (e) => {
         const s = await stat(join(abs, e.name)).catch(() => null)
         const isDir = e.isDirectory()
+        const proc = isDir ? false : isProcessDocPath(join(abs, e.name), procCache)
+        // 层标识跟在条目名之后——本行的字形与列宽本身是结构，行首留给 `d`/`-` 与尺寸列。
+        const label = isDir ? "" : ` [${docLayerName(join(abs, e.name), layerCache)}]`
         return {
           dir: isDir,
-          name: e.name + (isDir ? "/" : ""),
+          proc,
+          name: e.name + (isDir ? "/" : "") + label,
           size: s?.size ?? 0,
           mtime: s ? s.mtime.toISOString().slice(0, 16).replace("T", " ") : "?",
         }
       }),
     )
     rows.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1))
-    if (rows.length === 0) return "(no entries)"
+    // 报数 N = 本次输出里被判为过程档的条目（排除模式 = 被排掉的条目；取回模式 = 进来的条目）。
+    const reported = includeProcessDocs ? rows.filter((r) => r.proc).length : excluded
+    if (rows.length === 0) return reported > 0 ? `(no entries)\n${processDocsReport(reported, includeProcessDocs)}` : "(no entries)"
     const out = rows.map((r) => `${r.dir ? "d" : "-"}  ${r.name.padEnd(40)} ${String(r.size).padStart(10)}  ${r.mtime}`)
-    return truncate(out.join("\n"))
+    const body = truncate(out.join("\n"))
+    return reported > 0 ? `${body}\n${processDocsReport(reported, includeProcessDocs)}` : body
   },
 }

@@ -1,5 +1,6 @@
 /**
- * process-doc-mark.mjs — 工具输出里的过程档标记（单源小档；机制 = `docs/core/design/TOOLS.md` §6.28）。
+ * process-doc-mark.mjs — 工具输出里的过程档标记与文档层标识（单源小档；过程层排除的机制 = `docs/core/design/TOOLS.md` §7.1
+ * 「检索与浏览类工具的过程层默认排除」，层标识的机制 = `docs/core/design/DOC-SYSTEM.md` §3.1「层标识」）。
  *
  * 依赖面说清楚：本档**不**是零依赖叶档——谓词都来自判据单源 `../declaration.mjs`，而它的静态闭包
  * 经 `memory/file-walk.mjs` 达 `memory/schema.mjs`（`node:sqlite`）。因此端壳里静态引本档 = 把那条链拉进静态闭包；
@@ -8,7 +9,8 @@
  *
  * 一句话：输出里**判定得出**来源档落在索引排除集（batches 段 ∥ `_archive` 前缀）的行，
  * 行首加 `[process doc: not a design basis]`（原行整体后随）；其余行一个字节不动。**不是门**——
- * 不拦、不筛、不改命中集，只加可读信息。
+ * 不拦、不筛、不改命中集，只加可读信息。文档层标识（`[<层键>]`）也住这一档：两者都是“这一行来自哪份档”的
+ * 可读信息，共用同一次属辖声明查找。
  *
  * 两套判据、一份文案、一个谓词、一个 helper：
  * - `grep` 面按命中行的**档**判（消费面直调 `isProcessDocPath`——grep 自己已有 `h.file`，本档不参与拼装）；
@@ -18,13 +20,14 @@
  * 判据单源 = `../declaration.mjs` 的 `isExcludedRelPath`（面① 前缀 ∪ 面⑥ 段序列）：本档零新排除名单、
  * 零新谓词。第三参必须传 `decl.root`——`isExcludedRelPath` 内 `resolve(base, s)` 对绝对参恒等，
  * 再由 `relative(root, …)` 换成根相对面，面① 前缀才判得住（只被面① 命中的 `_archive` 靠这一点）。
+ * 层标识的判据单源 = `docLayerOf`（同一个属辖声明、同一次按档记忆）。
  *
  * 零 console 噪声：本档不调用 `console`。判据只走 `declarationForTarget` → `loadProjectDeclaration`，
  * 后者按档缓存，只在声明档不可用 / 读不出时 warn（既有降级面，非本档新增）。
  */
 import { existsSync } from "node:fs"
 import { isAbsolute, resolve } from "node:path"
-import { declarationForTarget, isExcludedRelPath } from "../declaration.mjs"
+import { declarationForTarget, docLayerOf, isExcludedRelPath } from "../declaration.mjs"
 
 /** 逐字文案（33 字符 · 全 ASCII · 方括号闭合）：工具输出面全英文，同一行混中英破坏「一词一物」。 */
 export const PROCESS_DOC_MARK = "[process doc: not a design basis]"
@@ -32,6 +35,32 @@ export const PROCESS_DOC_MARK = "[process doc: not a design basis]"
 /** 末尾汇总行（仅命令面）：N = 本次输出被判为过程档的行数；N = 0 不加（`grep` 面不加此形）。 */
 export const processDocSummary = (n) =>
   `[process doc: ${n} of this output's lines come from process docs — not a design basis]`
+
+/** 检索与浏览类工具的报数行（逐字文案 · 全 ASCII）：`n` = 本次输出里被判为过程档的条目 / 行数。
+ *  两式共用一条规则——`included` 说清这一批是被排除还是按请求取回；`n = 0` 时调用面不加行。 */
+export const processDocsReport = (n, included) =>
+  included
+    ? `[process docs: ${n} of this output's rows come from process docs — included by request]`
+    : `[process docs: ${n} of this output's rows come from process docs — excluded by default; pass includeProcessDocs=true to include them]`
+
+/**
+ * 文档层标识（一次调用内按档记忆：`Map<absoluteFile, string>`）——工具输出面的唯一算点。
+ * 层判定单源 = `../declaration.mjs` 的 `docLayerOf`，属辖声明由 `declarationForTarget` 取（与
+ * `isProcessDocPath` 同一形，不新建机制）：声明公共源里的档因此按那个仓自己的 `docRoot` 判层。
+ * @param {string} absFile 档的绝对路径
+ * @param {Map<string, string>} [cache] 记忆表（缺省自建——不传就没有跳调用的记忆）
+ * @returns {string} 层名（`docRoot` 键名逐字）；出辖 ∥ 未落入声明根 ⇒ `"unlayered"`
+ */
+export function docLayerName(absFile, cache) {
+  const key = String(absFile ?? "")
+  if (!key) return "unlayered"
+  const memo = cache instanceof Map ? cache : new Map()
+  if (memo.has(key)) return memo.get(key)
+  const decl = declarationForTarget(key) // null = 出辖（祖先链无 manifest）
+  const layer = decl ? docLayerOf(key, decl).layer : "unlayered"
+  memo.set(key, layer)
+  return layer
+}
 
 /** 行首 token 的字符帽（步骤 ①）：超过即成不了路径，该行跳过不解析。 */
 const MAX_TOKEN_CHARS = 260
@@ -104,7 +133,7 @@ function resolveOnDisk(token, base) {
 }
 
 /**
- * 命令面打标（§6.28「命令输出面」六步，`bash` ∥ `execute` ∥ VSC 端 `bash` 共用）：
+ * 命令面打标（`TOOLS.md` §7.1「命令输出面」六步，`bash` ∥ `execute` ∥ VSC 端 `bash` 共用）：
  * 逐行取行首 token → 真解析到盘上 → 判归属 → 命中者行首加前缀（行其余部分原样）。
  * N > 0 ⇒ 正文之后追加一行汇总；N = 0 ⇒ **原样返回入参**（一个字节不动，无空汇总行）。
  *
