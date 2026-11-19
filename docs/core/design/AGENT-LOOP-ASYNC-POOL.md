@@ -143,7 +143,9 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 - 手动档：工具面另有机械拒绝，文本可以直说本轮的禁止项由机制兜住。
 - AUTO 档：审批全程放行，没有机制替文本兜底。文本照旧写禁止项，但把理由写成「限的是本轮目的，不是权限」——工具全通不等于这一轮该动文件。
 
-域文本按批准档分两版（手动 ∥ AUTO），不按工作模式分版。task 在工程模式同样可用（需求 = `docs/core/requirements/TOOLS.md` §3「角色与模式」），tiny / normal / engineering 三档这一轮的整理清单逐字相同，没有只换一条子的模式变体。
+域文本按批准档分两版（手动 ∥ AUTO），不按工作模式分版：tiny / normal / engineering 三档这一轮的整理清单逐字相同，没有只换一条子的模式变体。
+
+整理清单只有两项——汇总已结报告、写决定点——并且不出现任何工具名。工程模式不装配 `task`（装配矩阵见 `docs/core/design/TOOLS.md` §1「装配」），而消化轮又明禁写文件：把清单项写成簿记口径，等于在同一句里一边禁止一边叫人记账；工具不在表内时，允许与禁止都只是空话，清单因此不点名任何工具。
 
 注入点单点 = 起跑期一处，域文本以 transient 推入历史。AUTO 档只覆盖消化轮；上行唤醒轮与 timer 轮各有一版自己的文本。域文本一族（含 `UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`）住 `thincoder-core/agent/turn-domain-text.mjs`，由 `thincoder-core/agent/helpers.mjs` 再出口——导入面不变；timer 的到期出列语义住 §7，域文本不在那一节。AUTO 档暂不覆盖上行唤醒轮与 timer 轮——没有实测场景。
 

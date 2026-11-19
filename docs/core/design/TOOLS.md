@@ -37,15 +37,17 @@ consult 子代理与主链共用 prepareRun（`thincoder-core/agent-tools/consul
 
 「只跑不改」是角色纪律，不是文件系统隔离——`bash` 仍能写，这是有意的。
 
-工程模式下 `plan` 不入表、`task` 入表，而 task 只进 depth 0 的固定段（`engineering ? (depth === 0 ? [taskTool, timerTool, knowledgeTool, …] : [timerTool, knowledgeTool, …]) : [taskTool, planTool, timerTool, knowledgeTool, …]`）。
+工程模式固定段不带 `plan` 也不带 `task`，深度两支同结论（`engineering ? [timerTool, knowledgeTool, …] : [taskTool, planTool, timerTool, knowledgeTool, …]`）。
+
+守卫按 `engineering` 模式位判、不按深度判：工程子代理的该位同为真（`thincoder-core/agent-tools/subagent-spawn.mjs` 落 `engineering: true`，`thincoder-core/agent/setup.mjs` 原样交给 `assembleFamilyTools`），判模式位一次就覆盖两个深度。
 
 plan 留在工程模式之外：工程模式的计划面就是批次记录 §2 与设计档，表内再来一份计划，同一个问题就有两个答案。
 
-task 三档都入表（tiny / normal / engineering）：装配只认 `engineering` 一个模式位，另两档走同一支，plan 只在这一支。它只维护会话内的一条轻量进度清单，追踪权威仍是批次记录与台账；pending 项不触发完成回推，因此它不参与任何完成判据（需求 = `docs/core/requirements/TOOLS.md` §3「角色与模式」）。
+task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一份会话内的轻量进度清单，追踪权威是批次记录与台账，pending 项既不触发完成回推也不延长回合。工程模式已有批次记录 §2／§5 与台账三套权威记录，task 是第四套且没有强制维护点——忘更新与忘清空是它的常态而不是事故；第四本账不添追踪能力，只多一份会漂的状态。
 
-task 只给 depth 0 这一档，因为工程模式在子代理上同样为真：`thincoder-core/agent-tools/subagent-spawn.mjs` 给工程子代理落 `engineering: true`（`mode: "engineering", engineering: true`），`thincoder-core/agent/setup.mjs` 又把 `agent.config?.agent?.engineering === true` 原样交给 `assembleFamilyTools`。工程分支的守卫因此按深度判，不按模式位判。
+提示词面同此结论：`thincoder-core/prompts/discipline-engineering.md` 的追踪条只留批档与台账的权威；`thincoder-core/prompts/knowledge/tool-task.md` 的模式句写明工程模式不提供 task、普通模式可用。
 
-子代理侧不留 task 有它自己的理由：工程子代理的任务书是批次记录 §2，再给一份会话内进度清单就是第二个会漂的账。
+那句模式说明的读者是普通模式会话与维护者：该知识主题随 task 的工具描述装配（`thincoder-core/tool-docs/task.md` 的 `{{knowledge:tool-task}}` 锚），task 不入表时描述不进上下文。工程模式要读到它得主动用 `knowledge` 工具取这个主题，默认上下文里没有它。
 
 ### 1.1 宿主侧对描述母版的行级改写
 

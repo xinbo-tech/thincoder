@@ -38,9 +38,7 @@ Send a rule back for review when its premise changes; age alone does not justify
 3. **Track work through the batch record and ledger.**
    After requirement confirmation, create one §2 task entry and one ledger row per requirement.
    A requirement without an entry has not landed.
-   The `task` tool is available in engineering mode, as a lightweight progress checklist only.
    The batch record and the ledger stay the tracking authority.
-   A pending item neither triggers a completion push-back nor extends the turn.
 4. **Read the touch surface, not only the diff.**
    Identify every caller, re-export, statement of the same rule or threshold, acceptance line and rendering end affected by the edit.
    Treat an unread side as unlocated, not empty.
