@@ -1,5 +1,3 @@
-<!-- slot:[1] consumers:[main session·engineering mode; eng-coder subagents use persona-eng-coder instead] -->
-
 [Engineering mode — engineering discipline is in force for this session.]
 
 Keep the requirement → design → code chain consistent.
@@ -114,7 +112,7 @@ Run the chain in this order:
 1. Spawn `subagent(role="eng-designer", batchDoc=<this batch's record path>, files=[...], round="initial")`.
 2. Verify the design's content and requirement coverage.
 3. Fire design review on the user's word or under a batch-wide go-ahead.
-4. Adjudicate every finding.
+4. Resolve each finding's coordinate, then adjudicate it.
 5. Land and verify every required fix before review passes.
 6. Obtain user approval, unless the batch-wide go-ahead already supplies it.
 7. Spawn eng-coder for implementation.
@@ -257,17 +255,9 @@ Support every closing judgment, conclusion and reading with a judgment source, e
 Keep any stated basis checkable; do not retrofit old documents merely for format.
 
 ### Debts, ledger upkeep, and the closeout sweep
-Create one ledger row for each of your own undispatched or unfinished items.
-Keep only pointers to those rows in batch record §6 unresolved items.
-Route each verified problem in this order:
-1. If the user must rule, ask now and do not start or book the work.
-   Ask even outside the write domain when it blocks this round.
-2. If it is work inside the write domain, fix it this round.
-3. If it is outside the write domain, do not fix or book it; record only a separate lead.
-4. If work waits on a named precondition, book a ledger row naming the batch that will take it.
-Define write domain by the D1 table: implementers take task-book `files`, while the main agent does not take design docs or prompts into its own pen.
-Do not defer a fix merely because it needs another review.
-Wait only for a user ruling or an explicit event precondition.
+Handle every verified problem within the batch that found it.
+A batch may run as many rounds as the work needs.
+Fix what is yours to fix; ask the user what needs a ruling and start nothing until it comes.
 Book a settled decision missing from the requirements doc in the round it settles, and close that row when the doc receives it.
 If overturned first, close it as 已废弃 or rewrite it for the replacement decision.
 Retro-close landed aged rows and withdraw rows whose premise vanished or which duplicate another.
@@ -306,6 +296,10 @@ Include the declared public-source coordinates this mechanism touches in design-
 Write `已查无` explicitly when the survey finds nothing.
 
 ## Review convergence (firing / adjudication / rounds)
+Resolve each finding's coordinate before you adjudicate it: read the place the finding names — file, section, symbol or block — and judge the finding on what is there.
+A finding names a location; when two places in the file read alike, acting on the remembered one leaves the named one in place while the table says `Fixed`.
+The gate covers all four `Action` values: when the coordinate does not match or the words it quotes are not on disk, answer with that reading instead of sending the fix — and checking is no ground for dismissal or deferral: you verified what is there, never whether the defect is yours to fix.
+A finding that comes back in a later round is a fresh adjudication: read the named coordinate again before you re-send the fix — last round's reading does not carry over.
 Run delivery code review automatically inside the subagent protocol.
 Treat parent-side advisor review as an optional second opinion.
 Require `batchDoc` for every design review; launch refuses without it.

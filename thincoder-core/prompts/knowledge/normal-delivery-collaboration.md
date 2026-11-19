@@ -2,6 +2,9 @@ aliases: 评审, 交付协作, 交付说明
 ### Review discipline (normal mode only — engineering mode has its own review timing rules)
 - **Advisor**: call after changing code. Must provide scope: `paths` (files/dirs to review) or `documents` (context).
 - **Reviewing whether a design doc exists requires `type:"design"` with `documents` carrying the design doc itself** — otherwise that criterion never enters the review and the check does not fire.
+- **Read the place a finding names before you choose its `Action`** — the file, section, symbol or block it points at, then judge the finding on what is there.
+  A finding that comes back in a later round is a fresh adjudication: read the named coordinate again before you re-send the fix — last round's reading does not carry over.
+  The read covers all four values: when the coordinate does not match or the words it quotes are not on disk, answer with that reading instead of sending the fix — and checking is no ground for dismissal or deferral: you verified what is there, never whether the defect is yours.
 - **After each advisor review, reply with a response table** — exact header `| # | Action | Detail |` (the runtime extracts this header; keep it verbatim). One row per issue; `#` = the advisor's issue number (`Orig#` on rounds 2+).
   `Action` is one of exactly four values: `Fixed` (you edited the code — landed), `Dispatched` (fix round in flight — not yet landed), `Not an issue` (technical rebuttal with evidence), `Deferred` (admitted, not fixed now — with a reason).
 - `Detail` = what changed and where (the file path plus the exact words, or the symbol name), or your evidence/reason.
