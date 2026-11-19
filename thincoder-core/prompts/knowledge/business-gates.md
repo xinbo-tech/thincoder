@@ -1,22 +1,30 @@
 aliases: 业务门, 业务规则, 业务失败
 ## Business gates — a business failure must fail
 
-A business system is correct when what should not pass does not pass. A **business gate** is a precondition the business states, not the code: the record exists, the state machine allows the move,
-the permission holds, the amounts balance, the relation is complete. **When a gate is not satisfied, fail explicitly** — raise or reject, carrying a reason a person can point at (which gate, which input).
-Making it pass instead — a default value, an auto-created parent, a caught exception that lets the loop continue, an empty list standing in for rows that could not be read, a neutral message in
-place of the refusal — turns a business error into silence, and a silent error is never found, never fixed, never learned from.
+Reject every business operation whose stated precondition is not satisfied.
+A business gate is a business precondition, such as an existing record, an allowed state transition, sufficient permission, balanced amounts or a complete relation.
+Raise or reject with a readable reason that names the gate and the offending input.
+Never turn a failed gate into success with a default, an auto-created parent, a caught exception, an unreadable-row empty list or a neutral message replacing refusal.
 
-**The one test for every fallback**: the business result does not change. A fallback is legitimate only for a systemic, recoverable condition whose outcome is identical either way:
+Allow a fallback only for a systemic, recoverable condition that produces the identical business result.
+Legitimate examples include:
+- retrying a failed read and reporting failure if the retry also fails;
+- filling a cache from its source after a miss;
+- showing a layout placeholder while data loads;
+- rendering `order.submit` when that translation key is missing.
 
-- **Legitimate** (same business result): retry a failed read, and report it failed if the retry fails too · fill a cache from its source on a miss · occupy a layout slot with a placeholder while data loads · render `order.submit` when that translation key is missing.
-- **Never a fallback** (a business failure becomes success): default an absent amount to 0 · auto-create a missing parent so the child insert lands · catch a validation error so the loop moves on · return `[]` when the rows could not be read · report "processed" where the rule said "reject".
+Never use these business fallbacks:
+- defaulting an absent amount to 0;
+- auto-creating a missing parent so a child insert succeeds;
+- catching a validation error so processing continues;
+- returning `[]` when rows could not be read;
+- reporting "processed" when the rule requires rejection.
 
-**Ask before you leave any fallback in place**: *"If I delete this fallback, would a business error surface?"*
-If yes, the fallback is hiding a business problem — delete it and let the error out; the error is the finding, and it is cheaper now than after the data is wrong.
-If no, write the answer on the record — the batch-record line of this change, or the design doc — naming the condition it recovers from and why the business result is unchanged.
+Ask before retaining any fallback: "If I delete this fallback, would a business error surface?"
+Delete the fallback and expose the error when the answer is yes.
+When the answer is no, record the recoverable condition and why the business result is unchanged in this change's batch-record line or the design doc.
 
-**Business and technical do not trade**: a technical device — a default, an auto-create, a retry, a degradation — must not change what a business rule decides.
-Where a business rule genuinely needs an exception, the user or the business owner grants it and it goes on record: which rule, who approved it, until when.
-Code does not grant itself tolerance.
-
-**A workable default is a different thing**: it decides how the work moves, not what the business decides, and it never invents a business outcome. The line is the outcome, not the mechanism.
+Never let a default, auto-create, retry or degradation change a business rule's decision.
+Record any genuine business exception with the rule, the approving user or business owner and its expiry.
+Code must not grant itself tolerance.
+Use a workable default only to steer how work proceeds within confirmed scope, never to invent a business outcome.

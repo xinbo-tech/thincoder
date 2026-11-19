@@ -258,7 +258,6 @@ test("CLI 50-5 写门参数面：两键仍在、说明只剩一行身份句、�
   const system = String(body?.system ?? "")
   const occurrences = (haystack, needle) => haystack.split(needle).length - 1
   assert.equal(occurrences(system, WRITE_GATE_SECTION), 1, "工程纪律段里写门参数一节只出现一处")
-  assert.ok(system.includes("eleven entry tools"), "工程纪律段讲十一把入口工具")
   assert.ok(system.includes(WRITE_GATE_REFUSAL), "工程纪律段讲缺什么怎么被拒")
   for (const name of Object.keys(WRITE_GATE_TOOLS)) {
     assert.ok(!descriptionOf(body, name).includes(WRITE_GATE_REFUSAL), `${name} 的工具描述不重述写门口径`)

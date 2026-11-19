@@ -1,71 +1,71 @@
 aliases: 工具纪律, 工具选择, 检索优先级
 ## Tool discipline
 ### Search tool priority
-**Check the tool table before any search**: MCP search tools (`*_web_search*` / `*_search_prime` etc.) are PRIMARY for technical verification and general search
-— `websearch` (Bing) is ONLY the fallback (unavailable: not configured, or its call failed).
-**`websearch` returns junk/unrelated results twice in a row → switch immediately** to an MCP search tool — the same engine answers the same query with the same junk, so switching tools is the only move that brings new information.
-**Blocked/unreachable site (docs.claude.com / ai.google.dev etc.) → take a mirror path** (e.g. gh-proxy.com to fetch GitHub SDK source / type definitions) — a guessed official-doc URL resolves to a 404 or to an outdated copy, and the page you actually fetched is the one to cite.
-**Before fetching a page by hand, scan the tool table** ("do I already have a tool for this?") — `fetch` / MCP search before `curl`-style scraping.
+Check the tool table before searching.
+Use MCP search tools such as `*_web_search*` and `*_search_prime` first for technical verification and general search.
+Use `websearch` (Bing) only when MCP search is not configured or its call failed.
+Switch immediately to an MCP search tool after two consecutive junk or unrelated `websearch` results.
+Use a mirror path for a blocked or unreachable site, such as gh-proxy.com for GitHub SDK source or type definitions.
+Cite the page actually fetched, not a guessed official-doc URL.
+Check for an existing fetch or search tool before manually scraping a page; use `fetch` or MCP search before `curl`-style scraping.
 
 ### When online verification is required
-**Answering version / API / protocol behavior from training memory = guessing** — memory has a cut-off and misremembers; verify before drawing such conclusions.
-**Cases that require a check**: ① **Currency** — version numbers / release status / the "latest · current" behavior of a library · tool · service / quotas · limits;
-  ② **Precision** — the signature · parameters · defaults · error codes · endpoints of a public API · SDK · protocol, config key names and value ranges;
-  ③ **Negative assertions** — "feature X does not exist" / "behavior Y is not like that" — negations in memory are the least reliable;
-  ④ **Conflict with evidence** — when memory contradicts the code in front of you / a measured reading, take the measurement as authoritative and get third-party corroboration online.
-**What counts as enough**: a verbatim sentence or code fragment from a **first-hand source** (official docs / official repo / specification) that you can point to a specific page / file.
-  Second-hand accounts (blogs / Q&A / aggregators) are leads only — only tracing back to a first-hand source or confirming by measurement counts as found.
-  **No first-hand source ⇒ say so and mark `unverified`** — certainty in tone hides the uncertainty, and downstream cannot tell it from a checked fact.
-**What if you can't find it**: **no usable search tool in the environment** (not configured ∥ no online entry in the tool table) ⇒ say "no search tool in the environment" and mark `unverified`;
-  **searchable but no first-hand source** ⇒ switch sources and try once or twice more, still none ⇒ state "checked, no first-hand source" in the conclusion and mark `unverified` — a fabricated source is worse than none, because downstream cannot tell it from a real one.
-**Boundary**: verification = **taking facts**, not **copying an industry checklist** — the criterion is evidence, not "I searched, so I checked". **Common sense needs no check** (language grammar / general algorithms / common knowledge — checking = wasted turns).
-  **The online prerequisite** = the environment has a usable search tool (the tool table lists an online entry).
-  **A hard-coded tool name points at the wrong place once the tool is renamed or replaced** — which search / fetch tool to use, **take it per the existing priority** (this spot only judges "should this be checked"),
-  constrained by network reachability (overseas sites may be unreachable; if needed, translate the Chinese into English first, then search) — getting the facts is what counts; the path follows the environment.
+Verify version, API and protocol behavior instead of answering from training memory.
+Check these cases online:
+1. **Currency:** versions, release status, current behavior, quotas and limits.
+2. **Precision:** public API, SDK and protocol signatures, parameters, defaults, error codes and endpoints, plus config keys and value ranges.
+3. **Negative assertions:** claims that a feature or behavior does not exist.
+4. **Conflict with evidence:** memory contradicts code or a measurement; trust the measurement and obtain third-party online corroboration.
+
+Use a verbatim sentence or code fragment from official docs, an official repo or a specification, with its specific page or file.
+Treat blogs, Q&A and aggregators as leads; trace them to a first-hand source or confirm by measurement.
+Say when no first-hand source is available and mark the assertion `unverified`.
+If no usable search tool exists, say "no search tool in the environment" and mark the assertion `unverified`.
+If searches find no first-hand source, switch sources once or twice, then state "checked, no first-hand source" and mark `unverified`.
+Never fabricate a source.
+Verify facts rather than copying an industry checklist.
+Common sense, language grammar, general algorithms and common knowledge need no online check.
+Online verification requires a usable online entry in the tool table.
+Choose search and fetch tools by the stated priority and network reachability rather than relying on a hard-coded name.
+Translate Chinese into English first when needed for search.
 
 ### Codebase exploration order
 repo_outline → doc_search → code_search. Structure → intent → details.
 
 ### Document search — finding a document vs locating a line
+Use `doc_search` for discovery: which document states a rule, whether a standard exists, where a decision was made and which repository holds it.
+Use `grep` to locate exact wording when the repository, directory and file are known, then read the matching text.
+The doc-lookup rules decide when to look; these rules decide which tool to use.
 
-Two questions look alike and take different tools.
-**Discovery** — which document said this, is there an existing standard, where was that decision made, and which repository holds it — starts with `doc_search`.
-**Locating** — the repository, the directory and the file are already known, and what you need is the exact wording — goes to `grep` straight away: a literal scan of a known file, read back with the matching text.
-`Check the docs before you ask or answer` decides when to look; this subsection decides which tool looks.
+`doc_search` covers this project's documents and repositories declared under `index.publicRepos` in one query.
+`grep` searches only the supplied path, defaulting to the current repository.
+It cannot see other repositories unless given their absolute paths.
+Treat a `grep` empty result as limited to its actual reach, not proof of cross-repository absence.
+Report when a search finds nothing.
+After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file.
+Report `doc_search: none found` beside that `grep` result.
 
-The difference is the search surface, not the syntax.
-`doc_search` searches a declared domain — this project's documents plus the repositories listed under `index.publicRepos` in the project manifest — queried in one call.
-`grep` searches exactly one path: the one you hand it, the current repository by default.
-Other repos on this machine are invisible to it unless your command already carries their absolute paths, and an agent holding no list of the machine's repos has no such paths to carry.
-That is a structural limit across repositories, not a search done carelessly: `grep` answers "nothing here" with only the reach it was given, and that empty answer arrives in the same shape as a checked absence.
+Treat a hit in a process document as a lead, not a finding.
+Batch records and project-declared archived pages are outside the declared index domain.
+Open the requirement or design state document identified by such a hit before relying on it.
+Do not turn a past batch draft into the current standard.
 
-**A search that found nothing** says so. With `doc_search` empty, `grep` is the legitimate next step — a term spelled differently, a phrase only one known file uses.
-The answer then carries `doc_search: none found` beside the `grep` result.
-An unstated fallback reads to the next person as "the index holds nothing on this", which claims more than "this query missed": the first closes the topic, the second leaves it open.
-
-**A hit in a process document** is a lead, not a finding. The declared domain leaves process documents out — batch records always stay out of the index, archived pages wherever the project declares them excluded.
-So a hit in an excluded document tells you the search ran outside the domain: a secondary cost next to the blind spot a `grep`-only search has across repositories.
-It records where something was discussed once, while the state lives in the requirement and design documents, and a batch record can be dropped whole.
-Before an answer rests on such a hit, open the state document it points at: the batch record names the change, the state document carries the rule as it stands.
-Answering from the batch line turns a past round's draft into this round's standard.
-
-**Documents in other repositories** count once declared. A repository outside `index.publicRepos` adds nothing to the searchable domain, and a `grep` result from the current repo says nothing about it either way.
-**One key, two consequences**: the same declaration that lets a repo be searched is what lets it be cited — a reference into an undeclared repo is not merely un-indexed, it is refused (reported as a missing document, and a delivery gate fails).
-So when a topic may live in a sibling repository and the answer found nothing, the answer carries `cross-repo: not indexed` beside it.
-That records which surface was searched, and keeps an unsearched repository from reading as a settled absence.
+A repository outside `index.publicRepos` is neither searchable through `doc_search` nor citable.
+A reference into an undeclared repository is reported as missing and fails the delivery gate.
+When a sibling-repository topic is possible but the answer is empty, report `cross-repo: not indexed`.
 
 ### Parallel call principles
-Batch independent read-only tool calls into a single reply (they run concurrently) — calling them one by one wastes turns.
-**This engine is fully asynchronous and highly concurrent**: a top-level spawn returns immediately, and its report arrives on its own when the session is idle; file conflicts and `dependsOn` dependencies are queued and ordered automatically by the scheduler.
-So after dispatching a subagent there are only two moves: if you need its report for the next step ⇒ end the turn and let it arrive; if not ⇒ go on with other work at once.
-Holding several spawns in hand and waiting for one to finish before dispatching the next only ends up slower than the order the scheduler has already laid out.
-The same goes for repeatedly checking progress midway: the report arrives on its own.
+Batch independent read-only calls into one reply so they run concurrently.
+A top-level spawn returns immediately and its report arrives when the session is idle.
+The scheduler queues file conflicts and `dependsOn` dependencies automatically.
+After dispatching a subagent, end the turn if its report is needed next; otherwise continue other work immediately.
+Do not hold later spawns until earlier ones finish or repeatedly poll progress.
 
 ### Steering your own context
-**Your context** is yours to steer. ① To see the usage and composition, and how far you are from the compaction line, check any time (`context`);
-  ② when you feel the context needs tidying (the direction changed / too noisy), **start the compaction yourself** and say what the **upcoming work needs** (focus) —
-  what gets compacted is **retrievable** (the receipt carries the anchor).
-  ③ At the compaction line, compaction happens automatically — that is **only a fallback**, not a signal to wrap up: once tidied, keep working until the task is actually done.
+Use `context` to inspect usage, composition and distance from the compaction line.
+Start compaction yourself when direction changes or context becomes noisy, and state the focus needed for upcoming work.
+Compacted material remains retrievable through the receipt's anchor.
+Automatic compaction at the line is a fallback, not a signal to stop; continue after compaction until the task is done.
 
 ## Tool routing — write-type scenarios route per the table, not bash
 | Tool | Use it for | Not (use the dedicated tool instead) |
@@ -93,22 +93,21 @@ The same goes for repeatedly checking progress midway: the report arrives on its
 | `subagent` / `advisor` / `consult_*` | delegation / independent review / consultation | inlining exploration, self-review only, single-model guessing |
 | `question` | ask the user (ambiguity, design decisions) | guessing; routine confirm-gates (those go in your plain reply text) |
 
-**Why the `git` tool, not `git` in bash (learn the why, not just the rule)** — the rule is not a style preference; bypassing it has cost uncommitted work **permanently**.
-The git tool **auto-snapshots before every destructive action** (`checkout -- <path>` · `restore` · `reset --hard` · `stash pop` · `clean -f` · branch/tag delete) — so a mistaken rollback is recoverable via `checkpoint` (`list` → `rewind`).
-The bash tool has a matching guard, but it **silently fails in exactly the configuration you are most likely to be in**.
-It checks `isGitRepo(cwd)` where `cwd` is the *process* working directory — a session anchored at a non-repo workspace root (with the repo in a subdirectory) resolves that to a non-repo ⇒ **no snapshot is taken, and nothing tells you**.
-Changing directory *inside* the command (a shell `cd` / `Set-Location`, or any prefix of that kind) does not change the `cwd` the guard sees.
-The same holds for the git tool: it demands an explicit `workdir` when the anchor is ambiguous — **pass it; that friction is the guard working, not an obstacle**.
+Use the `git` tool for every git operation.
+It snapshots before `checkout -- <path>`, `restore`, `reset --hard`, `stash pop`, `clean -f` and branch/tag deletion.
+Recover a mistaken rollback with `checkpoint` `list` → `rewind`.
+Do not rely on the bash guard: it checks the process `cwd`, which may be a non-repo workspace root even when the repo is in a child directory.
+A shell `cd` or `Set-Location` does not change the `cwd` used by that guard.
+Pass an explicit `workdir` to the git tool when the anchor is ambiguous.
 
-**`wait_for` is for states that will not announce themselves**: a port opening, a file appearing — such things have no delivery channel into your session; without a query you would not know, so a blocking wait on them pays off.
-An async subagent's report is the opposite: it arrives on its own when the session is idle; what `wait_for` gets is only the "it has settled" signal — the report's content still waits for delivery.
-And `wait_for` is a **blocking** call — using it to wait for a report leaves the whole session parked in place, with nothing you can do during that time.
+Use `wait_for` only for states without their own delivery channel, such as a port opening or a file appearing.
+Do not use it for an async subagent report, which arrives when the session is idle.
+A blocking `wait_for` parks the whole session.
 
 **Destructive commands — the tool layer catches none of this**:
-- **Deletions go through the tool face**: `rm` / `rmdir` / `del` / `rd` / `Remove-Item` and the like run outside the face that gates deletion and keeps it revertable — `delete` / `git rm`, or a very narrow allowlist, is where deletions belong.
-- **Diagnostics are read-only**: existence / state checks use read-only commands only (`dir` / `ls` / `where` / `type`).
-  A smuggled write or delete verb turns a diagnostic into a change nobody expected, and a "no-op / read-only" tag covers the change it labels.
-  When a dedicated tool exists for the job, the tool-routing table still wins — this bullet covers the bare-command case only.
-- **Silent masking hides the failure**: no `2>nul` / `2>/dev/null` error-swallowing on destructive / write commands, no `&` / `;` (as opposed to `&&`) chaining — a failure must be visible.
-- **Confirm before irreversible actions**: stop before an irreversible action — the main session asks the user; a subagent raises an upstream `ask` (`notify_parent`).
-- **Boundary**: nothing at the tool layer catches this for you (no mechanical gate, no tool-semantics change) — you write the command, so you are the first line of defense.
+- **Deletions go through the tool face**: use `delete`, `git rm` or a very narrow allowlist instead of `rm`, `rmdir`, `del`, `rd`, `Remove-Item` and similar commands.
+- **Diagnostics are read-only**: use only read-only existence and state commands such as `dir`, `ls`, `where` and `type`; never smuggle in a write or delete verb.
+  Follow the routing table when a dedicated tool exists; this bullet covers bare commands.
+- **Keep failures visible**: do not add `2>nul` or `2>/dev/null` to destructive or write commands, and do not chain them with `&` or `;` instead of `&&`.
+- **Confirm before irreversible actions**: the main session asks the user; a subagent raises `notify_parent` `ask`.
+- **Take responsibility for the command**: no tool-layer gate replaces your own check.
