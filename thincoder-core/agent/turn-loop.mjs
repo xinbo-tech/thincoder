@@ -146,8 +146,8 @@ export async function runTurnLoop(agent, {
     // 投递物进 B 段、第一个请求之后即离场；域文本进 A 段格、每个请求都在场。两条判据在同一个回合头
     // 各判一件事，只清不写（写仍在起跑期一处）——输入不同的两条判据因此不成一条。
     // 判据一（三族一律，只读 `turn`）：从第二个请求起清格，投递物那时已经不在了。
-    // 判据二（上行族独有，只读 `delivered`）：第一个请求 drain 投 0 条清格；投到的保留 run 起点那一份（端组合串）——
-    // 上行域文本与它描述的投递同寿（`AGENT-LOOP-UPSTREAM.md` §5.1）。
+    // 判据二（上行族独有，只读 `delivered`）：第一个请求 drain 投 0 条清格；投到的保留 run 起点那一份（端域文本 ∥ 核基座，
+    // 端 overlay 另住 `run-overlay` 格、不在本条射程内）——上行域文本与它描述的投递同寿（`AGENT-LOOP-UPSTREAM.md` §5.1）。
     const delivered = (!suspDriven || (turn === 0 && autoTurn === true)) ? drainChildUpstream(agent) : 0
     if (autoTurn) clearTurnDomainIfEmpty(agent, turn)
     if (upstreamTurn) clearUpstreamDomainIfEmpty(agent, delivered)

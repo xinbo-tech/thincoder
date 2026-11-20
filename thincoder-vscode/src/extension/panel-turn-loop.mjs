@@ -160,7 +160,7 @@ export async function runTurnLoop(panel, deps) {
   const inherited = autoTurn ? null : (panel._guardCarry ?? null)
   if (inherited) panel._guardCarry = null
   // host 装配载荷（§2.3 件 1「ro 分流」）：`hydrateRun` 消费 mcpServers/images/history/fullHistory/
-  // engPersist/三段旗标并写回 `opts.turnDomainText` ∕ `opts.toolDecorate`（A3 ∕ 裁定①——B7 3b：
+  // engPersist/三段旗标并写回 `opts.turnDomainText` ∕ `opts.turnOverlayText` ∕ `opts.toolDecorate`（A3 ∕ 裁定①——B7 3b：
   // 尾块键退役）；`sessionSignal` → `agent._sessionSignal`（装配后落）；其余三键（distillSignal ∕ injections ∕
   // consumeQueuedInput）→ 核 opts 摘取键（见 `coreOpts`）；`distillState` ∕ `guardCarry` = 本函数自身面。
   const ro = {
@@ -193,6 +193,7 @@ export async function runTurnLoop(panel, deps) {
     consumeQueuedInput: ro.consumeQueuedInput,
     injections: ro.injections, // A1
     turnDomainText: null, // A3（装配写回）
+    turnOverlayText: null, // A3（装配写回——端 overlay 另住一格 `run-overlay`）
     distillSignal: ro.distillSignal, // B
     toolDecorate: undefined, // 裁定①（装配写回）
   }
@@ -225,6 +226,9 @@ export async function runTurnLoop(panel, deps) {
         attachToolDrivenLegs(agent, callbacks) // 件 1「面板推送腿」——核 `onTurnEnd` 缝
         // §2.5 A3 ∕ 裁定①：装配写回的两键转交核 opts（写回面 = `hydrateRun` ∕ `buildToolTable`）
         coreOpts.turnDomainText = ro.turnDomainText
+        // 端 overlay 同形转交（两格机制 = `AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」）：
+        // `coreOpts` 声明在续跑循环之外，续跑段带进核的就是首段写回的这一串。
+        coreOpts.turnOverlayText = ro.turnOverlayText
         coreOpts.toolDecorate = ro.toolDecorate
         runAgent = (await import("@thincoder/core/agent.mjs")).runAgent // 动态 import（核 agent 链静态达 node:sqlite——W8 契约②）
       }

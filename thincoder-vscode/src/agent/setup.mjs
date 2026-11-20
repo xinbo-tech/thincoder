@@ -7,7 +7,7 @@
  * 贴图指引 ∕ 记忆句柄）。归核（同批 —— 核 `runAgent` → `prepareRun`）= 上下文注入组 ∕ 提示词装配 ∕
  * skills 清单 ∕ 输入推入 ∕ env ∕ peer ∕ time ∕ editor 注入 ∕ 主循环本体。
  * 核增补消费键（§2.5 A ∕ B + 裁定①）由调用方把本档写回的 `opts`（或摘取键）传核 `runAgent`：
- * `opts.injections` ∕ `opts.turnDomainText` ∕ `opts.distillSignal` ∕ `opts.toolDecorate`
+ * `opts.injections` ∕ `opts.turnDomainText` ∕ `opts.turnOverlayText` ∕ `opts.distillSignal` ∕ `opts.toolDecorate`
  * （B7 3b：规则尾块键已退役——尾块由核 `prepareRun` 自持）。
  */
 import { builtinTools } from "../tools.mjs"
@@ -319,9 +319,16 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   // R5 重启闸（端独有——extension-host 重载语义）：判真 ⇒ 置核消费位 `agent._processRestartPending`
   // ——核 `prepareRun`（!resume 段）发句（一次性事件，走核 B 段待发队）。
   if (detectRestoredSession({ depth, resume, autoTurn, fullHistory })) agent._processRestartPending = true
-  // §2.5-A3：回合域文本 = 核基座 + 端 overlay（组合单点 = `./turn-domains.mjs`）——核推送点消费。
-  // 模式不进这个选择（设计 `AGENT-LOOP-ASYNC-POOL.md` §8.6）：域文本按批准档分版，不按工作模式分版。
-  opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)
+  // §2.5-A3：回合域文本与端 overlay 分两键交给核（组合单点 = `./turn-domains.mjs`）：`turnDomainText` 与
+  // `turnOverlayText` 各写一格（两格机制 = 设计 `AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」）。
+  // 模式不进这个选择：域文本按批准档分版，不按工作模式分版。
+  // 写在调用方同一道门内：与核侧取基座的判据同一个谓词，用户回合两键都不写——
+  // 端不留一个算了却没人要的值，也不靠核侧丢弃来纠正。
+  if (opts.autoTurn === true || opts.upstreamTurn === true) {
+    const { domainText, overlayText } = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)
+    opts.turnDomainText = domainText
+    opts.turnOverlayText = overlayText
+  }
   // 贴图指引（§2.3 件 1「贴图指针」行——adapter：核 `runAgent` 调用前对 input 串施用；非多模态 + 带图 ⇒ 抛错）。
   if (!resume && !autoTurn && Array.isArray(opts.images) && opts.images.length > 0) {
     const userMsg = { role: "user", content: input }

@@ -213,7 +213,7 @@ export async function prepareRun(agent, input, callbacks, {
     pushReal(agent, { role: "user", content: input })
   }
   // SESSION.md §6.11: per-turn transient reminders — ONE block per turn, pasted onto the turn's user message
-  // (A 段其余 8 格并成一块，见 `context-push.mjs` 的 `assembleRequestMessages`)。
+  // (A 段其余 9 格并成一块，见 `context-push.mjs` 的 `assembleRequestMessages`)。
   // R10 L1 (MULTI-INSTANCE-COLLAB §2a.4 D-L1a): peer-instance reminder right after the depth-0 gate.
   // A 段的块内次序由 `INJECT_SLOTS` 决定（`peer` 在 `time` 之前），本处只决定“谁先取”：`peer` 先、`time` 后。
   if (depth === 0) {

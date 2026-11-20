@@ -192,7 +192,7 @@ test("CLI 57-1 正常：重开后装回的机读线与退出前逐条一致，�
   assert.equal(JSON.stringify(exitLine).includes(SUMMARIZED_PROBE), false, "前置：第 1 轮已被摘要吞出机读线")
 
   // ② 重开后首条请求的头部就是压缩摘要——它住 A 段 `compaction-summary` 格，装配序
-  //    `system → C → 压缩摘要 → 对话（头块贴首条真实用户消息、A 其余 8 格并成一块贴最后一条用户消息）→ B`
+  //    `system → C → 压缩摘要 → 对话（头块贴首条真实用户消息、A 其余 9 格并成一块贴最后一条用户消息）→ B`
   //    （§1「压缩摘要的位置」）；本场景累积段为空，所以它排在 `messages` 的第一条、对话首条之前。
   const opened = second.requests.map((r) => r.body)
   assert.ok(opened.length >= 1, "第二程确实发了请求")

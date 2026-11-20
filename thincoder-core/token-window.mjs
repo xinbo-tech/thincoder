@@ -226,7 +226,7 @@ function usageFixedBaseOf(agent) {
  *
  * ```text
  * system  = extras.systemPrompt 的估算          retained = agent._retained 各条目 message 的估算
- * tools   = extras.tools 的估算                 inject   = agent._inject 九格全部内容（compactionSummary 在它里面）
+ * tools   = extras.tools 的估算                 inject   = agent._inject 十格全部内容（compactionSummary 在它里面）
  * pending = agent._pendingInject 的估算         sessionHead = agent._sessionHead 那一个字符串（未写过记 0）
  * fixed    = system + tools + retained + inject + sessionHead + pending
  * history = 拍平线（对话面）的估算

@@ -41,15 +41,15 @@
 
 | 段 | 判据 | 载体 | 装配位置 | 离开 |
 |---|---|---|---|---|
-| **A 当前状态** | 只有最新值有意义，旧值必须消失 | `agent._inject`：固定次序上的格位，一格一个内容 | `compaction-summary` 一格在 C 之后、对话之前；其余 8 格并成一块，贴在本轮用户消息末尾（下「装配线」） | 写那一格即覆盖；没写过的格为 `null` |
+| **A 当前状态** | 只有最新值有意义，旧值必须消失 | `agent._inject`：固定次序上的格位，一格一个内容 | `compaction-summary` 一格在 C 之后、对话之前；其余 9 格并成一块，贴在本轮用户消息末尾（下「装配线」） | 写那一格即覆盖；没写过的格为 `null` |
 | **B 一次性事件** | 模型下一轮看到就够，之后是垃圾 | `agent._pendingInject`：消息数组 | 接在 A 之后，全请求末尾 | 回合结束时清空（整回合内每次请求都带它） |
 | **C 累积内容** | 任务期间一直要 | `agent._retained`：按名字的条目 | 拼在 system 之后、对话之前 | 只追加、同名替换；离开只有一处——换会话 ∥ 复位时整段清空 |
 
 三段都不落 `agent.history`，会话头块也不落（下「会话头块」）。
 
-**A 的闭集 = 9 格**，次序表写在 `thincoder-core/context-push.mjs` 一处，列出顺序即装配顺序。例外是一格装配在对话之前：`compaction-summary`（下「装配线」「压缩摘要的位置」）。会话头块不在 A 里（下「会话头块」）：
+**A 的闭集 = 10 格**，次序表写在 `thincoder-core/context-push.mjs` 一处，列出顺序即装配顺序。例外是一格装配在对话之前：`compaction-summary`（下「装配线」「压缩摘要的位置」）。会话头块不在 A 里（下「会话头块」）：
 
-`compaction-summary` → `tasks` → `plan` → `work-state` → `peer` → `time` → `mode` → `turn-domain` → `editor`
+`compaction-summary` → `tasks` → `plan` → `work-state` → `peer` → `time` → `mode` → `turn-domain` → `run-overlay` → `editor`
 
 **退役三格**：`env` ∥ `os` ∥ `manifest` 随本设计退场，落点是同一处——`INJECT_SLOTS` 去掉这三个名字，与三条写入点（`pushEnvStateReminder` ∥ `agent/setup.mjs` 的 `os` 段 ∥ `pushManifestStateReminder`）在同一次改动里落地。`setInject` 对闭集外的名字当场抛（「setInject: unknown slot」），漏掉一条写入点会立刻红，不会静默丢弃。
 
@@ -62,10 +62,15 @@
 | `peer` | `agent/setup-reminders.mjs` 的 `pushPeerReminder` | 同目录活跃实例行（无同伴则清空该格） |
 | `time` | `agent/setup-reminders.mjs` 的 `pushTimeReminder`（`agent/setup.mjs` 的 run 起点与 `agent/run-stages.mjs` 的回合头各调一次） | 每回合一次：每请求读到的是这一请求的时间 |
 | `mode` | `agent/helpers.mjs` 的 `ensureAutoReminder` | AUTO 行（格名指 AUTO 模式，不指工作模式——工作模式在会话头块里）；翻转是事件不是状态，归 B |
-| `turn-domain` | `agent/run-start.mjs` 的域文本注入；回合头由 `agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty` 收口 | run 级快照；无域文本写空值清掉上一轮；域文本与它的投递同寿——三族一律 `turn ≥ 1` 即清，上行族第一个请求另由 drain 投 0 件清（`AGENT-LOOP-ASYNC-POOL.md` §8.6） |
+| `turn-domain` | `agent/run-start.mjs` 的域文本注入（取基座的门 = `(autoTurn \|\| upstreamTurn) && !resume`，`setInject` 无条件执行）；回合头由 `agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty` 收口 | 一请求快照；无域文本写空值清掉上一轮；续跑段显式写 `null`——轮首在链起点给过，且判据一按段内 `turn` 判，不写会继承上一段的基座（`AGENT-LOOP-ASYNC-POOL.md` §8.6「起跑期的门」）；域文本与它的投递同寿——三族一律 `turn ≥ 1` 即清，上行族第一个请求另由 drain 投 0 件清（`AGENT-LOOP-ASYNC-POOL.md` §8.6） |
+| `run-overlay` | `agent/run-start.mjs` 的同一写入步（`pushTurnDomainText`），`setInject` 无条件执行；取值 = 端给的 `turnOverlayText`，空串或缺省 ⇒ `null` | run 级快照；端 overlay（端自持文本）的存活期是整个 run，无清格方——只被下一次 run 起点的写入覆盖；续跑段照写端逐段携带的同一串；端不供（用户回合、CLI、桌面）写 `null`（`AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」） |
 | `editor` | `agent/setup-reminders.mjs` 的 `pushInjections`（端壳采集） | 端给的 N 条按序并成这一格的一条（一条消息，条与条之间换行）；本次端壳零条 ⇒ 该格保持原内容、不清空——文件一关就把上下文里的文件信息抹掉是丢信息，不是更新 |
 
-一格一个**内容**写入方，两个写入方共写一格的情形不存在——「写即覆盖」会把另一半丢掉，格位靠单写入方才撑得住。清格是另一件事：`turn-domain` 由 `clearTurnDomainIfEmpty` 从第二个请求起（`turn ≥ 1`，三族一律）清空，上行族第一个请求另按 drain 投 0 件清（判据单源 = `AGENT-LOOP-ASYNC-POOL.md` §8.6）；它不写内容，也不与该格的域文本注入重叠——两条路径因此不互相覆盖。
+一格一个**内容**写入方，两个写入方共写一格的情形不存在——「写即覆盖」会把另一半丢掉，格位靠单写入方才撑得住。
+
+清格是另一件事：`turn-domain` 由 `clearTurnDomainIfEmpty` 从第二个请求起（`turn ≥ 1`，三族一律）清空，上行族第一个请求另按 drain 投 0 件清（判据单源 = `AGENT-LOOP-ASYNC-POOL.md` §8.6）；它不写内容，也不与该格的域文本注入重叠——两条路径因此不互相覆盖。
+
+起跑侧的取基座门另带 `!resume`：续跑段把 `turn-domain` 显式写 `null`；`run-overlay` 不受这道门，照写端逐段携带的同一条串（`AGENT-LOOP-ASYNC-POOL.md` §8.6「起跑期的门」）。`run-overlay` 不在清格路径上：它的存活期是整个 run，没有清格方。
 
 ### 会话头块
 
@@ -211,7 +216,7 @@ A 的格位装的是内容而不是消息条目：`setInject` 把一格写成 `{
 请求消息的唯一构造点 = `assembleRequestMessages(agent, { systemPrompt })`（`thincoder-core/context-push.mjs`，与 `pushReal` 同档：一个档管消息怎么进线、怎么出线）：
 
 ```js
-// agent._inject = 固定次序上的 9 格，一格一个内容 { role: "user", content, transient: true }；没写过的格为 null
+// agent._inject = 固定次序上的 10 格，一格一个内容 { role: "user", content, transient: true }；没写过的格为 null
 // agent._retained = 累积条目，每项 { name, message }（message = { role: "user", content }），装配时取 message
 // agent._pendingInject = 一次性事件的消息数组，每项 { role: "user", content }
 // 会话头块不在 _inject：它是 agent._sessionHead 上一个字符串，装配时贴到第一条真实用户消息的副本末尾（下「会话头块」）
@@ -223,7 +228,7 @@ for (const entry of Array.isArray(agent?._retained) ? agent._retained : []) {
 }
 if (slots[summaryAt]) out.push(slots[summaryAt])               // 压缩摘要：会话历史流的头部
 const line = flattenHistory(agent?.history)                    // 拍平一次：下面三处都读这一份
-const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")  // A 其余 8 格并成一块
+const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")  // A 其余 9 格并成一块
 // 两个锚点：头块贴第一条真实用户消息（判据见「会话头块」），每轮块贴最后一条用户消息
 const headAt = line.findIndex(isSessionHeadAnchor)
 const turnAt = line.findLastIndex((m) => m?.role === "user")
@@ -241,8 +246,8 @@ return out
   - `isSessionHeadAnchor` = `existing but unusable:` 查过 `thincoder-core/history-window.mjs` 的 `isRealUserMsg`——它只认字符串内容，分片数组形整条落空（下「会话头块」）。
   - `appendBlock` = `none found:` 查过同档的导出（`INJECT_SLOTS` ∥ `beginTurn` ∥ `pushReal` ∥ `pushInject` ∥ `setInject` ∥ `retain` ∥ `pushRecord` ∥ `flattenHistory` ∥ `flatIndexOf` ∥ `positionOf` ∥ `assembleRequestMessages` ∥ `normalizeMachineLine`）——没有一条「在一段既有 `content` 末尾接一段文本、字符串与分片两形各一贴法」的现成面。
 - **三个载体各自判「在不在」**：`_retained` ∥ `_inject` ∥ `_pendingInject` 三处都先 `Array.isArray` 判这个数组在不在，再逐条 `if (m)` 判这一格空不空——两个守卫管两件事，缺任一个都与 §1「已知边界」的「A 段每请求重拼」条对不上。缺 `Array.isArray`，`_inject` 为 `null` 时取下标与遍历当场抛，而那一条写着「为空时一条都不拼」；缺 `if (m)`，没写过的格是 `null`，会照样进请求。
-- **次序为什么是 system → C → 压缩摘要 → 对话（头块贴在首条用户消息上）→ B**：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话首条以前的一切——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；A 的其余 8 格里 `time` 每回合都变、`peer` ∥ `mode` 随时变，B 每回合进出。它们落在本轮用户消息上，因此变化的块只落在当前这一轮里，旧轮次的字节不被改动。
-- **压缩摘要为什么破一次前缀规则**：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，排在对话之后就成了「比全部真实对话都新」的一条。压缩是低频动作，一次压缩只让前缀失效当次一次；把 8 个高频格留在尾部这条理由对它不成立。例外只此一格，因此装配按格名摘它，不按「哪几格该提前」另立名单。
+- **次序为什么是 system → C → 压缩摘要 → 对话（头块贴在首条用户消息上）→ B**：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话首条以前的一切——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；A 的其余 9 格里 `time` 每回合都变、`peer` ∥ `mode` 随时变，B 每回合进出。它们落在本轮用户消息上，因此变化的块只落在当前这一轮里，旧轮次的字节不被改动。
+- **压缩摘要为什么破一次前缀规则**：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，排在对话之后就成了「比全部真实对话都新」的一条。压缩是低频动作，一次压缩只让前缀失效当次一次；把 9 个高频格留在尾部这条理由对它不成立。例外只此一格，因此装配按格名摘它，不按「哪几格该提前」另立名单。
 - **角色**：A 与 C 一律 `role: "user"`，沿用这些注入原本的角色（`agent/setup.mjs` 与 `setup-reminders.mjs` 的写入点都是 `role: "user"`）；装配不补 `role`、不换角色，也不新造第二条 `system` 消息。
 - **B 的清空时机 = 回合结束**，不是 `chat` 返回处：一个回合内模型会发多次请求（每次工具调用一轮），在返回处清等于这条提醒只看得见一次，模型做到一半就丢掉「还要做什么」。整回合内每次请求照常带上它，回合收尾时清空；不在入队处清，两次发送之间到达的提醒因此不会被顺手丢掉。
 - **清的是投递副本，不是账本**：清 `agent._pendingInject` 不动 `agent._pendingAsyncResults` 一条。后者是异步族的中转容器（`agent-tools/async-settle.mjs` 的 `parkAsyncPending` 停靠，`agent/run-start.mjs` 在 run 起点按 role 分发——「pending 单容器……投递 ≠ 销账」）。副本清掉不改投递账，`_daDelivered` 维持真：`_daDelivered` 除投递门控外还有两个读者——`agent/run-start.mjs` 的 fallback 分区与 `agent/suspension.mjs` 的 idle 清场，两者都按它判「已投递未销账条不重投、留容器」；翻回假就是同一条再投一次、条目离容器、report 被清。重投只发生在系统轮（用户回合不投）：非系统轮在门控第一句就返回。依据 `thincoder-core/agent/digest-account.mjs`「if (autoTurn !== true) return false」与「return entry?._daDelivered !== true」——投递只会发生一次，推迟不换第二次投递，内容靠满上限的升级终局披露回到会话。
@@ -254,9 +259,9 @@ return out
 
 ### 注入贴在哪一条消息上
 
-A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，九格的次序照旧；并成一块发生在上节装配线的那一次循环里。
+A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格的次序照旧；并成一块发生在上节装配线的那一次循环里。
 
-九个名字的去向：`compaction-summary` 仍单独排在对话之前；其余八格——`tasks` ∥ `plan` ∥ `work-state` ∥ `peer` ∥ `time` ∥ `mode` ∥ `turn-domain` ∥ `editor`——按格序并进同一块。`agent-tools/context.mjs` 读 `_inject` 逐格取内容的那个面因此零改。
+十个名字的去向：`compaction-summary` 仍单独排在对话之前；其余九格——`tasks` ∥ `plan` ∥ `work-state` ∥ `peer` ∥ `time` ∥ `mode` ∥ `turn-domain` ∥ `run-overlay` ∥ `editor`——按格序并进同一块。`agent-tools/context.mjs` 读 `_inject` 逐格取内容的那个面因此零改。
 
 **贴给哪一条**：判据只在拍平线（`flattenHistory` 的结果）上取位置，不缓存下标、不留活体引用。
 
@@ -271,13 +276,13 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，九格�
 
 **内容两形**：用户消息的 `content` 可以是字符串，也可以是分片数组——依据 `thincoder-core/agent/record-results.mjs`「content: [{ type: "text", text: parsed.text }, ...parsed.images]」。字符串 ⇒ 换行接上一段文本；数组 ⇒ 末尾加一个 `{ type: "text", text }` 分片。
 
-一次请求里因此最多只有一条承载 A 段的机制文本，从来不是八条。
+一次请求里因此最多只有一条承载 A 段的机制文本，不是每格一条。
 
 **自动回合落在这里**：自动回合的输入是空串——`thincoder-cli/src/tui/timer-watch.mjs` 的 `openTurn: () => (runTurn ?? ctx.runTurn)("", { autoTurn: true, timerTurn: true }),`。`prepareRun` 照旧写一条空内容的用户消息。
 
 触发这一轮的文字本就是 A 段的一格：`thincoder-core/agent/run-start.mjs` 的 `setInject(agent, "turn-domain", text)`，文本出自 `agent/turn-domain-text.mjs` 的 `AUTO_TURN_DIGEST_DOMAIN` ∥ `TIMER_TURN_DOMAIN` ∥ `UPSTREAM_TURN_DOMAIN`。
 
-两者因此在同一次装配里并成一条消息：触发文本在前，`time` ∥ `peer` ∥ `mode` 在后，挤满那条用户消息，而不是六条各发各的。
+两者因此在同一次装配里并成一条消息：触发文本在前，`time` ∥ `peer` ∥ `mode` 在后，挤满那条用户消息，而不是每格各发各的。
 
 **为什么不在 `prepareRun` 里拼**：那一处只能拿到自己写的几格，A 段其余格的写入时间晚于它（`run-stages.mjs` 的回合头会覆写 `time`）；装配点是每次发送前唯一能同时看到全部格的地方。
 
@@ -819,7 +824,7 @@ VSC 面不在这一族：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 两个数的单点估算 = `faceEstimate(agent, extras)`（`thincoder-core/token-window.mjs`）：返回 `{ system, tools, retained, inject, compactionSummary, sessionHead, pending, fixed, history }`。下文三处读数都从它取，不各自累加。
 
-`inject` 含 9 格全部内容、`compactionSummary` 是其中压缩摘要那一格、`sessionHead` 是 `agent._sessionHead` 那一个字符串（未写过记 0）、`fixed` = `system + tools + retained + inject + sessionHead + pending`。
+`inject` 含 10 格全部内容、`compactionSummary` 是其中压缩摘要那一格、`sessionHead` 是 `agent._sessionHead` 那一个字符串（未写过记 0）、`fixed` = `system + tools + retained + inject + sessionHead + pending`。
 
 `contextUsage` 的返回面 = `{ basis, total, history, system, tools, overhead, retained, inject, compactionSummary, sessionHead, pending, fixed, fixedFloor, threshold, window }`。`overhead` 是 `system + tools` 两项（`fixed` 的子集，模型与参数预判面读它）；压缩链只读 `fixed − compactionSummary` 加压缩摘要预留额（§4 ∥ §5）。
 
@@ -1191,11 +1196,11 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要
 
 **注在哪里**：压缩摘要与回注块各住一格，不是同一件东西。压缩摘要（上文「压缩摘要的文本 = 摘要正文本身」）由 `applyCompression` 写进 `agent._inject` 的 `compaction-summary` 格；本条的工作状态块写进 `work-state` 格，由同一次 `applyCompression` 末尾调 `reinjectAfterCompaction` 写入。
 
-压完那一刻，要紧跟压缩的机制上下文只有四处：压缩摘要、任务表回注、plan 提醒（`if (agent.planMode)`）、本条工作状态块。四处各住 `agent._inject` 的一格——`compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state`，位置由 9 格次序给出，与 push 先后无关；`compaction-summary` 一格例外：装配在对话之前（§1「压缩摘要的位置」）。
+压完那一刻，要紧跟压缩的机制上下文只有四处：压缩摘要、任务表回注、plan 提醒（`if (agent.planMode)`）、本条工作状态块。四处各住 `agent._inject` 的一格——`compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state`，位置由 10 格次序给出，与 push 先后无关；`compaction-summary` 一格例外：装配在对话之前（§1「压缩摘要的位置」）。
 
 后三处同住 `reinjectAfterCompaction(agent, workState)`；`planMode` 关掉的会话里 `plan` 格为 `null`、装配时跳过，格位不因此挪动。
 
-把三处收在一处，是因为这三段是同一个概念——「压缩后把继续点放回模型眼前」。三格各写一次，读到的次序由 9 格的固定次序给出，与谁先写无关。
+把三处收在一处，是因为这三段是同一个概念——「压缩后把继续点放回模型眼前」。三格各写一次，读到的次序由 10 格的固定次序给出，与谁先写无关。
 
 回注条不是对话：三段都进 `agent._inject`、不进 `agent.history`（A 段）。三处各是 `_inject` 固定次序里的一格（`tasks` ∥ `plan` ∥ `work-state`），写进那一格即覆盖旧条——摘旧版本是按格覆盖，不是字符串前缀扫描（§1「注入的三段：按存活期分」），`_inject` 里不堆历史版本。
 
@@ -1400,7 +1405,7 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 也验证注入不进机读线：线上每条都是真的用户输入 ∥ 模型回复 ∥ 工具结果；会话头块不在线上，它只贴副本。
 
-装配次序为 system → C → 压缩摘要 → 对话 → B。会话头块与 A 其余 8 格都不另行占位：头块贴在线里第一条真实用户消息的副本上，其余 8 格并成一块贴在线里最后一条用户消息的副本上；两者落在同一条时先头块后每轮块。`agent._inject` 的 `compaction-summary` 一格仍在对话之前，`agent._pendingInject` 再在对话之后。
+装配次序为 system → C → 压缩摘要 → 对话 → B。会话头块与 A 其余 9 格都不另行占位：头块贴在线里第一条真实用户消息的副本上，其余 9 格并成一块贴在线里最后一条用户消息的副本上；两者落在同一条时先头块后每轮块。`agent._inject` 的 `compaction-summary` 一格仍在对话之前，`agent._pendingInject` 再在对话之后。
 
 `agent._pendingInject` 在回合结束时清空、不是每次 `chat` 返回处；中断占位由发送层按 `tool_call_id` 补，旧槽里带回的注入按原样装回、不被筛掉。
 
@@ -1410,7 +1415,7 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 也验证工作状态找回面：
 
-- 压缩后块住 `agent._inject` 的 `work-state` 那一格（9 格次序里排在 `compaction-summary` ∥ `tasks` ∥ `plan` 之后；装配序在对话之后——`compaction-summary` 是唯一一格装配在对话之前的）；同一会话压两次只留一份。
+- 压缩后块住 `agent._inject` 的 `work-state` 那一格（10 格次序里排在 `compaction-summary` ∥ `tasks` ∥ `plan` 之后；装配序在对话之后——`compaction-summary` 是唯一一格装配在对话之前的）；同一会话压两次只留一份。
 - 台账读失败三形下块不出现而压缩照常完成（各留一行 `compaction:work-state-skip` 且 `reason` 对应）；台账库不存在与零条时块照出（条目区可为空）。
 - 块里每条批档行给出项目根相对路径与文档顺序头两条已定决定（超出的报条数）；越限收紧时条目级省略写出条数，字符级截断只留 `…`。
 - 成功路径的压缩摘要就是本次摘要正文逐字（`agent._inject` 的 `compaction-summary` 格与 `agent._compactCheckpoint.compactionSummary` 两处同值），开头不含任何固定说明文本；降级压缩摘要（`FALLBACK_COMPACTION_SUMMARY`）与 §6.1「成功路径与降级路径的分界」那条里引的那句逐字相同，且成功路径的压缩摘要里不含 `Re-verify` 句。

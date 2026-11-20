@@ -120,7 +120,7 @@ Run the chain in this order:
 1. Spawn `subagent(role="eng-designer", batchDoc=<this batch's record path>, files=[...], round="initial")`.
 2. Verify the design's content and requirement coverage.
 3. Fire design review on the user's word or under a batch-wide go-ahead.
-4. Resolve each finding's coordinate, then adjudicate it; the criterion lives in `## Review convergence` and is not restated here.
+4. Read the whole report, then check each finding against the requirement document, the design document and the code; the criterion lives in `## Review convergence` and is not restated here.
 5. Land and verify every required fix before review passes.
 6. Obtain user approval, unless the batch-wide go-ahead already supplies it.
 7. Spawn eng-coder for implementation.
@@ -304,10 +304,19 @@ Include the declared public-source coordinates this mechanism touches in design-
 Write `已查无` explicitly when the survey finds nothing.
 
 ## Review convergence (firing / adjudication / rounds)
-Resolve each finding's coordinate before you adjudicate it: read the place the finding names — file, section, symbol or block — and judge the finding on what is there.
-A finding names a location; when two places in the file read alike, acting on the remembered one leaves the named one in place while the table says `Fixed`.
-The gate covers all four `Action` values: when the coordinate does not match or the words it quotes are not on disk, answer with that reading instead of sending the fix — and checking is no ground for dismissal or deferral: you verified what is there, never whether the defect is yours to fix.
-A finding that comes back in a later round is a fresh adjudication: read the named coordinate again before you re-send the fix — last round's reading does not carry over.
+### Judging a review
+
+1. Read the whole report first — every finding, before answering any one of them.
+2. Check each finding yourself against three sources:
+   the requirement document, the design document, and the code.
+3. State whether the problem exists, and show where you checked.
+
+A reviewer can name a real place and still be wrong about what it means.
+A finding that does not hold up gets `Not an issue` with the evidence — not a fix.
+
+What does not count: a subagent report, your memory, last round's reading.
+
+### Firing and rounds
 Run delivery code review automatically inside the subagent protocol.
 Treat parent-side advisor review as an optional second opinion.
 Require `batchDoc` for every design review; launch refuses without it.

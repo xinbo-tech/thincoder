@@ -56,7 +56,11 @@ note 不唤醒，留到下一 settle/ask/timer 交付轮。
 
 投递物只在那一轮：drain 注入进 B 段，回合收尾即离场。域文本因此也只对投递到的那一个请求成立——存活期规则的单一来源是 `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6「自动回合域文本」，本节只说它在 drain 上的落点。
 
-清格动作 = `clearUpstreamDomainIfEmpty(agent, delivered)`（`thincoder-core/agent/turn-domain-text.mjs`）：`delivered === 0` ⇒ 该格写 `null`，否则一格不动。三族共有的 `turn ≥ 1` 判据由同档 `clearTurnDomainIfEmpty(agent, turn)` 在同一个回合头先走（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6）。只清不写，run 起点写的组合串因此两条写入路径不重叠。
+清格动作 = `clearUpstreamDomainIfEmpty(agent, delivered)`（`thincoder-core/agent/turn-domain-text.mjs`）：`delivered === 0` ⇒ 该格写 `null`，否则一格不动。
+
+三族共有的 `turn ≥ 1` 判据由同档 `clearTurnDomainIfEmpty(agent, turn)` 在同一个回合头先走（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6）。
+
+只清不写，run 起点写的域文本因此两条写入路径不重叠；端 overlay 住另一格 `run-overlay`，不在本条射程内（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」）。
 
 同一个模块也是消化与 timer 两族的清格面：三族共用 `turn ≥ 1` 那一条判据，上行族另有第一个请求的 drain 判据——一格的生死跟着投递物走，不按族各判一次。按族复制三份就会各修各的，而它们判的是同一件事。
 

@@ -9,13 +9,13 @@
  * 轮的位置由结构给出（第 k 轮 = 外层第 k 个元素），消息上不带 `turn`，也不另立下标账。
  *
  * 注入一条都不落 `agent.history`，按存活期分三段（判据与格位表 = 设计档 §1「注入的三段：按存活期分」）：
- *   A 当前状态 → `agent._inject`（固定 9 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序，
+ *   A 当前状态 → `agent._inject`（固定 10 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序，
  *     唯一例外 = `compaction-summary` 一格，它装配在对话之前）
  *   B 一次性事件 → `agent._pendingInject`（回合结束时由调用方清空）
  *   C 累积内容 → `agent._retained`（按名字追加、同名替换）
  *
  * 会话头块另存 `agent._sessionHead` 一个字符串（不落三段、不落机读线），装配期贴到第一条真实用户消息的
- * 副本末尾；A 段其余 8 格并成一块贴到最后一条用户消息的副本末尾。两份文本都只贴副本，线上消息逐字不动
+ * 副本末尾；A 段其余 9 格并成一块贴到最后一条用户消息的副本末尾。两份文本都只贴副本，线上消息逐字不动
  * （机制 = 设计档 §1.1「会话头块」∥「注入贴在哪一条消息上」）。
  *
  * 人读线 `agent._fullHistory` 与记录存储仍由真实消息双写（`appendHumanLine` 是它们的单点）；`pushRecord`
@@ -24,9 +24,12 @@
  */
 
 /** A 段格位闭集（次序 = 装配次序，唯一例外 = `compaction-summary` 一格装配在对话之前）。
- *  一格一个写入方，格位才替代得了消息上的身份字段。 */
+ *  一格一个写入方，格位才替代得了消息上的身份字段。
+ *  `turn-domain` ∥ `run-overlay` 相邻成对：前者是这一轮为什么开始（只活一个请求），后者是端 overlay
+ *  （整个 run 都成立）；两格由 run 起点同一步写入，分居两格才活得下来各自的存活期
+ *  （`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」）。 */
 export const INJECT_SLOTS = Object.freeze([
-  "compaction-summary", "tasks", "plan", "work-state", "peer", "time", "mode", "turn-domain", "editor",
+  "compaction-summary", "tasks", "plan", "work-state", "peer", "time", "mode", "turn-domain", "run-overlay", "editor",
 ])
 
 /**
@@ -246,14 +249,14 @@ function appendBlock(content, text) {
 }
 
 /**
- * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话（头块贴首条用户消息）→ A 其余 8 格并成一块 → B）。
+ * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话（头块贴首条用户消息）→ A 其余 9 格并成一块 → B）。
  * 次序的理由：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；
- * A 其余的 8 格里有每回合都变的（`time`），B 每回合进出。块落在本轮用户消息上，因此变化的字节只落在当前
+ * A 其余的 9 格里有每回合都变的（`time`），B 每回合进出。块落在本轮用户消息上，因此变化的字节只落在当前
  * 这一轮里，旧轮次不被改动，前缀缓存不因它们失效。
  * `compaction-summary` 是这条前缀规则的唯一例外：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，
  * 排在对话之后就成了一条「比全部真实对话都新」的消息。例外只此一格，因此按格名摘这一个格，
  * 不另立「哪几格该提前」的名单——闭集次序表仍是唯一顺序源。
- * **注入不单独成消息**：A 段其余 8 格并成一块、会话头块自成一串，两份都贴到线里某条用户消息的**副本**上
+ * **注入不单独成消息**：A 段其余 9 格并成一块、会话头块自成一串，两份都贴到线里某条用户消息的**副本**上
  * （线上那条逐字不动），因此一次请求里没有一条独立的注入消息（机制 = 设计档 §1.1「注入贴在哪一条消息上」）。
  * 角色不补：A 与 C 的条目已经是 `role: "user"` 的消息；不换角色，也不新造第二条 `system`。
  * `stripLocalMessageFields`（`thincoder-core/escape.mjs`）在压平之后、格式分发之前剥本地字段——
@@ -272,7 +275,7 @@ export function assembleRequestMessages(agent, { systemPrompt } = {}) {
   if (slots[summaryAt]) out.push(slots[summaryAt])
   // 拍平一次：下面三处都读这一份（每条对话消息因此恰出现一次——非锚点原样进、锚点进它的副本）。
   const line = flattenHistory(agent?.history)
-  // A 其余 8 格并成一块（格序即 `INJECT_SLOTS` 的次序）。
+  // A 其余 9 格并成一块（格序即 `INJECT_SLOTS` 的次序）。
   const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")
   // 两个锚点：头块贴第一条真实用户消息（判据见 `isSessionHeadAnchor`），每轮块贴最后一条用户消息。
   const headAt = line.findIndex(isSessionHeadAnchor)

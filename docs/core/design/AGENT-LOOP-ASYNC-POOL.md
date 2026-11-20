@@ -176,31 +176,67 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 
 档位不进文本选择：手动档的批准问用户，AUTO 档整场放行。一族一版，两档共取，按档位的第二版文本不存在。
 
-注入点单点 = 起跑期一处，域文本以 transient 推入历史。端壳供了 `turnDomainText` 就取组合串，AUTO 档同样取——基座不含任何「本轮机检拒绝」句，这一档取组合串不再有假话；端壳不供（CLI ∥ 桌面）则取核基座。
+注入点单点 = 起跑期一处，域文本以 transient 推入历史。端壳供了 `turnDomainText` 就取端那一份，AUTO 档同样取——基座不含任何「本轮机检拒绝」句，这一档取它不再有假话；端壳不供（CLI ∥ 桌面）则取核基座。端壳的 overlay 走另一格（下「两格：域文本与端 overlay」）。
 
 域文本那一格的存活期 = 它描述的那一次投递。投递物进 B 段（`thincoder-core/context-push.mjs` 的 `pushInject`），回合收尾即离场；域文本进 A 段格（`setInject`），每个请求都在场。两者不同寿，所以这一格跟着投递物走：写仍在起跑期一处，清在回合头。
 
-起跑期那一手不看件数：自动轮写核基座或端组合串，非自动轮写空值（清掉上一轮）。能开到起跑期的自动轮必有输入——开轮门在跑级已经关上（`docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」：「五种都不成立时不得开轮」，四个开轮点都带门、日志零反例），起跑期再判一次件数没有场景可触发。
+**两格：域文本与端 overlay。** 端 overlay 说「结果拿到之后怎么呈递」（advisor ∥ consult ∥ escalate 三族），整个 run 都成立；域文本说「这一轮为什么开始」，只对第一个请求成立。两者寿命不同，因此分居两格：`turn-domain` 装域文本，`run-overlay` 装端 overlay。
 
-回合头的判据一（三族一律，只读 `turn`）：这一格只活一个请求。从第二个请求起（`turn ≥ 1`）一律写 `null`——B 段的投递物那时已经不在，域文本不能再指着它说话。
+- **不拼回一串的理由**：把 overlay 拼进基座串（收尾括号内拼接 ∥ 括号外尾部追加）会让两段只能同生同死——基座按请求清格时 overlay 跟着消失，而 overlay 要活整个 run；同一个请求里一处拼进基座、另一处再独立写一遍，则模型读到两份呈递纪律。句内锚点插值也不行：端侧须持基座句串作锚点，而基座文本的内容权在核侧，核侧改字面即静默失效。
+
+- **`run-overlay` 的写入方只有一个**：run 起点的 `pushTurnDomainText`，与 `turn-domain` 同处写，`setInject` 同样无条件执行。取值 = 端给的 `turnOverlayText`，空串或缺省 ⇒ 写 `null`（本端没有 overlay：CLI 与桌面不供该键，用户回合也不供）。
+- **`run-overlay` 没有清格方**：它的存活期是整个 run，`clearTurnDomainIfEmpty` ∥ `clearUpstreamDomainIfEmpty` 只写 `turn-domain`，一个字都不碰它。
+- **在场范围**：自动轮族（消化 ∥ 上行唤醒 ∥ timer）自第 1 个请求起在场，直到该 run 结束；用户回合两格皆空，不挂 overlay。
+- **槽名说寿命**：`turn-domain` 跟一个请求走，`run-overlay` 跟整个 run 走——名字带 `turn-` 的格子会被读成跟回合走，那正是分家要消除的歧义。
+- **次序**：`run-overlay` 排在 `turn-domain` 之后、`editor` 之前——基座先读、呈递纪律后读，两格同属本轮输入；`editor` 的主语是用户在看什么，与呈递纪律无关。
+
+起跑期那一手：同一处写两格，两格都由 `setInject` 无条件写。域文本格按门（非续跑 ∧ 自动轮族）取值，门关写 `null`；`run-overlay` 取端给的 `turnOverlayText`，端不供（用户回合、CLI、桌面）写 `null`。
+
+**起跑期的门：续跑段不取基座，把该格显式写 `null`。** 门 = `(autoTurn || upstreamTurn) && !resume`，它决定的是「取不取基座」，不是「写不写那一格」：`setInject` 无条件执行，门关时写 `null`。用户回合因此靠同一条写入拿到 `null`，续跑段也一样。
+
+理由是这一段的身份：续跑（撞帽续跑、Ctrl+I 中断续跑）重新完整走一遍 `beginRun`、`autoTurn` 原样带着，可它不是新的一轮——`beginTurnRecord` 沿用链上那一个轮元素，链内累计编号与段数都不回退（`thincoder-core/agent/run-start.mjs` 的 `resetRunBookkeeping`）。轮首说明在链起点已经给过；再给一遍会把「报告到了」说给一个早已投过报告的段听。
+
+显式写 `null` 而不是「不写」，是因为回合头的判据按**段内** `turn` 判（`thincoder-core/agent/turn-loop.mjs` 的 `for (let turn = 0; turn < maxTurns; turn++)`）：上一段只跑一个请求就撞帽时，判据一从未清格，格子里还是上一段的基座。不写就等于把它原样带进续跑段——续跑段的行为会取决于上一段跑了几个请求。
+
+门的那个 `resume` 是端壳续跑环给出的 `runAgentImpl` 选项：CLI 的 `for (let resume = false; ; resume = true)` 循环逐段把 `resume` 交给 `runAgentImpl`（`thincoder-cli/src/tui/agent-turn.mjs`），VSC 面板的续跑环逐段写 `coreOpts.resume` 后调 `runAgent`（`thincoder-vscode/src/extension/panel-turn-loop.mjs`）；`runAgent` 原样转给 `beginRun`。
+
+**续跑段的 `run-overlay` 照写端给的同一值。** 端在首段装配时把这一键写进 `coreOpts`，而 `coreOpts` 声明在续跑循环之外（`thincoder-vscode/src/extension/panel-turn-loop.mjs` 的 `const coreOpts = {` 与 `for (let resume = false; ; resume = true) {`），逐段带进核的都是同一个字符串；无条件写上去的就是它本身，域文本格与它因此都只有一条写入纪律。给它单开一个「续跑段不写」的特例，反而让两格的判据不同形：一边无条件写，另一边要看段。
+
+`turn-domain` 在续跑段被**显式写 `null`**：这一格描述的是「这一段的第一个请求为什么开始」，续跑段没有这第一个请求，所以它不取基座——写 `null` 与「上一段跑了几轮」无关，读到的值因此不依赖上一段的长度。两格都是无条件写，差别只在取值：`turn-domain` 在续跑段取 `null`，`run-overlay` 取端逐段携带的那一条串。
+
+回合头的判据一（三族一律，只读 `turn`）：这一格只活一个请求。从第二个请求起（`turn ≥ 1`）一律写 `null`——B 段的投递物那时已经不在，域文本不能再指着它说话。这一条只清 `turn-domain`：`run-overlay` 不描述任何一次投递，不在清格射程内。
 
 回合头的判据二（上行族独有，只读 `delivered`）：第一个请求上 drain 投 0 条 ⇒ 该格写 `null`。它的投递物在回合头才投，起跑期不知道投没投到。
 
-两条判据的输入不同，各自一个入口，判据体不复制：三族走 `thincoder-core/agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty(agent, turn)`；上行族在同一个回合头再走一次同档的 `clearUpstreamDomainIfEmpty(agent, delivered)`。消化与 timer 两族没有 drain，因此不给它们伪造一个件数——入参缺了抛错点名，不设缺省。只清不写，所以它们与起跑期的写入路径不重叠。
+与 `docs/core/requirements/AGENT-LOOP.md` §2.3「轮首说明不得为空」的关系：那条要求每一轮答得出「这一轮为什么开始」，答不出就不开。续跑段不取消化基座，不是把轮首说明留空——它是同一轮的另一段（上「起跑期的门」），轮首在链起点答过；这一段要答的「为什么又开一段」，会话面上由撞帽那一行给出（`thincoder-cli/src/tui/agent-turn.mjs` 的 `digestCapRecord` 推一行），模型侧接着的仍是同一份历史。
+
+域文本说「reports are on top」，因此只有真正投了报告的那一段才写它。门的这一半（`autoTurn || upstreamTurn`）由开轮判据兜着：容器里没有未投递的条目，这一轮根本开不出来。
+
+两条判据的输入不同，各自一个入口，判据体不复制：三族走 `thincoder-core/agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty(agent, turn)`；上行族在同一个回合头再走一次同档的 `clearUpstreamDomainIfEmpty(agent, delivered)`。
+
+两个入参都必填、都不设缺省——缺了抛错点名。两条都只清不写（只写 `null`），因此带值的写仍然只有起跑期一处。timer 族不经过第二件：它的触发源是 timer 自己，没有投递物、也没有件数。
 
 上行一族在 drain 那一侧的事实住 `AGENT-LOOP-UPSTREAM.md` §5.1，timer 一族在 §7：两处说的都是本节的同一格。
 
-写出来的那一份域文本不得为空；没有输入的那个请求干脆不写（上面那条存活期规则）。核侧不依赖端壳自觉：`turnDomainText` 传空串或纯空白时取同轮型基座（`AUTO_TURN_DIGEST_DOMAIN` ∥ `UPSTREAM_TURN_DOMAIN` ∥ `TIMER_TURN_DOMAIN`），并落一条 `logEvent("ev:turn-domain-empty-overlay", { turnType })` 记明这次替换。替换被记录，不是静默默认：本轮域文本仍然说清触发源，空串在日志里留痕。
+写出来的那一份域文本不得为空；没有输入的那个请求干脆不写（上面那条存活期规则）。核侧不依赖端壳自觉：`turnDomainText` 传空串或纯空白时取同轮型基座（`AUTO_TURN_DIGEST_DOMAIN` ∥ `UPSTREAM_TURN_DOMAIN` ∥ `TIMER_TURN_DOMAIN`），并落一条 `logEvent("ev:turn-domain-empty-text", { turnType })` 记明这次替换。替换被记录，不是静默默认：本轮域文本仍然说清触发源，空串在日志里留痕。
 
-日志字段 `turnType` 取 `"digest"` ∥ `"upstream"` ∥ `"timer"`，答的是「哪一族基座替换了空 overlay」。轮序号当不了这个字段：域文本在 `resetRunBookkeeping` 复位 `_turnSeq` 之后写入，落点处它恒为 0，读不出任何差异（`thincoder-core/agent/run-start.mjs` 的 `pushTurnDomainText` 调用点）。
+日志字段 `turnType` 取 `"digest"` ∥ `"upstream"` ∥ `"timer"`，答的是「哪一族基座替换了端给的空域文本」。轮序号当不了这个字段：域文本在 `resetRunBookkeeping` 复位 `_turnSeq` 之后写入，落点处它恒为 0，读不出任何差异（`thincoder-core/agent/run-start.mjs` 的 `pushTurnDomainText` 调用点）。
 
-这一支是防御面，不是现行通路：三个生产来源都不传空串——端组合点 `composeTurnDomain` 恒返回基座加 overlay 的非空串，VSC 面板写回 `null`（核缺省即取基座），CLI 与桌面不供该键。留着它，是因为「域文本非空」是本节的规则，核侧不能在规则自己的落点上信任调用方的自觉。
+这一支是防御面，不是现行通路：三个生产来源都不传空串——VSC 面板在门内写回组合出的 `domainText`（非空串，核侧原样取用），CLI 与桌面不供该键。`pushTurnDomainText` 的取值因此只有三支：门关（用户回合、续跑段）⇒ 写 `null`、不取基座；门开而端给非空串 ⇒ 用端那一份；门开而端不给或给空串／纯空白 ⇒ 取同轮型基座，其中空串与纯空白另落一条 `ev:turn-domain-empty-text`，缺键不留痕。留着这一支，是因为「域文本非空」是本节的规则，核侧不能在规则自己的落点上信任调用方的自觉。
 
-组合点 = `thincoder-vscode/src/agent/turn-domains.mjs` 的 `composeTurnDomain(upstreamTurn, timerTurn)`：入参只有轮型，基座按轮型选一篇，模式不进这个选择——模式既已不分版，留一个模式入参就是留一份不存在的差异。
+组合点 = `thincoder-vscode/src/agent/turn-domains.mjs` 的 `composeTurnDomain(upstreamTurn, timerTurn)`：入参只有轮型，返回两条——`domainText` 按轮型选一篇基座，`overlayText` 是端 overlay 逐字。基座串里不拼 overlay——两段寿命不同，理由见上「两格」段。模式不进这个选择：模式既已不分版，留一个模式入参就是留一份不存在的差异。
 
 两入参必填、由唯一调用点给出，不给缺省：缺省会静默落到 digest 基座，错处要到域文本内容不对时才显形（同一口径 = 本仓 `toOpenAISchema` 的 `mode`，见 `docs/core/design/TOOLS.md` §1）。
 
-唯一调用点 = `thincoder-vscode/src/agent/setup.mjs` 在 prepareRun 之前写 `opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)`；端 overlay 拼在基座收尾 `]` 之前，各轮恒在场。
+唯一调用点 = `thincoder-vscode/src/agent/setup.mjs` 在 prepareRun 之前写两键：`opts.turnDomainText` ∥ `opts.turnOverlayText`，两值都取自 `composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)` 的返回。
+
+端内还有一段转交面：`thincoder-vscode/src/extension/panel-turn-loop.mjs` 把这两键从面板 run 选项搬到核 `runAgent` 的 opts（`coreOpts.turnDomainText = ro.turnDomainText` 旁边另一行 `coreOpts.turnOverlayText = ro.turnOverlayText`），`runAgent` 再交给 `beginRun`。
+
+新键加在端壳时，这四处同轮改：`composeTurnDomain` 的返回、`setup.mjs` 的两键、`panel-turn-loop.mjs` 的转交、`beginRun` 的 opts。
+
+写入在调用方已有的闸门内（`opts.autoTurn === true || opts.upstreamTurn === true`），与核侧取值的判据是同一道门：端不留一个算了却没人要的值。
+
+端 overlay 的在场范围见上「两格」：自动轮族自第 1 个请求起到该 run 结束，用户回合两格皆空。
 
 域文本一族（含 `UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`）住 `thincoder-core/agent/turn-domain-text.mjs`，由 `thincoder-core/agent/helpers.mjs` 再出口——导入面不变；timer 的到期出列语义住 §7，域文本不在那一节。
 

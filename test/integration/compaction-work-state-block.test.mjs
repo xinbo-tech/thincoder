@@ -199,7 +199,7 @@ test("CLI 56-1 压缩后带得回在飞工作状态：内容随首请求的 A �
     assert.ok(ledgerLines(block).some((l) => l.includes(`[${status}]`)), `应含 ${status} 那一行`)
   }
 
-  // 贴法（本批）：A 段其余八格并成一块，贴在本轮用户消息的副本上——不另占消息位；
+  // 贴法（本批）：A 段其余九格并成一块，贴在本轮用户消息的副本上——不另占消息位；
   // `compaction-summary` 仍在对话之前（它仍是装配在这条前缀里的一格）。
   const assembled = assembleRequestMessages(agent, { systemPrompt: "S" })
   const standalone = (m) => typeof m.content === "string" && m.content.startsWith(WORK_STATE_REINJECT_PREFIX)

@@ -60,8 +60,8 @@ export const DIGEST_ACCOUNT_DOMAIN =
 /** 域文本那一格的存活期，判据一（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6「回合头的判据一」）：
  *  这一格只活一个请求——从第二个请求起（`turn ≥ 1`）一律清 `turn-domain`，三族同判。投递物进 B 段、
  *  第一个请求之后就离场，域文本进 A 段格、每个请求都在场；不清就成了「指着上方那份已经不在了的东西说话」。
- *  **只清不写**：run 起点写的是核基座或端组合串（VSC 的 `composeTurnDomain` 已把 overlay 拼进去），
- *  回合头覆盖它会丢端 overlay——两条写入路径因此不重叠。
+ *  **只清不写**：run 起点写的是核基座或端域文本，端 overlay 另住 `run-overlay` 格（`AGENT-LOOP-ASYNC-POOL.md`
+ *  §8.6「两格：域文本与端 overlay」）——本条只写 `turn-domain`，两条写入路径因此不重叠。
  *  @param {object} agent 主 agent（A 段 `_inject` 载体）
  *  @param {number} turn 本回合在 run 内的序号（必填，无缺省；非数 ⇒ 抛——缺它会静默不清）
  */
@@ -79,7 +79,7 @@ export function clearTurnDomainIfEmpty(agent, turn) {
  *  只有上行族有 drain，消化与 timer 两族不经过本条，也不给它们伪造一个件数。
  *  **本条不判 `turn`**：调用点在回合头，`turn ≥ 1` 时判据一已先把这一格清成 `null`，再判一次写的是同一个值——
  *  两条判据因此不各立一份 turn 口径（缺省一个入参就是替调用方决定它判什么）。
- *  **只清不写**：同判据一，两条写入路径不重叠。
+ *  **只清不写**：同判据一，两条写入路径不重叠——只写 `turn-domain`，端 overlay 那一格不在本条射程内。
  *  @param {object} agent 主 agent（A 段 `_inject` 载体）
  *  @param {number} delivered 本回合 `drainChildUpstream` 的消费条数（必填，无缺省；非数 ⇒ 抛）
  */

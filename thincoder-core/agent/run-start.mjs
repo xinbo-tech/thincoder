@@ -16,7 +16,7 @@ import { beginTurn, pushInject, setInject } from "../context.mjs"
 // 轮记录的装配面（CONTEXT-COMPACTION.md §1.1：账本 ∥ 轮边界起点 ∥ 完成登记）：本档只用账本一个符号，
 // 跨轮清理挂在 `registerCompletedTurn`（轮完成登记那一刻，`agent.mjs`）。
 import { createTurnLedger } from "./turn-projection.mjs"
-// 域文本替换留痕（§8.6「域文本不得为空」）：空 overlay 取轮型基座这条路径要落一条事件。
+// 域文本替换留痕（§8.6「写出来的那一份域文本不得为空」）：空域文本取轮型基座这条路径要落一条事件。
 import { logEvent } from "../log.mjs"
 import {
   restoreGuard, // digest D-S6 读侧单点（AGENT-LOOP-ASYNC-POOL.md §1「挂起与 digest」；P2 机制层端差批 §2.18——键清单归核）
@@ -110,32 +110,37 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
   }
 }
 
-/** 步骤四：域文本写 A 段 `turn-domain` 格——run 入口**无条件写一次**，无域文本写空值
- *  （上一轮自动回合的域文本不得跟到这一轮）。
+/** 步骤四：域文本与端 overlay 写 A 段两格——run 入口**无条件写一次**，两条 `setInject` 都执行，
+ *  差别只在取值（上一轮自动回合的两格不得原文跟到这一轮）。
  *  AGENT-LOOP-ASYNC-POOL.md §8.6: 域文本 = 本轮的输入（为什么开始、接着做什么）——一族一版、两档共取，
  *  档位只决定审批如何呈递，不进文本选择。
  *  AGENT-LOOP-UPSTREAM.md §6.27.12.4 ②: an up-stream wake turn answers a RUNNING subagent waiting for
  *  the reply — it states its own trigger source, not the digest turn's.
  *  AGENT-LOOP-ASYNC-POOL.md §8.6 ∥ §7「timer」: timer wake turn (third auto-turn variant) —— 到期 timer
  *  自动开轮，仅作域文本选择（`upstreamTurn` 优先不回归：ask 轮是「有人在等回复」，比 timer 轮更紧）。 */
-async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText }) {
+async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText, turnOverlayText, resume }) {
+  // 取基座的门 = 非续跑 ∧ 自动轮族（AGENT-LOOP-ASYNC-POOL.md §8.6「起跑期的门」）。
+  // 它决定的是「取不取基座」，不是「写不写这一格」：`setInject` 在下面无条件执行，门关写 null。
   let text = null
-  if (autoTurn || upstreamTurn) {
+  if ((autoTurn || upstreamTurn) && !resume) {
     // AGENT-LOOP-ASYNC-POOL.md §8.6「组合点」与「唯一调用点」两段：端壳经 `opts.turnDomainText` 供
-    // 「核基座 + 端 overlay」组合串（组合点 = 端 `turn-domains.mjs` composeTurnDomain）；缺省（null）
-    // ⇒ 核基座逐字零变（选择序不变）。AUTO 档同取——基座已无「本轮机检拒绝」句，这一档取组合串不再有假话。
+    // 域文本（组合点 = 端 `turn-domains.mjs` composeTurnDomain；端 overlay 另住 `run-overlay` 格）；
+    // 缺省（null）⇒ 核基座逐字零变（选择序不变）。AUTO 档同取。
     const domainBase = upstreamTurn ? UPSTREAM_TURN_DOMAIN : timerTurn ? TIMER_TURN_DOMAIN : AUTO_TURN_DIGEST_DOMAIN
-    // §8.6「域文本不得为空」：核侧不依赖端壳自觉——空串 / 纯空白 overlay 取同轮型基座并留痕。
+    // §8.6「写出来的那一份域文本不得为空」：核侧不依赖端壳自觉——空串 / 纯空白域文本取同轮型基座并留痕。
     // 替换被记录，不是静默默认；现行三个生产来源都不传空串，这一支是规则自己落点上的防御面。
     if (typeof turnDomainText === "string" && turnDomainText.trim() === "") {
       const turnType = upstreamTurn ? "upstream" : timerTurn ? "timer" : "digest"
-      logEvent("ev:turn-domain-empty-overlay", { turnType })
+      logEvent("ev:turn-domain-empty-text", { turnType })
       text = domainBase
     } else {
       text = turnDomainText ?? domainBase
     }
   }
   setInject(agent, "turn-domain", text)
+  // 端 overlay 住另一格、不看上面那道门：它描述「结果拿到之后怎么呈递」，整个 run 都成立。
+  // 端给了非空串就写它（续跑段端逐段携带同一串，写与不写同值）；端不供（CLI ∥ 桌面 ∥ 用户回合）写 null。
+  setInject(agent, "run-overlay", typeof turnOverlayText === "string" && turnOverlayText.length > 0 ? turnOverlayText : null)
 }
 
 /** 步骤五：每 run 记账复位——PRESERVED on `resume` (ContinueError continuation):
@@ -195,7 +200,7 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
 export async function beginRun(agent, input, callbacks, opts = {}) {
   const {
     depth = 0, signal, overrideTurns, resume = false, autoTurn = false, upstreamTurn = false, timerTurn = false,
-    extraTools = null, injections = null, turnDomainText = null, toolDecorate = undefined,
+    extraTools = null, injections = null, turnDomainText = null, turnOverlayText = null, toolDecorate = undefined,
   } = opts
   // ── 编排体：五步依次，先后在这里一眼读得出 ─────────────────────────────
   await settlePendingDistill(agent)
@@ -214,7 +219,7 @@ export async function beginRun(agent, input, callbacks, opts = {}) {
   // 跨轮机读投影的段起点：本轮 = 外层最后一个轮元素（`registerCompletedTurn` 现读结构）——轮的位置由结构给出，
   // 不另存一个下标载体。
   resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn })
-  await pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText })
+  await pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText, turnOverlayText, resume })
   // eng-coder authorization (_engDesignReviewed) is eng-coder-only: set by subagent-spawn.mjs
   // (spawn gate) / design-token.mjs (design review pass) BEFORE the child runAgent — the
   // depth-0 parent never reads or writes it (the parent gate reads anyLiveDesignSlot; the
