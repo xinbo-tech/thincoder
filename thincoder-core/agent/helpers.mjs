@@ -8,7 +8,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 // 只读变体的描述取值面（§6.29 ①「描述」行：档名 → `DESC` → `loadToolDoc`，档定义期读一次）
 import { DESC } from "../tools/shared.mjs"
-import { setInject } from "../context.mjs"
+import { setInject } from "../context-push.mjs"
 export { offloadToolResult, cleanupOldToolResults, TMP_RETENTION_MS } from "./offload.mjs"
 
 /** Single source for the AUTO-mode reminder (was duplicated in agent.mjs +
@@ -457,7 +457,7 @@ export async function loadProjectInstructions(cwd) {
   )
 }
 
-// 回合域文本与工程模式提醒一族（`ENG_ON_REMINDER` / `ENG_OFF_REMINDER` / 两档 digest 基座 /
+// 回合域文本与工程模式提醒一族（`ENG_ON_REMINDER` / `ENG_OFF_REMINDER` / 三族域文本基座（一族一版）/
 // `UPSTREAM_TURN_DOMAIN` / `TIMER_TURN_DOMAIN` / `DIGEST_ACCOUNT_DOMAIN` / `injectEngineeringReminder`）
 // 住 `agent/turn-domain-text.mjs`——2026-11-19 拆档（本档越 CODE-TIER §2 的设计时线），本档再出口
 // 保导入面零改：agent.mjs / run-start.mjs / run-stages.mjs / digest-account.mjs / 端侧转口表 / server。
@@ -465,7 +465,6 @@ export {
   ENG_ON_REMINDER,
   ENG_OFF_REMINDER,
   AUTO_TURN_DIGEST_DOMAIN,
-  AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE,
   UPSTREAM_TURN_DOMAIN,
   TIMER_TURN_DOMAIN,
   DIGEST_ACCOUNT_DOMAIN,

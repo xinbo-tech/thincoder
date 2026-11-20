@@ -20,13 +20,12 @@
  * （宿主 `err.stack` —— 缺 ⇒ 键缺席；错误横幅 `details` 载波）；落点说明 = 结算三径实现体住本档
  * （自 `agent-host.mjs` 提取后为 `ev:error` 唯一出站点）。
  * **R3（#505 · 撞帽续跑 —— KD-T8）**：续跑循环接纳**撞帽三径**（核 `ContinueError`；
- * 抛出点 `runAgent`）：`autoTurn`（消化 ∕ 上行 ∕ timer 轮——无人值守档）⇒ **cap 即收口**（核 D-TC15 同支，
- * 零自续）；**#541**：边界轮（`autoTurn ∧ ¬timerTurn`）撞帽另出 `ev:digest { status:"cap", mode, turns }` 帧
- * （留档批 · #719：记录同点双动作 ⇒ 人读线 cap 行；渲染面 cap 行 —— 对位 VSC `runTurnLoop` ⇒
- *  `postDigestCap(panel, "stop", e.turn)`；timer 轮不冒充消化边界 —— 沿 `suspension-window-turn.mjs` `boundary` 同判）；
- * 用户回合 ⇒ **「继续？」薄形询问**（`askContinue` 注入面 —— 载体 = 既有待决门，不造第二交互面）⇒
- * 同意 = 重建 controller + `resume: true` 重入同回合（历史已在 ⇒ 不重推用户消息）∕ 拒绝（∥ 缺注入 ∥ 会话已中止
- * 墓碑命中）⇒ `stopped` 结算（同中止三径序：落盘 → 读数 → 终局事件）。
+ * 抛出点 `runAgent`），归宿只看**批准档**（TURN-CAP-CONTINUE.md §2 · D-TC20；判定单源 = 核 `continueDecision`）：
+ * `agent.autoApprove` 真（AUTO 档）⇒ 直接续跑，续跑前出 `ev:digest { status:"cap", mode:"auto", turns }`
+ * 帧 + 同值留档记录（推进可见，续期不再询问）；假（手动档）⇒ **「继续？」薄形询问**
+ * （`askContinue` 注入面 —— 载体 = 既有待决门，不造第二交互面）⇒ 同意 = 重建 controller + `resume: true`
+ * 重入同回合（历史已在 ⇒ 不重推用户消息）∕ 拒绝（∥ 缺注入 ∥ 会话已中止墓碑命中）⇒ `mode:"stop"` 的
+ * cap 记录 + `stopped` 结算（同中止三径序：落盘 → 读数 → 终局事件）。轮型不进判据；帧与记录同受墓碑查位。
  * **#543（裁定 A · 用户输入零丢失）**：撞帽询问**待答期携消息**中断（`interrupt` ⇒ `abort({ interrupt, message })`
  * + `denyGates` ⇒ 询问按取消结算）⇒ 拒结算处读本代 `signal.reason`，携消息 ⇒ 经注入缝 `onCapCancelled(key, message)`
  * 交宿主**核结算通知**（#656 · KD-52 ④：入队单点已前移至 `interrupt` 入口 —— 本缝零二次入队；缺省 ⇒ 零动作；
@@ -36,6 +35,7 @@
  * 之前）：`end` 随槽落盘 ⇒ 收束后即时重载末轮痕可重建；挂起驱动 `driveTurn` 收尾半随移出（净简化）。
  */
 import { ContinueError } from "@thincoder/core/agent.mjs"
+import { continueDecision } from "@thincoder/core/agent/continue-decision.mjs" // 撞帽归宿判定单源（三端同式）
 // 消化账务批 · 2026-10-05 · 台账 #930（§6.31.6）：残余行判据单源（核件 `unsettledCount`）
 import { unsettledCount } from "@thincoder/core/agent/digest-account.mjs"
 import { ensureSessionTitle } from "@thincoder/core/generate-title.mjs"
@@ -136,17 +136,20 @@ export function createTurnFace({ post, run, bridge, postUsage, flights, queuedPi
             flights.set(key, live) // 换代（后续 Stop ∕ 会话中止命中新代 —— 单在飞表不变量保位）
             continue
           }
-          // 撞帽三径（R3 · #505 —— 核 `ContinueError(maxTurns)` 抛出点 `runAgent`）：
+          // 撞帽归宿（R3 · #505 —— 核 `ContinueError(maxTurns)` 抛出点 `runAgent`）：判定单源 = 核 `continueDecision`，
+          // 只供一个事实 = 本端批准档（TURN-CAP-CONTINUE.md §2 · D-TC20）——轮型不进判据。
           if (err instanceof ContinueError) {
-            if (opts.autoTurn === true) {
-              // #541：消化边界轮撞帽 ⇒ cap 帧出站（部分消化不静默 —— 对位 VSC `postDigestCap`）；判据 = 边界轮
-              //（`autoTurn ∧ ¬timerTurn` —— 沿 `suspension-window-turn.mjs` `boundary` 同判：timer 轮不冒充消化边界）。
+            const decision = continueDecision(err, { autoApprove: agent.autoApprove === true })
+            if (decision === "resume") {
+              // AUTO 档：续跑前落 `mode:"auto"` 的 cap 帧 + 记录（同点双动作 —— 对位 VSC `postDigestCap`）。
               // #782：墓碑查位（记录分支自带门 —— 与 `emitDigestEnd` 同源判据）——已撤销 ∥ 已删会话 ⇒ 帧 ∥ 记录同抑制。
-              if (opts.timerTurn !== true && !revokedTurn(key, agent)) { // 留档批 · #719：记录与发帧同点双动作（人读线 cap 行 —— 机器线零触）
-                post("ev:digest", { key, status: "cap", mode: "stop", turns: err.turn })
-                appendRecord(agent, { kind: "digest", status: "cap", mode: "stop", turns: err.turn })
+              if (!revokedTurn(key, agent)) {
+                post("ev:digest", { key, status: "cap", mode: "auto", turns: err.turn })
+                appendRecord(agent, { kind: "digest", status: "cap", mode: "auto", turns: err.turn })
               }
-              return "stopped" // 无人值守档（消化 ∕ 上行 ∕ timer 轮）⇒ cap 即收口（核 D-TC15 同支，零自续）
+              live = bindSession(new AbortController()) // 续跑换代（同 Ctrl+I 换代式：终局同释新代）
+              flights.set(key, live)
+              continue
             }
             // 两个数（TURN-CAP-CONTINUE.md §6.1）：`err.turn` = 本段轮数、`agent._turnSeq` = 链内累计
             // （直读计数器本身，不加 `?? 0` 兜底）；累计值只在本函数域可取 ⇒ 于此传参。
@@ -159,6 +162,11 @@ export function createTurnFace({ post, run, bridge, postUsage, flights, queuedPi
               const capReason = live.signal.reason
               const capMessage = capReason?.interrupt === true && typeof capReason.message === "string" ? capReason.message : ""
               if (capMessage !== "" && typeof onCapCancelled === "function") onCapCancelled(key, capMessage)
+              // 手动档的部分收口落 `mode:"stop"` 的 cap 帧 + 记录（部分成果留在历史；墓碑查位同上）。
+              if (!revokedTurn(key, agent)) {
+                post("ev:digest", { key, status: "cap", mode: "stop", turns: err.turn })
+                appendRecord(agent, { kind: "digest", status: "cap", mode: "stop", turns: err.turn })
+              }
               return "stopped"
             }
             live = bindSession(new AbortController()) // 同意 ⇒ 重建 controller（同 Ctrl+I 换代式：终局同释新代）
@@ -173,7 +181,7 @@ export function createTurnFace({ post, run, bridge, postUsage, flights, queuedPi
      *  `ms` 单算式 ⇒ 记录 ∥ 发帧同值；非边界轮零动作（`boundary` 假 —— timer 轮 ∥ 非 autoTurn 两径；**上行轮属边界**）。
      *  **查**回合墓碑（`revokedTurn`）：记录分支不经 `settleTurn` 门（`end` 先于结算落盘）⇒ 自带门 —— 已撤销 ∥
      *  已删会话 ⇒ 零帧 ∥ 零记录（`endEmitted` 不置 —— U-7 不破）。
-     *  **消化账务批（2026-10-05 · 台账 #930 · §6.31.6）**：非上行轮且 > 0 才携 `unsettled`（残余行载荷——
+     *  **消化账务批（2026-10-05 · 台账 #930 · §6.31.6）**：> 0 才携 `unsettled`（残余行载荷——
      *  帧 ∥ 记录同源同点；判据单源 = 核 `unsettledCount`）。 */
     let endEmitted = false
     const emitDigestEnd = (ok) => {
@@ -181,7 +189,7 @@ export function createTurnFace({ post, run, bridge, postUsage, flights, queuedPi
       if (revokedTurn(key, agent)) return // 墓碑查位（记录分支自带门 —— 已撤销 ∥ 已删会话零帧零记录）
       endEmitted = true
       const ms = Date.now() - started
-      const unsettled = opts.upstreamTurn === true ? 0 : unsettledCount(agent)
+      const unsettled = unsettledCount(agent) // 账目读数是账的状态（AGENT-LOOP-ASYNC-POOL.md §8.8——边界帧恒携）
       const extra = unsettled > 0 ? { unsettled } : {}
       post("ev:digest", { key, status: "end", ok, ms, ...extra }) // 边界帧（同点双动作 —— 发帧 ∥ 记录）
       appendRecord(agent, { kind: "digest", status: "end", ok, ms, ...extra }) // 留档记录（#719 —— 人读线半，机器线零触；复列承接）

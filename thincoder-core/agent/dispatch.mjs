@@ -258,7 +258,7 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
   // ---- B7 3a JIT 缝（相位一末 ∕ 相位二前——原 VSC「派发前」语义；`depth === 0` 门）--------
   // 作用域规则注入：打点 = `prepared` 非拒项 `{tool, args}`（即将执行集）；注入源 = 本 run 尾块
   // 读点缓存 `agent._rules.scoped`（核 `prepareRun` 同点写入），去重域 = 会话。子代不注入。
-  // 暂停注入（设计档 §1.1）：注入本体不再执行；`history` 形参已退场（线上不再有可写处）。
+  // 暂停注入（设计档 §7.1「暂停注入」）：注入本体不再执行；`history` 形参已退场（线上不再有可写处）。
   if (depth === 0) {
     injectScopedRules(agent, prepared.filter((p) => p.tool && p.args).map(({ tool, args }) => ({ tool, args })))
   }

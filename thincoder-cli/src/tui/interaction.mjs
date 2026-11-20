@@ -65,8 +65,8 @@ export function createInteraction(ctx) {
 
   function askPermission(name, args) {
     // auto mode: fully authorized, no more prompts
-    // TURN-CAP-CONTINUE.md §1 #7 / D-TC15（2026-09-26）：`continue` 不在 AUTO 授权面——续期恒须人答；
-    // 无人值守档（depth-0 digest / AUTO）撞帽即收口（静默自续 = F8 禁止）。
+    // TURN-CAP-CONTINUE.md §6 D-TC20：`continue` 不在 AUTO 自动放行面——已弹出的续期卡不得自动答
+    // （询问面的规矩：续期由人答；AUTO 档撞帽改由批准档直接续跑，不再问出这张卡）。
     if (agent.autoApprove && name !== "continue") {
       const argSummary = summarize(args)
       pushLine(`  [auto] ${name}${argSummary ? ` ${argSummary}` : ""}`, C.warn)

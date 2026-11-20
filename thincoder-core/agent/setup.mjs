@@ -1,22 +1,17 @@
 /**
  * agent/setup.mjs — runAgent pre-flight setup: context injection, system prompt construction, tool injection
  */
-/** Local time, second precision, for the per-run transient reminder. */
-function timeNowLocal() {
-  return new Date().toLocaleString("sv-SE")
-}
-
 import { search as memorySearch, docSearch } from "../memory.mjs"
 // 写面单点（CONTEXT-COMPACTION §1.1）：对话 → `pushReal`；A 段当前状态 → `setInject`；B 段一次性事件 → `pushInject`。
-import { pushReal, setInject, pushInject } from "../context.mjs"
+import { pushReal, pushInject } from "../context.mjs"
 import { toOpenAISchema } from "../tools/index.mjs"
 import { assemblePrompt } from "../prompt-overlays.mjs"
 import {
   escapeXml, repairHistory,
-  loadProjectInstructions, OUTLINE_INJECT_PREFIX,
+  loadProjectInstructions,
   DEFAULT_MAX_TURNS, ensureAutoReminder,
 } from "./helpers.mjs"
-import { pushEnvStateReminder, pushPeerReminder, pushInjections } from "./setup-reminders.mjs"
+import { pushSessionHeadBlock, pushPeerReminder, pushInjections, pushTimeReminder, sessionOutlineOf } from "./setup-reminders.mjs"
 import { assembleFamilyTools } from "./family-tools.mjs"
 import { normalizeOrigin } from "../memory/origin.mjs"
 import { searchOrigins } from "../memory/code-search.mjs"
@@ -131,6 +126,9 @@ export async function prepareRun(agent, input, callbacks, {
   const mode = resolveWorkMode(agent.config?.agent)
   if (agent.config) setConfigWorkMode(agent.config, mode)
   const tiny = mode === "tiny"
+  // 会话头块里的依赖大纲正文（最贵的一项）：只在 depth 0 构建，新建与续跑各构一次（见下方 depth-0 块）。
+  // 声明在这里是因为它在 `if (!resume)` 之外被消费：下面的会话头块写入不判 depth。
+  let outline = ""
   // §6.17 每 run 现算：数值在场 = 显式原样；不在场 = auto 现算（按在用 provider——切模型后下一 run 跟手）。
   // 派生值不落 agent.compactThreshold（显式键永不被改写）。auto 档走**有效窗口**（§2.1）：tiny 把压缩线一起压下去。
   const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider, mode).value
@@ -168,7 +166,7 @@ export async function prepareRun(agent, input, callbacks, {
   agent.history = agent.history.map((turn) => ({ ...turn, messages: repairHistory(turn.messages) }))
 
   if (!resume) {
-    // ── 本批仍暂停的注入（设计档 §1.1「暂停注入」表）───────────────────────────────
+    // ── 本批仍暂停的注入（设计档 §7.1「暂停注入」）───────────────────────────────
     // git 上下文 ∥ 目录树快照（`<untrusted_cwd_listing>`）两块停掉，代码保留可恢复；
     // 项目指令 ∥ 提纲 ∥ 预取文档 ∥ 预取记忆四支已于本批第四轮恢复（它们的验收面仍断注入存在）。
     if (depth === 0) {
@@ -177,36 +175,17 @@ export async function prepareRun(agent, input, callbacks, {
       // if (gitCtx) { … }
     }
     if (depth === 0) {
-      const platform = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[process.platform] ?? process.platform
       agent._sessionStart ??= new Date().toISOString()
-      // OS ∥ cwd ∥ Session start 行：每进程一次（`_osReminderInjected` 保留），写 A 段 `os` 格。
-      // 目录树快照（`<untrusted_cwd_listing>`）暂停注入——`listWorkDir` 也不再调用（零 I/O）。
-      if (!agent._osReminderInjected) {
-        agent._osReminderInjected = true
-        setInject(agent, "os", `[System reminder: OS: ${platform}. Working directory: ${agent.cwd}. Session start: ${agent._sessionStart}.]`)
-      }
+      // OS ∥ 工作目录两段已并入会话头块（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：本段不再写 A 段 `os` 格，
+      // 也不再带会话起点时间那一行（它在提示词侧零消费者）。目录树快照（`<untrusted_cwd_listing>`）仍暂停注入。
       // SESSION.md §6.11（2026-09-08——N6 评审 🔴 修复：注入句解耦——双信号独立消费）：
       // process restarted 句 = 进程级信号 _processRestartPending——仅 TUI 启动 resume 路径
       // （bin/thincoder.mjs resumeSlot→applySession）设一次；/session 切换与 ACP 加载不设。
-      // 发句即清——进程内只发一次。resumed:yes 走 _envResumed（applySession 载入历史非空
-      // 时武装——每次恢复一次——pushEnvStateReminder 读即清）——互不绑门：切槽恢复只发
-      // resumed:yes、不误报进程重启（F3 伪触发消除——不再用 _sessionStart != null 推断）。
+      // 发句即清——进程内只发一次。会话恢复/重启两信号互不绑门（F3 伪触发消除）。
       // 进程重启是一次性事件 ⇒ B 段待发队。
       if (agent._processRestartPending) {
         agent._processRestartPending = false
         pushInject(agent, { role: "user", content: `[System reminder: process restarted at ${new Date().toISOString()}.]` })
-      }
-      // 提纲注入：一次一份（B 段待发队），tiny 档不注。原判据扫 `agent.history` 找旧提纲——机读线上不再有注入，
-      // 那道扫描随之退场；待发队每回合只投递一条，同一请求里仍然只有一份。
-      if (!tiny && agent.memory) {
-        try {
-          const { buildSummary } = await import("../tools/repomap.mjs")
-          // §6.14 B4：origin 限定 + 文件数上界（越界 ⇒ 提示行 + 跳过大纲构建——见 repomap.mjs）。
-          const summary = await buildSummary(agent.memory.db, agent.cwd, { origin: normalizeOrigin(agent.memory.codeOrigin) })
-          if (summary && !summary.startsWith("(no indexed")) {
-            pushInject(agent, { role: "user", content: `${OUTLINE_INJECT_PREFIX}\n${summary}]` })
-          }
-        } catch { /* index not ready ⇒ suppress error */ }
       }
     }
     // 预取文档 ∥ 预取记忆两块：depth-0 门与 `injectDocs` / `injectMemories` 两个开关不动；两块的注入都是
@@ -233,23 +212,31 @@ export async function prepareRun(agent, input, callbacks, {
     }
     pushReal(agent, { role: "user", content: input })
   }
-  // SESSION.md §6.11: unified per-turn env-state transient reminder (env/mode/
-  // model/resumed — R5/R8/R9/R11 one-shot coverage; changes surface next turn).
-  // R10 L1 (MULTI-INSTANCE-COLLAB §2a.4 D-L1a): peer-instance reminder right after
-  // env-state, BEFORE the time reminder — the time reminder stays LAST (prefix-cache
-  // contract). Both depth-0 only (describe the MAIN agent / its workspace peers).
+  // SESSION.md §6.11: per-turn transient reminders — ONE block per turn, pasted onto the turn's user message
+  // (A 段其余 8 格并成一块，见 `context-push.mjs` 的 `assembleRequestMessages`)。
+  // R10 L1 (MULTI-INSTANCE-COLLAB §2a.4 D-L1a): peer-instance reminder right after the depth-0 gate.
+  // A 段的块内次序由 `INJECT_SLOTS` 决定（`peer` 在 `time` 之前），本处只决定“谁先取”：`peer` 先、`time` 后。
   if (depth === 0) {
-    pushEnvStateReminder(agent)
     await pushPeerReminder(agent)
+    // 依赖大纲：会话头块里最贵的一项。构建坐在这里而不是 `if (!resume)` 里——续跑那一趟装回的线上没有块，
+    // 正需要重算一次；新建与续跑各构一次，`tiny` 档由 `sessionOutlineOf` 自己跳过。
+    outline = await sessionOutlineOf(agent)
   }
   // A1（§2.5——端壳编辑器上下文注入，序位 = env/peer 之后、time 之前）：端采集内容写 A 段 `editor` 格
   // （N 条并成一条，条间换行）；缺省 null ⇒ 零行为。
   pushInjections(agent, injections)
 
-  // Time grounding for EVERY agent depth AND every resume, written last into A 段 `time` 格:
-  // the slot is overwritten each run (an interrupt-continuation must know NOW, not the pre-interrupt
-  // time; 2026-08-16); putting it in the tail keeps the second-precision content out of any prefix.
-  setInject(agent, "time", `[System reminder: current time is ${timeNowLocal()} (local; timezone ${Intl.DateTimeFormat().resolvedOptions().timeZone || "local"})].`)
+  // Time grounding for EVERY agent depth AND every resume, written last into A 段 `time` 格：
+  // run 起点写一次（首个请求即有值——只调 `prepareRun` 的路径也不失去时间行），回合头再由
+  // `run-stages.mjs` 的 `injectTurnReminders` 每回合覆盖——写入方单点 = `setup-reminders.mjs` 的
+  // `pushTimeReminder`（节拍见 `CONTEXT-COMPACTION.md` §1.1「每回合一次」）。格位在请求尾部，
+  // 秒级内容不进任何前缀（同下文 system prompt 保持逐字节稳定的理由）。
+  pushTimeReminder(agent)
+
+  // 会话头块（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：run 起点重算重存一次，新建与续跑同走这一行。
+  // **这一行不判 depth**——`if (depth === 0)` 块都在它之前结束，子代理 run 也走到这里，各 agent 各得
+  // 自己的一份块（depth>0 的 `outline` 是空串，块因此没有大纲那两段）。
+  pushSessionHeadBlock(agent, { outline })
 
   // task/plan tools are injected with the main loop; subagent/skill/goal/verify only at top level
   // eng-coder subagents get advisor for mandatory design review before coding

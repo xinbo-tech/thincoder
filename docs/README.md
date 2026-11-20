@@ -36,6 +36,7 @@
 | 文档体系需求与落点 | `core/requirements/DOC-SYSTEM.md` · `core/design/DOC-SYSTEM.md` |
 | 文档体系诊断 | `DOC-SYSTEM-ASSESSMENT.md`（带日期的诊断报告，不作当前规范） |
 | 文档写作与失效处置 | `core/design/DOC-DISCIPLINE.md` |
+| 证据纪律 | `core/design/EVIDENCE-DISCIPLINE.md` |
 | 文档机械检查 | `core/requirements/DOC-CHECK.md` · `core/design/DOC-CHECK.md` |
 | 文档引用图 | `core/requirements/DOC-GRAPH.md` · `core/design/DOC-GRAPH.md` |
 | 文档与代码 reconciliation | `core/design/DOC-CODE-RECONCILE.md` |
@@ -67,6 +68,7 @@
 | 文档检查 | `core/requirements/DOC-CHECK.md` | `core/design/DOC-CHECK.md` |
 | 文档图 | `core/requirements/DOC-GRAPH.md` | `core/design/DOC-GRAPH.md` |
 | 文档纪律 | — | `core/design/DOC-DISCIPLINE.md` |
+| 证据纪律 | — | `core/design/EVIDENCE-DISCIPLINE.md` |
 | 文档与代码对账 | — | `core/design/DOC-CODE-RECONCILE.md` |
 | 测试体系 | `core/requirements/TESTING.md` | `core/design/TESTING.md` |
 | 工程模式 | `core/requirements/ENGINEERING-MODE-V2.md` | `core/design/ENGINEERING-MODE-V2.md` |

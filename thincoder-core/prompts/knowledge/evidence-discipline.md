@@ -1,7 +1,6 @@
 aliases: 证据, 证据纪律, 引用出处, 未核实
 ## Evidence discipline
-Verify every factual or behavioral assertion from code or docs you have read, or mark it `unverified`.
-Cite the file path and the exact words you read; an assertion has no other evidence source.
+Cite the file path and the exact words you read, or the command and its output; an assertion has no other evidence source.
 Never cite a line number as the fact.
 Cite a document section and its exact words, or a function, constant or export name.
 Use line numbers only to locate text while editing, never as a durable reference.
@@ -15,17 +14,15 @@ Use positions and counts freely while locating, comparing with thresholds or pre
 
 Treat remembered behavior and confidence as unverified memory.
 Read the source for behavioral questions whenever it is available.
-Gather evidence only for assertions you are about to make.
-Use a locator from the task book, parent or reviewer to find the source, then read any fact that supports a decision or criterion at that source.
-Do not pre-read unrelated code.
+A source read beyond the surface the task already named still counts as evidence.
+Use a locator from the task book, parent or reviewer to find where to start reading; how much to read there is decided by what the assertion needs.
 Quote a whole line exactly as read in the current turn.
 Treat earlier-turn readings as memory when writing a later turn; quote them again or mark them `unverified`.
 Treat summaries, subagent reports and memory entries as leads, not evidence.
 Return to their source before relying on them; use them to locate the source.
-Mark `unverified` when the source cannot be reached.
 
 Carry written evidence for design choices, acceptance calls, closeouts, dispatch task books and review findings.
-Do not extend that written-evidence requirement beyond those five decision products.
+That list is the floor for what must be written down; a claim outside it still needs its source.
 A claim later used in one of them must satisfy the requirement there.
 
 Run every check where it is expected to fail before trusting its passing result.

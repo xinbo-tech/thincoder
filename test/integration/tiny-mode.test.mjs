@@ -102,7 +102,7 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(normal.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "完整档该节首句写明锚的形态与读取动作（行内标记是正文，原样留着）")
   assert.ok(normalText.includes("Relevant documentation"), "normal really injects relevant docs")
   assert.ok(normalText.includes("Relevant memories"), "normal really injects relevant memories")
-  assert.ok(normalText.includes("project dependency outline"), "normal really injects the project outline")
+  assert.ok(normalText.includes("project dependency outline"), "normal really injects the project outline (会话头块里的那一段)")
 
   const ctx = { agent, pushLine() {}, pushLabel() {} }
   await handleTinyCommand(ctx)
@@ -130,16 +130,19 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   // （先断这一半——没有它，下面那条零量断言在注入整体坏掉时也成立），tiny 档不再产生新的注入。
   // 量的是**以注入头开头的文本块数**（请求面把相邻 user 消息并成一条多段文本消息，段才是注入单位）；
   // 不用全文包含：助手回复会回显上一句注入正文，正文当探针两边都命中。
-  const injectBlocks = (messages, prefix) => (messages ?? [])
+  const textPieces = (messages) => (messages ?? [])
     .flatMap((m) => (typeof m?.content === "string" ? [m.content]
       : Array.isArray(m?.content) ? m.content.map((p) => p?.text ?? "") : []))
-    .filter((t) => t.startsWith(prefix)).length
+  const injectBlocks = (messages, prefix) => textPieces(messages).filter((t) => t.startsWith(prefix)).length
+  // 依赖大纲换载体（本批）：它现在住会话头块里，是块内的一段、不再自成一个以注入头开头的文本块——
+  // 数的是「哪几段文本里带这一节」，normal 仍 1、tiny 仍 0（tiny 的会话头块没有大纲那两段）。
+  const outlineSections = (messages) => textPieces(messages).filter((t) => t.includes("· project dependency outline:")).length
   assert.equal(injectBlocks(normal.messages, "[Relevant documentation"), 1, "normal 档真的注入了相关文档（这一半缺了，下面那条零量断言就是空转）")
   assert.equal(injectBlocks(normal.messages, "[Relevant memories"), 1, "normal 档真的注入了相关记忆")
-  assert.equal(injectBlocks(normal.messages, "[System reminder: project dependency outline:"), 1, "normal 档真的注入了提纲")
+  assert.equal(outlineSections(normal.messages), 1, "normal 档的依赖大纲只出现在会话头块那一处（不另成消息）")
   assert.equal(injectBlocks(tiny.messages, "[Relevant documentation"), 0, "切到 tiny 不再产生新的文档注入（前一轮那一条已随回合结束清空）")
   assert.equal(injectBlocks(tiny.messages, "[Relevant memories"), 0, "切到 tiny 不再产生新的记忆注入")
-  assert.equal(injectBlocks(tiny.messages, "[System reminder: project dependency outline:"), 0, "切到 tiny 不再注提纲")
+  assert.equal(outlineSections(tiny.messages), 0, "切到 tiny 的会话头块没有大纲那两段")
 
   const restored = await agentOf(root, endpoint.port, { mode: "normal", memory })
   applySession(restored, loadSlotFile(root, 1))

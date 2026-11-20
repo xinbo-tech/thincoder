@@ -261,7 +261,7 @@ npm run publish:all
 ### 5.6 阶段 3b · 发桌面（`thincoder-desktop` · Windows 面；Linux 面暂缓）
 
 > **定位**：桌面是发布轮必含端，发布动作 = 用户门。构建、签名、更新、官网与验证契约 = `docs/desktop/design/PACKAGING.md`「构建」∥「签名与更新」∥「官网与版本」∥「验证」；打包物化一律源自源树。
-> **构建机要求**（签名侧）：GlobalSign EV token（eToken 5300）在位 + SafeNet SAC 驱动在 + 签名时 PIN 弹窗（构建者在场）。
+> **构建机要求**（签名侧）：GlobalSign EV token（eToken 5300）在位 + SafeNet SAC 驱动在 + 签名时需在构建机上输入 PIN。
 > **Linux 面 = 暂缓**：只有用户要求发布 Linux 面时才恢复；Linux 的构建与验收按 `docs/desktop/design/PACKAGING.md`「验证」执行。
 
 **步骤 1 · 定号 + CHANGELOG + bump**（同 §5.2 各步；桌面号段 = §4.2 步骤 5）：`thincoder-desktop/package.json` 的 `version` 改到期望号，`thincoder-desktop/CHANGELOG.md` 的 Unreleased 段头改新号。

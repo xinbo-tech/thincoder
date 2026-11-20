@@ -49,7 +49,7 @@ The report must contain: what changed / why, the paths of files touched, how you
 - **The release gate**: the project's full verification chain.
 - **Where integration cases live**: together with the test code, in the project's `test/` directory.
 - **Integration suites live in the front-end entry points only** — front-end scenarios cover the core transitively (the core carries no integration suite).
-- Test volume stays flat as the project grows — permanent tests tax every related change; accumulation buys nothing (unit test files stay with their batch record, integration sets stay inside their budget); **verification spend ∝ cost of failure, not code volume**.
+- Test volume stays flat as the project grows — permanent tests tax every related change; accumulation buys nothing (unit test files stay with their batch record, integration sets stay inside their budget).
 - **How you finish**:
   After a batch of edits, follow the self-review checklist from the coding discipline.
   Then, in sessions whose tool table carries `verify`, run the project's verification per its AGENTS.md method and call verify declaring the outcome via verification.status — verify mechanically gates on your declaration, then shows the diff and the self-review prompts.

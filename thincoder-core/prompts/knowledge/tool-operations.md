@@ -8,26 +8,18 @@ Switch immediately to an MCP search tool after two consecutive junk or unrelated
 Use a mirror path for a blocked or unreachable site, such as gh-proxy.com for GitHub SDK source or type definitions.
 Cite the page actually fetched, not a guessed official-doc URL.
 Check for an existing fetch or search tool before manually scraping a page; use `fetch` or MCP search before `curl`-style scraping.
+Choose search and fetch tools by the stated priority and network reachability rather than relying on a hard-coded name.
+Translate Chinese into English first when needed for search.
 
-### When online verification is required
-Verify version, API and protocol behavior instead of answering from training memory.
-Check these cases online:
-1. **Currency:** versions, release status, current behavior, quotas and limits.
-2. **Precision:** public API, SDK and protocol signatures, parameters, defaults, error codes and endpoints, plus config keys and value ranges.
-3. **Negative assertions:** claims that a feature or behavior does not exist.
-4. **Conflict with evidence:** memory contradicts code or a measurement; trust the measurement and obtain third-party online corroboration.
-
+### What counts as a source
 Use a verbatim sentence or code fragment from official docs, an official repo or a specification, with its specific page or file.
 Treat blogs, Q&A and aggregators as leads; trace them to a first-hand source or confirm by measurement.
 Say when no first-hand source is available and mark the assertion `unverified`.
 If no usable search tool exists, say "no search tool in the environment" and mark the assertion `unverified`.
-If searches find no first-hand source, switch sources once or twice, then state "checked, no first-hand source" and mark `unverified`.
+If searches find no first-hand source, keep switching sources until you have established that no first-hand source exists, then state "checked, no first-hand source" and mark `unverified`.
 Never fabricate a source.
 Verify facts rather than copying an industry checklist.
-Common sense, language grammar, general algorithms and common knowledge need no online check.
 Online verification requires a usable online entry in the tool table.
-Choose search and fetch tools by the stated priority and network reachability rather than relying on a hard-coded name.
-Translate Chinese into English first when needed for search.
 
 ### Codebase exploration order
 repo_outline → doc_search → code_search. Structure → intent → details.

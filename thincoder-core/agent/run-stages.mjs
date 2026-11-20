@@ -24,7 +24,7 @@ import { policyBudget, resolveWorkMode } from "../config.mjs"
 import { contextUsage } from "../token-window.mjs"
 import { contextOverflowError, overheadOverflowError, budgetContradictionError } from "../provider/errors.mjs"
 import { ensureAutoReminder, injectEngineeringReminder, ContinueError, snapshotGuard } from "./helpers.mjs"
-import { pushManifestStateReminder } from "./setup-reminders.mjs"
+import { pushTimeReminder } from "./setup-reminders.mjs"
 import { cleanupConsultSessions } from "../agent-tools/consult.mjs"
 import { logEvent, errText } from "../log.mjs"
 // ASYNC-RESULT-CONTAINER.md D1：池 accessor（absorb 双池——advisor 独立池无队列）
@@ -185,8 +185,8 @@ export async function enforceContextFit(agent, ctx, { forceCompact = false } = {
   // 先跑那一支会把原因报成 `overhead_exceeds_limit`。矛盾预算压多少次都装不下，不进强压（零摘要请求）。
   if (budget.contradiction) throw budgetContradictionError(agent.provider, budget)
   let usage = contextUsage(agent, compactionOverhead)
-  // 非对话面单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于那五项 ⇒ 压缩无解，
-  // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）；报文取五项分段（§5.2）。
+  // 非对话面单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于那六项 ⇒ 压缩无解，
+  // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）；报文取六项分段（§5.2）。
   if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)
   if (!forceCompact && !(usage.total > budget.limit)) return false
   // 强压一次：失败走与阈值面同一条记账链（不把摘要错误当回合错误直抛——
@@ -276,11 +276,15 @@ export async function injectTurnReminders(agent, ctx) {
   }
 
   // Engineering-mode status injection on every new user message (design-before-code
-  // vs standard discipline) — see injectEngineeringReminder.
-  if (depth === 0) {
-    injectEngineeringReminder(agent)
-    pushManifestStateReminder(agent, { depth }) // M1 情境行（MANIFEST.md §2.6——同序组，eng 之后）
-  }
+  // vs standard discipline) — see injectEngineeringReminder。
+  // 项目相位 ∥ 报明行不在这里：它随会话头块走（`CONTEXT-COMPACTION.md` §1.1「会话头块」），是会话内恒定的项，
+  // 在 run 起点与压缩后刷新，不再每回合重写。
+  if (depth === 0) injectEngineeringReminder(agent)
+
+  // `time` 格每回合覆写（`CONTEXT-COMPACTION.md` §1.1 格位表「每回合一次」）：本格对每个
+  // 深度都写——「当前时间」对子代理同样是这一回合的事实（`prepareRun` 的 run 起点那一笔已给了首份）。
+  // 写入方单点 = `setup-reminders.mjs` 的 `pushTimeReminder`。
+  pushTimeReminder(agent)
 }
 
 /**
@@ -295,9 +299,8 @@ export async function finalizeAgentTurn(agent, ctx) {
   const { signal, autoTurn, upstreamTurn, timerTurn, suspDriven, thrownError, depth } = ctx
   // B 段清场（CONTEXT-COMPACTION §1.1「注入的三段」）：一次性事件只活一个回合——清的是**投递副本**
   // （`_pendingInject` 里那条消息），不动待处理账本 `agent._pendingAsyncResults`，也不动投递账
-  // （`_daDelivered` 维持真——内容已经给模型看过；重投欠账 `_daRedeliver` 的唯一写入方 = 见账 pass 收到
-  // 显式 `deferred` 那一支（`digest-account.mjs`），清副本不给自己发欠账——否则空回合也会重投，
-  // 与「投递恒一次」及用例 18-1 的条数相抵）。不在入队处清：整回合内每一次请求都要带它。
+  // （`_daDelivered` 维持真——内容已经给模型看过；清副本不触发任何再投递，与「投递恒一次」及
+  // 用例 18-1 ∥ 18-2 的条数相抵）。不在入队处清：整回合内每一次请求都要带它。
   agent._pendingInject = []
   // R10 L3（MULTI-INSTANCE-COLLAB §2a.5 D-L3a）：回合末登记 flush——本回合写足迹整写
   // 一次（首行执行：收尾链后续任何异常都不吞登记）；无写入 → 跳过（hot 窗口自然衰减）。
@@ -364,14 +367,14 @@ export async function finalizeAgentTurn(agent, ctx) {
     // keep _asyncSubagents/_asyncAdvisors/_consultSessions — the resumed run continues them
   } else {
     const injectedAdvisor = await collectSettledAsync(agent, { suspDriven })
-    // AGENT-LOOP-ASYNC-POOL.md §6.10 D-24b: a normally-ended USER run with no review/child activity closes
+    // AGENT-LOOP-ASYNC-POOL.md §5「后台评审」 D-24b: a normally-ended run with no review/child activity closes
     // the OPEN code instances — the converged/abandoned thread must not burn the
     // 5-round cap of a later task (the next code review starts a fresh round 1).
-    // Digest auto-turns are exempt (their disposition precedes the fix round).
+    // 收口判据只看「本轮有没有新注入评审报告」，不含轮型（AGENT-LOOP-ASYNC-POOL.md §8.8）。
     // A run whose turn-end collection just INJECTED a settled review report
     // (headless, suspDriven=false) must NOT close: the model has not digested
     // the findings yet — the fix round that follows still continues the thread.
-    if (!autoTurn && !injectedAdvisor) {
+    if (!injectedAdvisor) {
       const { closeOpenCodeAdvisorRuns } = await import("../agent-tools/advisor-async.mjs")
       closeOpenCodeAdvisorRuns(agent)
     }

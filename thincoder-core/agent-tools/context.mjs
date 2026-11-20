@@ -28,9 +28,9 @@ export function compactNoopNote() {
 }
 
 /** 压缩 no-op 注记——非对话面单独越线（`CONTEXT-COMPACTION.md` §5）：与守卫抛出的 typed error **同一个原因**，
- *  回执里带 `reason`、五项分段（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_pendingInject`，并点名最大那一段）、
+ *  回执里带 `reason`、六项分段（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_sessionHead` ∥ `_pendingInject`，并点名最大那一段）、
  *  `fixedFloor`、limit 与 window，并说清压缩解不了——不把方向指到会话内容上。
- *  `usage` = `contextUsage(...)` 的返回面（五项与 `fixedFloor` 都从它取，本函数不自己累加）。
+ *  `usage` = `contextUsage(...)` 的返回面（六项与 `fixedFloor` 都从它取，本函数不自己累加）。
  */
 export function compactOverheadNote(usage, limit, window) {
   const segments = overheadSegments(usage)

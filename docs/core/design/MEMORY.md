@@ -40,7 +40,15 @@ listProjectFiles 优先 git ls-files，非 git 使用有界 walk。扩展名、�
 
 isExcludedRelPath 统一 index.excludePaths、批档排除和路径基面换算。所有同步起点和读面准入使用同一谓词。
 
-范围外/排除存量行不随声明变化自动删除；读取不可见，维护另行处理。
+读取面即时不可见：范围外或排除的存量行不靠库里删干净。检索面按既有判据挡掉它们——`isExcludedRelPath`（`index.excludePaths` ∪ 批档排除）∪ 声明范围门，判据单源在 `thincoder-core/memory/read-gate.mjs` 的 `rowHidden`，消费方 = `memory/code-search.mjs` ∥ `memory/docs.mjs`。
+
+大纲编撰面另叠一道构建产物族：`thincoder-core/tools/repomap.mjs` 的 `_buildDepGraph` 先按行 `path` 过 `thincoder-core/skip-dirs.mjs` 的 `BUILD_ARTIFACT_*` 三份名单，再建图。
+
+三份名单 = 段 `EBWebView` ∥ `WidevineCdm`、相邻段对 `bin` → `Debug`、段前缀 `dist-`（只判目录段，文件名以 `dist-` 开头的是产品代码）。`bin` 单独不列——`thincoder-cli/bin/` 是产品代码。这一族只在大纲面生效：不改索引准入，也不进检索与计数判据。
+
+删除走维护面：声明变化不触发无备份删除。存量行留在库里，由 `maintainMemory` 的鬼行 GC 按 `ENOENT` 判死；文件仍在盘的行不因声明变更被删。`index.excludePaths` 与批档排除命中的行同样只由维护面处置。
+
+库里留着大纲看不见的行是接受的状态：代价是库字节与磁盘，不是提示词。
 
 ## 5. 同步
 

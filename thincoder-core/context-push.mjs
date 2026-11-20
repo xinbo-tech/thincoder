@@ -9,10 +9,14 @@
  * 轮的位置由结构给出（第 k 轮 = 外层第 k 个元素），消息上不带 `turn`，也不另立下标账。
  *
  * 注入一条都不落 `agent.history`，按存活期分三段（判据与格位表 = 设计档 §1「注入的三段：按存活期分」）：
- *   A 当前状态 → `agent._inject`（固定 12 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序，
+ *   A 当前状态 → `agent._inject`（固定 9 格，写即覆盖；`INJECT_SLOTS` 的次序即装配次序，
  *     唯一例外 = `compaction-summary` 一格，它装配在对话之前）
  *   B 一次性事件 → `agent._pendingInject`（回合结束时由调用方清空）
  *   C 累积内容 → `agent._retained`（按名字追加、同名替换）
+ *
+ * 会话头块另存 `agent._sessionHead` 一个字符串（不落三段、不落机读线），装配期贴到第一条真实用户消息的
+ * 副本末尾；A 段其余 8 格并成一块贴到最后一条用户消息的副本末尾。两份文本都只贴副本，线上消息逐字不动
+ * （机制 = 设计档 §1.1「会话头块」∥「注入贴在哪一条消息上」）。
  *
  * 人读线 `agent._fullHistory` 与记录存储仍由真实消息双写（`appendHumanLine` 是它们的单点）；`pushRecord`
  * 只写人读线、机读线零触——它不再构造假载体去复用 `pushReal`（占位依赖：机读线那一半一旦多写一处，
@@ -22,7 +26,7 @@
 /** A 段格位闭集（次序 = 装配次序，唯一例外 = `compaction-summary` 一格装配在对话之前）。
  *  一格一个写入方，格位才替代得了消息上的身份字段。 */
 export const INJECT_SLOTS = Object.freeze([
-  "compaction-summary", "tasks", "plan", "work-state", "env", "peer", "os", "manifest", "time", "mode", "turn-domain", "editor",
+  "compaction-summary", "tasks", "plan", "work-state", "peer", "time", "mode", "turn-domain", "editor",
 ])
 
 /**
@@ -95,6 +99,23 @@ export function setInject(agent, slot, content) {
   agent._inject[at] = typeof content === "string" && content.length > 0
     ? { role: "user", content, transient: true }
     : null
+}
+
+/**
+ * setSessionHead — 会话头块的唯一写入口：只写 `agent._sessionHead` 这一个字段。
+ * 整段替换（不追加、不与旧值拼接）⇒ 同一份六项重算两次的结果逐字相同，字段上不会长成两份叠加。
+ * 它不进人读线、不进记录存储、不进会话存储，也不进 A 段格位——`read_history` 读到的因此仍是真实对话；
+ * 装配期由 `assembleRequestMessages` 贴到第一条真实用户消息的副本上（设计档 §1.1「会话头块」）。
+ * `content` 必填、无默认：空串 = 这一趟没有头块，装配时原样返回、不贴。
+ */
+export function setSessionHead(agent, content) {
+  if (typeof content !== "string") {
+    throw new Error(`setSessionHead: a string is required (no default) — got ${JSON.stringify(content)}`)
+  }
+  if (!agent || typeof agent !== "object") {
+    throw new Error("setSessionHead: an agent object is required")
+  }
+  agent._sessionHead = content
 }
 
 /**
@@ -194,13 +215,46 @@ export function positionOf(history, flatIndex) {
 }
 
 /**
- * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话 → A 其余 11 格 → B）。
+ * 会话头块的锚点判据（档内私有，判据正文 = 设计档 §1.1「会话头块」）：这一条是不是「第一条真实用户消息」。
+ * `role === "user"`，且内容不是机器行——字符串形不以 `[System reminder:` 开头；分片数组形取第一个
+ * `type === "text"` 分片判同一前缀，一个 text 分片都没有的不合格。内容为空不参与判据（自动回合的用户
+ * 消息就是空串，它仍是这一轮的真实用户位置）。
+ * `existing but unusable:` 查过 `thincoder-core/history-window.mjs` 的 `isRealUserMsg`——它只认字符串内容，
+ * 分片数组形整条落空，直接复用会把那一类用户消息漏掉。
+ */
+function isSessionHeadAnchor(m) {
+  if (m?.role !== "user") return false
+  const content = m?.content
+  if (typeof content === "string") return !content.startsWith("[System reminder:")
+  if (Array.isArray(content)) {
+    const first = content.find((p) => p?.type === "text")
+    return typeof first?.text === "string" && !first.text.startsWith("[System reminder:")
+  }
+  return false
+}
+
+/**
+ * 在一段既有 `content` 末尾接一段文本（档内私有；`text` 为空时原样返回）。内容两形各一贴法：
+ * 字符串 ⇒ 换行接一段；分片数组 ⇒ 末尾加一个 `{ type: "text", text }` 分片（不再拆合已有分片）。
+ * `none found:` 查过本档全部导出——没有一条「在一段既有 `content` 末尾接一段文本」的现成面。
+ */
+function appendBlock(content, text) {
+  if (!text) return content
+  if (Array.isArray(content)) return [...content, { type: "text", text }]
+  if (typeof content === "string") return content ? `${content}\n${text}` : text
+  return text
+}
+
+/**
+ * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话（头块贴首条用户消息）→ A 其余 8 格并成一块 → B）。
  * 次序的理由：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；
- * A 其余的格里有每回合都变的（`time` ∥ `env`），B 每回合进出。把它们放到尾部，变化的格只落在请求尾部，
- * 缓存前缀不因它们失效。
+ * A 其余的 8 格里有每回合都变的（`time`），B 每回合进出。块落在本轮用户消息上，因此变化的字节只落在当前
+ * 这一轮里，旧轮次不被改动，前缀缓存不因它们失效。
  * `compaction-summary` 是这条前缀规则的唯一例外：它代表被摘要覆盖的那段最早历史，语义位置在对话开头，
  * 排在对话之后就成了一条「比全部真实对话都新」的消息。例外只此一格，因此按格名摘这一个格，
  * 不另立「哪几格该提前」的名单——闭集次序表仍是唯一顺序源。
+ * **注入不单独成消息**：A 段其余 8 格并成一块、会话头块自成一串，两份都贴到线里某条用户消息的**副本**上
+ * （线上那条逐字不动），因此一次请求里没有一条独立的注入消息（机制 = 设计档 §1.1「注入贴在哪一条消息上」）。
  * 角色不补：A 与 C 的条目已经是 `role: "user"` 的消息；不换角色，也不新造第二条 `system`。
  * `stripLocalMessageFields`（`thincoder-core/escape.mjs`）在压平之后、格式分发之前剥本地字段——
  * 这与「载体项不新造身份字段」是同一条：剥离表本批不新增项，多一枚未登记字段就是严格 provider 的 400。
@@ -216,9 +270,21 @@ export function assembleRequestMessages(agent, { systemPrompt } = {}) {
   }
   // 压缩摘要：会话历史流的头部（`system` 与累积段之后、对话第一条消息之前）
   if (slots[summaryAt]) out.push(slots[summaryAt])
-  for (const m of flattenHistory(agent?.history)) out.push(m)
-  for (let i = 0; i < slots.length; i += 1) {
-    if (slots[i] && i !== summaryAt) out.push(slots[i])
+  // 拍平一次：下面三处都读这一份（每条对话消息因此恰出现一次——非锚点原样进、锚点进它的副本）。
+  const line = flattenHistory(agent?.history)
+  // A 其余 8 格并成一块（格序即 `INJECT_SLOTS` 的次序）。
+  const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")
+  // 两个锚点：头块贴第一条真实用户消息（判据见 `isSessionHeadAnchor`），每轮块贴最后一条用户消息。
+  const headAt = line.findIndex(isSessionHeadAnchor)
+  const turnAt = line.findLastIndex((m) => m?.role === "user")
+  for (let i = 0; i < line.length; i += 1) {
+    const m = line[i]
+    if (i !== headAt && i !== turnAt) { out.push(m); continue }
+    // 两个锚点落在同一条上（线里只有一条合格用户消息）时：副本先接头块、再接每轮块。
+    out.push({
+      ...m,
+      content: appendBlock(appendBlock(m.content, i === headAt ? agent?._sessionHead : ""), i === turnAt ? turnBlock : ""),
+    })
   }
   for (const m of Array.isArray(agent?._pendingInject) ? agent._pendingInject : []) out.push(m)
   return out

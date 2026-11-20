@@ -23,6 +23,7 @@
  * `callbacks.onTurnEnd`（件 1「面板推送腿」行——旧循环 `src/agent.mjs` 逐字迁入）。
  */
 import { continueDecision } from "@thincoder/core/agent/continue-decision.mjs" // #677 · I10 续跑判定单源（#127 ④ 双写退役）
+import { ContinueError } from "@thincoder/core/agent.mjs" // 撞帽类（cap 行只在撞帽续跑 ∥ 撞帽收口两格落）
 import { hydrateRun, setupAgentRun } from "../agent/setup.mjs"
 import { agentState } from "../agent/run-helpers.mjs"
 import { syncToolDrivenDisplayState } from "../agent/agent-state.mjs"
@@ -238,20 +239,15 @@ export async function runTurnLoop(panel, deps) {
       // 续跑判定 = 核单源（#677 · I10——continueDecision；本端零第二分支——#127 ④ 双写退役）。
       // reason = 回合 controller 的 `signal.reason`（单源——与 CLI 同式 · #677 修正轮对齐；异信号窄边归一为 CLI 形，实证命中 ⇒ 二端同改另轮）。
       const abortReason = panel._abortController?.signal?.reason
-      const decision = continueDecision(e, { autoTurn, autoApprove: panel._autoApprove, reason: abortReason })
+      const decision = continueDecision(e, { autoApprove: panel._autoApprove, reason: abortReason })
       if (decision === "resume") {
         // Ctrl+I interrupt: the abort carries reason.interrupt — rebuild the controller and RESUME the
         // same turn (the interrupt message is already in history; the model continues from there).
+        // TURN-CAP-CONTINUE.md §2 D-TC20：AUTO 档撞帽也走本格——续跑前先落 `mode:"auto"` 的 cap 行
+        // （行帧 + 留档记录同点双动作），续期不再询问。
+        if (e instanceof ContinueError) postDigestCap(panel, "auto", e.turn)
         newTurnController(panel)
         continue
-      }
-      if (decision === "cap-stop") {
-        // TURN-CAP-CONTINUE.md §1 #7 / D-TC15 (2026-09-26): the digest path no longer self-resumes —
-        // an unattended tier has no one to answer, so the cap settles the turn (a partial digest
-        // stays in history — no lost reports).
-        postDigestCap(panel, "stop", e.turn) // §14 C-10：cap 行（stop——部分消化）
-        tLog.result = "stopped"
-        break
       }
       if (decision === "ask") {
         // Turn-cap exhaustion: offer to continue from the current context, NOT error
@@ -268,6 +264,8 @@ export async function runTurnLoop(panel, deps) {
           newTurnController(panel)
           continue
         }
+        // TURN-CAP-CONTINUE.md §2 D-TC20：手动档撞帽被拒 ⇒ 部分成果 + `mode:"stop"` 的 cap 行。
+        postDigestCap(panel, "stop", e.turn)
         panel._panel?.webview.postMessage({ type: "aborted" })
         tLog.result = "stopped"
         break

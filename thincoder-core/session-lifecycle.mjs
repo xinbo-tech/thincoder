@@ -37,7 +37,7 @@ import { loadSlotFile } from "./session.mjs"
 import { newSlotData } from "./session-slot-write.mjs"
 import { mergeAdjacentAssistantEchoes, setInject } from "./context.mjs"
 // 拍平投影（读数在拍平视图上算，位置在结构上取）：机读线按轮嵌套后，外层条数是轮数。
-import { flattenHistory, normalizeMachineLine } from "./context-push.mjs"
+import { flattenHistory, normalizeMachineLine, setSessionHead } from "./context-push.mjs"
 // 机读线装回（SESSION.md §2）：槽里的 `contextHistory` 就是那条线，逐条原样装回——不从 `turns` 重拼、
 // 不从 `history` 补；本档只用归一面回填 `agent._turns`，并把压缩检查点播种回 agent。
 import { normalizeCheckpoint, normalizeSlotTurns } from "./agent/turn-projection.mjs"
@@ -146,17 +146,8 @@ export function applySession(agent, data, opts = {}) {
   // 当机读线（contextHistory: [] 是"无机读线"而非空机器线——空机器线静默丢全部上下文）。
   agent.config ??= {} // ACP test mocks may omit config; be defensive like the ??= below
   const full = Array.isArray(data.history) ? data.history : []
-  // SESSION.md §6.11（2026-09-08——F2/F3）：恢复事件按当前 data 重定——载入历史非空 = 会话
-  // 恢复 → 下个 depth-0 回合 env-state resumed:yes 一次（pushEnvStateReminder 读即清——每次恢复
-  // 一次）。/new 与空历史槽切换不武装（显式清 false）——无恢复事件恒 no（F3 伪触发消除——不再靠
-  // _sessionStart != null 推断；已武装 agent 切到空历史槽也不残留上次恢复事件——评审 round2 🟡）。
-  // _processRestartPending 不在此清——由启动路径（bin/thincoder.mjs）设、prepareRun 发句清
-  // （N6——双信号独立：切槽不报进程重启）。
-  // 跨端异名互指（结构债批 5 N7——双端同语义各自独立实现、命名不统一是刻意——SESSION.md
-  // §6.11）：VSC 端同机制载体异名 = agent._resumedPending（src/agent/setup.mjs hydrateRun——
-  // restore:true 工厂 + fullHistory 非空时武装——每槽恢复一次）+ 模块级 restartDetectionDone
-  // 一次性闸（src/agent/setup-reminders.mjs——process restarted 句的进程级信号）。
-  agent._envResumed = full.length > 0
+  // SESSION.md §6.11（2026-09-08——F2/F3）：`_processRestartPending` 不在这里清——由启动路径
+  // （bin/thincoder.mjs）设、`prepareRun` 发句清（N6——信号独立：切槽不报进程重启）。
   // 机读线两形态归一（设计档 §1.1「槽与迁移」）：已是嵌套轮 ⇒ 逐元素归一（白名单 `messages`，按原样装回、
   // 不筛不丢）；扁平旧槽 ⇒ 按消息上的 `turn` 重组轮，随后删字段（无 `turn` 的旧注入跟前面那一轮同轮）。
   const ch = normalizeContextHistory(data.contextHistory)
@@ -186,9 +177,10 @@ export function applySession(agent, data, opts = {}) {
   agent._pendingInject = normalizePendingInject(data.pendingInject ?? data.pendingReminders)
   // 注入三段里**不随槽走**的两段：B 段整段来自槽（上面一行），A 段格位与 C 段累积是「当前状态」，
   // 由本会话的写入方按格写——切槽（`/session N` ∥ ACP 换槽）时上一个会话的压缩摘要 ∥ 任务表 ∥
-  // 工作状态块 ∥ 技能块不得跟着进新会话的请求。新会话（`resetSessionState`）同一处置。
+  // 工作状态块 ∥ 技能块 ∥ 会话头块不得跟着进新会话的请求。新会话（`resetSessionState`）同一处置。
   agent._inject = []
   agent._retained = []
+  setSessionHead(agent, "")
   // 清场之后只播种**这个槽自己**的压缩摘要（不是上一个会话遗留的那份——上面已清）：重开一个压过的会话，
   // 首条请求仍带着「前面已被摘要」的框定，否则模型看到的是从中间开始的对话。
   if (agent._compactCheckpoint?.compactionSummary) {
@@ -411,10 +403,10 @@ export function resetSessionState(agent) {
   agent._slot = null
   agent._slotMtime = null
   agent._slotEffort = null // 新会话无档位（§6.21 判据句 5：全新槽规范形 = `effort: null`）
-  agent._osReminderInjected = false
-  // §6.11（2026-09-08）：一次性注入标志换名——_restartReminderInjected 推断退役（F3——
-  // _sessionStart != null 伪触发）；/new 清零新标记——恢复武装/启动句标志不跨会话复活
-  agent._envResumed = false
+  // 会话头块随新会话清空（与 `_inject` ∥ `_retained` 同组：旧会话的环境文本不带进新会话；
+  // run 起点会重建一份）——写入口仍只有 `setSessionHead` 一个（设计 §1.1「写入面」），不就地写字段。
+  setSessionHead(agent, "")
+  // §6.11（2026-09-08）：/new 或切槽清零启动句标志——它不跨会话复活
   agent._processRestartPending = false
   agent._lastEngState = false
   // /new 或切换：记录存储解绑（新槽由 cmd-new / 首保存补绑重新挂载——§6.14 绑定与对账）

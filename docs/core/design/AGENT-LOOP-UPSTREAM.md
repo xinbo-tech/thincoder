@@ -54,6 +54,14 @@ spawn/escalate 的子代理在创建时写 _upstream = `{parent, label, sync}`�
 
 note 不唤醒，留到下一 settle/ask/timer 交付轮。
 
+投递物只在那一轮：drain 注入进 B 段，回合收尾即离场。域文本因此也只对投递到的那一个请求成立——存活期规则的单一来源是 `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6「自动回合域文本」，本节只说它在 drain 上的落点。
+
+清格动作 = `clearUpstreamDomainIfEmpty(agent, delivered)`（`thincoder-core/agent/turn-domain-text.mjs`）：`delivered === 0` ⇒ 该格写 `null`，否则一格不动。三族共有的 `turn ≥ 1` 判据由同档 `clearTurnDomainIfEmpty(agent, turn)` 在同一个回合头先走（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6）。只清不写，run 起点写的组合串因此两条写入路径不重叠。
+
+同一个模块也是消化与 timer 两族的清格面：三族共用 `turn ≥ 1` 那一条判据，上行族另有第一个请求的 drain 判据——一格的生死跟着投递物走，不按族各判一次。按族复制三份就会各修各的，而它们判的是同一件事。
+
+`delivered` 在 drain 这一侧是真投到的条数（回合头 `drainChildUpstream` 的返回值）。第一个请求上的域文本由起跑期写入，drain 只在它投 0 条时把那一格清掉；从第二个请求起它恒为 0，于是三族在同一个位置上同时收口（`docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §8.6）。
+
 ### 5.2 ask 唤醒
 
 ask 入队后调用 wakeAsyncWaiters。startSuspension 的开轮条件除 pending 外还包括 upstreamWaiting。

@@ -6,8 +6,9 @@
  * still live enters the suspension session (suspension.mjs) — susp-idle input stays
  * usable (fills the single pendingInput slot + wake), busy (running incl. digest) input is
  * queued instead (routeUserTurn splits into the two carriers; cap QUEUED_MAX_ITEMS = 8,
- * 满队 ⇒ 拒发 toast + 文本保留), settles drive auto-turn digests (manual tier organize-only /
- * AUTO full semantics), pool-empty + no queued input exits naturally back to idle.
+ * 满队 ⇒ 拒发 toast + 文本保留), settles drive auto-turn digests (an ordinary turn — same loop,
+ * same tool face; the approval tier decides how approvals are presented), pool-empty + no queued
+ * input exits naturally back to idle.
  * AGENT-LOOP-ASYNC-POOL.md §6.8 偏差修复（2026-09-02 #2/#3）: 挂起入口在 finally 先于任何释放点登记（释放窗口——
  * 关闭 generateTitle 释放窗口的并发新回合）；控制器重建全部登记（_turnControllers →
  * 会话统一 abort）。
@@ -232,19 +233,6 @@ async function runPanelChatImpl(panel, opts = {}) {
   // 面——token/reasoning/tool 流/压缩生命周期/落盘/权限/问答/凭据窗 28 个 onX（迁出时 25））verbatim 迁
   // panel-callbacks.mjs buildPanelCallbacks——总用量累计与 lastAgentState 随工厂闭包。
   const callbacks = buildPanelCallbacks(panel, { cwd, p, fullHistory, history, providerName, turnSlot, distillSlot, autoTurn, askInPanel, slotStamp })
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S7 (manual tier): digest turns must not pop permission/question/secret-input UI — an
-  // unattended digest may neither hang on a panel prompt nor be interrupted by one.
-  // The VS Code dispatch executes un-gated when no handler is present (unlike the CLI's
-  // "no handler = denied"), so explicit deny stubs replace the panel prompts — the
-  // semantic outcome matches the CLI contract: denied without a panel, no hang.
-  if (autoTurn && !panel._autoApprove) {
-    callbacks.onPermissionRequired = async () => false
-    callbacks.onBatchPermissionRequest = async () => "deny"
-    callbacks.onQuestion = async () => null
-    // 凭据窗 = 用户面事件（§6.22 ⑧）：无人值守 digest 不得弹卡 / 挂起——显式取消桩（同 question 形；
-    // 系统侧→可读句（不挂起、不重弹）。
-    callbacks.onSecretInput = async () => null
-  }
 
   // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6 guard-carry bookkeeping: auto-turn end-state guard marks (mutations,
   // verify/advisor flags) accumulate on panel._guardCarry and are inherited by the

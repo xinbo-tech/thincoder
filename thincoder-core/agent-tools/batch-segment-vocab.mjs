@@ -231,6 +231,84 @@ export function readBatchStatusLine(src) {
   if (value.includes(STATUS_WORDS[1].open)) return "open"
   return "unknown"
 }
+/**
+ * §1 **授权行**读法与被读面（`docs/core/design/BATCH-RECORD.md` §4.24；语义 = `docs/core/design/ENGINEERING-MODE-V2.md`
+ * §2.3 `E8`「授权行的双态与结束标记」）：形 = `- **自动推进**：<已授权|未授权> · <余文>`，住所 = §1 **段体**
+ * （不是段头区——段头区那一族形态只有 `**状态行**：` 一条，本行刻意不进它，故不参与 `readBatchStatusLine`
+ * 的「恰一条才可读」判据）。
+ *
+ * 三条读法纪律（一个判据，所有消费面共用）：
+ *  - **只认行首**（`^- `）：缩进行与引用行（`> ` 起头）不算——评审与批档正文里复述这一行是常态，复述不构成结论。
+ *  - **取末条**：段体内最后一条该形的行是结论，此前那些是历史。
+ *  - **取首词**：冒号后第一个词；不是 `已授权` ∥ `未授权` ⇒ 读不到（存量自由文本行 `范围 = …` 即此态）。
+ */
+const GO_AHEAD_LINE_RE = /^-\s*\*\*自动推进\*\*[：:]\s*(.*)$/
+/** 该批收口的结束原因字面（`status` ∥ `close` 两条收口通路同源落同一个词，结束语据此分岔）。 */
+export const GO_AHEAD_REASON_CLOSE = "该批收口"
+/** 收口时的结束语（用户 2026-11-20 14:57 原话，逐字）——只随「落了 `未授权` 行」的那一笔出现一次。 */
+export const GO_AHEAD_END_COMPLETE = "授权任务已全部完成，自动推进授权结束"
+
+/** 授权行解析（**内部单源**：下面四个导出面都读它一次，切词不各写一份）。
+ *  `detail` = 余文首段（` · ` 分隔的第一段）；`reason` = 首段形如 `结束原因 = <原因>` 时的原因本体，否则 null。
+ *  @returns {{state: "granted"|"none"|"unknown", detail: string, reason: string|null}} */
+function goAheadRecordOf(src) {
+  let last = null
+  for (const line of sectionBodyLines(src, 1) ?? []) {
+    const m = GO_AHEAD_LINE_RE.exec(line)
+    if (m) last = m[1].trim()
+  }
+  if (last === null) return { state: "unknown", detail: "", reason: null }
+  const word = /^(已授权|未授权)/.exec(last)?.[1] ?? null
+  if (!word) return { state: "unknown", detail: last, reason: null }
+  const rest = last.slice(word.length).replace(/^\s*·\s*/, "").trim()
+  const detail = rest.split(/\s+·\s+/)[0].trim()
+  const reason = /^结束原因\s*[=：:]\s*(.+)$/.exec(detail)?.[1]?.trim() ?? null
+  return { state: word === "已授权" ? "granted" : "none", detail, reason }
+}
+
+/**
+ * 授权行**三值**（`granted` ∥ `none` ∥ `unknown`）：`unknown` **不做二值化**——零条 ∥ 首词不是双态词同判。
+ * 「读不到」既不推出给过，也不推出没给过：授权只能从用户的话来，这一步有没有被一条授权覆盖是读者的语义判断，
+ * 工具替它判就成了第二个授权写者。
+ * @param {string} src — 批档全文
+ * @returns {"granted"|"none"|"unknown"} 该批授权态
+ */
+export function readGoAheadState(src) {
+  return goAheadRecordOf(src).state
+}
+
+/**
+ * 回执行（**只报不判**——`BATCH-RECORD.md` §4.24 回执面）：三形之一
+ * `授权行：已授权（<余文首段>）` ∥ `授权行：未授权（<余文首段>）` ∥ `授权行：unknown`。
+ * 括注取**余文首段原样**：建批默认行 ⇒ `本批尚无批级授权`；失效行 ⇒ `结束原因 = <原因>`（标签不剥——
+ * 读者一眼看出那是原因而不是范围）。回执不改变任何工具门的判定面，也不拦任何写入——它不是门。
+ * @param {string} src — 批档全文（写后视图：报的是这一笔之后的授权行）
+ * @returns {string} 回执段（含前导换行）——`\n[go-ahead] 授权行：…`
+ */
+export function goAheadReceiptLine(src) {
+  const { state, detail } = goAheadRecordOf(src)
+  if (state === "unknown") return "\n[go-ahead] 授权行：unknown"
+  const word = state === "granted" ? "已授权" : "未授权"
+  return `\n[go-ahead] 授权行：${word}（${detail || "—"}）`
+}
+
+/**
+ * 结束语（**只在这笔真落了行时出声**）：末条由「非 `未授权`」变成「`未授权`」⇒ 一句结束语；其余 ⇒ 空串。
+ * 判据 = 同一文件写前写后两次读数：它只回答「这一笔是否落了行」，不回答「该不该授权」。
+ * 该批收口 ⇒ 用户原话整句；范围变化 ∥ 用户叫停 ⇒ 只报 `自动推进授权结束 · 结束原因 = <原因>`——那两种终止下
+ * 任务并没有做完，替用户宣布「任务已完成」就是假话。
+ * **只出声一次**：末条已是 `未授权` 时不重复喊（每笔都喊一遍，读者会把它当噪音跳过）。
+ * @param {string} prevSrc — 写前全文
+ * @param {string} nextSrc — 写后全文
+ * @returns {string} 结束语（含前导换行）∥ 空串
+ */
+export function goAheadEndLine(prevSrc, nextSrc) {
+  const next = goAheadRecordOf(nextSrc)
+  if (next.state !== "none") return ""
+  if (goAheadRecordOf(prevSrc).state === "none") return ""
+  if (next.reason === GO_AHEAD_REASON_CLOSE) return `\n${GO_AHEAD_END_COMPLETE}`
+  return `\n自动推进授权结束 · 结束原因 = ${next.reason ?? "未注明"}`
+}
 
 /** 机读清单的**块名**（块头两形共同的名字；**字面单源**——块头判据与收口拒文的触发判据同取它）。 */
 export const MACHINE_LIST_HEAD_NAME = "受影响文件（机读清单）"

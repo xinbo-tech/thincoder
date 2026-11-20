@@ -16,12 +16,13 @@ import { beginTurn, pushInject, setInject } from "../context.mjs"
 // 轮记录的装配面（CONTEXT-COMPACTION.md §1.1：账本 ∥ 轮边界起点 ∥ 完成登记）：本档只用账本一个符号，
 // 跨轮清理挂在 `registerCompletedTurn`（轮完成登记那一刻，`agent.mjs`）。
 import { createTurnLedger } from "./turn-projection.mjs"
+// 域文本替换留痕（§8.6「域文本不得为空」）：空 overlay 取轮型基座这条路径要落一条事件。
+import { logEvent } from "../log.mjs"
 import {
-  restoreGuard, // digest D-S6 读侧单点（AGENT-LOOP-ASYNC-POOL.md §6.8；P2 机制层端差批 §2.18——键清单归核）
-  AUTO_TURN_DIGEST_DOMAIN, // §8.6：手动档消化轮基座（域文本按批准档分版，不按模式分版）
-  AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE, // §8.6：AUTO 档消化轮域文本（审批全放行——不写机检拒）
-  UPSTREAM_TURN_DOMAIN, // §6.27.12.8：上行唤醒轮域文本（手动档——ask 轮不沿用 digest 域文本）
-  TIMER_TURN_DOMAIN, // §6.30.3 D-TW4：timer 唤醒轮域文本（第三变体——到期 timer 自动开轮）
+  restoreGuard, // digest D-S6 读侧单点（AGENT-LOOP-ASYNC-POOL.md §1「挂起与 digest」；P2 机制层端差批 §2.18——键清单归核）
+  AUTO_TURN_DIGEST_DOMAIN, // AGENT-LOOP-ASYNC-POOL.md §8.6：消化轮基座（一族一版，两档共取）
+  UPSTREAM_TURN_DOMAIN, // AGENT-LOOP-UPSTREAM.md §6.27.12.8：上行唤醒轮域文本（ask 轮不沿用 digest 域文本）
+  TIMER_TURN_DOMAIN, // AGENT-LOOP-ASYNC-POOL.md §8.6 ∥ §7「timer」：timer 唤醒轮域文本（第三变体——到期 timer 自动开轮）
 } from "./helpers.mjs"
 
 /** 步骤一：上一轮的异步探索蒸馏必须落地，再推本轮输入（SEND-STALL-DISTILL §2.2 N1）——
@@ -43,7 +44,7 @@ function beginTurnRecord(agent, input, { resume, autoTurn }) {
   }
 }
 
-/** 步骤三：已结算异步结果的投递（AGENT-LOOP-ASYNC-POOL.md §6.8 D-S3——每次 run 的 prepareRun 之前；
+/** 步骤三：已结算异步结果的投递（AGENT-LOOP-ASYNC-POOL.md §9「两种投递时点」 D-S3——每次 run 的 prepareRun 之前；
  *  用户轮与自动轮同判）。 */
 async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn }) {
   // ASYNC-RESULT-CONTAINER.md D2 (2026-09-08)：pending 单容器 `_pendingAsyncResults`
@@ -52,8 +53,8 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
   // ——单容器一处清，不再逐族三段。
   // §6.31 消化账务（批 digest-accounting · 2026-10-05 · 台账 #930）：**投递 ≠ 销账**——
   // 会话态（`_daSession`）投递留容器（覆盖才离容器 / 未见账计一个未签收轮、达 `DA_MISS_LIMIT` 升级——
-  // 投递恒一次，无重投回路：批 digest-retry-amplify · 台账 #1850；唯一例外 = 见账 pass 收到显式
-  // `deferred` 后记一次重投欠账 ⇒ 下一系统轮重投、投成即清欠，仍计一个未签收轮、到期照旧升级（§9.1））；fallback
+  // 投递恒一次，无重投回路：批 digest-retry-amplify · 台账 #1850；`deferred` 与沉默同判——只计未签收轮、
+  // 不换第二次投递，内容靠满上限的升级终局披露回会话（§9.1））；fallback
   // （headless / 直连 runAgent）缺省条逐字沿用取尽语义（先离容后注入 ∥ `releaseSettledEntry` 面；
   // 零账目动作——不销账 / 不重投），已投递未销账条同判据跳过且留容器（§6.31 出口缝② · 父侧裁定 2026-10-05）。
   const pendingAsync = agent._pendingAsyncResults
@@ -66,15 +67,14 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
       const { injectConsultResult } = await import("../agent-tools/consult.mjs")
       const digestRound = isDigestRound({ autoTurn, upstreamTurn, timerTurn })
       // 投递门控单门（§6.31.4 · 投递恒一次）：首投**仅系统轮**（`autoTurn`——用户回合零注入），
-      // 已投递且无欠账的条恒跳过；注入后**留容器**（不 splice）。
-      // 注入抛错 ⇒ 未投条目（`_daDelivered` 未置）或欠账未清（`_daRedeliver` 仍真）的条留容器待下轮——
+      // 已投递的条恒跳过；注入后**留容器**（不 splice）。
+      // 注入抛错 ⇒ 未投条目（`_daDelivered` 未置）留容器待下轮——
       // 收窄既有「splice 先取尽」的丢失窗。
       for (const e of [...pendingAsync]) {
         if (!shouldDeliverEntry(e, autoTurn)) continue
         if (e.role === "consult") await injectConsultResult(agent, e)
         else await injectAsyncResult(agent, e)
         e._daDelivered = true
-        e._daRedeliver = false // 清欠在注入成功之后——`deferred` 记的这一次投递至此兑现（§9.1）
         releaseChildHold(e) // 仅释放 `childAgent`——`report` 保留至销账 / 升级（升级终局披露需原文）
       }
       // 账目要求行（§6.31.3）：仅会话态消化轮且未销账清单非空时注入（先投递后拼清单——
@@ -112,26 +112,27 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
 
 /** 步骤四：域文本写 A 段 `turn-domain` 格——run 入口**无条件写一次**，无域文本写空值
  *  （上一轮自动回合的域文本不得跟到这一轮）。
- *  digest D-S6 manual tier（AGENT-LOOP-ASYNC-POOL.md §8.6）: action-domain reminder (system-driven turn — organize only).
- *  §6.27.12.4 ②: an up-stream wake turn answers a RUNNING subagent waiting for the reply — it
- *  must not reuse the digest text ("no one is waiting" is the opposite of the truth).
- *  §6.30.3 D-TW4: timer wake turn (third auto-turn variant) —— 到期 timer 自动开轮，仅作域文本选择
- *  （`upstreamTurn` 优先不回归：ask 轮是「有人在等回复」，比 timer 轮更紧）。 */
+ *  AGENT-LOOP-ASYNC-POOL.md §8.6: 域文本 = 本轮的输入（为什么开始、接着做什么）——一族一版、两档共取，
+ *  档位只决定审批如何呈递，不进文本选择。
+ *  AGENT-LOOP-UPSTREAM.md §6.27.12.4 ②: an up-stream wake turn answers a RUNNING subagent waiting for
+ *  the reply — it states its own trigger source, not the digest turn's.
+ *  AGENT-LOOP-ASYNC-POOL.md §8.6 ∥ §7「timer」: timer wake turn (third auto-turn variant) —— 到期 timer
+ *  自动开轮，仅作域文本选择（`upstreamTurn` 优先不回归：ask 轮是「有人在等回复」，比 timer 轮更紧）。 */
 async function pushTurnDomainText(agent, { autoTurn, upstreamTurn, timerTurn, turnDomainText }) {
   let text = null
-  if ((autoTurn || upstreamTurn) && !agent.autoApprove) {
-    // §2.5-A3（P4-I）：端壳经 `opts.turnDomainText` 供「核基座 + 端 overlay」组合串（组合点 =
-    // 端 `turn-domains.mjs` composeTurnDomain）；缺省（null）⇒ 核基座逐字零变（选择序不变）。
+  if (autoTurn || upstreamTurn) {
+    // AGENT-LOOP-ASYNC-POOL.md §8.6「组合点」与「唯一调用点」两段：端壳经 `opts.turnDomainText` 供
+    // 「核基座 + 端 overlay」组合串（组合点 = 端 `turn-domains.mjs` composeTurnDomain）；缺省（null）
+    // ⇒ 核基座逐字零变（选择序不变）。AUTO 档同取——基座已无「本轮机检拒绝」句，这一档取组合串不再有假话。
     const domainBase = upstreamTurn ? UPSTREAM_TURN_DOMAIN : timerTurn ? TIMER_TURN_DOMAIN : AUTO_TURN_DIGEST_DOMAIN
-    text = turnDomainText ?? domainBase
-  } else if (autoTurn && agent.autoApprove) {
-    // AUTO 档消化轮域文本（设计 AGENT-LOOP-ASYNC-POOL.md §8.6）：审批全程放行 ⇒ 手动档文本里那句
-    // 「机检拒」（mechanically enforced）在这一档是假话。换文本不丢文本：射程三句照旧，凭什么叫人收手
-    // 改成「限的是本轮目的，不是权限」。只覆盖消化轮（判据单源 = `isDigestRound`）；上行 ∥ timer 轮
-    // 无实测场景——本批不动（设计 §8.6 末句）。不取端组合串 `turnDomainText`：组合串里嵌着手动档基座。
-    const { isDigestRound } = await import("./digest-account.mjs")
-    if (isDigestRound({ autoTurn, upstreamTurn, timerTurn })) {
-      text = AUTO_TURN_DIGEST_DOMAIN_AUTOAPPROVE
+    // §8.6「域文本不得为空」：核侧不依赖端壳自觉——空串 / 纯空白 overlay 取同轮型基座并留痕。
+    // 替换被记录，不是静默默认；现行三个生产来源都不传空串，这一支是规则自己落点上的防御面。
+    if (typeof turnDomainText === "string" && turnDomainText.trim() === "") {
+      const turnType = upstreamTurn ? "upstream" : timerTurn ? "timer" : "digest"
+      logEvent("ev:turn-domain-empty-overlay", { turnType })
+      text = domainBase
+    } else {
+      text = turnDomainText ?? domainBase
     }
   }
   setInject(agent, "turn-domain", text)
@@ -152,7 +153,7 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   // 只在链起点复位——续跑（resume:true）不重置、不回退（编号帧公式见 helpers.mjs
   // turnFrame）。与下方 mutation/guard 复位同条件同点（全档唯一复位点）。
   agent._turnSeq = 0
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6: an auto-turn's guard marks are inherited by the next USER run (not
+  // AGENT-LOOP-ASYNC-POOL.md §8.8「清扫判据与合法差异」: an auto-turn's guard marks are inherited by the next USER run (not
   // reset) so auto-turn changes never escape the guard silently.
   const g = agent._inheritedGuard
   if (g) {
@@ -200,7 +201,7 @@ export async function beginRun(agent, input, callbacks, opts = {}) {
   await settlePendingDistill(agent)
   beginTurnRecord(agent, input, { resume, autoTurn: autoTurn || upstreamTurn || timerTurn })
   await deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
-  agent._inAutoTurn = autoTurn // spawn gate for manual-tier digests (AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6/N3；上行唤醒轮同持 autoTurn——§6.27.12.4 ①)
+  agent._inAutoTurn = autoTurn // 显示与轨迹标记（AGENT-LOOP-ASYNC-POOL.md §8.7——不参与任何准入判定；上行唤醒轮同持 autoTurn——§6.27.12.4 ①）
   const { maxTurns, threshold, toolSchemas, toolByName, systemPrompt } = await prepareRun(
     // G1/G2（施工②）：prompt 装配收口 prepareRun 内部（assemblePrompt——prompt-overlays.mjs
     // 槽位常量，与子代理角色常量同源——单一权威锚 D1）；本调用不再携带 prompt 常量。

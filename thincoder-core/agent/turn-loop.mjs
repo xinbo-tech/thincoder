@@ -13,6 +13,7 @@ import { recordToolResults } from "./record-results.mjs"
 // 归属表（收口取材的判据一）：中断分支的记账点与常路同笔——两处 `_touchedFiles.push` 都写归属。
 import { recordAttribution } from "./batch-attribution.mjs"
 import { injectPostTurn } from "./post-turn.mjs"
+import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
 import { recordTokenSample, faceEstimate } from "../token-window.mjs"
@@ -26,7 +27,7 @@ import {
 
 export async function runTurnLoop(agent, {
   maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
-  depth, signal, autoTurn, suspDriven, streamOutput,
+  depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
   consumeInjected, consumeQueuedInput, callbacks, distillSignal,
 }) {
   let guardPushbacks = 0
@@ -141,7 +142,15 @@ export async function runTurnLoop(agent, {
     // 子代理在飞消息（子 → 父；§6.27）：空队列 no-op；非空 ⇒ 恰一条合并 user 消息注入。
     // 批 async-delivery-formalize（§6.34.2 行 2）：驱动面收窄「交付轮轮首」（`turn === 0` ∧ `autoTurn`——
     // 用户回合零 drain）；回退面（`!suspDriven`）逐字保持（每轮每步）。
-    if (!suspDriven || (turn === 0 && autoTurn === true)) drainChildUpstream(agent)
+    // 域文本那一格的存活期 = 它描述的那一次投递（`AGENT-LOOP-ASYNC-POOL.md` §8.6「自动回合域文本」）：
+    // 投递物进 B 段、第一个请求之后即离场；域文本进 A 段格、每个请求都在场。两条判据在同一个回合头
+    // 各判一件事，只清不写（写仍在起跑期一处）——输入不同的两条判据因此不成一条。
+    // 判据一（三族一律，只读 `turn`）：从第二个请求起清格，投递物那时已经不在了。
+    // 判据二（上行族独有，只读 `delivered`）：第一个请求 drain 投 0 条清格；投到的保留 run 起点那一份（端组合串）——
+    // 上行域文本与它描述的投递同寿（`AGENT-LOOP-UPSTREAM.md` §5.1）。
+    const delivered = (!suspDriven || (turn === 0 && autoTurn === true)) ? drainChildUpstream(agent) : 0
+    if (autoTurn) clearTurnDomainIfEmpty(agent, turn)
+    if (upstreamTurn) clearUpstreamDomainIfEmpty(agent, delivered)
     // ③ 用户 → 主会话投递（步边界 pickup——queue-visible 批 fix 轮 2026-09-24 · F16）：循环头
     // 回合边界缝（核只给缝、不给策略——取批 / pushReal / 呈现归端侧闭包）；缺省 null，系统轮不传
     // （`AGENT-LOOP-ASYNC-POOL.md` §6.8「步边界 pickup」· 适用面 = 用户回合）。

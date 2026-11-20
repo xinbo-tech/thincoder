@@ -8,6 +8,23 @@ import { readFile, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { DESC, normalizeEOL } from "./shared.mjs" // #15 描述外置：文本单点 = tool-docs/repo_outline.md（DESC 单解析面）
 import { INDEX_ORIGIN_ROW_WARN } from "../memory/schema.mjs" // §6.14 B4 文件数上界（WARN 值复用）
+import { BUILD_ARTIFACT_DIRS, BUILD_ARTIFACT_DIR_PAIRS, BUILD_ARTIFACT_DIR_PREFIXES } from "../skip-dirs.mjs" // 大纲去噪族（单源 = 名单旁；机制 = `docs/core/design/MEMORY.md` §4）
+
+/**
+ * 大纲编撰面的去噪判据：行 `path`（相对 origin 根，`/` 分隔）是否命中构建产物族。
+ * 只跳过大纲的建图行——索引准入与库里那些行一处不改（删除走维护面，`ENOENT` 判死）。
+ * **前缀族只判目录段**：末段是文件名，`dist-resource-face.mjs` 一类产品代码照进大纲。
+ */
+function isBuildArtifactPath(rel) {
+  const segs = String(rel ?? "").split("/").filter(Boolean)
+  for (let i = 0; i < segs.length; i++) {
+    const isDirSegment = i < segs.length - 1
+    if (BUILD_ARTIFACT_DIRS.has(segs[i])) return true
+    if (isDirSegment && BUILD_ARTIFACT_DIR_PREFIXES.some((p) => segs[i].startsWith(p))) return true
+    if (i + 1 < segs.length && BUILD_ARTIFACT_DIR_PAIRS.some(([a, b]) => segs[i] === a && segs[i + 1] === b)) return true
+  }
+  return false
+}
 
 /** Extract JS/TS file import paths (normalize by stripping .ts/.js/.mjs suffixes) */
 function parseImports(lines, ext) {
@@ -129,11 +146,16 @@ async function _buildDepGraph(db, cwd, { origin = null } = {}) {
   if (allFiles.length === 0) return null
   if (allFiles.length >= limit) return { overLimit: true, fileCount: allFiles.length }
 
+  // 读取面去噪（`docs/core/design/MEMORY.md` §4「文件发现与范围」）：构建产物族的行不进大纲——
+  // 目录依赖 ∥ Hub files ∥ Entry points 三段同一次干净（不含构建产物与缓存）。
+  const files = allFiles.filter((rel) => !isBuildArtifactPath(rel))
+  if (files.length === 0) return null
+
   const deps = new Map()      // path → { imports: Set, exports: Set, size: number, dir: string }
   const importers = new Map() // importee → Set<importer>
 
-  for (let i = 0; i < allFiles.length; i++) {
-    const rel = allFiles[i]
+  for (let i = 0; i < files.length; i++) {
+    const rel = files[i]
     const abs = join(cwd, ...rel.split("/"))
     if (!existsSync(abs)) continue
     // Large file guard: skip files over 10MB to prevent OOM
@@ -181,7 +203,7 @@ async function _buildDepGraph(db, cwd, { origin = null } = {}) {
     if (i % 20 === 19) await new Promise(r => setImmediate(r))
   }
 
-  return { deps, importers, fileCount: allFiles.length }
+  return { deps, importers, fileCount: files.length }
 }
 
 /**

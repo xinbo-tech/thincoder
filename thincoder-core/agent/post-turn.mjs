@@ -60,7 +60,7 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
 
   // 待发队（B 段）不再倒进机读线：队由装配面直接读取（`assembleRequestMessages`），
   // 本处只负责回合收尾清空投递副本——不清空则上一回合的一次性提醒会在下一回合重新出现。
-  // 清的是副本：`_pendingAsyncResults` 账本一条不动（重投由 `_daRedeliver` 门控）。
+  // 清的是副本：`_pendingAsyncResults` 账本一条不动（投递恒一次，清副本不触发再投递）。
   if (Array.isArray(agent._pendingInject) && agent._pendingInject.length > 0) {
     agent._pendingInject = []
   }

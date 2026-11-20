@@ -18,6 +18,7 @@ import { runAgent } from "@thincoder/core/agent.mjs"
 import { saveSession } from "@thincoder/core/session.mjs"
 import { t } from "@thincoder/core/i18n.mjs" // 回合停止行词面单源（SESSION.md §6.26）：键 status.stopped
 import { continueDecision } from "@thincoder/core/agent/continue-decision.mjs" // #677 · I10 续跑判定单源（#127 ④ 双写退役）
+import { ContinueError } from "@thincoder/core/agent.mjs" // 撞帽类（cap 记录只在撞帽续跑 ∥ 撞帽收口两格落）
 import { ansi, C } from "./ansi.mjs"
 import { buildToolCallbacks, sweepToolBlocks } from "./tool-events.mjs"
 import { freezeAllSubTasks } from "./subagent-blocks.mjs" // freezeReclaimDigestedBlocks 随 AGENT-LOOP-ASYNC-POOL.md §6.8 段迁 suspension-drive.mjs
@@ -204,11 +205,18 @@ async function runAgentTurnBody(ctx, text, opts) {
         // 续跑判定 = 核单源（#677 · I10——continueDecision；本端零第二分支——#127 ④ 双写退役）。
         // reason = 回合 controller 的 `signal.reason`（中止面语义原源——D-C1 两义同式）。
         const reason = state.controller?.signal?.reason
-        const decision = continueDecision(error, { autoTurn, autoApprove: agent.autoApprove, reason })
+        const decision = continueDecision(error, { autoApprove: agent.autoApprove, reason })
         if (decision === "resume") {
           // AGENT-LOOP-ASYNC-POOL.md §6.8 D-C1（round1 #1 区分机制——2026-09-03）：interrupt 有 message
           // （Ctrl+I 注入——key-modes handleInterruptMode）⇒ 重建 controller 续跑（agent loop 已把消息注入
           // history，中止的 signal 不能重试）。
+          // TURN-CAP-CONTINUE.md §2 D-TC20：AUTO 档撞帽也走本格——续跑前先落 `mode:"auto"` 的 cap 记录
+          // （读面按 `rec.mode` 取 `digest.capAuto`），续期不再询问。
+          if (error instanceof ContinueError) {
+            const capRec = digestCapRecord("auto", error.turn)
+            for (const l of digestTraceLines(capRec)) pushLine(l.text, l.color)
+            pushRecord(recordCarrier(state, agent), capRec)
+          }
           state.controller = makeController()
           resume = true
           continue
@@ -227,17 +235,6 @@ async function runAgentTurnBody(ctx, text, opts) {
           // #448② KD-6「显式撤销」：Ctrl+C 全停（`{ abortTrigger: "stop" }`——key-handler 二按语义）
           // ⇒ 落粘滞位：链尾闩不重武装（链头复位后新链恢复——见 `timerRearmBlocked`）。
           if (reason?.abortTrigger === "stop") state._timerRearmRevoked = true
-          if (opts?._logOutcome) opts._logOutcome.result = "stopped"
-          break
-        }
-        if (decision === "cap-stop") {
-          // TURN-CAP-CONTINUE.md §1 #7 / D-TC15（2026-09-26）：digest 无人值守档**不再自续**
-          // （原 AUTO 自动 resume 支退役——静默续期 = F8 禁止；无人可答 ⇒ 撞帽即收口）。
-          // 部分消化留在历史，会话回挂起——结果不丢，只是不再烧轮次。
-          // #726 写点2：cap 可见行 ∥ cap 记录同点双动作（文案 = lifecycle-records 单一实现）。
-          const capRec = digestCapRecord(error.turn)
-          for (const l of digestTraceLines(capRec)) pushLine(l.text, l.color)
-          pushRecord(recordCarrier(state, agent), capRec)
           if (opts?._logOutcome) opts._logOutcome.result = "stopped"
           break
         }
@@ -263,6 +260,11 @@ async function runAgentTurnBody(ctx, text, opts) {
           state.permission = null
           if (!willContinue) {
             pushLine("[continue cancelled]", C.warn)
+            // TURN-CAP-CONTINUE.md §2 D-TC20：手动档撞帽被拒 ⇒ 部分成果 + `mode:"stop"` 的 cap 记录
+            // （写点与读面同走 lifecycle-records——live 与重建同一实现）。
+            const capRec = digestCapRecord("stop", error.turn)
+            for (const l of digestTraceLines(capRec)) pushLine(l.text, l.color)
+            pushRecord(recordCarrier(state, agent), capRec)
             if (opts?._logOutcome) opts._logOutcome.result = "stopped"
             break
           }

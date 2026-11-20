@@ -228,7 +228,7 @@ function matchCandidates(p, cwd) {
   return out
 }
 
-/** 作用域集 JIT 注入（**派发前**）：本批**暂停注入**（设计档 §1.1「暂停注入」表）：`.cursor/rules`
+/** 作用域集 JIT 注入（**派发前**）：本批**暂停注入**（设计档 §7.1「暂停注入」）：`.cursor/rules`
  *  整面不进上下文；`history` 形参随之退场（线上不再有可写处），`agent._rulesInjected` 去重键
  *  随注入停用一并退场。代码保留可恢复：恢复 = 把 `INJECT_SCOPED_RULES_PAUSED` 改为 `false`
  *  （注入落点已是 A/B 段载体 `pushInject`，不回机读线）。

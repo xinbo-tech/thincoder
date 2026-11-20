@@ -47,12 +47,16 @@ export function ctxCacheOf(agent, prev) {
   const measured = agent?._lastPromptTokens ?? null
   const usageAt = agent?._usageAt ? `${agent._usageAt.turn}:${agent._usageAt.msg}` : null
   const hasBasis = agent?._ctxBasis != null
+  // 会话头块的串长进失效键（§2.5）：它每请求都在载荷里，刷新只换文本、条数不变——按条数失效会就地
+  // 显示陈旧读数。
+  const headLen = agent?._sessionHead?.length ?? 0
   if (prev && prev.len === len && prev.ratio === ratio && prev.window === window
-    && prev.measured === measured && prev.usageAt === usageAt && prev.hasBasis === hasBasis) return prev
+    && prev.measured === measured && prev.usageAt === usageAt && prev.hasBasis === hasBasis
+    && prev.headLen === headLen) return prev
   // 一次核读数出四个值（§2.5）：分母是 `limit`（用户实际可填的量），`threshold` 随读带出供告警判据用——
   // 状态行不再拿窗口当分母、也不再自造 `ctxPct >= 80` 这一档。
   const { tokens, pct, limit, threshold } = contextReading(agent, agent?._ctxBasis?.overhead ?? {})
-  return { len, ratio, window, measured, usageAt, hasBasis, tokens, pct, limit, threshold }
+  return { len, ratio, window, measured, usageAt, hasBasis, headLen, tokens, pct, limit, threshold }
 }
 
 /** 拍平条数（缓存键用；机读线缺失时按 0）。外层元素是轮，不是消息。 */

@@ -22,6 +22,8 @@ members/providers/models/usage/audit/runners/docker/exec/mcp 复用各域实现�
 
 timer 空闲唤醒和 bash async 使用 core 闩/池，提醒落库后自动开轮，process 可取消，中止杀树并防迟到摘要。
 
+判据是纯判据、零消费：`pad.history` 有留件、容器里有未投递的异步条、timer 到期，任一成立即开一轮（`pad.history` 一支在服务端无写入点，恒空）。服务端投递即出列（`chat-env-tools.mjs` 的 `deliverPending` 先 `pending.splice(index, 1)` 再 `injectBgResult`），长度非零就等于有未投递条——与 core 读投递账同一判据的两种实现：core 的容器留着已投递条，那里必须读账。开轮是事件不是账务状态：只余已投递未销账的条不开轮。
+
 ## 4. 模型出口与复用
 
 管理会话用发送者 admin-agent key 经本 server /v1 loopback，完整经过鉴权、配额、限流与用量；模型测试同链并报告真实延迟/吞吐。

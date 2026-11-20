@@ -328,8 +328,8 @@ export function buildPanelCallbacks(panel, deps) {
   //    `permissionWithdrawn`；迟到弹卡 sig 已 abort ⇒ 即释放）；② model 供给（`escalate <model> #<id>`）；
   // ③ continue 键形解析（「键形才归属」单规则——文法单源 `parseRelayPath`）。
   cbs.onPermissionRequest = async (name, args) => {
-    // TURN-CAP-CONTINUE.md §1 #7 / D-TC15（2026-09-26）：`continue` 不在 AUTO 授权面——续期恒须人答
-    // （AUTO 其余名短路不变；撞帽收口见 turn loop digest 支）。
+    // TURN-CAP-CONTINUE.md §6 D-TC20：`continue` 不在 AUTO 自动放行面——续期由人答
+    // （AUTO 其余名短路不变；AUTO 档撞帽由批准档直接续跑，见 turn loop）。
     if (panel._autoApprove && name !== "continue") return true // live AUTO（`permissionGate` 同款 mid-turn 语义）
     // 归属键解析（单规则「键形才归属」——文法单源）：relay 名（`<role>#<id>/<tool>`）；
     // continue = 名锁死、键在 args.agent（全消耗才认——`zhipu:glm-5.2` 等非键形态回退）。
@@ -352,7 +352,7 @@ export function buildPanelCallbacks(panel, deps) {
         role: ownerKey.slice(0, hash),
         model: entry?.model ?? null,
         signal: entry?.controller?.signal ?? null,
-        // §1 #7 / D-TC15：续期不在 AUTO 授权面——本询豁免 gate 的 live AUTO 短路（键形分支）
+        // TURN-CAP-CONTINUE.md §6 D-TC20：续期不在 AUTO 自动放行面——本询豁免 gate 的 live AUTO 短路（键形分支）
         forceAsk: tool === "continue",
       })
       if (perm) return (await perm(tool, args, null)) === true

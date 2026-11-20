@@ -5,13 +5,12 @@
  *     `appendImagePointer`（消费 = 端装配段「调用前对 input 串施用」adapter）。
  *   - 端独有保留：R5 重启检测闸（**extension-host 重载语义**——模块级 `restartDetectionDone`
  *     一次性闸；装配段判真时置 `agent._processRestartPending = true`，核 `prepareRun` 消费发句
- *     ——句文本与序位（git → OS → restarted → outline）随核零变）。
- * 退役面（随主循环归核——§2.3 件 1 三项落点 + §2.2 行 8 处置）：env 身份行 `envStateLine` ∕
- * `pushEnvStateReminder`（核单源 + 端名缝 `sessionEnd()`——端名声明 = `extension/session-slots.mjs`
- * `setSessionEnd(END)`；resumed 载体改指 `agent._envResumed`）· `pushTimeReminder`（核尾位推送）·
- * `pushPeerReminder`（核 `prepareRun` 序位）· `pushGitContext` ∕ `composeGitContext` ∕ `collectGitContext`
- * 转口（核注入组）· AUTO ∕ ENG 提醒与 manifest 情境行（核 `ensureAutoReminder` ∕
- * `injectTurnReminders` ∕ `pushManifestStateReminder`）。
+ *     ——句文本随核零变；它是一次性事件，走核 B 段待发队）。
+ * 退役面（随主循环归核）：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 项目相位 ∥
+ * 报明行 · 依赖大纲）由核 `pushSessionHeadBlock` 统一写 `agent._sessionHead` 一段，端侧不再各发一行——
+ * 被它取代的 A 段三格与那条身份行的写入方已随核退场 · `pushTimeReminder`（核尾位推送）·
+ * `pushPeerReminder`（核 `prepareRun` 序位）· `pushGitContext` ∕ `composeGitContext` ∕
+ * `collectGitContext` 转口（核注入组）· AUTO ∕ ENG 提醒（核 `ensureAutoReminder` ∥ `injectTurnReminders`）。
  */
 export {
   AUTO_TURN_DIGEST_DOMAIN,
@@ -26,7 +25,7 @@ import { pushInject } from "@thincoder/core/context.mjs"
 
 // ─── R5 重启检测：process restarted 句的进程级一次性闸（SESSION.md §6.11 评审 #7——N6 双信号
 //     分离：本闸保留为「真进程重启」句专用——extension host 重启后模块级重置；进程内切槽/换槽
-//     不重置 ⇒ 切槽不误报进程重启）。resumed:yes 归核载体 `agent._envResumed`（装配段武装）。
+//     不重置 ⇒ 切槽不误报进程重启）。
 let restartDetectionDone = false
 
 /** Test seam — restores first-turn restart detection (production never calls this). */

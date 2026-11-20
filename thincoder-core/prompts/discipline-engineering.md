@@ -230,7 +230,6 @@ Include what changed and why, touched paths, verification commands and results, 
 - Put integration suites only in front-end entry points; front-end scenarios cover core transitively and core carries none.
 - Keep test volume flat as the project grows and do not accumulate unrun or bypassed tests.
 - Do not convert between one-off unit tests and permanent integration tests.
-- Spend verification effort in proportion to failure cost, not code volume.
 - The parent runs one all-green `test` command at closeout.
 - During iteration, run only the current change's targeted unit file or relevant subset.
 - Run integration tests once at parent-side closeout, outside the eng-coder chain.
@@ -381,6 +380,7 @@ Maintain the doc system through these twenty-three disciplines:
    - Run D17's landing check over every touched design sentence; fix wrong code, route moved targets to design change and block unresolved mismatches.
    - Read the ledger visible face through `/ledger` summary output in session flow, without md-summary export or direct DB reads.
 8. **D8 invalidated expressions must be deleted** — delete ruled-out, removed or superseded normative expressions.
+   "Invalidated" is the user's call, not the executing seat's: when you read a normative sentence as superseded, report it and wait for that word; delete only what the user has called superseded, or what this batch's user-approved change replaced.
    Do not use `~~strikethrough~~`, "previously X ⇒ corrected Y" or "void / scrapped" markers.
    Keep requirement and design docs free of changelogs, lineage and all other history; use git commits.
 9. **D9 know the what and the why** — ground every normative addition or change in user words, evidence or review.

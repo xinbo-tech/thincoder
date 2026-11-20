@@ -12,7 +12,7 @@
  * 内有 MCP 建连/压缩等 await）⇒ 按流 token（本请求 `emit`）落 `closedStreams`，宿主建成时对位消费 ⇒ 生为无问面（写类零卡即时拒）
  * ——事件不丢，断流后任意时刻的写类调用都不等无人应答的卡。弹卡口（`askPermission`/`askBatch`）对无问面同拍零卡拒（逐件径同门）。
  * 条目消费即删（每会话至多一枚；异流残留不生效——防跨回合泄漏）；正常收尾的 close 不登记（路由判 `res.writableEnded`）。
- * 拒执行面（单文单源）：`ASK_REJECTED_MESSAGE`（用户拒 ∥ 兜底三径）∥ `ASK_NO_STREAM_MESSAGE`（唤醒轮无问面）——
+ * 拒执行面（单文单源）：`ASK_REJECTED_MESSAGE`（用户拒 ∥ 兜底三径）∥ `ASK_NO_STREAM_MESSAGE`（本端没有问面）——
  * 工具行/`result` 帧/`chat_call`（resultCode −1）三面同值（`chat.mjs` 逐调用落行）。
  * 免问轨：回合起跑读行 `auto_approve`（`chat.mjs` 传入）∥ `always` 当回合即时置真（`setAutoApprove`）——写类不过门直执行；
  * `PATCH …/:id { autoApprove }` = 唯一人工清径（下回合生效——路由面）。
@@ -25,8 +25,8 @@ import { askAnswerBodyOf } from "./ask-vocab.mjs"
 
 /** 拒执行报文（用户拒 ∥ 兜底三径——工具行/结果帧/审计三面同值）。 */
 export const ASK_REJECTED_MESSAGE = "用户拒绝——未执行"
-/** 无问面报文（唤醒轮——无流；KD-SV-227「写类即时拒」）。 */
-export const ASK_NO_STREAM_MESSAGE = "无问面（无人值守轮）——未执行"
+/** 无问面报文（本端没有问面——无活体流收卡，缺的是问面不是轮型；KD-SV-227「写类即时拒」）。 */
+export const ASK_NO_STREAM_MESSAGE = "本端没有问面——未执行"
 
 let askSeq = 0 // promptId 序（单进程自增——形 `ask-<n>`；会话间不重复）
 
@@ -148,7 +148,7 @@ export function createChatAskHost({ db = null, chatId, emit = null, stream = nul
       return
     }
     if (streamAlive !== true) {
-      for (const call of gated) decisions.set(call, { allow: false, message: ASK_NO_STREAM_MESSAGE }) // 无问面（唤醒轮）——写类即时拒
+      for (const call of gated) decisions.set(call, { allow: false, message: ASK_NO_STREAM_MESSAGE }) // 本端没有问面（无活体流）——写类即时拒
       return
     }
     if (gated.length === 1) {

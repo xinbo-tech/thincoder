@@ -21,7 +21,7 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 import { createAgent } from "../../thincoder-core/agent.mjs"
 import { runCompactionCheck } from "../../thincoder-core/agent/run-stages.mjs"
 import { WORK_STATE_REINJECT_PREFIX } from "../../thincoder-core/compaction-work-state.mjs"
-import { INJECT_SLOTS } from "../../thincoder-core/context-push.mjs"
+import { INJECT_SLOTS, assembleRequestMessages } from "../../thincoder-core/context-push.mjs"
 import { ASCII_CHARS_PER_TOKEN } from "../../thincoder-core/provider/rate.mjs"
 
 // W8 契约②：`node:sqlite` 链只经动态 import 进入。
@@ -173,7 +173,7 @@ function makeSession(t, stub, root) {
 const safetyPoint = (agent, callbacks, threshold) =>
   runCompactionCheck(agent, { threshold, callbacks, compactionOverhead: {}, signal: undefined, recentCallSigs: [] })
 
-test("CLI 56-1 压缩后带得回在飞工作状态：块在机读线末尾、台账四态行齐、压两次只留一份", { timeout: 120_000 }, async (t) => {
+test("CLI 56-1 压缩后带得回在飞工作状态：内容随首请求的 A 块贴在本轮用户消息的副本上（不另占消息位）、台账四态行齐、压两次只留一份", { timeout: 120_000 }, async (t) => {
   const stub = await providerStub()
   t.after(() => stub.close())
   const root = fixtureProject(t)
@@ -198,6 +198,14 @@ test("CLI 56-1 压缩后带得回在飞工作状态：块在机读线末尾、�
   for (const status of ["待讨论", "待设计", "在途", "待核销"]) {
     assert.ok(ledgerLines(block).some((l) => l.includes(`[${status}]`)), `应含 ${status} 那一行`)
   }
+
+  // 贴法（本批）：A 段其余八格并成一块，贴在本轮用户消息的副本上——不另占消息位；
+  // `compaction-summary` 仍在对话之前（它仍是装配在这条前缀里的一格）。
+  const assembled = assembleRequestMessages(agent, { systemPrompt: "S" })
+  const standalone = (m) => typeof m.content === "string" && m.content.startsWith(WORK_STATE_REINJECT_PREFIX)
+  assert.ok(assembled.some((m) => m.role === "user" && String(m.content).includes(WORK_STATE_REINJECT_PREFIX)), "工作状态块的内容落在一条用户消息里（贴副本）")
+  assert.equal(assembled.filter(standalone).length, 0, "A 段不另占消息位")
+  assert.ok(String(assembled[1]?.content ?? "").includes(SUMMARY_BODY), "压缩摘要仍排在对话之前、system 之后")
 
   // 第二次压缩：同一会话继续长出新的中段再压一次 ⇒ 旧块被覆掉，仍只有一份
   for (let i = 0; i < 15; i++) {

@@ -26,10 +26,10 @@ version 2 含 history、contextHistory、轮记录 turns 与压缩检查点。sa
 | 键 | 内容 |
 |---|---|
 | `history` | 人读线：slim 后的记录（§5）。端侧面板、`read_history` 与旧槽播种读它 |
-| `contextHistory` | 机读线本身：保存当刻 `agent.history` 的**嵌套数组**逐条原文（外层每元素一轮、内层这一轮自己的消息；机制注入一条都不在这条线上，三段去向见 `CONTEXT-COMPACTION.md` §1.1「注入的三段：按存活期分」），**唯一恢复来源** |
+| `contextHistory` | 机读线本身：保存当刻 `agent.history` 的**嵌套数组**逐条原文（外层每元素一轮、内层这一轮自己的消息；注入一条都不在这条线上——见 `CONTEXT-COMPACTION.md` §1.1 的「注入的三段：按存活期分」），**唯一恢复来源** |
 | `turns` | 全部轮记录，含被摘要覆盖的那些（人读回查、VSC 端恢复 `_turns`、折叠续记）。不作机读线的恢复依据 |
 | `compactCheckpoint` = `{ compactionSummary, turnsCovered }` | 压缩状态：`compactionSummary` = 压缩摘要原文；`turnsCovered` = 压缩当刻算出的已覆盖条数，判据按外层轮元素（`CONTEXT-COMPACTION.md` §6），不按运行期对象身份、也不按下标账。无压缩 ⇒ 键缺（不写 `null`、不写空对象）；旧键 `note` 装回时也认一次，写只写新键 |
-| `pendingInject` | 待发队（B 段一次性事件的载体）：条目 = 消息 `{ role, content }`，发送时拼在 A 段之后（请求末尾）、**回合结束时**清空。清的是投递副本：待处理账本 `_pendingAsyncResults` 一条不动，清副本时置该条的 `_daRedeliver = true` 而 `_daDelivered` 维持真，重投由待处理账本在每个系统轮驱动直到模型销账。旧键名 `pendingReminders` 装回时也认一次，写只写新键（`CONTEXT-COMPACTION.md` §1.1 的写入面 ∥ 装配线） |
+| `pendingInject` | 待发队（B 段一次性事件的载体）：条目 = 消息 `{ role, content }`，发送时拼在 A 段之后（请求末尾）、**回合结束时**清空。清的是投递副本：待处理账本 `_pendingAsyncResults` 一条不动，已投递的条不因副本清空而再投一次——未签收轮照计，满 `DA_MISS_LIMIT` 走升级终局披露。旧键名 `pendingReminders` 装回时也认一次，写只写新键（`CONTEXT-COMPACTION.md` §1.1 的写入面 ∥ 装配线） |
 
 在途 ∥ 异常段不再单列键：它就是机读线的尾段，随 `contextHistory` 一起落盘、一起装回。
 
@@ -51,9 +51,9 @@ applySession 的恢复权威顺序单点定义如下，三支按序判、命中�
 
 恢复也把压缩状态播种回 agent：`agent._compactCheckpoint` = 槽里的 `compactCheckpoint`（键缺 ⇒ 不设，与「本会话还没压过」同义）；`agent._turns` = 归一后的轮记录。
 
-压缩摘要同时播进注入段：`agent._inject` 固定次序的第 1 格（`compaction-summary`） = 槽里的 `compactionSummary`——它已不落机读线，不播就丢了下一次请求的压缩上下文。
+压缩摘要同时播进注入段：`agent._inject` 固定次序的第 1 格（`compaction-summary`）= 槽里的 `compactionSummary`——它不落机读线，不播就丢了下一次请求的压缩上下文。
 
-除 `compaction-summary` 外的 A 段各格都不落槽：环境 ∥ 时间 ∥ OS ∥ 项目状态 ∥ 模式 ∥ 域文本 ∥ 端采集编辑器上下文由各自的写入方在下一轮 `prepareRun` 重新拼，任务回注与工作状态块在下一次压缩重新生成（`CONTEXT-COMPACTION.md` §6.1）。B 段的待发队走槽键 `pendingInject`（上表），不在这句的射程里。
+会话头块不落槽：它是环境不是对话，下一次 run 起点由机制现读现写（`CONTEXT-COMPACTION.md` §1.1「会话头块」）。除 `compaction-summary` 外的 A 段各格也都不落槽：时间 ∥ 邻居实例 ∥ AUTO 模式 ∥ 域文本 ∥ 端采集编辑器上下文由各自的写入方在下一轮 `prepareRun` 重新拼；任务回注与工作状态块在下一次压缩重新生成（`CONTEXT-COMPACTION.md` §6.1）。B 段的待发队走槽键 `pendingInject`（上表），不在这句的射程里。
 
 保留窗起点不靠运行期的对象账，也不靠下标账：它由外层的轮元素位置给出（窗与起点的定义单源在 `CONTEXT-COMPACTION.md` §1.1「保留窗与跨轮清理」，此处不复述算式），`retentionWindowStart` 与跨轮清理都按这个位置读。线本身随槽走，位置随之恢复——不重扫线，也不重建身份表。
 
@@ -151,5 +151,5 @@ digest/subagent 记录经 `pushRecord` 追加（人读线留档单点，机读�
 
 - 槽：迁移、双线、并发占用、未知属主、认领释放、sidecar 身份 ∥ 缺口 ∥ 崩溃、列表预算、摘要拒写与自愈、索引增量 ∥ 回退、偏好恢复。
 - 线：机读线整条落槽与回读、重启装回的线与退出前逐条一致、无 `contextHistory` 的旧槽由 `history` 播种的回退、打开态读数与恢复选同一条线。
-- 轮界：跨轮清理只删调用块与配对结果（其余消息原对象原序、混合消息删调用块留文本、线上无机制合成的消息）；保留窗起点按外层轮元素位置读，重启前后同一套判据——起点、压缩切点与 prune 保护尾照常收紧，`shrinkOversized` 不碰保留窗；嵌套线整条落槽与装回同层同序（逐元素归一，外层只有轮这一种元素），带 `turn` 的旧扁平槽装回时重建一次嵌套、随后删掉字段、旧槽里的注入随它所在的轮按原样装回；线上每条都是真的用户输入 ∥ 模型回复 ∥ 工具结果。
+- 轮界：跨轮清理只删调用块与配对结果（其余消息原对象原序、混合消息删调用块留文本）；保留窗起点按外层轮元素位置读，重启前后同一套判据——起点、压缩切点与 prune 保护尾照常收紧，`shrinkOversized` 不碰保留窗；嵌套线整条落槽与装回同层同序（逐元素归一，外层只有轮这一种元素），带 `turn` 的旧扁平槽装回时重建一次嵌套、随后删掉字段、旧槽里的注入随它所在的轮按原样装回；线上只有三类消息 = 真实用户输入 ∥ 模型回复 ∥ 工具结果。
 - 压缩检查点随槽播种。

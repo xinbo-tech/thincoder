@@ -24,7 +24,7 @@ showPicker 在校验 entries 是数组后才改变栈；Promise 输入给 await 
 
 picker 行按 prefix/text/marker/note 组装，宽度超限时 note 优先截断，不可用警示不放在最先牺牲段。
 
-askPermission、askBatchPermission、askQuestion 使用当前 y/n/a、approveAll/oneByOne 和自由文本契约。手动 auto-turn 不伪弹无人值守卡。
+askPermission、askBatchPermission、askQuestion 使用当前 y/n/a、approveAll/oneByOne 和自由文本契约。审批面按批准档给：手动档的自动回合照常弹卡，AUTO 档整场放行；轮型不改变审批面的形状。
 
 ## 4. 删除确认
 

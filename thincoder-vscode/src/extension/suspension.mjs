@@ -170,7 +170,7 @@ async function takeQueuedInput(panel, queue) {
 /** 回合执行器（核 `ctx.runTurn`）：用户回合（富条目）/ 消化轮 / 上行唤醒轮 / timer 轮。消化 ∕ 上行
  *  两族（`autoTurn ∧ ¬timerTurn`）带可见边界：起止两帧 + `digest:*` 日志 + **留档记录同点追加**（#726——
  *  档头已述：不注册核钩）。**消化账务批（2026-10-05 · 台账 #930 · §6.31.6）**：收尾帧 ∥ 记录携
- *  `unsettled`（非上行轮且 > 0 才携——残余行载荷；判据单源 = 核 `unsettledCount`，复列承接）。 */
+ *  `unsettled`（> 0 才携——残余行载荷；判据单源 = 核 `unsettledCount`，复列承接）。 */
 async function driveTurn(panel, entry, item, opts = {}) {
   const history = entry.lines.history
   const payload = typeof item === "string" ? { ...opts, text: item } : { ...item, ...opts }
@@ -216,9 +216,9 @@ async function driveTurn(panel, entry, item, opts = {}) {
     throw e
   } finally {
     const ms = Date.now() - d0
-    // 消化账务批（§6.31.6 · 2026-10-05 · 台账 #930）：非上行轮且 > 0 才携 `unsettled`（残余行载荷——
-    // 帧 ∥ 记录同源同点；判据单源 = 核 `unsettledCount`；件已于 `try` 前装载——见上）。
-    const unsettled = upstream ? 0 : unsettledCount(history)
+    // 消化账务批（§6.31.6 ∥ AGENT-LOOP-ASYNC-POOL.md §8.8）：未销账 > 0 才携 `unsettled`（残余行载荷——
+    // 账目读数是账的状态，不因是上行轮而隐去；帧 ∥ 记录同源同点；判据单源 = 核 `unsettledCount`）。
+    const unsettled = unsettledCount(history)
     const endMsg = { type: "digest", status: "end", ok, ms, ...(unsettled > 0 ? { unsettled } : {}) }
     panel._panel?.webview.postMessage(endMsg)
     // #726 同点双动作：终态记录（`ms` 与上帧同值单算式——`ok` 同源；`unsettled` 随载荷同携——复列承接）。

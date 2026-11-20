@@ -286,7 +286,13 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 
 规则不容例外时不留豁免句。**为什么**：提示词按就近归属，紧邻规则的一条豁免读作这条规则自己的边界，规则就只剩「除豁免之外」的一半。
 
-义务与方法分两处安置：义务只在 `common.md` 宣告一处；方法住 `prompts/knowledge/doc-lookup.md` 的「Check the docs before you ask or answer」节（查哪些面、用 `doc_search`），那一份只进完整档。读不到方法的那一档，义务本身仍然成立，所以两处不可互相取消。
+义务与方法分两处安置：义务只在 `common.md` 的自有小节宣告一处；方法住承载它的知识主题，用独占一行的 `{{knowledge:<id>}}` 锚接在义务小节之后。
+
+方法那一份只进完整档；读不到方法的那一档，义务本身仍然成立，所以两处不可互相取消。
+
+两处实例：回答前查资料——义务住 `## Look things up before answering`，方法住 `prompts/knowledge/doc-lookup.md` 的「Check the docs before you ask or answer」节（查哪些面、用 `doc_search`）。
+
+断言凭什么成立——义务住 `## Verify every assertion, or mark it `unverified``，方法住 `prompts/knowledge/evidence-discipline.md`（`docs/core/design/EVIDENCE-DISCIPLINE.md` §3「提示词承载面」）。
 
 本条只管对每次回答都成立的那类规则。条件本身是义务一部分的规则照旧带条件——业务门只在门被碰到时判，状态迁移只在允许的状态里成立；把这类条件去掉不是本条要的形态。
 

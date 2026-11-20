@@ -2,11 +2,13 @@
  * agent/suspension.mjs — 挂起 / 唤醒驱动（核内形态——AGENT-LOOP.md §9.1 载体字段 #184 定案；机制面 = AGENT-LOOP-ASYNC-POOL.md §6.8）。
  *
  * 语义（两端同源，逐字承两端现行挂起驱动——CLI 侧 tui 面 / VSC 侧 extension 面，同语义移植）：
- * 回合尾后台池仍 live → 挂起会话——池项 settle → 入 pending；pending 非空 **或存在未 drain 的
- * 上行 ask**（`upstreamWaiting`——F-UC7 / §6.27.12.4 ①）→ 合并消化轮 / 唤醒轮（auto-turn；旗标
- * `upstreamTurn` 仅供域文本选择）；挂起空闲用户输入优先于消化轮。池空 + pending 空 + 无待处理
+ * 回合尾后台池仍 live → 挂起会话——池项 settle → 入 pending；**存在未投递的已结算结果**（已投递未
+ * 销账的条不是开轮源——那是账务状态，由 §8 的销账面消费）**或存在未 drain 的上行 ask**
+ * （`upstreamWaiting`——F-UC7 / §6.27.12.4 ①）→ 合并消化轮 / 唤醒轮（auto-turn；旗标
+ * `upstreamTurn` 仅供域文本选择）；挂起空闲用户输入优先于消化轮。池空 + 无未投递条 + 无待处理
  * 输入 → 自然退出（idle）。退出清场：abort = 清池不注入（陈旧结果不注入）；idle = 残余直注入
- * （结果零丢失；已投递未销账条按投递账过滤——留容器不注入，§6.31 出口缝）。
+ * （结果零丢失；已投递未销账条按投递账过滤——留容器不注入，§6.31 出口缝），且 idle 退出前容器内
+ * 已投递未销账条由升级的周期终点支结账（§8.3——四步机械动作，不开任何回合）。
  *
  * 载体注入（端差面 = 池 / pending / 标志挂谁）：`ctx.carrier` = 字段集按核内异步面
  * 现行口径的对象（`_asyncSubagents` · `_asyncAdvisors` · `_consultSessions` ·
@@ -46,6 +48,9 @@
 
 import { parkAsyncPending } from "../agent-tools/async-settle.mjs"
 import { upstreamWaiting } from "../agent-tools/parent-channel.mjs"
+// 开轮判据与投递门控同源（AGENT-LOOP-ASYNC-POOL.md §1「挂起与 digest」）：容器里「有未投递条」
+// 就是 `shouldDeliverEntry` 判要投的那条；升级四步（§8.3）两支共用同一实现。
+import { shouldDeliverEntry, escalateUndigested } from "./digest-account.mjs"
 
 /** 运行中 consult children（非 stopped 会话的在飞子调用数——挂起活度/计数同源）。 */
 function consultRunningChildren(carrier) {
@@ -56,9 +61,19 @@ function consultRunningChildren(carrier) {
   return n
 }
 
-/** 后台池存活判据（D-S2/F5 口径——CLI 为准）：running/queued 的池条目，或已 settle 未注入
- * （pending 非空 = D-S3「未注入」），或运行中 consult children（会诊跨回合）。回合尾与每次
- * 轮末都评估退出。**#9 三域并入**：`_bgTasks`（后台 bash 任务）在途亦为 live——settle 经
+/** 未投递的已结算结果判据（AGENT-LOOP-ASYNC-POOL.md §1「开轮的起因是一个事件」——开轮与退出读同一
+ *  处实现）：容器里存在一条门控会投的条（`shouldDeliverEntry`，`autoTurn` 传真是问「系统轮有没有东西
+ *  要投」），才算事件。已投递未销账的条不在此列：它只剩账务意义，由 §8 的销账面与 §8.3 的升级消费。
+ *  载体零预设：容器不是数组 ⇒ 没有可投的条（不抛——「没有容器」不等于「会话崩」）。 */
+function hasUndeliveredEntry(carrier) {
+  const pending = carrier?._pendingAsyncResults
+  if (!Array.isArray(pending)) return false
+  return pending.some((e) => shouldDeliverEntry(e, true))
+}
+
+/** 后台池存活判据（D-S2/F5 口径——CLI 为准）：running/queued 的池条目，或存在未投递条（判据
+ * 同开轮 = `hasUndeliveredEntry`——已投递未销账的条不算活，那是账务状态不是事件），或运行中
+ * consult children（会诊跨回合）。回合尾与每次轮末都评估退出。**#9 三域并入**：`_bgTasks`（后台 bash 任务）在途亦为 live——settle 经
  * pending 停靠驱动消化轮（`bash-async.mjs` 恒停靠）；**批 browser-async-fix 第四域**：
  * `_browserTasks` 同判（`browser-async.mjs` 恒停靠）。 */
 export function poolLive(carrier) {
@@ -67,7 +82,7 @@ export function poolLive(carrier) {
   const bg = carrier?._bgTasks
   const br = carrier?._browserTasks
   return (sub && sub.size > 0) || (adv && adv.size > 0) || (bg && bg.size > 0) || (br && br.size > 0)
-    || (carrier?._pendingAsyncResults?.length ?? 0) > 0
+    || hasUndeliveredEntry(carrier)
     || consultRunningChildren(carrier) > 0
 }
 
@@ -209,9 +224,9 @@ function waitForSettleOrWake(carrier, abortSignal, latch, { deadline = null, tim
  *
  * 状态机行表（承 AGENT-LOOP-ASYNC-POOL.md §6.8 行表）：
  * 1. 用户输入优先（D-S5）：pendingInput 非空 → 以该消息开普通回合（`_suspended=false`）；
- * 2. pending 非空 或 存在未 drain 的 ask（`upstreamWaiting`）→ 合并消化轮 / 唤醒轮（auto-turn；
+ * 2. 存在未投递条 或 存在未 drain 的 ask（`upstreamWaiting`）→ 合并消化轮 / 唤醒轮（auto-turn；
  *    注入由宿主 runTurn 首行完成——单注入点）；
- * 3. 池空（无 running / queued / 未注入）→ 自然退出；
+ * 3. 池空（无 running / queued / 未投递条）→ 自然退出；
  * 4. 等下一 settle / 宿主唤醒（handle.wake）/ timer 到期（opt-in——兑现真 ⇒ timer 轮）。
  * 每轮消化 / 用户回合后：hooks.reclaim(consumed) 逐条回收（不等池空）——恒达窗形（子代理面板批 ·
  * 2026-10-04）：正常 ∥ Abort-continue ∥ 异常抛三径同达，退出残差另经 `finishSuspension` 返回面补发
@@ -268,16 +283,18 @@ export function startSuspension(ctx) {
             continue
           }
         }
-        // 2. pending 非空 或 未 drain 的 ask → 合并消化轮 / 上行唤醒轮（单注入点由 runTurn
+        // 2. 存在未投递条 或 未 drain 的 ask → 合并消化轮 / 上行唤醒轮（单注入点由 runTurn
         //    首行完成：pending 经 run 起始注入器，ask 经回合头 `drainChildUpstream`）。
+        //    判据 = `hasUndeliveredEntry`（与投递门控同源、与第 3 步退出判据同一处实现）：容器里只余
+        //    已投递未销账条不开轮——那是账务状态，不是事件。
         const upstream = upstreamWaiting(carrier) // §6.27.12.4 ①：第二开轮源（谓词必须先于第 3 步退出判）
-        if ((carrier._pendingAsyncResults?.length ?? 0) > 0 || upstream) {
+        if (hasUndeliveredEntry(carrier) || upstream) {
           const afterRun = consumedByRun()
           hooks.onDigest?.("start", backgroundCounts(carrier))
           try {
             await runTurn("", { autoTurn: true, upstreamTurn: upstream })
           } catch (e) {
-            // 消化轮自身的回合级中止不是会话停止——记边界后重入循环（池空 / pending 空自然退出）。
+            // 消化轮自身的回合级中止不是会话停止——记边界后重入循环（池空 / 无未投递条自然退出）。
             if (e?.name === "AbortError" && !abortSignal?.aborted) {
               hooks.onDigest?.("end", backgroundCounts(carrier))
               continue
@@ -308,7 +325,7 @@ export function startSuspension(ctx) {
             await runTurn("", { autoTurn: true, timerTurn: true })
           } catch (e) {
             // timer 轮自身的回合级中止不是会话停止——容纳并重入循环（timer 轮不发 digest 边界 ⇒
-            // 中止路径零边界、不补发轮后序钩子；池空 / pending 空自然退出——与消化支同判，§6.30.10）。
+            // 中止路径零边界、不补发轮后序钩子；池空 / 无未投递条自然退出——与消化支同判，§6.30.10）。
             if (e?.name === "AbortError" && !abortSignal?.aborted) continue
             throw e
           } finally {
@@ -329,6 +346,17 @@ export function startSuspension(ctx) {
         // abort 以 AbortError 抛出、循环顶检查不会再执行——不合并会把清场误走 idle 注入）。
         const abortedNow = aborted || Boolean(abortSignal?.aborted)
         aborted = abortedNow
+        // §8.3 周期终点支（账务周期的终点）：idle 退出前把容器里已投递未销账的条结账——四步
+        // （账本 → 提醒 → 离容器 → 终局披露）全是机械动作，不开任何回合；会话沉寂之后不再有消化轮，
+        // 保底不能押在「下一轮碰巧发生」上。中止径不适用（中止按 `## 6. 中止丢弃` 清账）。
+        if (!abortedNow) {
+          const pendingNow = carrier._pendingAsyncResults
+          await escalateUndigested(
+            carrier,
+            "idle",
+            Array.isArray(pendingNow) ? pendingNow.filter((e) => e?._daDelivered === true) : [],
+          )
+        }
         const flushed = await finishSuspension(carrier, { aborted: abortedNow, injectResidual })
         // 残差离容补发（子代理面板批 · 2026-10-04 · §2.2——C2 零发射口）：补发面 = 离容全量
         // （抛错径同覆）；与 freezeAll 双探针幂等（归档/记录恰一次住幂等层）。

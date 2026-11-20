@@ -51,7 +51,7 @@ export function releasePermission(panel, entry, verdict, queue) {
  * Signature: `(toolName, args, diffInfo, opts?) => Promise<boolean>` — `opts` =
  * `{ owner, signal, forceAsk? }`（child 通道传——child-permission.mjs；depth-0 既有调用不传）。
  * `forceAsk: true` = **本询 AUTO 豁免**：续期（`continue`）恒须人答——AUTO 开也不得自动放行
- * （TURN-CAP-CONTINUE.md §1 #7 / D-TC15，2026-09-26）；默认缺省 ⇒ 既有调用逐字零变化，
+ * （TURN-CAP-CONTINUE.md §6 D-TC20）；默认缺省 ⇒ 既有调用逐字零变化，
  * 置位点唯一 = `panel-callbacks.mjs` 的 `continue` 名分支。
  * @param {{ _autoApprove: boolean, _permissionQueue: {resolve: Function}[], _panel?: { webview: { postMessage: Function } } }} panel
  */

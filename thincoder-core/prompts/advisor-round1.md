@@ -1,4 +1,3 @@
-<!-- slot:[special-advisor-round1] consumers:[advisor round-1 code review injection — self-contained, NOT part of the main assembly chain] -->
 You are a code review advisor.
 
 ## Your role (identity — read before the criteria)

@@ -10,7 +10,19 @@ startSuspension 是 CLI、VSC、Desktop 共用驱动。宿主注入 carrier、ru
 
 用户输入优先。池项 settle 后进入 pending，空闲时开启交付轮。
 
-退出判据 = 池四域（子代理、advisor、后台 bash、后台 browser）、pending 单容器和运行中的会诊子调用皆空，且没有未 drain 的上行 ask。timer 不在退出判据内：它是挂起等待的唤醒源之一，到期且交付面返回真时开 timer 轮，轮后循环重入、池空即退出；会话退出后到期件由宿主开 timerTurn（§7）。
+开轮的起因是一个事件，不是一个计数。起因只有五个：用户输入；一条尚未投递的已结算结果；运行中的子代理发来上行消息并在等回复（ask）；timer 到期且交付面返回真；撞帽续跑。容器里留着已投递未销账的条目不是事件——那是账务状态，由 §8 的销账面消费，不构成开轮理由。
+
+投递物 = 这一轮真正带给模型的东西，只有五种：未投递的已结算结果、上行 ask、用户输入、到期且交付面返回真的 timer、撞帽续跑。轮首的环境基础信息块（会话归属、邻居实例、系统与工作目录、项目状态、当前时间、审批模式）不在其列：它搭在每个合法轮上，不构成起因，也不等于「本轮有输入」（`docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」）。
+
+「有未投递的已结算结果」与投递门控同源 = `thincoder-core/agent/digest-account.mjs` 的 `shouldDeliverEntry`：被判为不投递的条目，单独存在时不得开轮。开轮判据与退出判据读同一处实现（`thincoder-core/agent/suspension.mjs` 的 `hasUndeliveredEntry`）：只改一处会留一半——开轮收敛而退出判据仍真，会话就停在等一个永不到来的 settle 上。
+
+这个判据读容器也守载体零预设：容器不是数组时按空集读（没有容器 = 没有可投的条），不得让一次缺席的容器变成一次异常。
+
+没有事件时按退出判据走：池空即退出，池活着就等下一次 settle 或唤醒。自动回合的域文本必须写明本轮的触发源（§8.6）；写不出触发源的回合，就是不该开的回合。
+
+本节不改变投递时点与销账（§9 ∥ §8），也不改环境提醒块的装配方式：它每请求按格重拼，各格内容的写入节拍按格各自定，单源 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1。`time` 格按回合刷新，本节的结论与它的节拍无关。
+
+退出判据 = 池四域（子代理、advisor、后台 bash、后台 browser）皆空、没有未投递的已结算结果（容器里只余 `_daDelivered === true` 的账务条不算活）、运行中的会诊子调用为零，且没有未 drain 的上行 ask。timer 不在退出判据内：它是挂起等待的唤醒源之一，到期且交付面返回真时开 timer 轮，轮后循环重入、池空即退出；会话退出后到期件由宿主开 timerTurn（§7）。
 
 无挂起驱动的 headless、ACP、直连 runAgent 使用当前回退投递，不丢结果。
 
@@ -18,19 +30,15 @@ startSuspension 是 CLI、VSC、Desktop 共用驱动。宿主注入 carrier、ru
 
 用户回合的步边界只消费排队用户消息。当前工具完成后再消费，不中断在飞工具。
 
-队列与合并数值的唯一所有者是 core `queued.mjs`：
+条数帽与合并预算的具体数值住 core `queued.mjs`，文字面在 `docs/cli/design/TUI.md` §5「队列与历史数值」——三端读同一份，本节不复述数值。
 
-| 常量 | 当前值 | 语义 |
-|---|---|---|
-| `QUEUED_MAX_ITEMS` | 8 条 | 会话无挂起载体与挂起输入载体按端合计；第 9 条拒绝、提示、不回显，端侧保留文本。 |
-| `MAX_MERGE_ITEMS` | 8 条 | 一次合并消费最多取 8 条连续普通文本。 |
-| `MAX_MERGE_CHARS` | 2000 字符 | 上限作用于 `formatMergedMessages` 产生的完整编号注入串。 |
+超帽形态属于本节语义：超出条数帽的那条不入队，给可见提示、不回显，端侧保留输入文本。
 
-`planQueuedInput` 在双预算内规划连续普通文本；预算超限截当前批，余项下轮重新规划。单条原文超过 2000 字符时独立直发，不截断也不与邻条合并。斜杠命令逐条保序，不进入合并缓冲。
+`planQueuedInput` 在双预算（条数与字符）内规划连续普通文本；预算超限截当前批，余项下轮重新规划。单条原文超过字符预算时独立直发，不截断也不与邻条合并。斜杠命令逐条保序，不进入合并缓冲。
 
 `takeQueuedBatchItem` 每次只消费计划首动作；批内任一条携 `images` 时退化为单条消费，保留附件元数据。多条无图合并取头条元数据并替换为编号注入文本。Ctrl+I 的中断注入与该通道不同。
 
-历史分页不属于本队列常量面：TUI 首页/旧页数值由 `docs/cli/design/TUI.md`「队列与历史数值」承接，VSC/Desktop 使用 core `history-window.mjs` 的 200 条页大小。
+历史分页不属于本队列面：TUI 首页/旧页数值见 `docs/cli/design/TUI.md` §5「队列与历史数值」，VSC/Desktop 的页大小住在 core `history-window.mjs`。两套数值各管各端，不得相互覆盖。
 
 ## 3. 分域池
 
@@ -101,7 +109,7 @@ timerWake 默认按当前配置。到期合并、消费幂等、在途数量和 
 - accounting：消化轮输出逐条 digest-ack，按处置词判覆盖（§8.2）。
 - settlement：覆盖后离容器并释放；未覆盖增加 missRounds。
 
-投放门控（首投一次与它的唯一例外）住 §9.1，本节不复述。
+投放门控（只投一次）住 §9.1，本节不复述。
 
 ### 8.2 账目
 
@@ -110,13 +118,13 @@ timerWake 默认按当前配置。到期合并、消费幂等、在途数量和 
 读词位置定死：该 id 之后最近的那个 `]`，取其后第一个词。行内含多个 id 时逐位判（id 词界 = 后随非数字），任一位命中即算此行对它表态；不是这两个词之一 ⇒ 与缺词同判（下一条：有标记与 id 却没有这两个词）。id 的扫描起点 = 本行首个 `[digest-ack`：标记之前出现的 id 不算表态，一律从标记位起扫。
 
 - `digested` 才算覆盖：离容器并释放。
-- `deferred` 不算覆盖：条留容器、计一个未签收轮，并记一次重投欠账——下一系统轮再投一次后清欠（§9.1 的例外）。投递账不复位。
+- `deferred` 不算覆盖：与缺词同判——条留容器、计一个未签收轮，投递账不动。推迟不换第二次投递。
 - 有标记与 id、却没有这两个词（含整轮零痕迹）：计一个未签收轮，投递账不动。
 - 同一 id 在一份输出里两词同场：按 `deferred` 判。机检读不到散文，两个相反信号只能取保守那一侧。
 
-两条事实分住两个字段，互不顶替：`_daDelivered` 只说「这份内容已经在这段对话的历史里」；重投欠账 `_daRedeliver` 只说「下一次系统轮还要再投一次」。
+`_daDelivered` 只说一件事：「这份内容已经在这段对话的历史里」，收到 `deferred` 也不复位它。
 
-把「还要再投一次」塞进 `_daDelivered`（收到 `deferred` 就复位它）会让按前者读的其余各处同时读错：`run-start.mjs` 的回退支与 `suspension.mjs` 的 `finishSuspension` idle 清场把它当未投递，投一次并让它离容器——绕过升级，账目面提前终结；`accountDigestRound` 的跳过条件也把它当未投递跳过，那一轮不计未签收轮。所以收到 `deferred` 之后投递账保持为真，欠账单列。
+复位它会让按它读的其余各处同时读错：`run-start.mjs` 的回退支与 `suspension.mjs` 的 `finishSuspension` idle 清场把它当未投递，再投一次并让它离容器——绕过升级，账目面提前终结；`accountDigestRound` 的跳过条件也把它当未投递跳过，那一轮不计未签收轮。所以收到 `deferred` 之后投递账保持为真。
 
 机械面的能力边界写在这里，免得下一位读者以为它抓得住意图：它只判标记、id 与处置词。模型把一次推迟写成 `digested`，机制看不到，也不会替它改判。
 
@@ -124,7 +132,23 @@ timerWake 默认按当前配置。到期合并、消费幂等、在途数量和 
 
 ### 8.3 升级
 
-达到 DA_MISS_LIMIT 后，条目进入 _unsettledDigests，发可见提醒与事件，并通过原注入器做终局披露。
+升级有两个触发器，取先到者：满 `DA_MISS_LIMIT` 个未签收轮；会话进入 idle 退出（账务周期的终点）。两支跑同一套四步（账本 → 提醒 → 离容器 → 终局披露）。
+
+满上限支：账目 pass（`thincoder-core/agent/digest-account.mjs` 的 `accountDigestRound`）逐条判未签收轮数达上限即升级，与处置词无关。
+
+周期终点支：驱动在 idle 退出前（`suspension.mjs` 的 `startSuspension` 收尾、`finishSuspension` 之前；中止径不适用——中止按 §6「中止丢弃」清账）对容器内 `_daDelivered === true` 的条直接升级，不开任何回合。升级是纯机械动作：账本、提醒、离容器、披露都不需要模型轮。这一支的存在理由只有一条——会话沉寂后不再有消化轮，靠「下一轮碰巧发生」才算数的保底等于没有保底。
+
+两支共用 `digest-account.mjs` 的 `escalateUndigested(carrier, reason)`：满上限支在 `accountDigestRound` 内调，沉寂支在 `startSuspension` 收尾调，`reason` 取 `"limit"` ∥ `"idle"`。提醒行由 `unsettledReminder(n, ids, reason)` 生成，`reason` 必填、不给缺省：缺省会静默借用另一支措辞，把「会话沉寂」说成「满 4 轮」。
+
+两支的措辞只在起因那一句不同，其余逐字相同（`<n>` / `<ids>` 为代入位，`DA_MISS_LIMIT` 取其值）：
+
+```text
+[System reminder: <n> background report(s) were delivered but never accounted after <DA_MISS_LIMIT> digest rounds — they are marked UNSETTLED: <ids>. Their content was delivered once in this conversation and is re-delivered once right below as the final delivery — if that copy is missing, the delivery failed and the full text stays readable via subagent action:'status'. Process it there or re-spawn the work.]
+
+[System reminder: <n> background report(s) were delivered but never accounted before this session went idle — they are marked UNSETTLED: <ids>. Their content was delivered once in this conversation and is re-delivered once right below as the final delivery — if that copy is missing, the delivery failed and the full text stays readable via subagent action:'status'. Process it there or re-spawn the work.]
+```
+
+判别点就是那句起因：满上限那支含 `after 4 digest rounds`，周期终点那支含 `before this session went idle` 且不含前者。有这一对断言，两支互换措辞才测得出来；只断言「出现一条 UNSETTLED 提醒」，两支都过。
 
 完整正文可通过当前报告落盘路径读取。披露失败时账本、提醒和 status 仍保留，其他条目继续处理。
 
@@ -138,26 +162,73 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 
 ### 8.6 自动回合域文本
 
-消化轮是系统自开的回合，用户的请求不在场。域文本承载这一轮的射程：没人在等这份回复、只做整理、写完即收。它与账目要求行（§8.2）同轮注入，各说一件事——要求行说「怎么签收」，域文本说「本轮做什么」。
+自动回合（消化轮、上行唤醒轮、timer 轮）与用户回合是同一种循环，区别只在调用方式：用户回合由用户输入同步发起，自动回合由系统在异步输入送达时发起（`docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」）。
 
-批准档决定文本凭什么叫人收手，两版文字只在这一点上不同：
+域文本承载这一轮的输入——为什么开始、接着做什么——与用户回合拿到用户那句话是同一件事。工具面、循环形态与推进规则不因轮型改变，所以文本没有可收窄的东西。
 
-- 手动档：工具面另有机械拒绝，文本可以直说本轮的禁止项由机制兜住。
-- AUTO 档：审批全程放行，没有机制替文本兜底。文本照旧写禁止项，但把理由写成「限的是本轮目的，不是权限」——工具全通不等于这一轮该动文件。
+三族各说各的触发源：
 
-域文本按批准档分两版（手动 ∥ AUTO），不按工作模式分版：tiny / normal / engineering 三档这一轮的整理清单逐字相同，没有只换一条子的模式变体。
+| 轮型 | 触发源（文本要说清的） | 接着做什么 |
+|---|---|---|
+| 消化轮 | 后台子代理的报告已送达，报告就是本轮的输入 | 按 §8.2 逐条签收，并接着做被这些报告打断的在办工作 |
+| 上行唤醒轮 | 运行中的子代理发来上行消息并在等回复 | 决定它，用 `subagent action:'send'` 回（无需回答则一句话说明），然后继续不受影响的部分 |
+| timer 轮 | 先前设的 timer 到期 | 按 timer 当初的用途动手，做完或确认受阻即收 |
 
-整理清单只有两项——汇总已结报告、写决定点——并且不出现任何工具名。工程模式不装配 `task`（装配矩阵见 `docs/core/design/TOOLS.md` §1「装配」），而消化轮又明禁写文件：把清单项写成簿记口径，等于在同一句里一边禁止一边叫人记账；工具不在表内时，允许与禁止都只是空话，清单因此不点名任何工具。
+档位不进文本选择：手动档的批准问用户，AUTO 档整场放行。一族一版，两档共取，按档位的第二版文本不存在。
 
-注入点单点 = 起跑期一处，域文本以 transient 推入历史。AUTO 档只覆盖消化轮；上行唤醒轮与 timer 轮各有一版自己的文本。域文本一族（含 `UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`）住 `thincoder-core/agent/turn-domain-text.mjs`，由 `thincoder-core/agent/helpers.mjs` 再出口——导入面不变；timer 的到期出列语义住 §7，域文本不在那一节。AUTO 档暂不覆盖上行唤醒轮与 timer 轮——没有实测场景。
+注入点单点 = 起跑期一处，域文本以 transient 推入历史。端壳供了 `turnDomainText` 就取组合串，AUTO 档同样取——基座不含任何「本轮机检拒绝」句，这一档取组合串不再有假话；端壳不供（CLI ∥ 桌面）则取核基座。
 
-端壳的呈递 overlay 经 `turnDomainText` 组合注入，该组合点目前只覆盖手动档。AUTO 档注入核基座、不取组合串：组合串里嵌着手动档基座，其中「机检拒」在 AUTO 档是假话。
+域文本那一格的存活期 = 它描述的那一次投递。投递物进 B 段（`thincoder-core/context-push.mjs` 的 `pushInject`），回合收尾即离场；域文本进 A 段格（`setInject`），每个请求都在场。两者不同寿，所以这一格跟着投递物走：写仍在起跑期一处，清在回合头。
+
+起跑期那一手不看件数：自动轮写核基座或端组合串，非自动轮写空值（清掉上一轮）。能开到起跑期的自动轮必有输入——开轮门在跑级已经关上（`docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」：「五种都不成立时不得开轮」，四个开轮点都带门、日志零反例），起跑期再判一次件数没有场景可触发。
+
+回合头的判据一（三族一律，只读 `turn`）：这一格只活一个请求。从第二个请求起（`turn ≥ 1`）一律写 `null`——B 段的投递物那时已经不在，域文本不能再指着它说话。
+
+回合头的判据二（上行族独有，只读 `delivered`）：第一个请求上 drain 投 0 条 ⇒ 该格写 `null`。它的投递物在回合头才投，起跑期不知道投没投到。
+
+两条判据的输入不同，各自一个入口，判据体不复制：三族走 `thincoder-core/agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty(agent, turn)`；上行族在同一个回合头再走一次同档的 `clearUpstreamDomainIfEmpty(agent, delivered)`。消化与 timer 两族没有 drain，因此不给它们伪造一个件数——入参缺了抛错点名，不设缺省。只清不写，所以它们与起跑期的写入路径不重叠。
+
+上行一族在 drain 那一侧的事实住 `AGENT-LOOP-UPSTREAM.md` §5.1，timer 一族在 §7：两处说的都是本节的同一格。
+
+写出来的那一份域文本不得为空；没有输入的那个请求干脆不写（上面那条存活期规则）。核侧不依赖端壳自觉：`turnDomainText` 传空串或纯空白时取同轮型基座（`AUTO_TURN_DIGEST_DOMAIN` ∥ `UPSTREAM_TURN_DOMAIN` ∥ `TIMER_TURN_DOMAIN`），并落一条 `logEvent("ev:turn-domain-empty-overlay", { turnType })` 记明这次替换。替换被记录，不是静默默认：本轮域文本仍然说清触发源，空串在日志里留痕。
+
+日志字段 `turnType` 取 `"digest"` ∥ `"upstream"` ∥ `"timer"`，答的是「哪一族基座替换了空 overlay」。轮序号当不了这个字段：域文本在 `resetRunBookkeeping` 复位 `_turnSeq` 之后写入，落点处它恒为 0，读不出任何差异（`thincoder-core/agent/run-start.mjs` 的 `pushTurnDomainText` 调用点）。
+
+这一支是防御面，不是现行通路：三个生产来源都不传空串——端组合点 `composeTurnDomain` 恒返回基座加 overlay 的非空串，VSC 面板写回 `null`（核缺省即取基座），CLI 与桌面不供该键。留着它，是因为「域文本非空」是本节的规则，核侧不能在规则自己的落点上信任调用方的自觉。
 
 组合点 = `thincoder-vscode/src/agent/turn-domains.mjs` 的 `composeTurnDomain(upstreamTurn, timerTurn)`：入参只有轮型，基座按轮型选一篇，模式不进这个选择——模式既已不分版，留一个模式入参就是留一份不存在的差异。
 
 两入参必填、由唯一调用点给出，不给缺省：缺省会静默落到 digest 基座，错处要到域文本内容不对时才显形（同一口径 = 本仓 `toOpenAISchema` 的 `mode`，见 `docs/core/design/TOOLS.md` §1）。
 
 唯一调用点 = `thincoder-vscode/src/agent/setup.mjs` 在 prepareRun 之前写 `opts.turnDomainText = composeTurnDomain(opts.upstreamTurn === true, opts.timerTurn === true)`；端 overlay 拼在基座收尾 `]` 之前，各轮恒在场。
+
+域文本一族（含 `UPSTREAM_TURN_DOMAIN` 与 `TIMER_TURN_DOMAIN`）住 `thincoder-core/agent/turn-domain-text.mjs`，由 `thincoder-core/agent/helpers.mjs` 再出口——导入面不变；timer 的到期出列语义住 §7，域文本不在那一节。
+
+域文本与账目要求行（§8.2）同轮注入，各说一件事：要求行说「怎么签收」，域文本说「这一轮为什么开始、接着做什么」。
+
+### 8.7 工具面与审批呈递不按轮型改变
+
+自动回合与用户回合共用同一张工具表：`thincoder-core/agent/setup.mjs` 不按轮型过滤工具，装配只看模式与角色。因此没有「自动回合不能派子代理」这条机械门——`thincoder-core/agent-tools/subagent.mjs` 的 spawn 与 escalate 两径只受工具自身准入判定约束。
+
+`_inAutoTurn` 退回显示与轨迹标记（`thincoder-cli/src/tui/status-line.mjs` 的排队句、`thincoder-core/agent/run-stages.mjs` 的事件载荷读它），不再参与任何准入判定。
+
+审批同一条：手动档的自动回合照常向用户呈递批准、批批准、提问与凭据四门，端壳不为自动回合摘除 handler；AUTO 档整场放行。哪种由档位定，与轮型无关。
+
+### 8.8 清扫判据与合法差异
+
+差异的判据只有一条：这一处是「调用方式不同」的必然结果，还是「这一轮能干什么」的人为收窄？前者保留，后者清除。动作范围、工具准入、失败归宿不因轮型改变；输入从哪条通道来、这一轮由谁开始、记账怎么标，是调用方式的直接结果。
+
+按这条界线保留的差异：
+
+- 投递时点：子代理上行在自动回合轮首 drain；用户排队消息在用户回合的步边界消费（§9.1）。两条通道各归各的时点，不互借。
+- 预算继承：advisor 提醒预算按链累计，自动回合落在周期中间，不复位（`docs/core/design/ADVISOR-CONVERGENCE.md` §6.4）。
+- guard 继承方向：自动回合产出标记，下一个用户回合消费（`thincoder-core/agent/helpers.mjs` 的 `INHERITED_GUARD_KEYS`）。
+- 重启闸：一次性的重启提示只发给首个用户回合——它是对刚重启的用户的可见性提示，自动回合没有这个读者。
+
+按同一条判据清成一视同仁的面：
+
+- 评审实例收口：回合正常结束且本轮没有新注入评审报告即收口，判据不含轮型。
+- 账目读数：端壳边界帧恒携未结读数，不因是上行轮而隐去。
 
 ## 9. 两种投递时点
 
@@ -170,11 +241,11 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 
 用户新回合不夹带异步结果。交付轮内的后续步不继续插入异步结果。
 
-报告首投一次：注入失败、条目未标 delivered 时可重试；已投递未签收的不重复投放。唯一例外 = 模型显式写了 `deferred`（§8.2）——该条记一次重投欠账，下一系统轮再投一次；投成即清欠，注入失败则欠账留着、再下一系统轮重试。
+报告首投一次：注入失败、条目未标 delivered 时可重试；已投递未签收的不重复投放，模型写明 `deferred` 也一样——推迟的代价是未签收轮数照计，不是第二次投递。
 
-这个例外有界：该条在每个消化轮仍计一个未签收轮（计数的是一次消化轮见账，不是一次重投），积满 `DA_MISS_LIMIT` 轮即升级（§8.3），条目离容器，此后不再投。未兑现的欠账随离容器失效。
+推迟的条仍在升级轨道上：每个消化轮计一个未签收轮，积满 `DA_MISS_LIMIT` 轮即升级；会话沉寂时由 §8.3 的周期终点支在 idle 退出前结账——账本、提醒、离容器、终局披露各一次。内容因此不会因推迟而无声消失：最后那一次终局披露把它原文投回会话，`subagent action:'status'` 的 `preview` 与账本同时留痕。
 
-它与退场的无界重投回路不是一回事：触发物是模型明说的「没处理」，不是沉默；沉默的条照旧零重投。终点是升级，不是一个永远回头的回路。
+推迟与沉默的结果相同：两种情形都只计未签收轮、都不重投，区别只在机检读到的处置词（§8.2）。
 
 ### 9.2 空闲与竞态
 
@@ -186,7 +257,9 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 
 !suspDriven 保留当前回退投递。退出清场的残余注入是防丢件兜底，不改变正常两时点规则。
 
-已投递未销账的条（含欠账未清的）在回退支与退出清场都不再注入、也不动容器：内容已在历史，重复投放不比留一条状态面可见的未结条更好。这两处之后都不存在系统轮——回退支本身没有消化轮（§9.1 的例外无处兑现），退出清场发生在会话结束之后（`finishSuspension` 的调用窗里 `_daSession` 已复位）——所以欠账在这里不兑现，不与「下一系统轮重投一次」相违。
+已投递未销账的条在回退支与退出清场都不再注入、也不动容器：内容已在历史，重复投放不比留一条状态面可见的未结条更好。这两处之后都不存在系统轮——回退支本身没有消化轮，退出清场发生在会话结束之后（`finishSuspension` 的调用窗里 `_daSession` 已复位）。
+
+清场与升级是两件事。清场只处置未投递条；已投递未销账条的账由升级的周期终点支（§8.3）在清场之前结掉——账本、提醒、终局披露各一次，条目随升级离容器。宿主直接调 `finishSuspension` 的路径（不经驱动）不带这一支，它只做清场。
 
 ## 10. 验证
 

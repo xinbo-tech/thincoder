@@ -9,7 +9,8 @@
  * 1-5 业务可观察结果：重开后的请求带每一轮的用户消息与助手文本、最近两轮的工具过程（第 3 轮起不再带工具段）；
  * 线上没有任务状态行（不出现机制合成的消息）；**未登记那一段**（在途 ∥ 异常段）的原文；调用与结果逐条配对；
  * 恢复后经 `read_history` 仍可取回更早轮的工具结果。
- * 1-6 业务可观察结果：压缩后重开，压缩摘要排在 `system` 与累积段之后、对话首条之前，其后只装切割点之后的轮记录、
+ * 1-6 业务可观察结果：压缩后重开，压缩摘要排在 `system` 与累积段之后、对话首条之前（其后紧跟对话首条——
+ * A 段与会话头块都不产生独立消息），其后只装切割点之后的轮记录、
  * 不含被摘要轮的原文；压缩不重做（重开那一程零摘要请求）；被摘要轮仍可从 `read_history` 取回。
  *
  * 模型侧 = 本地脚本化假 Anthropic 端点（零外网、零付费端点，夹具
@@ -220,6 +221,12 @@ test("CLI 1-6 正常：压缩检查点恢复——压缩摘要排在 `system` �
   const summaryAt = opened[0].messages.findIndex((m) => textBlocks([m]).includes(SUMMARY_TEXT))
   assert.equal(summaryAt, 0, `压缩摘要应排在对话首条之前（累积段为空时紧随 system），实得下标 ${summaryAt}：${openedText.slice(0, 1500)}`)
   assert.ok(opened[0].messages.length > 1, "摘要之后还有对话本体")
+  // ①b 本批：重开后的那一发请求里，A 段与会话头块都不产生独立消息——压缩摘要之后紧跟对话首条；
+  //     头块落在一条用户消息的副本里（装回的线上没有它，run 起点重算一次）。
+  assert.notEqual(String(opened[0].messages[summaryAt + 1]?.content ?? "").startsWith("[System reminder:"), true, "压缩摘要之后紧跟对话首条（中间没有独立注入消息）")
+  assert.equal(opened[0].messages.filter((m) => typeof m.content === "string" && m.content.startsWith("[System reminder: session head")).length, 0, "会话头块不另成一条注入消息")
+  const headHits = textBlocks(opened[0].messages).filter((t) => t.includes("[System reminder: session head")).length
+  assert.equal(headHits, 1, `重开后会话头块应恰一处，实读 ${headHits}：${openedText.slice(0, 1500)}`)
   // ② 不含被摘要轮的原文（第 1 轮的用户请求与它的工具过程都不该再被投影回来）——
   //     工具那一侧按**调用 id** 判：后续轮次的回复会回显窗内工具结果的正文，正文不能当探针；
   //     而保留窗内那一轮自己的工具结果（`toolu_compact`）本来就该在，所以不能整面判 `tool_result`。

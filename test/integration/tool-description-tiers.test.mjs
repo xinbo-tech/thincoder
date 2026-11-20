@@ -163,11 +163,11 @@ test("CLI 50-4 极简档看不到展开面、get 取回同一份正文、完整�
   assert.equal(agent.config.agent.mode, "tiny", "命令把会话档位落到 tiny")
   const tinyRun = await runAndCollect(agent, "And in tiny mode?")
   const tinyBody = tinyRun[0]
-  assert.equal(descriptionOf(tinyBody, "bash"), tinyBash, "极简档 = 母版去锚后的目标文本")
+  assert.equal(descriptionOf(tinyBody, "bash"), tinyBash, "极简档 = 母版留锚、展开面正文不内联的目标文本")
   assert.ok(descriptionOf(tinyBody, "bash").includes("Execute a shell command and return stdout+stderr."), "常驻面（一句用途）仍在——不是把描述删空")
   assert.ok(!descriptionOf(tinyBody, "bash").includes("Output format:"), "极简档里看不到展开面正文（输出块）")
   assert.ok(!descriptionOf(tinyBody, "bash").includes("There is NO TTY"), "极简档里看不到展开面正文（TTY 背景）")
-  assert.ok(!JSON.stringify(toolsOf(tinyBody)).includes("{{knowledge:"), "工具面里不得残留锚字面")
+  assert.ok(descriptionOf(tinyBody, "bash").includes("{{knowledge:tool-bash}}"), "极简档把锚行原样留下——它是这一档唯一看得见的主题清单")
   assert.equal(toolsOf(tinyBody).length, fullToolCount, "切档不裁工具：两档工具数量相同")
   const keySets = (body) => toolsOf(body).map((tool) => `${tool.name}:${Object.keys(tool.input_schema?.properties ?? {}).sort().join(",")}`)
   assert.deepEqual(keySets(tinyBody), keySets(fullBody), "schema 键集不因档位缩水")

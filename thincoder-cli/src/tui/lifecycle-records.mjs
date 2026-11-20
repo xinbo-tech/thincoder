@@ -28,9 +28,13 @@ export function digestStartRecord({ n, upstream, ask }) {
   return { kind: "digest", status: "start", n, tier: upstream ? "ask" : "digest", ...(ask ?? {}) }
 }
 
-/** digest 撞帽记录（cap 行同点；CLI 现无 auto 档产者——读取面按契约前向兼容）。 */
-export function digestCapRecord(turns) {
-  return { kind: "digest", status: "cap", mode: "stop", turns }
+/** digest 撞帽记录（cap 行同点）：`mode` = 归宿（按批准档取「auto」∥ 「stop」——与桌面 ∥ VSC 写点同轴），
+ *  `turns` = 撞帽点本段轮数。两实参必填：缺一个就落出读面认不出的记录。 */
+export function digestCapRecord(mode, turns) {
+  if (mode !== "auto" && mode !== "stop") {
+    throw new Error(`digestCapRecord: mode must be "auto" or "stop" — got ${JSON.stringify(mode)}（归宿只有两档，读面按它取文案）`)
+  }
+  return { kind: "digest", status: "cap", mode, turns }
 }
 
 /** digest 收尾记录（终态行同点）：`ok` ∥ `ms`（行文案 `seconds` 由同一 `ms` 派生——同值单算式）；
@@ -116,7 +120,12 @@ export function digestTraceLines(rec, startN = null) {
     if (rec.n > 0) lines.push({ text: t("digest.start", { n: rec.n }), color: C.dim })
     return lines
   }
-  if (rec.status === "cap") return [{ text: t("digest.capStop", { turns: rec.turns }), color: C.warn }]
+  if (rec.status === "cap") {
+    // 读面按 `rec.mode` 取文案（同式 = VSC `chat-status.js` ∥ 桌面 `chat-digest-rows.mjs`）：live 与重建走本函数
+    // 同一实现——写死一档会让 AUTO 档的 cap 行在 CLI 上印成「停止」，与它刚落下的 `mode:"auto"` 自相矛盾。
+    const text = rec.mode === "stop" ? t("digest.capStop", { turns: rec.turns }) : t("digest.capAuto")
+    return [{ text, color: C.warn }]
+  }
   if (rec.status === "end") {
     if (!Number.isFinite(startN) || startN <= 0 || !Number.isFinite(rec.ms)) return []
     const seconds = (rec.ms / 1000).toFixed(1) // 与记录 `ms` 同值单算式

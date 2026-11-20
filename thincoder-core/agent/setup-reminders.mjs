@@ -2,23 +2,22 @@
  * agent/setup-reminders.mjs — per-turn transient reminders
  * (SESSION.md §6.11 — 2026-09-06 需求池 R5/R8/R9/R11 合并设计; R10 L1 peer 注入同文件).
  *
- * One unified transient user reminder per turn covers the whole self-awareness
- * family: env identity (R8 — §6.10 D-1 端名先例：值 = 进程端名（§6.20 端名缝 sessionEnd()），不做 cmdline 判别),
- * engineering mode (R9), active model (R11), session slot (F1), restart awareness
- * (R5 resumed). §6.11（2026-09-08）：resumed 按会话跟踪——恢复事件由 session.mjs
- * applySession 武装（agent._envResumed——载入历史非空 = 恢复）；进程重启句独立走
- * agent._processRestartPending（bin 启动 resume 路径设）——双信号互不绑门（N6）。
- * Change awareness needs no dedicated injection — every turn carries the
- * CURRENT state, so a mode/model flip shows up in the next turn's line.
+ * 本档写两类东西：
+ *   - A 段格位：`time`（`pushTimeReminder`）· `peer`（`pushPeerReminder`）· `editor`（`pushInjections`）。
+ *   - 会话头块：`pushSessionHeadBlock`——现读六项（端名 · 工作模式 · 槽 · OS 与工作目录 · 项目相位 ∥ 报明行 ·
+ *     依赖大纲）拼成一段文本，写进 `agent._sessionHead`（机制 = `CONTEXT-COMPACTION.md` §1.1「会话头块」）。
+ *     会话内恒定的东西住这里，不再每请求重拼。大纲正文由调用方构好传入（`sessionOutlineOf` 是那一处）。
+ * 每轮只留真正每轮会变的三格（`time` ∥ `peer` ∥ `mode`）；`model` 与 `resumed` 不是每轮变化的事实，已随
+ * env 身份行一并退场——`agent._sessionStart` 字段本身仍在（会话文件身份键、轨迹关联等直接读它）。
+ * Change awareness needs no dedicated injection — every turn carries the CURRENT state, so a mode/slot flip
+ * shows up at the next run's head block.
  * git is NOT a field here (§6.11: CLI 不重复注入 clean|dirty 摘要) — the rich
  * git-context injection (branch/commits/uncommitted — helpers.mjs
- * collectGitContext) 本批已暂停注入（设计档 §1.1「暂停注入」表）。
- * Peer awareness (R10 L1) rides the same per-turn transient channel:
+ * collectGitContext) 本批已暂停注入（设计档 §7.1「暂停注入」）。
+ * Peer awareness (R10 L1) rides the per-turn transient channel:
  * pushPeerReminder injects the live co-cwd instance list when present.
- * Manifest state rides it too (#28 — `docs/core/design/MANIFEST.md` §2.6):
- * pushManifestStateReminder carries the project phase as a self-healing single live line.
  * #34 adds the per-turn value refresh (mtime-gated re-read — §2.6 ③b / KD-M1-17..M1-19):
- * the line always carries the CURRENT on-disk phase, not the assembly-time snapshot.
+ * 会话头块里的项目相位总是盘上当前那个，不是装配时的快照。
  * 2026-09-21（#188）：**状态选行**（③' `projectView(agent.cwd)` —— KD-M1-26）——`ok` ⇒ 相位行
  * （逐字零改）；`no-project` / `workspace` ⇒ 报明行；`missing` / `invalid` ⇒ 有既往好值保守沿用、
  * 无 ⇒ 报明行；无锚 ⇒ **零 I/O / 零报明**（KD-M1-27）。报明行构造 = `manifestReportLine` 四态。
@@ -31,38 +30,30 @@ import { statSync } from "node:fs"
 import { resolve } from "node:path"
 import { sessionEnd } from "../session-slots.mjs"
 import { peerInstances } from "../peer-instances.mjs"
-import { specForModel } from "../config.mjs"
+import { resolveWorkMode, specForModel } from "../config.mjs"
 import { docRootPaths, manifestFilePath, readManifest, projectView } from "../manifest.mjs"
-// A 段当前状态的唯一写入口（CONTEXT-COMPACTION §1.1「注入的三段」）：本档四行都写 A 段格位，
-// 写即覆盖——不再扫 `agent.history` 摘旧行 / 按内容比同文。
-import { setInject } from "../context.mjs"
+import { normalizeOrigin } from "../memory/origin.mjs"
+import { OUTLINE_INJECT_PREFIX } from "./helpers.mjs"
+// 降级留痕（`sessionOutlineOf` 的 skip 行）——核日志单一通道，与 `compaction-work-state.mjs` 同一条。
+import { logEvent } from "../log.mjs"
+// A 段当前状态的唯一写入口与会话头块的唯一写入口都住装配档（CONTEXT-COMPACTION §1.1）：本档写 `time` ∥ `peer`
+// ∥ `editor` 三格与 `_sessionHead` 一段，写即覆盖——不再扫 `agent.history` 摘旧行 / 按内容比同文。
+import { setInject, setSessionHead } from "../context-push.mjs"
 
-/** env-state line builder — 对入参 + 进程端名确定（§6.20 端名缝 sessionEnd()；setSessionEnd 注入 ⇒ 单元测试可用）。
- *  §6.11（F1）：slot 字段入行——位置在 model 后 resumed 前（N3：无绑定 → 显式 null——
- *  不读 manifest active 共享指针——粘性 _slot 才是"本 agent 之槽"）。 */
-export function envStateLine({ mode, model, slot, resumed }) {
-  return `[System reminder: env: ${sessionEnd()}, mode: ${mode}, model: ${model}, slot: ${slot}, resumed: ${resumed ? "yes" : "no"}.]`
+/** Local time, second precision, for the per-turn transient reminder. */
+function timeNowLocal() {
+  return new Date().toLocaleString("sv-SE")
 }
 
 /**
- * Push the per-turn env-state reminder (setup.mjs calls it for depth-0 runs —
- * the line describes the MAIN agent's host/mode/model/slot identity). resumed=yes
- * exactly once per session restore: applySession (session.mjs) arms
- * agent._envResumed when restored history is non-empty; consumed here so every
- * later turn reads resumed=no（§6.11 F2——每次恢复一次；/new 与空历史槽切换不武装——
- * F3 伪触发消除）。slot = 粘性 agent._slot（§6.11 N2/N3——无绑定显式 null）。
- * Degrades safely: activeModel null → provider.model → "unknown" (T-E12);
- * a missing config/history never throws (T-E13).
+ * `time` 格的写入方（一格一个写入方；写入节拍单源 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1 格位表
+ * 「每回合一次：每请求读到的是这一请求的时间」）。两个调用点都走本函数：
+ * `agent/setup.mjs` 的 `prepareRun`（run 起点——只调 `prepareRun` 的路径仍有时间行）∥
+ * `agent/run-stages.mjs` 的 `injectTurnReminders`（回合头——覆盖为这一回合的时间）。
+ * 成本：`assembleRequestMessages` 每请求按格现取，本格并进请求尾部那一块 ⇒ 每回合换值不破前缀缓存。
  */
-export function pushEnvStateReminder(agent) {
-  const workMode = agent.config?.agent?.mode ?? (agent.config?.agent?.engineering ? "engineering" : "normal")
-  const mode = workMode === "engineering" ? "eng" : workMode
-  const model = agent.activeModel ?? agent.provider?.model ?? "unknown"
-  const slot = agent._slot ?? null
-  const resumed = agent._envResumed === true
-  agent._envResumed = false
-  // A 段：每回合覆写 `env` 格（当前状态一格）；行文本逐字不变。
-  setInject(agent, "env", envStateLine({ mode, model, slot, resumed }))
+export function pushTimeReminder(agent) {
+  setInject(agent, "time", `[System reminder: current time is ${timeNowLocal()} (local; timezone ${Intl.DateTimeFormat().resolvedOptions().timeZone || "local"})].`)
 }
 
 /** 情境行前缀——本行族识别符（摘旧行 / 会话重建认领同用；行形逐字见 manifestStateLine）。 */
@@ -71,8 +62,7 @@ const MANIFEST_LINE_PREFIX = "[System reminder: project state: "
 /** phase → rigor 标签映射（判据单源 = 需求 v2）；未知值不在表内 → 无标签。 */
 const MANIFEST_RIGOR = Object.freeze({ "initial-dev": "light", production: "strict" })
 
-/** 情境行构造 — pure, unit-testable（模块契约 `docs/core/design/MANIFEST.md` §2.6，与
- *  envStateLine 同族）。行形逐字（**单字段**——2026-09-17 裁撤批后）：
+/** 情境行构造 — pure, unit-testable（模块契约 `docs/core/design/MANIFEST.md` §2.6）。行形逐字（**单字段**——2026-09-17 裁撤批后）：
  *  `[System reminder: project state: phase: <值> (rigor: <light|strict>).]`
  *  未知 phase → 只出值、不编判据（无标签）。 */
 export function manifestStateLine({ phase }) {
@@ -151,50 +141,94 @@ function refreshManifest(agent) {
   agent._manifestMtime = mtimeMs
 }
 
+/** 会话头块首行的识别前缀（用例按它数块：一次请求恰一处）。 */
+export const SESSION_HEAD_PREFIX = "[System reminder: session head —"
+
 /**
- * 情境行注入（#28——`docs/core/design/MANIFEST.md` §2.6 模块契约）：manifest 的
- * `phase` 逐回合进模型上下文（判据序 ①–⑥ + 取值前置步 ③b = §2.6 表；#34 起值变由盘面驱动；
- * 本批 + ③' 状态选行 / 报明行入口）。落到 A 段 `manifest` 格：写即覆盖——同文幂等、值变换行、
- * 会话重建后下一回合重推，三种情况在格位上是同一件事（不再扫 `history` 或保活体引用）。
- * @param {object} agent 主 agent（`agent.manifest` / `agent.cwd`——③'/③b）
- * @param {{depth?: number}} [opts] 注入深度（仅 depth-0）
- * @returns {boolean} 是否写入了新行（测试断言用）
+ * 项目相位 ∥ 报明行那一行（③' 状态选行 + ③b 取值前置步；判据见 `docs/core/design/MANIFEST.md` §2.6）：
+ * - 无锚（`agent.cwd` 缺）⇒ 有既往好值就沿用、无则 null（零 I/O / 零报明——KD-M1-27）；
+ * - 有锚 ⇒ `projectView` 五态选行，mtime 门控重读后取当前相位（KD-M1-26）。
+ * @returns {string|null} 整行（含 `[System reminder: project state: ` 前缀）或 null（无内容可报）
  */
-export function pushManifestStateReminder(agent, { depth = 0 } = {}) {
-  if (depth !== 0) return false // ① 仅 depth-0（子代理读任务书——架构 §2.4 M5 零 manifest 读面）
-  if (agent.config?.agent?.engineering !== true) return false // ② 模式门：仅工程模式
+function projectStateLine(agent) {
   let line
   if (!agent.cwd) {
-    // ③ 无锚门（KD-M1-27——**零 I/O / 零报明**）：状态无从解析 ⇒ 沿用内存值（有 ⇒ 相位行；
-    // 无既往好值 ⇒ 零注入）。既有无 cwd 夹具用例零改（§2.6 条 3 边界同源）。
-    if (!agent.manifest) return false
+    if (!agent.manifest) return null
     line = manifestStateLine({ phase: agent.manifest.phase })
   } else {
-    // ③' 状态选行（KD-M1-26——**每回合实读**，成本两轴见 §2.6 条 3）：projectView 五态 ⇒ 选行。
     const view = projectView(agent.cwd)
     refreshManifest(agent) // ③b 取值前置步（#34）：mtime 门控重读——相位行须取刷新后的值
     if (view.state === "ok") {
       const phase = (agent.manifest ?? view.manifest)?.phase
       line = phase === undefined ? null : manifestStateLine({ phase })
     } else if (view.state === "no-project" || view.state === "workspace") {
-      line = manifestReportLine({ ...view, cwd: resolve(agent.cwd) }) // 本批新报明格（无项目 / 工作区）
+      line = manifestReportLine({ ...view, cwd: resolve(agent.cwd) })
     } else if (agent.manifest) {
       line = manifestStateLine({ phase: agent.manifest.phase }) // missing / invalid：有既往好值 ⇒ 保守沿用
     } else {
       line = manifestReportLine({ ...view, cwd: resolve(agent.cwd) }) // 首观即失败 ⇒ 至少可见一次（KD-M1-26）
     }
   }
-  if (!line) return false
-  // A 段：`manifest` 格（活体引用与摘旧行随之退场——写即覆盖那一格，`history` 里没有这一行）。
-  // 值变 / 同文 / 重建后认领三种情况在这里是同一件事：最新行写进去，旧值消失。
-  setInject(agent, "manifest", line)
+  return line ?? null
+}
+
+/**
+ * 依赖大纲正文（会话头块里最贵的一项）——调用方拿它构好 `outline` 传进 `pushSessionHeadBlock`。
+ * 空串 = 这一趟没有大纲：`tiny` 档不构、无记忆句柄不构、索引未就绪不构、空摘要（`(no indexed` 开头）
+ * 不装——四种情况在块上是同一件事：大纲那两行不写。
+ * 它要读索引与源文件，所以只在两个刷新点调（run 起点与压缩后），不每请求重算。
+ * `none found:` 查过 `thincoder-core/tools/repomap.mjs` 的 `buildSummary`（只收 db ∥ cwd ∥ origin，不认
+ * agent 也不装 tiny ∥ 空摘要两条门）与 `agent/setup.mjs` 的 `prepareRun`（同一段三行内联在意，无导出面）。
+ */
+export async function sessionOutlineOf(agent) {
+  if (!agent?.memory) return ""
+  if (resolveWorkMode(agent?.config?.agent) === "tiny") return ""
+  try {
+    const { buildSummary } = await import("../tools/repomap.mjs")
+    // §6.14 B4：origin 限定 + 文件数上界（越界 ⇒ 提示行 + 跳过大纲构建——见 repomap.mjs）。
+    const summary = await buildSummary(agent.memory.db, agent.cwd, { origin: normalizeOrigin(agent.memory.codeOrigin) })
+    return summary && !summary.startsWith("(no indexed") ? summary : ""
+  } catch (err) {
+    // 降级留痕（与 `compaction-work-state.mjs` 的 `skip(reason)` 同一条纪律：缺失不是无痕，
+    // 否则「索引坏了」「本来就没索引」两种回事在上下文里同形）。注入结不打断 run。
+    logEvent("session-head:outline-skip", { reason: err?.message ?? String(err) })
+    return ""
+  }
+}
+
+/**
+ * 会话头块的写入方单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：现读六项拼成一段文本，
+ * 交 `setSessionHead` 整段替换 `agent._sessionHead`（不进人读线、不进记录存储、不进会话存储）。
+ * 项序固定，缺项整行不写、不补占位：
+ *   ① 端名（`sessionEnd()`）· 工作模式（`resolveWorkMode`）· 槽（`agent._slot`；无绑定不写这一项）
+ *   ② OS 与工作目录
+ *   ③ 项目相位 ∥ 报明行（`projectStateLine`）
+ *   ④ 项目依赖大纲（`outline`；空串 ⇒ 整段不写）
+ * `outline` 必填、无默认：这一趟没有大纲就明确传空串，函数不替调用方补一个猜的值。
+ * 每个 agent 各得一份（`prepareRun` 那一行不判 depth）：子代理的块没有大纲那两段，`outline` 传空串。
+ * @param {object} agent 目标 agent（`agent.cwd` ∥ `agent._slot` ∥ `agent.manifest`）
+ * @param {{outline: string}} opts `outline` = 本趟大纲正文（必填、无默认）
+ * @returns {boolean} 恒为真（每次调用都整段重写；返回面留作调用方断言）
+ */
+export function pushSessionHeadBlock(agent, { outline } = {}) {
+  if (typeof outline !== "string") {
+    throw new Error(`pushSessionHeadBlock: \`outline\` is required (a string, no default) — pass "" when this run has no outline; got ${JSON.stringify(outline)}`)
+  }
+  const mode = resolveWorkMode(agent?.config?.agent)
+  const slot = agent?._slot ?? null
+  const platform = { win32: "Windows", darwin: "macOS", linux: "Linux" }[process.platform] ?? process.platform
+  const lines = [`${SESSION_HEAD_PREFIX} ${sessionEnd()} · mode: ${mode}${slot === null ? "" : ` · slot: ${slot}`}`]
+  lines.push(agent?.cwd ? `· OS: ${platform} · Working directory: ${agent.cwd}` : `· OS: ${platform}`)
+  const projectState = projectStateLine(agent)
+  if (projectState) lines.push(`· project state: ${projectState.slice(MANIFEST_LINE_PREFIX.length).replace(/\.?\]$/, "")}`)
+  if (outline) lines.push("· project dependency outline:", `${OUTLINE_INJECT_PREFIX}\n${outline}`)
+  setSessionHead(agent, `${lines.join("\n")}]`)
   return true
 }
 
 /**
- * R10 L1 peer reminder（MULTI-INSTANCE-COLLAB §2a.4 D-L1a——仿 pushEnvStateReminder
- * 形态：depth-0、transient:true——注入纪律同 env-state）。有同伴（非 self > 0）才注入
- * ——无同伴零开销（peerInstances 惰性 mtime/TTL 缓存保证：命中零 exec）。任何
+ * R10 L1 peer reminder（MULTI-INSTANCE-COLLAB §2a.4 D-L1a）：depth-0、transient:true——与 `editor` 格同一注入纪律。
+ * 有同伴（非 self > 0）才注入——无同伴零开销（peerInstances 惰性 mtime/TTL 缓存保证：命中零 exec）。任何
  * 感知失败静默跳过（注入绝不打断回合）。文案（设计逐字）："本目录另有 N 个活跃
  * thincoder（{end} pid={pid}…）——文件操作注意避让"。
  *

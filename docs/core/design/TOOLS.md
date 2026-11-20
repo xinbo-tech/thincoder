@@ -8,7 +8,7 @@ tools/index.mjs 与 agent-tools.mjs 提供核注册；family-tools.mjs 按 depth
 
 DESC(name) 从 tool-docs 加载唯一描述。schema 与描述按当前只读变体收窄。
 
-DESC 读的是母版原文，不清包含锚；分档展开在 schema 装配处发生：`toOpenAISchema(tool, mode)` 按 mode 拼接描述，完整档把锚替换成展开面，极简档移除锚。
+DESC 读的是母版原文，不清包含锚；分档展开在 schema 装配处发生：`toOpenAISchema(tool, mode)` 按 mode 拼接描述，完整档把锚替换成展开面，极简档把锚行原样留下、展开面正文不在场（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」）。
 
 装配顺序是先在 schema 装配处展开锚、再跑 `applyPromptInjections`：注入值由端侧提供，顺序倒过来会把注入值当主题锚再展开一次。
 

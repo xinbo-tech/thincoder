@@ -51,10 +51,11 @@ export function resetRunState(agent) {
   agent._lastCompressInfo = null
   agent._lastEngState = false // eng 进出重通知语义——每 runAgent 重通知（现重建行为逐字对齐）
   agent._pendingInject = []
-  // A 段（当前状态）**不每 run 清**：它的格位由各自的写入方覆盖——`time` 每 run、`env` 每回合、
-  // `compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state` 在压缩那一刻、`os` 每进程一次（`_osReminderInjected` 守着）。
-  // 每 run 清空会让 `os` 与压缩摘要从第二个 run 起永远缺位（它们的写入方不会重写）。
-  // 换会话（`applySlotSessionState` 的 restore 支）才清，并与核 `applySession` 同处置。
+  // A 段（当前状态）**不每 run 清**：它的格位由各自的写入方覆盖——`time` 每回合、`peer` 每回合、`mode` 由 AUTO 提醒守着，
+  // `compaction-summary` ∥ `tasks` ∥ `plan` ∥ `work-state` 在压缩那一刻写。
+  // 会话内恒定的六项不在 A 段：它们住 `agent._sessionHead` 一个字符串，由 run 起点与压缩后各重写一次（会话头块）。
+  // 每 run 清空会让压缩摘要从第二个 run 起永远缺位（它的写入方不会重写）。
+  // 换会话（`applySlotSessionState` 的 restore 支）才清，并与核 `applySession` 同处置（含头块一并清）。
   return agent
 }
 

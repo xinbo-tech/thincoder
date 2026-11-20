@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * win-sign.mjs — electron-builder Windows 签名 hook（两态同管线 · 单源 = `docs/desktop/design/PROJECT.md` §5.3）。
+ * win-sign.mjs — electron-builder Windows 签名 hook（两态同管线）。
  *
  * 挂载面：`electron-builder.yml` `win.signtoolOptions.sign: scripts/win-sign.mjs`——electron-builder 经
  * `resolveFunction`（`app-builder-lib/out/util/resolve.js`）载入本档并取**具名导出 `sign`**，以
@@ -10,23 +10,23 @@
  * 两态：证书库**在位**（指纹探测）⇒ 经载体实签 + 明示行；**缺席** ⇒ 跳过 + `⚠ 未签名 …`（构建零失败——
  * 未签版可测）；证书在位而签名真错 ⇒ **抛出**（不吞——发布版不带无声未签）。
  * 载体 = 二择序：① PowerShell `Set-AuthenticodeSignature`（主——零依赖 ∥ 本机已证）② `signtool`（备——
- * 仅当可得：PATH ∥ Windows Kits）；主失败 ∥ 主不可得 ⇒ 备（§5.6「`signtool` 缺席 ⇒ 回退主载体」）。
- * 构建期要求 = UKey 在位 + SafeNet SAC 驱动 + PIN 弹窗（构建者在场）。
+ * 仅当可得：PATH ∥ Windows Kits）；主失败 ∥ 主不可得 ⇒ 备。
+ * 构建期要求 = UKey 在位 + SafeNet SAC 驱动 + 在构建机上输入 PIN（docs/RELEASE.md §5.6「阶段 3b · 发桌面」）。
  * 探测 ∥ 命令构造 = 纯函数（单元测试档 L4 直测）；**本档不真跑签名路径**（证书事务 = 构建窗）。
  */
 import { execFileSync } from "node:child_process"
 import { globSync } from "node:fs"
 
-/** 证书指纹（GlobalSign EV · eToken 5300——单源 = 设计档 §5.3）。 */
+/** 证书指纹（GlobalSign EV · eToken 5300）。 */
 export const CERT_THUMBPRINT = "1B89F84D20EF2BE361D178EE2EA41228879CBE02"
 
 /** 证书库探测面（当前用户 + 本机）。 */
 export const CERT_STORES = ["Cert:\\CurrentUser\\My", "Cert:\\LocalMachine\\My"]
 
-/** RFC3161 取时端点（GlobalSign 官方文档值，2026-10-01 实读；构建窗实测后回填本行——设计档 §5.3）。 */
+/** RFC3161 取时端点（GlobalSign 官方文档值，2026-10-01 实读；构建窗实测后回填本行）。 */
 export const RFC3161_URL = "http://timestamp.globalsign.com/tsa/r45standard"
 
-/** Windows Kits 候选根（备载体的次查面——设计档 §5.3「载体预检实得」）。 */
+/** Windows Kits 候选根（备载体的次查面）。 */
 export const KITS_ROOT = "C:\\Program Files (x86)\\Windows Kits"
 
 /** PowerShell 单引号串转义（文件路径 —— `'` ⇒ `''`）。 */

@@ -64,7 +64,7 @@ function openDesignRun(agent, key) {
 }
 
 /**
- * Resolve the review instance a launch continues (AGENT-LOOP-ASYNC-POOL.md §6.10 ③ — per-review
+ * Resolve the review instance a launch continues (AGENT-LOOP-ASYNC-POOL.md §5「后台评审」 ③ — per-review
  * rounds/prior; reviewId = designId for design reviews, a random id for code).
  *  - design: continue the OPEN instance of the same document set (fix rounds of
  *    a review thread keep its designId and its round/prior); none → new instance.
@@ -89,7 +89,7 @@ export function resolveAdvisorLaunch(agent, reviewType, { documents = null } = {
       // the same id (no slot residue — T14: the old token is then rejected at
       // the gate); old slots die at TTL only, kept as the fail-safe fallback.
       const prior = [...runs.values()].reverse().find((r) => r.reviewType === "design" && r.docSetKey === key)
-      // #863 实例回收（§6.10）：同 docSetKey 保最新一条 closed（= prior——F2h 只取 newest，语义零变）；
+      // #863 实例回收（AGENT-LOOP-ASYNC-POOL.md §3「分域池」）：同 docSetKey 保最新一条 closed（= prior——F2h 只取 newest，语义零变）；
       // 余者去重回收（实例随删释放——closed 零消费面）。
       for (const r of [...runs.values()]) {
         if (r !== prior && r.reviewType === "design" && !r.open && r.docSetKey === key) runs.delete(r.reviewId)
@@ -107,7 +107,7 @@ export function resolveAdvisorLaunch(agent, reviewType, { documents = null } = {
   } else {
     run = openCodeRun(agent)
     if (!run) {
-      // #863 实例回收（§6.10）：新 code 实例创建 ⇒ closed 实例清除（openCodeRun 仅取 open——零消费）。
+      // #863 实例回收（AGENT-LOOP-ASYNC-POOL.md §3「分域池」）：新 code 实例创建 ⇒ closed 实例清除（openCodeRun 仅取 open——零消费）。
       for (const r of [...runs.values()]) {
         if (r.reviewType === "code" && !r.open) runs.delete(r.reviewId)
       }
@@ -139,7 +139,7 @@ export function effectiveAdvisorRound(agent) {
 
 export const ADVISOR_POOL_LIMIT = 4
 
-/** AGENT-LOOP-ASYNC-POOL.md §6.10 advisor 池生效上限（纯——读 agent.poolLimits.advisor——合法 ≥1 整数生效——
+/** AGENT-LOOP-ASYNC-POOL.md §3「分域池」 advisor 池生效上限（纯——读 agent.poolLimits.advisor——合法 ≥1 整数生效——
  *  非法/缺省回退 ADVISOR_POOL_LIMIT——与 subagent 域 resolvePoolLimits 独立不共享
  *  （subagent 两键表不含本键——键表语义不同——POOL-CONFIG-UNIFIED F-2））。 */
 export function resolveAdvisorPoolLimit(raw) {
@@ -152,7 +152,7 @@ export function resolveAdvisorPoolLimit(raw) {
 export function advisorPoolLimitFor(agent) {
   return resolveAdvisorPoolLimit(agent?.config?.agent?.poolLimits)
 }
-/** §6.10 同 scope 守卫（F-5——用户裁①）：同 reviewType+scope 有 running 评审 → true
+/** AGENT-LOOP-ASYNC-POOL.md §3「分域池」 同 scope 守卫（F-5——用户裁①）：同 reviewType+scope 有 running 评审 → true
  *  （拒——running 并行多实例歧义放大——settled 续跑语义不变）。design scope = 文档集键
  *  （docSetKey）；code = 单 code 线程（记录不记路径键——与 openCodeRun 语义一致）。
  *  与池容量守卫独立：容量 = 全局 ≤N——scope = 同 scope ≤1——两关都过才启动。 */

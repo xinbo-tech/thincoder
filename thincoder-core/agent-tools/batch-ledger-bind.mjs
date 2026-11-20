@@ -33,7 +33,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unl
 import { tmpdir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 
-import { appendLedgerNoToHeader, batchSkeleton, readBatchStatusLine } from "./batch-skeleton.mjs"
+import { appendLedgerNoToHeader, batchSkeleton, goAheadReceiptLine, readBatchStatusLine } from "./batch-skeleton.mjs"
 import { resolveBatchCreatePath } from "./batch-paths.mjs"
 // B8（TOOLS.md §6.29 ④）：父会话历史窗口起点（建批成功即记一次）
 import { recordBatchHistoryStart } from "./read-history.mjs"
@@ -270,7 +270,8 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
   // B8（TOOLS.md §6.29 ④）：父会话历史窗口的起点 = 本批创建时刻（depth-0 根 agent 上按规范化批档存）。
   // 旧批没有起点时由首次绑定 spawn 记一次（`subagent-spawn.mjs`）——那里不回填更早的消息。
   recordBatchHistoryStart(ctx?.agent, abs, Date.now())
-  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id} · ${board ?? "—"}).${sameFaceReceiptLine(result.sameFace)}`
+  // 建批这一笔也是 §1 写入（§4.24 回执面）：回执带当前授权行 ⇒ 新批的默认态 `未授权` 当场读得出来。
+  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id} · ${board ?? "—"}).${goAheadReceiptLine(readFileSync(abs, "utf8"))}${sameFaceReceiptLine(result.sameFace)}`
 }
 
 /** 本地今天（YYYY-MM-DD）——create 的缺省 date。 */

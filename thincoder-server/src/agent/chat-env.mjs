@@ -3,7 +3,7 @@
  * 四块 = ① 时空 ∥ ② 所在/身份 ∥ ③ 所管现况一行（三活体——每回合现读、**尾位瞬态**：不落库、不进回放）∥
  * ④ 能力与边界（`CHAT_LIMITS_BLOCK` 静态段 + 活体面 = 当回合 `tools.schemas`——装配归 `chat.mjs`）。
  *
- * 行形逐字 = §14.1 表；`[System reminder: ` 族前缀 = 三端同形标记（① 与核 `thincoder-core/agent/setup.mjs` `pushEnvStateReminder`/`pushPeerReminder` 同文）。
+ * 行形逐字 = §14.1 表；`[System reminder: ` 族前缀 = 三端同形标记（① 与核 `thincoder-core/agent/setup-reminders.mjs` 的 `pushTimeReminder` ∥ `pushPeerReminder` 同文）。
  * **块级降级**（KD-SV-112③）：该块任一读失败 ⇒ **整行略去**（无半真值上屏），其余行照常、回合不阻断（不抛、不 notice）。
  * 取值源（§14.1）：① `now()`（注入面）∥ ② `process`/`os` 直读 + 版本 = `readPackageVersion()`（`ops/update.mjs` 单源）
  * ∥ ③ 域件进程内直取（`listRunners` ∥ `modelEntriesOf(listProviderEntries(db))` ∥ `listMembers`——读数级）。

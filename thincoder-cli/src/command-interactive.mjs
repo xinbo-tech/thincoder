@@ -146,7 +146,7 @@ export async function tuiCommand(ctx) {
     // SESSION.md §6.11（2026-09-08——N6 评审 🔴 修复）：process restarted 句 = 进程级
     // 信号——仅本启动 resume 路径设一次（真进程重启恢复盘上会话）；/session 切换与 ACP
     // 加载走同一 applySession 收敛但不设（不误报进程重启）。prepareRun 发句即清——进程
-    // 内一次。resumed:yes 独立由 applySession 的恢复事件武装（data.history 非空）。
+    // 内一次。
     agent._processRestartPending = true
   }
   // D-3 钉槽：applySession 清 _slot 后立即钉回恢复槽——首保存必落恢复槽（消除

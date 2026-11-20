@@ -26,7 +26,7 @@ import {
   STATUS_LINE_RE, STATUS_WORDS, sectionHeaderRe, sectionBodyLines, readSectionStatusWord, zoneStatusCount,
 } from "./batch-segment-vocab.mjs"
 
-// 搬去 batch-segment-vocab.mjs 的导出名原样再出口（二十三个经新档 re-export 的名字之一族）——
+// 搬去 batch-segment-vocab.mjs 的导出名原样再出口（名字逐个列出，不记数——计数会随下一次新增漂移）——
 // 既有 import 面（batch.mjs / batch-lifecycle.mjs / batch-read.mjs / batch-reopen.mjs / batch-gate.mjs /
 // batch-closeout.mjs / design-token.mjs / advisor.mjs / batch-ledger-bind.mjs / ledger-close-proof.mjs）零改。
 export {
@@ -36,6 +36,8 @@ export {
   readBatchStatusLine, updateSectionStatusLine, readSectionStatusWord,
   zoneStatusLines, zoneStatusCount, firstZoneStatusLineRange,
   reviewWritableSegment, sectionThreeDesignTrackError,
+  // §1 授权行读法与回执面（§4.24 的单源；`create` ∥ `append` ∥ `edit` ∥ `status` ∥ `close` 五个消费面经本档取用）。
+  readGoAheadState, goAheadReceiptLine, goAheadEndLine, GO_AHEAD_REASON_CLOSE, GO_AHEAD_END_COMPLETE,
 } from "./batch-segment-vocab.mjs"
 
 /**
@@ -344,6 +346,10 @@ export function batchSkeleton({ date, topic, source, prev, baseSha, ledger = nul
     // ——`§2`/`§5` 的占位句会被 §4.12 的被动写覆盖，`§1` 的括注没有任何机制会清，留在每一本新档上就是
     // 一句陪着整批跑完的假话。
     `**状态行**：${STATUS_WORDS[1].open}`,
+    // §1 授权行（`BATCH-RECORD.md` §4.24 · 设计 `E8`「授权行的双态与结束标记」）：建批即写一条 `未授权`——
+    // 新批从「没有覆盖它的授权」这一态起读，读者不必从缺行去猜默认态。它是**段体行**，不是状态行：不参与
+    // `readBatchStatusLine` 的「段头区恰一条才可读」判据。括注之外的字面由主 agent 补（范围 / 时间 / 原话）。
+    `- **自动推进**：未授权 · 本批尚无批级授权`,
     `批起 sha = ${baseSha}`,
     "<§1 模板占位：本批条目 / 关键判据 / 授权口径>",
     `## §2 批次任务与设计（${designerSeat}）`,

@@ -108,9 +108,9 @@ export function buildSyncStoppedReport(role, capturedOutput, designId) {
 /**
  * subagent tool — ONE tool, NINE actions (AGENT-LOOP-SUBAGENT.md §6.7 +
  * SUBAGENT-OBSERVE-SEND): spawn (default) / status (non-blocking pool query) / observe
- * (inspect a running/queued/done async child's recent activity + current tool — docs/cli/design/TUI.md §6.8) /
+ * (inspect a running/queued/done async child's recent activity + current tool — AGENT-LOOP-SUBAGENT.md §2.2 observe/send) /
  * send (inject a direction into a RUNNING async child — consumed at its next turn
- * boundary as an ordinary instruction — §6.8) / escalate (飞刀 — hand implementation to
+ * boundary as an ordinary instruction — AGENT-LOOP-SUBAGENT.md §2.2 observe/send) / escalate (飞刀 — hand implementation to
  * a stronger model) / cancel (stop ONE background subagent — AGENT-LOOP-SUBAGENT.md §6.7.2) / panel (view + fix
  * the live subagent panel — AGENT-LOOP-SUBAGENT.md §6.7.2) / consume-design (parent-side chain-terminal token
  * consumption — ENGINEERING-MODE.md §2.6, 2026-09-07; selectors designId / designIds / expired /
@@ -182,13 +182,6 @@ export const subagentTool = {
       // have no async pool / panel mirror to query in a child context.
       if ((ctx.depth ?? 0) > 0 && (ctx.agent?._role === "eng-coder" || ctx.agent?._role === "eng-designer")) {
         throw new Error(`only action:'spawn' (sync explore children) is available inside an ${ctx.agent._role} — escalate/status/cancel/panel/consume-design/design-slots/observe/send are not`)
-      }
-      // AGENT-LOOP-ASYNC-POOL.md §6.8 N3/D-S6 spawn gate (manual tier): auto-turn digests may not spawn —
-      // async OR blocking — the digest must stay organize-only. The escalate
-      // action spawns a write child too, so the same mechanical refusal applies
-      // (AUTO tier exempt — user authorized unattended continuation).
-      if (action === "escalate" && ctx.agent?._inAutoTurn && !ctx.agent?.autoApprove) {
-        return JSON.stringify({ status: "error", error: "cannot spawn subagents from a manual auto-turn — wait for user input" })
       }
       if (action === "status") return executeStatusAction(args, ctx)
       if (action === "escalate") return await executeEscalateAction(args, ctx)
@@ -269,14 +262,8 @@ export const subagentTool = {
       throw new Error("Engineering mode is not active — role='eng-designer' is engineering-mode only (it writes the requirements/design documents inside the engineering workflow); use role='explore' or role='plan' for read-only work.")
     }
 
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 N3/D-S6 spawn gate (manual tier): auto-turn digests may not spawn — async
-    // OR blocking — the digest must stay organize-only. AUTO tier (autoApprove) is
-    // exempt (推进型 — user authorized unattended continuation). Mechanical refusal
-    // so the digest never pops a permission panel or chains new background work.
-    // （escalate 动作的同类拒绝在 action 分流处——本检查只管 spawn 路径。）
-    if (parent._inAutoTurn && !parent.autoApprove) {
-      return JSON.stringify({ status: "error", error: "cannot spawn subagents from a manual auto-turn — wait for user input" })
-    }
+    // AGENT-LOOP-ASYNC-POOL.md §8.7「工具面与审批呈递不按轮型改变」：派活只受工具自身准入约束——
+    // `_inAutoTurn` 是显示与轨迹标记，不参与准入（两径无轮型门）。
 
     // §20 准入（2026-09-05 module-split——prepareScheduling verbatim 迁
     // subagent-spawn.mjs：参数形态/unknown id/依赖环/阻塞 sync 判定；files 目录声明

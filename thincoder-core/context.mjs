@@ -16,6 +16,12 @@ import { buildCompressMessages } from "./compress-form.mjs"
 import { contextUsage, estimateTokens, keepTailSize, splitHistory, COMPACTION_SUMMARY_TOKEN_ESTIMATE, rebaseMeasured, tailBudgetTokens, tokenRatioOf } from "./token-window.mjs"
 // 写面单点（机器线按轮嵌套）：压缩只做结构编辑，消息怎么进线归 `context-push.mjs`；三段回注住 A 段格位。
 import { flattenHistory, flatIndexOf, positionOf, setInject } from "./context-push.mjs"
+// 会话头块的两个单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：写入方 = `pushSessionHeadBlock`，
+// 大纲正文 = `sessionOutlineOf`。压缩是本批的第二个刷新点——切走第一条真实用户消息所在轮之后重算一次，
+// 下一次装配就贴到压缩边界后的新锚点上。
+import { pushSessionHeadBlock, sessionOutlineOf } from "./agent/setup-reminders.mjs"
+// 降级留痕（头块写入失败那一支）——核日志单一通道。
+import { logEvent } from "./log.mjs"
 // 压缩后回注的工作状态块（§6.1「工作状态的找回」）：块怎么生成住 `compaction-work-state.mjs`；
 // 本档只负责「注在哪」——三段回注的唯一落点是下面的 `reinjectAfterCompaction`。
 import { workStateBlock } from "./compaction-work-state.mjs"
@@ -53,7 +59,8 @@ Requirements:
 // `COMPACTION_SUMMARY_TOKEN_ESTIMATE`——尾预算也要用它，而本档 import 那一档（反向就会成环）。
 // 压缩摘要的文本就是摘要正文本身（§6.1）——本档不为它拼任何固定文本；回声明占位已退场，本值不再为它留预算。
 // 残余方向：真实摘要超 1K 时本值低估 `post`（门可能放行一次压不到线下的压缩），不会反向误拦——守卫面仍抛三实数。
-// 压完之后任务表回注、plan 提醒与工作状态块住 `_inject` 的三个格——它们不靠本值计，而在 `fixed` 里（§2.5 五项之一）。
+// 压完之后任务表回注、plan 提醒与工作状态块住 `_inject` 的三个格，会话头块住 `agent._sessionHead`——
+// 它们不靠本值计，而在 `fixed` 里（§2.5 六项之一）。
 
 /** Task re-injection reminder prefix (after compaction, clear old versions from history first for a single source of truth) */
 const TASK_REINJECT_PREFIX = "[System reminder: your current task list after compaction:"
@@ -135,9 +142,24 @@ function assertWorkState(fnName, workState) {
   }
 }
 
-/** Replace middle with the compaction summary, then re-inject task/plan/work-state pointers (shared by LLM summary and truncation fallback) */
-export function applyCompression(agent, headEnd, tailStart, compactionSummary, workState) {
+/**
+ * 两个压缩出口共用的 `outline` 契约（§1.1「会话头块」）：必填、无默认，本趟没有大纲就传空串。
+ * 它在这里先拦一次，让人读到的错点名 `applyCompression` ∥ `compressFallback` 与 `outline` 本身，
+ * 而不是下一层写入方 `pushSessionHeadBlock` 报的同一件事。
+ */
+function assertOutline(fnName, outline) {
+  if (typeof outline !== "string") {
+    const got = outline === undefined ? "undefined（缺传）" : Array.isArray(outline) ? "array" : typeof outline
+    throw new Error(`${fnName}：outline 必填（string，无默认）——本趟的大纲正文由调用方给，没有就传空串；实收 ${got}`)
+  }
+}
+
+/** Replace middle with the compaction summary, then re-inject task/plan/work-state pointers (shared by LLM summary and truncation fallback).
+ * `outline` = 本次压缩后重建的依赖大纲正文（必填、无默认：没有就传空串——`pushSessionHeadBlock` 据此省掉大纲那两段）。
+ * 它由调用方构好传进来，因为本函数是同步的，而大纲要读库与源文件。 */
+export function applyCompression(agent, headEnd, tailStart, compactionSummary, workState, outline) {
   assertWorkState("applyCompression", workState)
+  assertOutline("applyCompression", outline)
   // 切点 = `{ turn, msg }`（§1.1）：两个整数下标在函数体开头换算一次，此后只碰结构。
   const from = positionOf(agent.history, headEnd)
   const to = positionOf(agent.history, tailStart)
@@ -164,6 +186,15 @@ export function applyCompression(agent, headEnd, tailStart, compactionSummary, w
   setInject(agent, "compaction-summary", compactionSummary)
   // 三段回注（任务表 → plan 提醒 → 工作状态块）：顺序与落点在 `reinjectAfterCompaction` 一处。
   reinjectAfterCompaction(agent, workState)
+  // 会话头块（§1.1「会话头块」）：切完元素、`compaction-summary` 格也已写好——第一条真实用户消息所在轮
+  // 刚被切走，重算重存一次，下一次装配就贴到压缩边界后的新锚点上（不叠加第二处：整段替换）。
+  // 它是可选注入的写入，不是压缩本体：它抛了只记一行日志——不让一次头块写入失败把一次已成功的压缩
+  // 报成摘要失败（那条路会再走一遍 `compressFallback`，把好摘要换成降级摘要）。
+  try {
+    pushSessionHeadBlock(agent, { outline })
+  } catch (err) {
+    logEvent("session-head:write-skip", { reason: err?.message ?? String(err) })
+  }
   // 压缩成果落内存载体（#2399）：槽保存取它、恢复播种取它（SESSION.md §2 ∥ CONTEXT-COMPACTION.md §6）。
   agent._compactCheckpoint = { compactionSummary, turnsCovered }
   // §3.1 基线重定（结构已定形）：中段被摘要取走，`measuredEnd` 之后的消息从没被量过，故只按身份找
@@ -253,6 +284,8 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   // 工作状态块（§6.1「消费者表」）：计算点绑在可达性门之后、摘要请求之前——没压缩的回合零 I/O，
   // 一次压缩只读一次盘、开一次库。第 ⑥ 步转 `compressFallback` 复用这个值，不重读；它不抛（降级给 `null`）。
   const workState = await workStateBlock({ cwd: agent.cwd, boundary: agent.cwd })
+  // 会话头块的依赖大纲同在这一刻重建（与 workState 同一处 I/O 面：压缩之后才付这份成本）。
+  const outline = await sessionOutlineOf(agent)
 
   // Compression request form v2/v3 (§6.14 / D-CC20): continuation — same system + same tools declaration (the turn's own
   // array) + the middle's verbatim messages + one tail instruction. 首现即复用回合所建前缀 ⟺ 带 tools 声明（无 tool_choice）
@@ -294,7 +327,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
     // Blank-summary guard (§6.14 退化面 3): a blank summary would land in applyCompression as
     // "middle dropped + empty compaction summary" and still count as success — treat it as this call failing.
     if (!summary.content?.trim()) throw new Error("compaction summary is empty")
-    applyCompression(agent, split.headEnd, split.tailStart, summary.content, workState)
+    applyCompression(agent, split.headEnd, split.tailStart, summary.content, workState, outline)
     // Completion info for the compression panel (D-C2): tokens freed = the pre-compression prompt
     // estimate (`tokens` — the value that tripped the threshold, incl. system/tools overhead on the
     // pure-estimation path) minus the post-compression estimate on the SAME basis (`contextUsage`
@@ -315,7 +348,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   // ⑥ 摘要失败，或压后仍在线上一档之上 ⇒ 丢弃（零网络、确定性），再重测。
   const after = contextUsage(agent, extras)
   if (!summarized || after.total > threshold) {
-    if (compressFallback(agent, workState)) return true
+    if (compressFallback(agent, workState, outline)) return true
     // 没有中段可丢：无摘要产物，把摘要那个错交回调用点（既有失败链记一行回执）。
     if (summaryError) throw summaryError
   }
@@ -328,8 +361,9 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
  * 丢弃要报量（§5.1）：`discardedMessages` = 被丢弃的消息条数；`discardedTurns` = 其中全部记录消息都落在
  * 该区间的轮次数（与 §6 的覆盖账同一本）；`tailMessages` = 留下的尾部条数——只报留下的条数，读的人推不出丢了什么。
  */
-export function compressFallback(agent, workState) {
+export function compressFallback(agent, workState, outline) {
   assertWorkState("compressFallback", workState)
+  assertOutline("compressFallback", outline)
   const workMode = resolveWorkMode(agent.config?.agent)
   const ratio = tokenRatioOf(agent)
   // 非对话面底数 = `fixed − compactionSummary`（§2.3 表 ∥ §4）：压缩摘要格那一份先减掉、尾预算再按预留额加回来。
@@ -342,7 +376,7 @@ export function compressFallback(agent, workState) {
   const tailMessages = flat.length - split.tailStart
   const discardedMessages = split.tailStart - split.headEnd
   const discardedTurns = coveredTurnCount(agent, positionOf(agent.history, split.tailStart))
-  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_COMPACTION_SUMMARY, workState)
+  applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_COMPACTION_SUMMARY, workState, outline)
   // Fallback completion info (D-C2): mode marks the deterministic-discard path — the panel shows the
   // degradation summary on the same callback, distinguished by `mode === "fallback"` alone.
   agent._lastCompressInfo = { mode: "fallback", discardedMessages, discardedTurns, tailMessages }
@@ -354,7 +388,7 @@ export { estimateTokens }
 // ─── 拆分转口（2026-10-01 拆分批 · #755 ∥ #786）：写缝 ∥ 回声 ∥ 降级三面外提——消费面 / 单元测试档 import 面零改 ───
 // 机读线按轮嵌套（2026-11-17）：写面与装配面的全部入口经本档转出，调用方不必另记一道路径。
 export {
-  beginTurn, pushReal, pushInject, setInject, retain, pushRecord,
+  beginTurn, pushReal, pushInject, setInject, setSessionHead, retain, pushRecord,
   flattenHistory, assembleRequestMessages, flatIndexOf, positionOf, INJECT_SLOTS,
 } from "./context-push.mjs"
 export { isAssistantEchoPair, mergeAdjacentAssistantEchoes } from "./context-echo.mjs"

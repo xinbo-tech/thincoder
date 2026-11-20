@@ -8,7 +8,7 @@
  */
 
 import { RETRYABLE_STATUS, RATE_LIMIT_BACKOFF_MS } from "./rate.mjs"
-// 非对话面五项的分段读法（`CONTEXT-COMPACTION.md` §2.5）——越线的 typed error 与 `context compact` 的回执
+// 非对话面六项的分段读法（`CONTEXT-COMPACTION.md` §2.5）——越线的 typed error 与 `context compact` 的回执
 // 共用它一处；`token-window.mjs` 不回头 import 本档，零 import 环。
 import { overheadSegments } from "../token-window.mjs"
 // 注入余量（§2.4 的第二格报文点它）：值单源在 `window-policy.mjs`——本档不重写数字。
@@ -155,13 +155,13 @@ export function contextOverflowError(provider, prompt, budget, remedy) {
 }
 
 /**
- * 非对话面（五项，§2.5 的 `fixed`）单独越线的 typed 错误（`CONTEXT-COMPACTION.md` §5.2）：history 归零、
+ * 非对话面（六项，§2.5 的 `fixed`）单独越线的 typed 错误（`CONTEXT-COMPACTION.md` §5.2）：history 归零、
  * 压缩摘要按预留额计，压后 `total` 仍等于 `fixedFloor` ⇒ 压缩无解。
  * `kind` 仍取 `context_overflow`（同一种条件一个 kind——CLI ∥ VSC ∥ Desktop 三处渲染面不必多认一类），
  * `reason` 把处置分开：这一格不可通过压缩解决。
- * 报文按 §2.5 的五项分段各给一个量（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_pendingInject`）
+ * 报文按 §2.5 的六项分段各给一个量（`systemPrompt` ∥ `tools` ∥ `_retained` ∥ `_inject` ∥ `_sessionHead` ∥ `_pendingInject`）
  * 并点名最大的那一段，再给 `fixedFloor`、`limit`、`window` 三数；出路三条写清。
- * `usage` = `contextUsage(...)` 的返回面——五项与 `fixedFloor` 都从它取，本函数不自己累加。
+ * `usage` = `contextUsage(...)` 的返回面——六项与 `fixedFloor` 都从它取，本函数不自己累加。
  */
 export function overheadOverflowError(provider, budget, usage) {
   const cls = classifyResponsesErrorCode("context_length_exceeded")

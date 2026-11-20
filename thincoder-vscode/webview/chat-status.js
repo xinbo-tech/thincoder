@@ -94,7 +94,7 @@ export function digestCountEl(n) {
 }
 
 /** cap 行构形（`.digest-cap`）：`mode` 两档（`stop` ⇒ stop 档类 + 文案 capStop；`auto` ⇒ 平档 capAuto
- *  ——本端现无 auto 产者（`panel-callbacks.mjs` `postDigestCap` 定义 · 单调用点），读取面按契约前向兼容）。 */
+ *  ——写点 `panel-callbacks.mjs` `postDigestCap` 按批准档取 `mode`）。 */
 export function digestCapEl(mode, turns) {
   const cap = document.createElement("div")
   cap.className = mode === "stop" ? "digest-cap digest-cap-stop" : "digest-cap"

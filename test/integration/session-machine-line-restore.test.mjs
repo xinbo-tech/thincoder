@@ -192,8 +192,8 @@ test("CLI 57-1 正常：重开后装回的机读线与退出前逐条一致，�
   assert.equal(JSON.stringify(exitLine).includes(SUMMARIZED_PROBE), false, "前置：第 1 轮已被摘要吞出机读线")
 
   // ② 重开后首条请求的头部就是压缩摘要——它住 A 段 `compaction-summary` 格，装配序
-  //    `system → C → 压缩摘要 → 对话 → A 其余 11 格 → B`（§1「压缩摘要的位置」）；本场景累积段为空，
-  //    所以它排在 `messages` 的第一条、对话首条之前。
+  //    `system → C → 压缩摘要 → 对话（头块贴首条真实用户消息、A 其余 8 格并成一块贴最后一条用户消息）→ B`
+  //    （§1「压缩摘要的位置」）；本场景累积段为空，所以它排在 `messages` 的第一条、对话首条之前。
   const opened = second.requests.map((r) => r.body)
   assert.ok(opened.length >= 1, "第二程确实发了请求")
   const openedTexts = textBlocks(opened[0].messages)
@@ -201,6 +201,12 @@ test("CLI 57-1 正常：重开后装回的机读线与退出前逐条一致，�
   assert.equal(openedText.includes(SUMMARY_NOTE), true, `重开后请求里应带压缩摘要，实际：${openedText.slice(0, 200)}`)
   const summaryAt = opened[0].messages.findIndex((m) => textBlocks([m]).includes(SUMMARY_NOTE))
   assert.equal(summaryAt, 0, `压缩摘要应排在对话首条之前（累积段为空时紧随 system），实得下标 ${summaryAt}：${openedText.slice(0, 300)}`)
+
+  // ②b 重开后那一条请求里会话头块**恰 1 处**：装回的机读线上没有它（它不落线），run 起点重算重存一次，
+  //     落在第一条真实用户消息的副本里，不叠加第二处，也不另占消息位。
+  const headAt = openedTexts.filter((t) => t.includes("[System reminder: session head")).length
+  assert.equal(headAt, 1, `重开后会话头块应恰一处，实得 ${headAt}：${openedText.slice(0, 300)}`)
+  assert.equal(openedTexts.filter((t) => t.startsWith("[System reminder: session head")).length, 0, "头块不另成一条注入消息（贴在本条用户消息的副本上）")
 
   // ③ 被摘要那一轮不回来：用户请求与它的工具调用 ∥ 结果都不在线上
   assert.equal(openedText.includes(SUMMARIZED_PROBE), false, `被摘要轮的用户请求不得再装回来：${openedText.slice(0, 2000)}`)

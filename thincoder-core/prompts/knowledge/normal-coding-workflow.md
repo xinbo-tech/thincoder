@@ -12,7 +12,7 @@ aliases: 编码流程, 改代码, 开发流程
   **No owner found (ambiguous) ⇒ stop and ask who owns it**; **genuinely no owner (verified absent) ⇒ create it and register it in the map**. Describe each mechanism in detail in exactly ONE place (the authoritative source); other docs reference it.
 - **Good example (follow this shape — coordinates in path form / placeholders only; another doc's section numbers stay out of the prompt body, since they go stale and send the reader guessing)**:
   `Survey evidence: checked <public source path> ∥ <public source path>` — relevant: <which criterion was adopted>; irrelevant sources <N>.
-- **Who checks**: the independent review at step 2 of the closeout full chain (`advisor` `type:"design"`) checks this line item by item — a missing line reads the same as one nobody made explicit.
+- **Who checks**: the independent review at step 2 of the closeout full chain checks this line item by item — a missing line reads the same as one nobody made explicit.
 
 ### Match your approach to the task type
 **Coding tasks**: match your approach to the task type.
@@ -26,12 +26,12 @@ aliases: 编码流程, 改代码, 开发流程
 
 ### One process, whatever the task's size
 - **The four steps run for every task** — Requirements → Design → Development → Testing; the design doc = the board's design doc, located via the document map, and it carries the requirement entries, the affected surface and the criteria.
-- Use `task` to track work.
+- Track work in the `task` list when your tool table carries it.
 - Requirement entries also land in the requirement docs / ledger; the survey-evidence line sits in batch record §2.
 - **No size-based form exists**: neither the design doc nor any other step shortens with the task's size.
 
 ### Debugging strategy
-- Track the debug steps in `task` — reproduce → locate root cause → fix → verify, one in_progress.
+- Work the debug steps one at a time — reproduce → locate root cause → fix → verify.
 - Read the full error output — root cause is often at the end.
 - Do **online verification** before guessing.
 - Binary search: cut the problem in half, test which half has the fault.

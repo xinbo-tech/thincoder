@@ -126,7 +126,7 @@ export function isAsyncSpawnResult(result) {
 }
 
 /** docs/cli/design/TUI.md §6.8 spawn 门拒错误探测（T-F5）：subagent spawn 的机械拒绝以 {status:"error"}
- *  JSON 返回（例：manual auto-turn digest spawn 门——digest 语义 organize-only）——
+ *  JSON 返回（例：未知 id ∥ 依赖环这类参数拒绝——而飞轮型拒绝只剩轮型门之外的那几种，与轮型无关）——
  *  错误路径不得触发完成冻结（round1 #1——错误路径不冻结任何 running 块）。该形态只
  *  出现在无 subKey 的拒绝路径（成功路径恒带 dispatch 传的 ctx._subagentKey）。 */
 export function isSpawnErrorResult(result) {

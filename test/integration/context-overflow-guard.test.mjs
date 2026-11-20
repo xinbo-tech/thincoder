@@ -205,7 +205,9 @@ test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发�
   assert.equal(s.stub.requests[0].compress, true, "压缩在回合请求之前（先压再发）")
   assert.ok(s.stub.requests.every((r) => r.status === 200), "零 400")
   const turn = turnCalls(s.stub)[0]
-  assert.ok(turn.body.messages.some((m) => m.content === "continue"), "用户新发的那条消息随回合请求发出")
+  // 本轮起注入贴在这条用户消息的副本上（不另成消息）——用户那句话仍在，块接在其后。
+  const sentUserMsg = turn.body.messages.filter((m) => m.role === "user").at(-1)
+  assert.ok(String(sentUserMsg?.content ?? "").startsWith("continue"), "用户新发的那条消息随回合请求发出")
   assert.ok(s.stub.requests.every((r) => r.body.max_tokens === undefined), "absent 语义不动——本批仍不发 max_tokens")
 })
 

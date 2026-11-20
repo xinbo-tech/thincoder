@@ -313,12 +313,11 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   }
 
   // ── 端 adapter 键（写回调用方 opts——先例 = opts.agent ∕ opts.history 写回）──────────────
-  // SESSION.md §6.11：resumed 载体 = 核字段 `agent._envResumed`（同条件——restore + 载入历史非空；
-  // 读即清 = 核 `pushEnvStateReminder`）；槽绑定 = 核字段 `agent._slot`（env 行 slot ∕ `read_history` 解析读点）。
-  if (restore && fullHistory.length > 0) agent._envResumed = true
+  // 槽绑定 = 核字段 `agent._slot`（`read_history` 解析读点）；会话头块（端名 · 模式 · 槽 · OS 与
+  // 工作目录 · 相位 · 大纲）由核 `pushSessionHeadBlock` 在 `prepareRun` 里统一写，端侧不再各写一行。
   agent._slot = bind?.slot ?? null
   // R5 重启闸（端独有——extension-host 重载语义）：判真 ⇒ 置核消费位 `agent._processRestartPending`
-  // ——核 `prepareRun`（!resume 段）发句（句文本与序位 git → OS → restarted → outline 随核零变）。
+  // ——核 `prepareRun`（!resume 段）发句（一次性事件，走核 B 段待发队）。
   if (detectRestoredSession({ depth, resume, autoTurn, fullHistory })) agent._processRestartPending = true
   // §2.5-A3：回合域文本 = 核基座 + 端 overlay（组合单点 = `./turn-domains.mjs`）——核推送点消费。
   // 模式不进这个选择（设计 `AGENT-LOOP-ASYNC-POOL.md` §8.6）：域文本按批准档分版，不按工作模式分版。

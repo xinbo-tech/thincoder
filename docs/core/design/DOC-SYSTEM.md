@@ -175,7 +175,8 @@ render-core 的需求入口目前在 `docs/desktop/requirements/PROJECT.md`，�
 | 文档 | 唯一负责的问题 |
 |---|---|
 | `docs/README.md` | 当前每份文档住在哪里、属于哪个主题 |
-| `docs/core/design/DOC-DISCIPLINE.md` | 写作、更新、失效删除和证据纪律 |
+| `docs/core/design/DOC-DISCIPLINE.md` | 写作、更新和失效删除 |
+| `docs/core/design/EVIDENCE-DISCIPLINE.md` | 断言凭什么成立：核实义务、来源层级与书面证据下限 |
 | `docs/core/design/DOC-CHECK.md` | 三项机械检查的算法、范围和报面 |
 | `docs/core/design/BATCH-RECORD.md` | 批次过程如何记录和收口 |
 | `docs/core/design/LEDGER.md` | 待办与需求条目的状态和证据 |

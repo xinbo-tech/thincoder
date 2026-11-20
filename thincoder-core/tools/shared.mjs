@@ -169,9 +169,10 @@ export function findCandidates(lines, oldString, topN = 3, threshold = 0.5) {
 export const FFFD_WARNING = "⚠ file contains U+FFFD (replacement char) — encoding may be corrupted; hash-based addressing may be unreliable. Consider fixing the file encoding first."
 
 /**
- * 工具描述分档展开薄壳（设计 TOOLS §1 ∥ PROMPT-SYSTEM 设计档 §2 §7）：母版描述里的
- * `{{knowledge:<id>}}` 锚在这里按档展开，展开体一律交 `prompt-files.mjs` 的 `expandKnowledgeTopics`
- * ——壳只校验 mode 并选极简支，不复刻锚文法（另起一套展开器 = 逐字一致那条规则写在两处，漂一处查不出）。
+ * 工具描述分档展开薄壳（设计 TOOLS §1 ∥ PROMPT-SYSTEM 设计档 §2 §7）：锚**独占一行**才算锚——完整档把那一行
+ * 换成主题正文，极简档把那一行原样留下；句子里夹着的同形文字两档都按正文原样进模型可见文本，既不展开也不删。
+ * 展开体一律交 `prompt-files.mjs` 的 `expandKnowledgeTopics`——壳只校验 mode 并选极简支，不复刻锚文法
+ * （另起一套展开器 = 整行锚定那条规则写在两处，漂一处查不出）。
  * mode **必填、不给缺省**：缺省会让一次运行悄悄用上另一档的文本，而错处要到模型按错文本行事时才显形。
  * 非字符串描述恒等过（无锚可展开——与下方 `applyPromptInjections` 同一判据）。
  */

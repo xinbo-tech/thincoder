@@ -4,10 +4,10 @@
  * 迁出三族（语义零改——原档越限在即，本批按 §6.16.8 拆出）：① 计量面（IMAGE_TOKEN_ESTIMATE + `estimateTokens`）；
  * ② 尾族（KEEP_HEAD 头注 + SUMMARY_TOKEN_ESTIMATE / TAIL_FLOOR_MESSAGES + `keepTailSize` + `tailBudgetTokens`）；
  * ③ 切分与配对修复族（`splitHistory` + `repairedTailStart` + `tightenTailByBudget`）。
- * 新增族：`faceEstimate`（非对话面五项与对话面的**唯一**估算点，§2.5）· `contextUsage`（整量：装配面六段，
+ * 新增族：`faceEstimate`（非对话面六项与对话面的**唯一**估算点，§2.5）· `contextUsage`（整量：装配面六段，
  * 与 `compressIfNeeded` 的 token 判定**同一函数**）· `contextReading`（整量读数单点：状态行 ∥ stats ∥ Desktop ∥
  * VSC 四个有 agent 的面全读它）· `historyReading` / `historyPercent`（仅对话那一段的估算，
- * 消费面只剩打开态与无 agent 转口）· `overheadSegments`（非对话面五项的分段读法，越线报文两处共用）·
+ * 消费面只剩打开态与无 agent 转口）· `overheadSegments`（非对话面六项的分段读法，越线报文两处共用）·
  * `collectStaleToolOutputs`（陈旧工具输出合格集）+ 门槛常量 `PRUNE_MIN_TOKENS`（**与合格集同住本档** ⇒ 消费方单向取用、零回指）·
  * `rebaseMeasured`（结构编辑后的实测基线重定，§3.1）。
  * 窗口面（2026-11-14 · tiny 档上限批）：本档一切窗口读数取**有效窗口** `effectiveWindow`（`window-policy.mjs` §2.1），
@@ -94,7 +94,7 @@ export function keepTailSize(provider, historyLen, workMode) {
  *   = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE)
  * ```
  *
- * `threshold` 取 §2.2 的压缩线（有效窗口上现推），`fixedOverhead` = 非对话面五项扣掉压缩摘要格（`fixed − compactionSummary`），
+ * `threshold` 取 §2.2 的压缩线（有效窗口上现推），`fixedOverhead` = 非对话面六项扣掉压缩摘要格（`fixed − compactionSummary`），
  * `ratio` = 校准比（`tokenRatioOf`）。减掉的这一项就是压缩摘要：成功路径的它不带固定文本（§6.1），
  * 只剩摘要正文一项，取值即 `SUMMARY_TOKEN_ESTIMATE`；`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 仍供 `post` 与 `fixedFloor` 用（§2.5）。
  * 减法链把「压完之后落在 `threshold` 以下」写成构造而不是事后检查：压后的量是
@@ -221,17 +221,18 @@ function usageFixedBaseOf(agent) {
 }
 
 /**
- * 装配面六段里非对话面五项与对话面的**唯一**估算点（`CONTEXT-COMPACTION.md` §2.5）——
+ * 装配面六段里非对话面六项与对话面的**唯一**估算点（`CONTEXT-COMPACTION.md` §2.5）——
  * 读数（`contextUsage`）与真值基线（`_usageFixedBase`）都从它取，不各自累加：
  *
  * ```text
  * system  = extras.systemPrompt 的估算          retained = agent._retained 各条目 message 的估算
- * tools   = extras.tools 的估算                 inject   = agent._inject 十二格全部内容（compactionSummary 在它里面）
- * pending = agent._pendingInject 的估算         fixed    = system + tools + retained + inject + pending
+ * tools   = extras.tools 的估算                 inject   = agent._inject 九格全部内容（compactionSummary 在它里面）
+ * pending = agent._pendingInject 的估算         sessionHead = agent._sessionHead 那一个字符串（未写过记 0）
+ * fixed    = system + tools + retained + inject + sessionHead + pending
  * history = 拍平线（对话面）的估算
  * ```
  *
- * 四段（`retained` ∥ `inject` ∥ `pending` ∥ `history`）由本函数自己从 agent 读，不经 extras；`extras` 必填、
+ * 五段（`retained` ∥ `inject` ∥ `sessionHead` ∥ `pending` ∥ `history`）由本函数自己从 agent 读，不经 extras；`extras` 必填、
  * 无缺省——忘传即少算系统提示词与工具声明两段，读数偏低而看起来完全正常（与 §2.3 同一条纪律）。
  * `compactionSummary` 是 `inject` 里压缩摘要那一格：压缩链先减掉它、再按 `COMPACTION_SUMMARY_TOKEN_ESTIMATE`
  * 加回预留额，同一份不算两遍（§4 ∥ §5）。
@@ -250,6 +251,9 @@ export function faceEstimate(agent, extras) {
   const summarySlot = slots[INJECT_SLOTS.indexOf("compaction-summary")]
   const compactionSummary = summarySlot ? estimateTokens([summarySlot]) : 0
   const pending = estimateTokens((Array.isArray(agent?._pendingInject) ? agent._pendingInject : []).filter(Boolean))
+  // 会话头块（§2.5）：不在 `_inject` 也不在 `_pendingInject`，却每条请求都在⇒不单算就是
+  // 「请求里在、读数里不在」（压缩判定偏晚、越窗守卫少算、状态行少报）。
+  const sessionHead = typeof agent?._sessionHead === "string" && agent._sessionHead ? estimateText(agent._sessionHead) : 0
   const history = estimateTokens(flattenHistory(Array.isArray(agent?.history) ? agent.history : []))
   return {
     system,
@@ -258,15 +262,16 @@ export function faceEstimate(agent, extras) {
     inject,
     compactionSummary,
     pending,
-    fixed: system + tools + retained + inject + pending,
+    sessionHead,
+    fixed: system + tools + retained + inject + sessionHead + pending,
     history,
   }
 }
 
 /**
- * 非对话面五项的分段读法（`CONTEXT-COMPACTION.md` §2.5 的次序）：越线报文两处共用——发送前守卫的 typed error
+ * 非对话面六项的分段读法（`CONTEXT-COMPACTION.md` §2.5 的次序）：越线报文两处共用——发送前守卫的 typed error
  * （`provider/errors.mjs`）与 `context compact` 的 no-op 回执（`agent-tools/context.mjs`）。
- * 五项的名字就是各自那一格的名字；`fixed` 是它们的和，不是第六段。字段缺了不补 0——报文里会印出
+ * 六项的名字就是各自那一格的名字；`fixed` 是它们的和，不是第七段。字段缺了不补 0——报文里会印出
  * `undefined`，比一个看起来正常的 0 更容易被发现。
  */
 export function overheadSegments(usage) {
@@ -275,6 +280,7 @@ export function overheadSegments(usage) {
     ["tools", usage?.tools],
     ["_retained", usage?.retained],
     ["_inject", usage?.inject],
+    ["_sessionHead", usage?.sessionHead],
     ["_pendingInject", usage?.pending],
   ]
 }
@@ -304,7 +310,7 @@ export function overheadSegments(usage) {
  * `window` = **有效窗口** `effectiveWindow(agent.provider, 当前档)`（§2.1）——tiny 档下它就不是模型窗口了，
  * 而这个值就是 stats 首行百分比的分母；模式自 `agent.config` 现取（agent 在场，不靠参数透传）。
  * `overhead` = `system + tools`（`fixed` 的子集，模型与参数预判面读它）；压缩链读 `fixed − compactionSummary`，不读它。
- * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, compactionSummary, pending, fixed, overhead, fixedFloor, threshold, window}}
+ * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, compactionSummary, sessionHead, pending, fixed, overhead, fixedFloor, threshold, window}}
  */
 export function contextUsage(agent, extras) {
   if (extras === undefined) {
@@ -336,6 +342,7 @@ export function contextUsage(agent, extras) {
     inject: face.inject,
     compactionSummary: face.compactionSummary,
     pending: face.pending,
+    sessionHead: face.sessionHead,
     fixed: face.fixed,
     overhead: face.system + face.tools,
     fixedFloor: Math.round(((face.fixed - face.compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) * ratio),
@@ -442,12 +449,12 @@ export function historyReading(history, provider, ratio, workMode) {
  * 桌面 `ev:usage`、VSC 的 agent 面全读它一处：
  *
  * ```text
- * tokens    = contextUsage(agent, extras).total     // 装配面六段：非对话面五项 + 对话面，实测优先
+ * tokens    = contextUsage(agent, extras).total     // 装配面六段：非对话面六项 + 对话面，实测优先
  * pct       = round(tokens / limit × 100)
  * window ∥ limit = policyBudget(provider, undefined, workMode) 的两个字段
  * threshold = contextUsage(agent, extras).threshold  // 本回合判定所用的那条线
  * basis     = "measured" | "estimated"
- * fixed     = contextUsage(agent, extras).fixed       // 非对话面五项（§5.1 ② 的门读 fixedFloor）
+ * fixed     = contextUsage(agent, extras).fixed       // 非对话面六项（§5.1 ② 的门读 fixedFloor）
  * compactionSummary = contextUsage(agent, extras).compactionSummary   // 压缩摘要格当前内容（压缩链减掉它再加预留额）
  * ```
  *

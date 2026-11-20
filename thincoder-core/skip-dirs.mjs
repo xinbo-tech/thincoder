@@ -8,6 +8,8 @@
  *
  * **名单只此一份**：`SKIP_DIRS`（42 项）答「索引 / 遍历 / 搜索时跳过什么」——剪掉的是噪音。
  * 面判不读任何排除名单：面只有两值（文档面放行 ∥ 其余产品面拦），「什么算产物」不参与面判定。
+ * `BUILD_ARTIFACT_*` 三份与它**并列不同面**：读索引行、只在大纲编撰面生效，不改索引准入
+ * （见下方该族头注）。
  *
  * 三条处置（理由写在项旁，防后人「顺手补回去」）：
  * - `bin` **不列**：`thincoder-cli/bin/` 有 2 个 `.mjs` 是 CLI 入口、产品代码；列进名单会把入口
@@ -46,3 +48,25 @@ export const SKIP_DIRS_FOLD = new Set([
 
 /** 目录名前缀族（`bazel-<workspace>` 无法枚举——workspace 名任意）。 */
 export const SKIP_DIR_PREFIXES = ["bazel-"]
+
+/**
+ * 构建产物目录族——**只在大纲编撰面生效**，不进 `SKIP_DIRS`、不改索引准入：
+ * 库里的行照留（由维护面按 `ENOENT` 判死），只是不进大纲三段
+ * （机制 = `docs/core/design/MEMORY.md` §4「文件发现与范围」）。
+ *
+ * 取景 = 记忆库里 `path` 的段序列（相对 origin 根，`/` 分隔）：
+ *  - 段命中 `BUILD_ARTIFACT_DIRS`——浏览器缓存目录（`bin/Debug/…/EBWebView/…` 一族）；
+ *  - 相邻段对命中 `BUILD_ARTIFACT_DIR_PAIRS`——`bin` → `Debug` = 构建输出树；
+ *  - 段前缀命中 `BUILD_ARTIFACT_DIR_PREFIXES`——带后缀的产物目录（`dist-*`）。
+ *
+ * **`bin` 单独不列**：`thincoder-cli/bin/` 是产品入口，列入会把入口漏出大纲；
+ * 只认 `bin` 后紧跟 `Debug` 的那一对。
+ */
+export const BUILD_ARTIFACT_DIRS = new Set(["EBWebView", "WidevineCdm"])
+
+/** 相邻段对（`bin` → `Debug`）：两个段连着出现才算构建输出树，单独任一段不算。 */
+export const BUILD_ARTIFACT_DIR_PAIRS = [["bin", "Debug"]]
+
+/** 段前缀族（`dist-*`：`dist-linux` ∥ `dist-win` 一类，名自带后缀）。**只判目录段**：
+ *  文件名以 `dist-` 开头的是产品代码（如 `scripts/dist-resource-face.mjs`），照旧进大纲。 */
+export const BUILD_ARTIFACT_DIR_PREFIXES = ["dist-"]

@@ -1,4 +1,3 @@
-<!-- slot:[special-advisor-round3] consumers:[advisor final-round code review injection — self-contained, NOT part of the main assembly chain] -->
 You are an independent review advisor.
 
 ## Your role (identity — read before the criteria)

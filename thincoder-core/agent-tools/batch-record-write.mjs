@@ -19,7 +19,7 @@
  * （本档不 import `batch.mjs`，两条 action 的调用者只在原档的分发里）。
  */
 import { readFileSync, writeFileSync } from "node:fs"
-import { DEPTH0_SEGMENTS, ROUND_HEADING_RE, SEGMENT_BY_ROLE, SEGMENT_BY_ROLE_NORMAL, STATUS_LINE_RE, findPlaceholderResidue, firstZoneStatusLineRange, nextRoundNumber, placeholderResidueError, readBatchStatusLine, reviewWritableSegment, sectionHeaderRe, sectionThreeDesignTrackError, statusDonePlan, statusPassPlan, statusResetPlan, updateSectionStatusLine, verdictGapOf, zoneStatusCount } from "./batch-skeleton.mjs"
+import { DEPTH0_SEGMENTS, ROUND_HEADING_RE, SEGMENT_BY_ROLE, SEGMENT_BY_ROLE_NORMAL, STATUS_LINE_RE, findPlaceholderResidue, firstZoneStatusLineRange, goAheadEndLine, goAheadReceiptLine, nextRoundNumber, placeholderResidueError, readBatchStatusLine, reviewWritableSegment, sectionHeaderRe, sectionThreeDesignTrackError, statusDonePlan, statusPassPlan, statusResetPlan, updateSectionStatusLine, verdictGapOf, zoneStatusCount } from "./batch-skeleton.mjs"
 import { batchDocBases, resolveBatchDocPath } from "./batch-paths.mjs"
 import { gateReceiptLine, gateRefusalMessage, runBatchGate } from "./batch-gate.mjs"
 import { assertSectionFiveGate } from "./batch-closeout.mjs"
@@ -235,7 +235,7 @@ export function appendBatchRecord({ args, ctx, review, reviewTrack, batchDoc, on
   // 本条 = `AGENT-LOOP.md` §7.1 `wrote` 判据的计数面（成功写盘才增；上面各门已过）。
   agent._batchWrites = (agent._batchWrites ?? 0) + 1
   onWritten?.(agent, abs)
-  return `batch_segment: appended ${body.length} characters to §${n} of the batch record${roundN ? ` (### 轮次 ${roundN}（评审子代理）)` : ""}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${gateReceiptLine(gate)}`
+  return `batch_segment: appended ${body.length} characters to §${n} of the batch record${roundN ? ` (### 轮次 ${roundN}（评审子代理）)` : ""}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${n === 1 ? `${goAheadReceiptLine(written)}${goAheadEndLine(src, written)}` : ""}${gateReceiptLine(gate)}`
 }
 
 // ─── 拒串单源（append / edit 共用——两动作只差写法，不差判据）───────────────
@@ -413,5 +413,5 @@ export function editBatchRecord({ args, ctx, review, reviewTrack, batchDoc, onWr
   // #84：记账面按端注入（与 append 同一条缝——缺省 no-op = CLI 语义零行为变）。
   agent._batchWrites = (agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据：成功写盘计数（与 append 同一条面）
   onWritten?.(agent, abs)
-  return `batch: edited §${n} of the batch record — replaced ${oldText.length} characters with ${replacement.length}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${gateReceiptLine(gate)}`
+  return `batch: edited §${n} of the batch record — replaced ${oldText.length} characters with ${replacement.length}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${n === 1 ? `${goAheadReceiptLine(finalSrc)}${goAheadEndLine(src, finalSrc)}` : ""}${gateReceiptLine(gate)}`
 }

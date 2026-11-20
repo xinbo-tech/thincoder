@@ -370,17 +370,17 @@ export function buildToolCallbacks(deps) {
       }
       scheduleRender()
     },
-    // Manual-tier auto-turn digests (agent-turn.mjs suspension driver) pass null
-    // handlers — permission requests then deny WITHOUT a panel (AGENT-LOOP-ASYNC-POOL.md §6.8 D-S7: no modal
-    // during unattended digestion) and question errors out instead of hanging.
+    // AGENT-LOOP-ASYNC-POOL.md §8.7「工具面与审批呈递不按轮型改变」：审批面按批准档给（handler = 寻常路径，
+    // 自动回合与用户回合同一份）；端壳根本没有 handler 时权限请求按「无 handler = 拒」收口，
+    // 提问则以可读句返回而不挂起。
     ...(askPermission ? { onPermissionRequest: (name, args) => askPermission(name, args) } : {}),
     // Merged batch ask (D-B1): one confirmation for N non-readonly tools in
     // the same response — "approve all / one by one / deny" (key-handler resolves
     // the verdict string; approveAll is batch-scope only, never the AUTO flag).
     ...(askBatchPermission ? { onBatchPermissionRequest: (req) => askBatchPermission(req) } : {}),
     ...(askQuestion ? { onQuestion: (text, options) => askQuestion(text, options) } : {}),
-    // SSH 凭据窗（SSH-SESSION 批 §6.22 ⑧）：注入面 = 交互面 askSecretInput；未注入（无人值守档 /
-    // headless 装配）⇒ 端面显式拒（可读句 + 指引——不挂起、不静默；核工具侧同族兜底句单源 =
+    // SSH 凭据窗（SSH-SESSION 批 §6.22 ⑧）：注入面 = 交互面 askSecretInput；未装配（headless ∥ 端壳无该门）
+    // ⇒ 端面显式拒（可读句 + 指引——不挂起、不静默；核工具侧同族兜底句单源 =
     // secret-prompt.mjs `SECRET_NO_UI_TEXT`）。
     onSecretInput: askSecretInput ? (payload) => askSecretInput(payload) : () => refuseSecretInput(),
     // Compression lifecycle (CONTEXT-COMPACTION.md §7 D-C2): the compression session

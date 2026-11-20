@@ -151,7 +151,7 @@ export function describeBlockers(parent, entry) {
     if (info.state === "pending" || info.state === "unknown") {
       wait.push(`${info.role ?? "sub"}#${depId}（依赖未完成）`)
     } else if (info.state === "cancelled" || info.state === "failed") {
-      if (parent.autoApprove) continue // AUTO 档自动启动（D-SD5——父不在场由 digest 决策）
+      if (parent.autoApprove) continue // AUTO 档自动启动（D-SD5——审批已放行：批准档决定问不问用户，与轮型无关）
       depc.push(`${info.role ?? "sub"}#${depId}`)
     }
   }

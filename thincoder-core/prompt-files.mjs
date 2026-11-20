@@ -103,37 +103,39 @@ export function listKnowledgeTopics(sources = KNOWLEDGE_SOURCES) {
   return readKnowledgeEntries(sources).map(({ id, title }) => ({ id, title }))
 }
 
-// A knowledge anchor owns a whole line: the line holds the anchor and nothing else. Three actions read
-// that one grammar — full mode swaps the line for the topic body, tiny mode deletes the line, and the
-// residual check only looks at standalone marker lines neither action consumed. A marker inside a
-// sentence is not an anchor; it reaches the model verbatim. Reason: the sentence that states the grammar
-// is itself carrying the marker shape, so judging an in-sentence marker as a broken anchor would make
-// the prompt unable to describe its own anchor grammar.
+// A knowledge anchor owns a whole line: the line holds the anchor and nothing else. Both tiers read that
+// one grammar — full mode swaps the line for the topic body, tiny mode hands the line back verbatim (the
+// anchor line is that tier's only topic inventory), and the residual check looks at the standalone marker
+// lines full mode did not consume. A marker inside a sentence is not an anchor; it reaches the model
+// verbatim. Reason: the sentence that states the grammar is itself carrying the marker shape, so judging
+// an in-sentence marker as a broken anchor would make the prompt unable to describe its own anchor grammar.
 const KNOWLEDGE_ANCHOR_LINE_RE = /^[ \t]*\{\{knowledge:([a-z0-9-]+)\}\}[ \t]*(\r?\n|$)/gm
-// Tiny mode also owns the blank line after the anchor: removing both leaves the separator before it.
-const KNOWLEDGE_ANCHOR_TINY_LINE_RE = /^[ \t]*\{\{knowledge:([a-z0-9-]+)\}\}[ \t]*((?:\r?\n){1,2}|$)/gm
 const KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE = /^[ \t]*\{\{knowledge:[^{}\n]*\}\}[ \t]*$/gm
 
-/** Expand the shared master for full mode, or remove standalone topic anchors for tiny. */
+/** Expand the shared master for full mode; tiny keeps every standalone anchor line verbatim. */
 export function expandKnowledgeTopics(text, { tiny = false } = {}) {
   const seen = new Set()
-  const pattern = tiny ? KNOWLEDGE_ANCHOR_TINY_LINE_RE : KNOWLEDGE_ANCHOR_LINE_RE
-  const result = text.replace(pattern, (line, id, terminator) => {
+  const result = text.replace(KNOWLEDGE_ANCHOR_LINE_RE, (line, id, terminator) => {
     if (seen.has(id)) throw new Error(`prompt knowledge anchor duplicated: ${id}`)
     seen.add(id)
-    // Both modes resolve the topic first: tiny does not inline the body, but an anchor on its own line
-    // that names no topic is a broken anchor either way — deleting it silently would report "this tier
-    // carries no topic" for a misspelt anchor.
+    // Both tiers resolve the topic first: tiny does not inline the body, but an anchor on its own line
+    // that names no topic is a broken anchor either way — handing the line back would report "this tier
+    // carries this topic" for a misspelt anchor.
     let body = ""
     try {
       body = loadKnowledgeTopic(id, { promptOnly: true })
     } catch (error) {
       throw new Error(`prompt knowledge anchor cannot be resolved: {{knowledge:${id}}} — ${error.message}`, { cause: error })
     }
-    return tiny ? "" : body + terminator
+    return tiny ? line : body + terminator
   })
-  const unresolved = result.match(KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE)
-  if (unresolved) throw new Error(`prompt knowledge anchor cannot be resolved: ${unresolved[0].trim()}`)
+  // Tiny hands every anchor line back, so scanning there would judge each kept line a broken anchor and
+  // fail the whole tier; the scan exists for the anchors full mode left behind. A standalone line whose id
+  // breaks the anchor grammar stays verbatim in tiny mode, unremarked — the tier's accepted cost.
+  if (!tiny) {
+    const unresolved = result.match(KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE)
+    if (unresolved) throw new Error(`prompt knowledge anchor cannot be resolved: ${unresolved[0].trim()}`)
+  }
   return result
 }
 
@@ -184,7 +186,11 @@ export function loadConsultBase() {
 // 缺键 ⇒ **抛错**（fail-loud——配置即声明「本端已接管锚」，静默放行 = 锚字面进模型）。
 // 单遍替换（替换值不再展开）；表**多余键 no-op**。
 
-/** 锚文法（与 `test/core-prompt-face.test.mjs` 的合法形断言同源）。 */
+/**
+ * inject 锚文法：`{{inject:<name>}}`，名字取小写字母、数字与连字符（`[a-z0-9-]+`）；锚在正文任意位置出现即命中，
+ * 不按行定位——这与 knowledge 锚相反，那个独占一行才算锚（见上方 `KNOWLEDGE_ANCHOR_LINE_RE`），两套文法不可互套。
+ * 归属来源 = `docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」：端侧运行期注入锚按内容归属留在常驻面。
+ */
 const INJECT_ANCHOR_RE = /\{\{inject:([a-z0-9-]+)\}\}/g
 
 /** 本端取值表；null = 未配置（缺省——零替换）。 */
