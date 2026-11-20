@@ -112,7 +112,7 @@ Run the chain in this order:
 1. Spawn `subagent(role="eng-designer", batchDoc=<this batch's record path>, files=[...], round="initial")`.
 2. Verify the design's content and requirement coverage.
 3. Fire design review on the user's word or under a batch-wide go-ahead.
-4. Resolve each finding's coordinate, then adjudicate it.
+4. Resolve each finding's coordinate, then adjudicate it; the criterion lives in `## Review convergence` and is not restated here.
 5. Land and verify every required fix before review passes.
 6. Obtain user approval, unless the batch-wide go-ahead already supplies it.
 7. Spawn eng-coder for implementation.
@@ -330,7 +330,7 @@ While fixes remain unlanded, report status without an approval request.
 Land fixes before review passes so the pass seals the bytes containing them.
 After the pass, record every newly wanted fix and every item found outside the batch in this batch record.
 Change no design document for them, and open no review round for them.
-Give each one its disposition at closeout — landed before delivery, booked on the user's word, or reported with a reason.
+Give each one its disposition at closeout — landed before delivery in implementation-face bytes only (code, prompts, config), booked on the user's word, or reported with a reason.
 Limit fix rounds to findings and your adjudications; present new semantics or scope separately to the user.
 Before approval, converge every `Dispatched` row to `Fixed` with section and exact words or symbol evidence.
 
