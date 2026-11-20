@@ -3,8 +3,9 @@
  * 编号先立、标题后写）。用例设计 = 批次档 §2「集成增量」；机制正文 =
  * `docs/core/design/CONTEXT-COMPACTION.md` §1.1「会话头块」∥「注入贴在哪一条消息上」。
  *
- * 目的：会话内恒定的那六项不再每轮重发，也不再各占一条消息——它们贴在线里某条用户消息的副本上，
- * 每轮只留真正会变的三格，压缩之后头块按当前值重写一次。
+ * 目的：会话内恒定的那七项不再每轮重发，也不再各占一条消息——它们贴在线里某条用户消息的副本上，
+ * 每轮只留真正会变的三格，压缩之后头块按当前值重写一次。其中执行器身份那一行（`· Shell:`）由
+ * `docs/core/design/BASH-EXECUTOR-FACE.md` §2「接口契约」定形，`CLI 66-1` 单独判它。
  *
  * 业务入口：64-1 = 真 CLI 子进程（`test/integration/fixtures/acp-cli.mjs`）发一句、读这一发请求体；
  * 再让机读线跨过压缩线压一次（模型主动调 `context` 工具），读压后那一发请求体。
@@ -220,4 +221,42 @@ test("CLI 64-2 边界：切 tiny 后头块没有依赖大纲且 mode: tiny 在�
   assert.ok(reopenedBlocks[0].includes("mode: tiny"), "重开后头块按当前值（槽里那个模式）重写")
   assert.equal(reopenedBlocks[0].includes("mode: normal"), false, "头块不留旧模式的字")
   assert.equal(standaloneASlots(reopened.messages).length, 0, "重开后仍无独立注入消息")
+})
+// ─── 66-1：会话头那一行执行器身份（名字 + 执行器自报的版本） ─────────────────────
+// 机制 = `docs/core/design/BASH-EXECUTOR-FACE.md` §2「接口契约」；版本只认执行器自报的那一串。
+const SHELL_IDENTITY = await import("../../thincoder-core/shell-identity.mjs")
+
+test("CLI 66-1 正常：会话头写执行器名与实测版本，版本只来自执行器自报", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
+  const { cwd, launch, endpointFor } = scene(t)
+  const endpoint = await endpointFor({})
+  const cli = launch()
+  const sessionId = await openSession(cli, cwd)
+  await say(cli, sessionId, FIRST_QUESTION)
+
+  const first = endpoint.requests.find((r) => !r.summary).body
+  const headText = textBlocks(first.messages).find((b) => b.includes(HEAD))
+  assert.ok(headText, `首发请求里应有会话头块：${JSON.stringify(textBlocks(first.messages).map((b) => b.slice(0, 120)))}`)
+  const lines = headText.split("\n")
+
+  const shellHits = lines.filter((l) => l.startsWith("· Shell: "))
+  assert.equal(shellHits.length, 1, `会话头里 · Shell: 恰一行，实得 ${shellHits.length}：${JSON.stringify(lines)}`)
+  const shellAt = lines.findIndex((l) => l.startsWith("· Shell: "))
+
+  // 位置：紧随 `· OS: … · Working directory: …` 那一行，且在 `· project state:` 之前
+  const osAt = lines.findIndex((l) => l.startsWith("· OS: "))
+  const stateAt = lines.findIndex((l) => l.startsWith("· project state:"))
+  assert.ok(osAt >= 0, "会话头里有 OS 那一行")
+  assert.equal(shellAt, osAt + 1, `· Shell: 紧随 OS 与工作目录那一行（os=${osAt} shell=${shellAt}）`)
+  assert.ok(stateAt < 0 || shellAt < stateAt, "· Shell: 在 · project state: 之前")
+
+  // 值 = 同一条探测链在本机的实探结果：名字恒在；版本只在这一趟真探到时出现，不回落任何版本号
+  const identity = SHELL_IDENTITY.resolveShellIdentity(null)
+  const probed = await SHELL_IDENTITY.probeShellVersion(identity, { timeoutMs: SHELL_IDENTITY.SHELL_VERSION_TIMEOUT_MS })
+  const expected = probed ? `${identity.name} ${probed}` : identity.name
+  assert.equal(lines[shellAt], `· Shell: ${expected}`, `会话头那一行应等于同一条探测链的实测结果 ${JSON.stringify(`· Shell: ${expected}`)}（探到的版本 = ${JSON.stringify(probed)}）`)
+
+  // 会话头不承载语法提示（语法差异留在知识主题）
+  for (const banned of ["&&", "/dev/null", "PS 5.1"]) {
+    assert.equal(lines[shellAt].includes(banned), false, `· Shell: 行不写语法断言（命中 ${banned}）：${lines[shellAt]}`)
+  }
 })

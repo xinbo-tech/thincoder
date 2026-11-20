@@ -1,6 +1,7 @@
 /**
  * CLI 50-4 — 三档工具描述：极简档只发常驻面，展开面经 `knowledge get` 取回，完整档由常驻面与展开面在锚处拼成。
- * CLI 50-5 — 写门参数面：两键仍在、`required` 不变、说明只剩身份句、完整口径只在工程纪律段出现一处。
+ * CLI 50-5 — 写门参数面与描述书写口径：两键仍在、`required` 不变、身份句起首后只接本工具差异、
+ *            描述面的 CJK 只出现在登记保留面、带 `enum` 的参数不按 enum 顺序连续复列取值。
  * CLI 50-7 — 工程模式主链工具表：既无 task 也无 plan，会诊池非空时 consult_start/stop 入表。
  * 进入口 = 真 CLI 命令（`/tiny` ∥ `/normal` ∥ `/eng` 的命令处理函数）+ 本地脚本化 Anthropic 端点；
  * 档位由命令落槽再掀下一轮，不由测试直接写 config。无外网、无付费端点。
@@ -50,6 +51,17 @@ const WRITE_GATE_TOOLS = {
 const PROJECT_KEY_TOOLS = Object.keys(WRITE_GATE_TOOLS).filter((name) => name !== "ssh")
 const WRITE_GATE_SECTION = "## Write-gate parameters (`ledger` ∥ `project`)"
 const WRITE_GATE_REFUSAL = "a missing key is refused, never defaulted"
+/** 本工具差异的句数上限：身份句之外只接这些句（无差异的零句，`ssh` 一句，`memory` 三句）。 */
+const LEDGER_SUFFIX_SENTENCE_CAP = { ssh: 1, memory: 3 }
+/** 设计 `docs/core/design/TOOLS.md` §1.3 的保留面登记表——逐行照拄，闭集：未登记即红、表内缺失也红。 */
+const CJK_PRESERVED = [
+  "进行中", "已收口", "设计完成", "评审通过", "实施完成", "**状态行**：", "### 轮次 N（评审子代理）",
+  "待讨论", "待设计", "在途", "待核销", "已核销", "已废弃", "收口 <YYYY-MM-DD>：",
+  "来源", "编制", "台账", "前情", "无（独立批）", "全仓", "范围 K 档", "旧｜新",
+]
+const CJK_RUN = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]+/g
+/** 同一段描述里两个 enum 取值之间允许的最大间隔；超过它就是逐值讲解，不是复列清单。 */
+const ENUM_REPLAY_GAP = 20
 
 function makeProject(tag) {
   const root = mkdtempSync(join(tmpdir(), `tool-desc-${tag}-`))
@@ -208,7 +220,7 @@ test("CLI 50-4 极简档看不到展开面、get 取回同一份正文、完整�
   assert.ok(toolsOf(consultBody).length > 0, "consult 的工具面非空（只换描述档，不裁工具）")
 })
 
-test("CLI 50-5 写门参数面：两键仍在、说明只剩一行身份句、完整口径只在工程纪律段出现一处", { timeout: 120_000 }, async (t) => {
+test("CLI 50-5 写门参数面与描述书写口径：两键仍在、身份句起首只接本工具差异、CJK 只出现在登记保留面、带 enum 的参数不连续复列取值", { timeout: 120_000 }, async (t) => {
   const root = makeProject("50-5")
   const store = mkdtempSync(join(tmpdir(), "tool-desc-store-"))
   _setSessionsDirForTest(store)
@@ -231,14 +243,19 @@ test("CLI 50-5 写门参数面：两键仍在、说明只剩一行身份句、�
   assert.equal(agent.config.agent.mode, "engineering", "命令把会话档位落到 engineering")
   const body = (await runAndCollect(agent, "Which keys does the write gate need?"))[0]
 
-  // ── 两键仍在、`required` 逐字不变 ──────────────────────────────────────────────
+  // ── 两键仍在、`required` 逐字不变、身份句后只接本工具差异 ─────────────────────
+  const sentenceCount = (text) => text.split(/(?<=[.!?])\s+/).filter(Boolean).length
   for (const [name, required] of Object.entries(WRITE_GATE_TOOLS)) {
     const schema = schemaOf(body, name)
     const props = schema?.properties ?? {}
     assert.ok("ledger" in props, `${name} 仍带 ledger 键`)
     assert.deepEqual(schema.required, required, `${name} 的 required 逐字不变`)
-    assert.equal(props.ledger.description === LEDGER_PARAM_DESC || props.ledger.description.startsWith(LEDGER_PARAM_DESC + "；"), true,
-      `${name} 的 ledger 说明 = 身份句（+ 本工具差异一句）`)
+    const ledgerDesc = props.ledger.description
+    assert.equal(ledgerDesc === LEDGER_PARAM_DESC || ledgerDesc.startsWith(LEDGER_PARAM_DESC + "; "), true,
+      `${name} 的 ledger 说明以身份句起首，差异句用 "; " 接在它后面`)
+    const suffix = ledgerDesc === LEDGER_PARAM_DESC ? "" : ledgerDesc.slice(LEDGER_PARAM_DESC.length + 2)
+    assert.ok(sentenceCount(suffix) <= (LEDGER_SUFFIX_SENTENCE_CAP[name] ?? 0),
+      `${name} 的 ledger 差异句不超过 ${LEDGER_SUFFIX_SENTENCE_CAP[name] ?? 0} 句（不重述完整口径）`)
   }
   for (const name of PROJECT_KEY_TOOLS) {
     assert.ok("project" in schemaOf(body, name).properties, `${name} 仍带 project 键`)
@@ -274,6 +291,56 @@ test("CLI 50-5 写门参数面：两键仍在、说明只剩一行身份句、�
     const normalSchema = schemaOf(normalBody, name)
     const engineeringSchema = schemaOf(body, name)
     assert.deepEqual(normalSchema, engineeringSchema, `${name} 的 input_schema 不因档位改写`)
+  }
+
+  // ── 描述面的 CJK 只出现在登记保留面（判域 = 工具描述母版 + schema 参数行）──────────
+  //    展开面正文另有一批判据，不在这一条里判；母版取自 `toOpenAISchema` 的极简档（锚行原样留下）。
+  const judged = []
+  for (const tool of toolsOf(body)) {
+    let master = null
+    try { master = expandToolDescription(loadToolDoc(tool.name), "tiny") } catch { master = null }
+    if (master !== null) judged.push({ where: `${tool.name} 母版`, text: master })
+    for (const [key, prop] of Object.entries(tool.input_schema?.properties ?? {})) {
+      if (typeof prop?.description === "string") judged.push({ where: `${tool.name}.${key}`, text: prop.description })
+      if (typeof prop?.items?.description === "string") judged.push({ where: `${tool.name}.${key}.items`, text: prop.items.description })
+    }
+  }
+  assert.ok(judged.length > 0, "判域非空：母版与参数行都取得到")
+  for (const entry of judged) {
+    let stripped = entry.text
+    for (const literal of CJK_PRESERVED) stripped = stripped.split(literal).join("")
+    const stray = stripped.match(CJK_RUN)
+    assert.equal(stray, null, `${entry.where} 的 CJK 只许是登记保留面，实得 ${JSON.stringify(stray)}`)
+  }
+  const corpus = judged.map((entry) => entry.text).join("\n")
+  for (const literal of CJK_PRESERVED) assert.ok(corpus.includes(literal), `登记的保留面 ${literal} 必须在渲染面真出现`)
+
+  // ── 带 enum 的参数不按 enum 顺序连续复列取值 ─────────────────────────────────
+  for (const tool of toolsOf(body)) {
+    for (const [key, prop] of Object.entries(tool.input_schema?.properties ?? {})) {
+      const values = prop?.enum
+      const text = prop?.description
+      if (!Array.isArray(values) || values.length < 3 || typeof text !== "string") continue
+      const indexOf = (value) => {
+        const token = String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        const hit = new RegExp(`(?<![A-Za-z0-9_-])${token}(?![A-Za-z0-9_-])`).exec(text)
+        return hit ? hit.index : -1
+      }
+      let longest = 0
+      for (let start = 0; start < values.length; start += 1) {
+        let run = 0
+        let last = -1
+        for (let i = start; i < values.length; i += 1) {
+          const at = indexOf(values[i])
+          if (at < 0) break
+          if (last >= 0 && (at <= last || at - last > ENUM_REPLAY_GAP)) break
+          last = at
+          run += 1
+        }
+        longest = Math.max(longest, run)
+      }
+      assert.ok(longest < 3, `${tool.name}.${key} 不按 enum 顺序连续复列取值（最长连续段 ${longest}）`)
+    }
   }
 })
 

@@ -58,7 +58,8 @@ Explore the codebase read-only, design the architecture, present the plan. When 
 - **session head block** (attached to the first real user message of a request):
   `[System reminder: session head — <host> · mode: <mode> · slot: <N>]`
   — host = the front end you run in; mode = the work mode (`tiny` ∥ `normal` ∥ `engineering`); slot = the session's sticky slot, omitted when none is bound;
-  the same block carries `OS` ∥ `Working directory`, the project state and — when this run built one — the project dependency outline (`tiny` mode and subagent runs carry none). A field that does not apply is not written.
+   the same block carries `OS` ∥ `Working directory`, `Shell` (the executor behind the bash tool and the version it reports; a failed probe leaves the name only),
+   the project state and — when this run built one — the project dependency outline (`tiny` mode and subagent runs carry none). A field that does not apply is not written.
   It is rewritten at the session start and after every compaction:
   on restore, a still-valid design token comes back with its slot and an expired one is dropped — re-establish anything else you held only in process memory;
   after a compaction, read the block again instead of trusting an earlier copy.

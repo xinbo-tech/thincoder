@@ -23,7 +23,7 @@ export const fileOpsTool = {
   parameters: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["move", "copy", "rename"], description: "move | copy | rename" },
+      action: { type: "string", enum: ["move", "copy", "rename"], description: "The action to run." },
       source: { type: "string", description: "Source path, relative to cwd or absolute" },
       dest: { type: "string", description: "Destination path" },
       ledger: { type: "string", description: LEDGER_PARAM_DESC },

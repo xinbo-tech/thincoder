@@ -20,7 +20,7 @@ LLMs via OpenAI-compatible protocol, flagship models from DeepSeek / Kimi / GLM 
 - **Zero third-party npm runtime dependencies**: only `node:` standard library (storage via `node:sqlite`, TUI via bare ANSI) and the in-repo core `@thincoder/core` — the one declared dependency. For new features, first ask whether the standard library can do it; if not, raise for discussion.
 - No TypeScript, no build/bundling step.
 - Every change must be verified by running it — no "written but never run" code.
-- **提示词双面（2026-09-17 消端差收正）**：本产品提示词 = `docs/core/design/prompts/*.md`（仓根中文正本——**中文审核面**——内容权威）→ 翻译生成 `thincoder-core/prompts/*.md`（**英文运行面**——国外模型运行用；生成 = 翻译，不是 cp）。提示词面**无端差注入锚**（已全消——正文自足、文档地图统一 `docs/README.md`）；仅工具面 2 锚（bash/question 端差异）保留至工具面 review。
+- **提示词双面（2026-09-17 消端差收正）**：本产品提示词 = `docs/core/design/prompts/*.md`（仓根中文正本——**中文审核面**——内容权威）→ 翻译生成 `thincoder-core/prompts/*.md`（**英文运行面**——国外模型运行用；生成 = 翻译，不是 cp）。提示词面**无端差注入锚**（已全消——正文自足、文档地图统一 `docs/README.md`）；工具面只剩 1 锚 `question-ui-face`（执行器声明行已退役，身份与版本住会话头块）。
 - **改动面反查（工程工具约定）**：实施轮开工前用 `doc_graph` 工具面反查文档影响面（基准 = 上一批收口点）——其输出的设计/需求档建议一并录入本批「受影响文件」表。
 
 ## Key Conventions
@@ -62,7 +62,7 @@ src/completions.mjs  `thincoder completion <shell>` 补全脚本发射（bash/zs
 src/crash-reports.mjs  崩溃捕获与取证（fatal 报告 / 记录 / stderr 捕获 / 近堆快照——`docs/cli/design/CRASH-REPORTS.md`）
 src/distill.mjs      会话知识候选抽取（双轨制自动轨——人确认后落盘）
 src/heap-watch.mjs   堆遥测 / 看门狗（`docs/cli/design/CRASH-REPORTS.md` §4）
-src/prompt-injections.mjs  工具面 2 锚 CLI 取值表（bash-terminal-face / question-ui-face）
+src/prompt-injections.mjs  工具面 1 锚 CLI 取值表（question-ui-face）
 src/upgrade.mjs      版本检查与升级工具（CLI upgrade 命令 + TUI 启动检查共用）
 test/                test suite
 ```

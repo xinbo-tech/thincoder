@@ -65,7 +65,7 @@ export const sshTool = {
   parameters: {
     type: "object",
     properties: {
-      action: { type: "string", enum: SSH_ACTIONS, description: "Action to run (one per call): connect | send | read | secret_input | close | list | credentials | forget | put | get." },
+      action: { type: "string", enum: SSH_ACTIONS, description: "The action to run (one per call)." },
       host: { type: "string", description: "connect / forget: target host (IP or name)." },
       user: { type: "string", description: "connect: login user (optional: your local ssh config decides, else the user recorded for this host locally)." },
       port: { type: "number", description: "connect / forget: TCP port (optional, default 22)." },
@@ -82,7 +82,7 @@ export const sshTool = {
       overwrite: { type: "boolean", description: "get only: replace an existing local file (default false — an existing target is refused, never overwritten silently). put follows scp's own semantics: a same-named remote file is replaced." },
       protocol: { type: "string", enum: ["scp", "sftp"], description: "put / get: `scp` = classic SCP protocol, the default and what network devices speak; `sftp` = the SFTP subsystem, for hosts that only offer that. No automatic fallback between them." },
       // 写门接面（⑬ ④）：`get` 往项目内落盘 ⇒ 与 `write` 同一道门——那一道门读的就是本参数。
-      ledger: { type: "string", description: LEDGER_PARAM_DESC + "；仅 `get` 要号，`put` 写的是远端主机，不要" },
+      ledger: { type: "string", description: LEDGER_PARAM_DESC + "; only `get` needs one — `put` writes the remote host." },
     },
     required: ["action"],
   },

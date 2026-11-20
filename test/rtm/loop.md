@@ -122,7 +122,7 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 ## CLI 64. 会话头块随压缩刷新，每轮只剩三项
 
-> 目的：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 项目相位 ∥ 报明行 · 依赖大纲）不再每轮重发、也不各占一条消息——它们贴在线里某条用户消息的副本上，每轮只留真正会变的三格；压缩之后头块按当前值重写一次。
+> 目的：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 · 项目相位 ∥ 报明行 · 依赖大纲）不再每轮重发、也不各占一条消息——它们贴在线里某条用户消息的副本上，每轮只留真正会变的三格；压缩之后头块按当前值重写一次。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「双线与安全点」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1「注入贴在哪一条消息上」∥「会话头块」；交互组件 = 核表注入（`thincoder-core/context-push.mjs` 的 `setSessionHead` ∥ `assembleRequestMessages`）⟷ run 起点与压缩后的重算（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock` ∥ `thincoder-core/context.mjs`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句 ∥ 跨过压缩线再发一句；两态（行序）= 64-1 正常 · 64-2 边界。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
@@ -167,5 +167,14 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 |---|---|---|---|---|
 | 65-1 | 真 `createAgent` + 种子用户历史 + 一轮工具调用，模型侧 = 本机假 OpenAI SSE 端点，三个自动轮族各起一次 run，逐请求读请求体原文；每次 run 经 `runAgent` 传端壳在门内写回的两键（`turnDomainText` ∥ `turnOverlayText`），值取自端真实实现 `thincoder-vscode/src/agent/turn-domains.mjs` 的 `composeTurnDomain`（探针不另写副本） | 组合点两件先成立：`overlayText` 逐字等于 `VSC_TURN_OVERLAY`，`domainText` 里检索不到 overlay（拼回一串，第 1 个请求里就会出现两份）；三族第 1 个请求体里都有本族域文本基座句（`AUTO_TURN_DIGEST_DOMAIN` ∥ `UPSTREAM_TURN_DOMAIN` ∥ `TIMER_TURN_DOMAIN` 的标志句），且探针句在该请求体里恰出现一次；第 2 个请求体里三族都检索不到本族基座句，而探针句仍在场；上行族另跑一次 drain 投 0 条的 run，其第 1 个请求体里即无 `UPSTREAM_TURN_DOMAIN` | 红侧读数 = 本批修前，消化与 timer 两族第 2 个请求体仍带基座句、且新格里没有探针句；把 `composeTurnDomain` 改回「overlay 拼进基座串」的形态，本行与 65-2 同时转红（「基座串里不拼 overlay」先红） | `test/integration/auto-turn-domain-lifetime.test.mjs` |
 | 65-2 | 同一夹具，`maxTurns: 1` 起一次自动回合造出撞帽（`ContinueError`；上一段只跑 1 个请求），随后同一 agent 以 `resume: true`、`autoTurn: true`、同一组端两键（由 `composeTurnDomain` 给出，模拟端 `coreOpts` 逐段携带的形态）再起一段，逐请求读第二段的请求体原文 | 第二段的所有请求体里检索不到 `AUTO_TURN_DIGEST_DOMAIN`（续跑段把 `turn-domain` 显式写 `null`、不取基座）；探针句在第二段的请求体里仍在场（`run-overlay` 无条件写，续跑段取端带的同一值）。帽值取 1 是最强构造：上一段只跑 1 个请求，判据一按段内 `turn` 判（`thincoder-core/agent/turn-loop.mjs` 的 `if (autoTurn) clearTurnDomainIfEmpty(agent, turn)`）从未清格，格内仍是基座——续跑段必须把它写成 `null`；帽值 1 照样进续跑环（`thincoder-core/agent/continue-decision.mjs` 的撞帽支只看批准档） | 红侧读数 = 把续跑段改回「不写」，第二段首个请求体重新带上 `AUTO_TURN_DIGEST_DOMAIN`；或拿掉取基座门里的 `!resume`，同样转红 | `test/integration/auto-turn-domain-lifetime.test.mjs` |
+
+## CLI 66. 会话头写执行器名与实测版本，探测失败只有名字
+
+> 目的：模型要看得出 bash 工具背后是哪个执行器、它是哪个版本——这两个事实只在会话头里写一次。版本由执行器自报，不从可执行文件名推断；探不到就只写名字，不回落成任何一个版本号，会话头也不写任何语法断言。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md`「提醒不构成投递物」（轮首的环境基础信息一组；执行器身份是这一组里新增的一项）；设计回指 = `docs/core/design/BASH-EXECUTOR-FACE.md` §1「规则与理由」∥ §2「接口契约」，块形状 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1「会话头块」；交互组件 = 探测单源（`thincoder-core/shell-identity.mjs` 的 `probeShellVersion` ∥ `shellVersionLine`）⟷ run 起点等待（`thincoder-core/agent/setup.mjs` 的 `prepareRun`）⟷ 头块写入（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句；两态（行序）= 66-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 66-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体里会话头块那一行 | 头块里恰有一行以 `· Shell: ` 起头，位置在 `· OS: ` 那一行之后、`· project state:` 之前；其值以执行器名打头（名字取同一条探测链 `resolveShellIdentity` 的 `name`）；值里若有版本段，形如 `\d+(\.\d+)+`（执行器自报的那个，不是文件名里的数字）；该行不含 `&&` ∥ `/dev/null` ∥ `PS 5.1` 之类语法断言 | 本机 `.cmd` ∥ shim 之类探不到版本的情形不算失败：这一行只有名字也是通过（判据是「有名字、版本只来自自报」） | `test/integration/session-head-block.test.mjs` |
 
 

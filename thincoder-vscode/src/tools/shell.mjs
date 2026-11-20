@@ -158,10 +158,10 @@ async function gitGuardSnapshot(command, cwd) {
   }
 }
 // ─── bash tool ───────────────────────────────────────────────────
-// bash-executor-face 批（台账 #922）：死 shell 描述常量删除（全档无引用的静态 shell 声明——
-// 描述与执行器脱钩同族缺陷）；执行器身份现由核注入面声明（`@thincoder/core/shell-identity.mjs`
-// 探测单源 → `src/prompt-injections.mjs` `bash-terminal-face` 值）。
-// terminal 两模式跑用户自己的可见终端（用户 shell 不可探测）的语义声明保留于注入面 terminal 行。
+// bash-executor-face 批（台账 #922）：执行器身份与版本住会话头块（`Shell:` 项），工具描述不带执行器声明。
+// `terminal` 两模式跑用户自己的可见终端（用户 shell 不可探测）——那段是**宿主参数语义**，不是执行器身份，
+// 因此跟参数走：全文在下方 `terminal` 参数的 `description` 上（设计权威 =
+// `docs/core/design/BASH-EXECUTOR-FACE.md` §4「工具描述面」）。
 
 export const bashTool = {
   name: "bash",
@@ -172,7 +172,12 @@ export const bashTool = {
       command: { type: "string", description: "Shell command" },
       timeout: { type: "number", description: "Timeout in ms" },
       filter: { type: "string", description: "Optional — only return output lines matching this regex (case-insensitive)" },
-      terminal: { type: "string", enum: ["visible", "inject"], description: "Run in / inject into the user's terminal" },
+      terminal: {
+        type: "string",
+        enum: ["visible", "inject"],
+        description:
+          "\"visible\" runs the command in the user's OWN visible terminal via shell integration — it inherits the user's shell state (current dir, activated venv/conda, env vars) that an isolated child process lacks. \"inject\" fills the command into the terminal WITHOUT running it — the user reviews and presses Enter (use for commands the user should inspect first). Omit for the default isolated child process.",
+      },
       // 写门参数（决策 36：`bash` 不按命令内容分类，端面同判）。描述文本单源 = 核 `tools/shared.mjs`。
       ledger: { type: "string", description: LEDGER_PARAM_DESC },
       // 项目声明面（决策 40）：端 `bash` 无定位参数 ⇒ 判据点只能靠声明；纯声明，命令仍在会话 cwd 执行。

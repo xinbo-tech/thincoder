@@ -12,6 +12,8 @@ import {
   DEFAULT_MAX_TURNS, ensureAutoReminder,
 } from "./helpers.mjs"
 import { pushSessionHeadBlock, pushPeerReminder, pushInjections, pushTimeReminder, sessionOutlineOf } from "./setup-reminders.mjs"
+// 执行器版本：会话头那一行的版本要等一次探测（硬上限 `SHELL_VERSION_TIMEOUT_MS`），本档是唯一等它的地方。
+import { probeShellVersion, resolveShellIdentity, SHELL_VERSION_TIMEOUT_MS } from "../shell-identity.mjs"
 import { assembleFamilyTools } from "./family-tools.mjs"
 import { normalizeOrigin } from "../memory/origin.mjs"
 import { searchOrigins } from "../memory/code-search.mjs"
@@ -236,6 +238,9 @@ export async function prepareRun(agent, input, callbacks, {
   // 会话头块（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：run 起点重算重存一次，新建与续跑同走这一行。
   // **这一行不判 depth**——`if (depth === 0)` 块都在它之前结束，子代理 run 也走到这里，各 agent 各得
   // 自己的一份块（depth>0 的 `outline` 是空串，块因此没有大纲那两段）。
+  // 执行器版本在写块之前等一次：只在进程内第一次跑时起子进程，此后命中缓存零等待；超时也只有 1200 ms，
+  // 到时只写名字（探不到不拦 run）。压缩后的头块重建（`context.mjs` 的 `applyCompression`）不等待，读缓存。
+  await probeShellVersion(resolveShellIdentity(agent?.config?.shell ?? null), { timeoutMs: SHELL_VERSION_TIMEOUT_MS })
   pushSessionHeadBlock(agent, { outline })
 
   // task/plan tools are injected with the main loop; subagent/skill/goal/verify only at top level

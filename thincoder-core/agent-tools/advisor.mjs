@@ -106,7 +106,7 @@ export const advisorTool = {
         properties: {
           type: { type: "string", description: "Review type as declared by the caller (design/code)" },
           target: { type: "string", description: "Review target — document + section, or file(s)" },
-          status: { type: "string", description: "Object state: 待评审 / 已批准 / 已实现 (pending-review / approved / implemented)" },
+          status: { type: "string", description: "Object state: pending-review / approved / implemented" },
           reason: { type: "string", description: "Why this review runs: user-initiated / delivery verification" },
           exclude: { type: "string", description: "Explicit exclusion list — approved/implemented items NOT in this review" },
         },

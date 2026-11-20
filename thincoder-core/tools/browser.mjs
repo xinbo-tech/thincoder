@@ -135,7 +135,7 @@ export const browserTool = {
   parameters: {
     type: "object",
     properties: {
-      action: { type: "string", enum: BROWSER_ACTIONS, description: "Action to run (one per call): navigate | snapshot | click | type | evaluate | wait | screenshot | close | press | hover | wheel | mouse | drag | touch | insert | clipboard | cookies | storage." },
+      action: { type: "string", enum: BROWSER_ACTIONS, description: "The action to run." },
       url: { type: "string", description: "navigate: http/https URL to open — also the `wait` url predicate (substring of location.href)." },
       ref: { type: "string", description: "click / type / press / hover / wheel / mouse / touch / insert: element reference from the last snapshot (`e<N>`)." },
       text: { type: "string", description: "type: text to enter — insert: text to insert; clipboard write: text to write; wait: the awaited visible text." },

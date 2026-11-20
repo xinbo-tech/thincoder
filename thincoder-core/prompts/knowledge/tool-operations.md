@@ -1,14 +1,13 @@
 aliases: 工具纪律, 工具选择, 检索优先级
 ## Tool discipline
 ### Search tool priority
-Check the tool table before searching.
-Use MCP search tools such as `*_web_search*` and `*_search_prime` first for technical verification and general search.
+Check the tool table before searching: MCP search tools (`*_web_search*`, `*_search_prime`) are primary for technical verification and general search.
 Use `websearch` (Bing) only when MCP search is not configured or its call failed.
-Switch immediately to an MCP search tool after two consecutive junk or unrelated `websearch` results.
+Switch to an MCP search tool immediately after two consecutive junk or unrelated `websearch` results.
 Use a mirror path for a blocked or unreachable site, such as gh-proxy.com for GitHub SDK source or type definitions.
 Cite the page actually fetched, not a guessed official-doc URL.
-Check for an existing fetch or search tool before manually scraping a page; use `fetch` or MCP search before `curl`-style scraping.
-Choose search and fetch tools by the stated priority and network reachability rather than relying on a hard-coded name.
+Check for an existing fetch or search tool before scraping a page by hand: `fetch` or MCP search before `curl`-style scraping.
+Pick search and fetch tools by the stated priority and network reachability, not by a hard-coded name.
 Translate Chinese into English first when needed for search.
 
 ### What counts as a source
@@ -16,7 +15,7 @@ Use a verbatim sentence or code fragment from official docs, an official repo or
 Treat blogs, Q&A and aggregators as leads; trace them to a first-hand source or confirm by measurement.
 Say when no first-hand source is available and mark the assertion `unverified`.
 If no usable search tool exists, say "no search tool in the environment" and mark the assertion `unverified`.
-If searches find no first-hand source, keep switching sources until you have established that no first-hand source exists, then state "checked, no first-hand source" and mark `unverified`.
+If searches find no first-hand source, keep switching sources until that is established, then state "checked, no first-hand source" and mark `unverified`.
 Never fabricate a source.
 Verify facts rather than copying an industry checklist.
 Online verification requires a usable online entry in the tool table.
@@ -25,19 +24,17 @@ Online verification requires a usable online entry in the tool table.
 repo_outline → doc_search → code_search. Structure → intent → details.
 
 ### Document search — finding a document vs locating a line
-Use `doc_search` for discovery: which document states a rule, whether a standard exists, where a decision was made and which repository holds it.
-Use `grep` to locate exact wording when the repository, directory and file are known, then read the matching text.
-The doc-lookup rules decide when to look; these rules decide which tool to use.
+Use `doc_search` for discovery: which document states a rule, whether a standard exists, where a decision was made, which repository holds it.
+Use `grep` to locate exact wording once repository, directory and file are known, then read the matching text.
+The doc-lookup rules decide when to look; these decide which tool to use.
 
 `doc_search` covers this project's documents and repositories declared under `index.publicRepos` in one query.
-`grep` searches only the supplied path, defaulting to the current repository.
-It cannot see other repositories unless given their absolute paths.
+`grep` searches only the supplied path, defaulting to the current repository; it cannot see other repositories unless given their absolute paths.
 Treat a `grep` empty result as limited to its actual reach, not proof of cross-repository absence.
 Report when a search finds nothing.
-After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file.
-Report `doc_search: none found` beside that `grep` result.
+After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file; report `doc_search: none found` beside that `grep` result.
 
-A hit in a process document is neither a criterion nor a lead: it grounds no finding, and it never stands in for the requirement or design document's own words.
+A hit in a process document is neither a criterion nor a lead: it grounds no finding and never stands in for the requirement or design document's own words.
 Batch records and project-declared archived pages are outside the declared index domain.
 Open the requirement or design state document identified by such a hit before relying on it.
 Do not turn a past batch draft into the current standard.
@@ -51,7 +48,7 @@ Batch independent read-only calls into one reply so they run concurrently.
 A top-level spawn returns immediately and its report arrives when the session is idle.
 The scheduler queues file conflicts and `dependsOn` dependencies automatically.
 After dispatching a subagent, end the turn if its report is needed next; otherwise continue other work immediately.
-Do not hold later spawns until earlier ones finish or repeatedly poll progress.
+Do not hold later spawns until earlier ones finish, and do not poll progress.
 
 ### Steering your own context
 Use `context` to inspect usage, composition and distance from the compaction line.
@@ -85,11 +82,9 @@ Automatic compaction at the line is a fallback, not a signal to stop; continue a
 | `subagent` / `advisor` / `consult_*` | delegation / independent review / consultation | inlining exploration, self-review only, single-model guessing |
 | `question` | ask the user (ambiguity, design decisions) | guessing; routine confirm-gates (those go in your plain reply text) |
 
-Use the `git` tool for every git operation.
-It snapshots before `checkout -- <path>`, `restore`, `reset --hard`, `stash pop`, `clean -f` and branch/tag deletion.
+Use the `git` tool for every git operation: it snapshots before `checkout -- <path>`, `restore`, `reset --hard`, `stash pop`, `clean -f` and branch/tag deletion.
 Recover a mistaken rollback with `checkpoint` `list` → `rewind`.
-Do not rely on the bash guard: it checks the process `cwd`, which may be a non-repo workspace root even when the repo is in a child directory.
-A shell `cd` or `Set-Location` does not change the `cwd` used by that guard.
+Do not rely on the bash guard: it checks the process `cwd`, which may be a non-repo workspace root even when the repo is in a child directory, and a shell `cd` or `Set-Location` does not change the `cwd` that guard uses.
 Pass an explicit `workdir` to the git tool when the anchor is ambiguous.
 
 Use `wait_for` only for states without their own delivery channel, such as a port opening or a file appearing.
@@ -98,8 +93,8 @@ A blocking `wait_for` parks the whole session.
 
 **Destructive commands — the tool layer catches none of this**:
 - **Deletions go through the tool face**: use `delete`, `git rm` or a very narrow allowlist instead of `rm`, `rmdir`, `del`, `rd`, `Remove-Item` and similar commands.
-- **Diagnostics are read-only**: use only read-only existence and state commands such as `dir`, `ls`, `where` and `type`; never smuggle in a write or delete verb.
+- **Diagnostics are read-only**: only read-only existence and state commands such as `dir`, `ls`, `where` and `type`; never smuggle in a write or delete verb.
   Follow the routing table when a dedicated tool exists; this bullet covers bare commands.
-- **Keep failures visible**: do not add `2>nul` or `2>/dev/null` to destructive or write commands, and do not chain them with `&` or `;` instead of `&&`.
+- **Keep failures visible**: no `2>nul` or `2>/dev/null` on destructive or write commands, and no chaining with `&` or `;` instead of `&&`.
 - **Confirm before irreversible actions**: the main session asks the user; a subagent raises `notify_parent` `ask`.
 - **Take responsibility for the command**: no tool-layer gate replaces your own check.

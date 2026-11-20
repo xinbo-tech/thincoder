@@ -74,13 +74,14 @@
 
 ### 会话头块
 
-会话头块装会话内恒定的六项：端名 · 工作模式 · 当前槽 · OS 与工作目录 · 项目相位 ∥ 报明行 · 项目依赖大纲。
+会话头块装会话内恒定的七项：端名 · 工作模式 · 当前槽 · OS 与工作目录 · 执行器身份 · 项目相位 ∥ 报明行 · 项目依赖大纲。执行器身份（shell 名与探测到的版本，`docs/core/design/BASH-EXECUTOR-FACE.md` §2）是环境事实，只写名字与版本，不写语法提示。
 
 **块的形状**（首行定死；`role` 随宿主消息，块不自带角色、不带 `transient`）：
 
 ```text
 [System reminder: session head — <端名> · mode: <工作模式> · slot: <槽值>
 · OS: <platform> · Working directory: <cwd>
+· Shell: <执行器名> <探测到的版本>
 · project state: <相位> — <报明行>
 · project dependency outline:
 <OUTLINE_INJECT_PREFIX 起头的索引摘要>
@@ -88,7 +89,7 @@
 
 **首行是唯一的识别面**：用例按 `[System reminder: session head` 前缀数它，一次请求恰一处。
 
-其余各行按六项次序固定，缺项整行不写、不补占位：`tiny` 档与空摘要的会话没有大纲那两行。
+其余各行按七项次序固定，缺项整行不写、不补占位：`tiny` 档与空摘要的会话没有大纲那两行；执行器版本探测不到时 `· Shell:` 行只写名字（不补占位版本号）。
 
 **载体 = `agent._sessionHead` 上一个字符串，不落 `agent.history`。** 装配期由 `assembleRequestMessages` 把它贴到**第一条真实用户消息**的副本末尾再进请求；线上那条消息逐字不动。
 
@@ -114,9 +115,9 @@
 
 `setSessionHead` · `none found:` 查过同档 `pushReal`（要求外层已有轮元素，且双写人读线与记录存储——机制文本走它就成了「真实对话」）∥ `pushRecord`（只写人读线）∥ `setInject`（写 A 段格位，本块不落 A 段）∥ `retain`（C 段条目，拼在 `system` 之后，位置不对）∥ `beginTurn`（只起空轮元素、不写内容）。「存一段只供装配取用的文本」没有现成面。
 
-**幂等**：`content` 整段替换，不追加、不与旧值拼接——同一份六项重算两次的结果逐字相同，`_sessionHead` 上因此不会长成两份叠加。
+**幂等**：`content` 整段替换，不追加、不与旧值拼接——同一份七项重算两次的结果逐字相同，`_sessionHead` 上因此不会长成两份叠加。
 
-**写入方单点**：`agent/setup-reminders.mjs` 的 `pushSessionHeadBlock(agent, { outline })`——现读六项并调 `setSessionHead`。· `none found:` 查过同档 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`（四条都写 A 段格位）。依赖大纲由 `agent/setup.mjs` 的 `prepareRun` 构好传入（它要读库与源文件）。
+**写入方单点**：`agent/setup-reminders.mjs` 的 `pushSessionHeadBlock(agent, { outline })`——现读七项并调 `setSessionHead`。· `none found:` 查过同档 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`（四条都写 A 段格位）。依赖大纲由 `agent/setup.mjs` 的 `prepareRun` 构好传入（它要读库与源文件）。
 
 `outline` 是必填参数、无默认：调用方给出这一趟的大纲正文，这一趟没有就明确传空串，块据此省掉大纲那一段；函数不替调用方补一个猜的值。
 
@@ -380,7 +381,7 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 - `agent._usageAt` · `existing but unusable:` 同一字段位上是 `_usageAtLen`（`thincoder-core/agent.mjs` 的「_lastPromptTokens: null, _usageAtLen: null,」），它是拍平下标，线上长度一改就漂；嵌套线下换成 `{ turn, msg }`。
 - `appendHumanLine` · `none found:` 查过 `thincoder-core/context-push.mjs` 的 `pushReal`（人读线三段内联在函数体里，`pushRecord` 靠构造一个 `history: []` 的假载体去复用它们）∥ `thincoder-core/session-segments.mjs`（`slimForDisplay` 只换 content，不写线）——「打 `ts` ∥ 追加 `_fullHistory` ∥ 追加记录存储 ∥ 尾窗驱逐」没有单独的函数面，两个入口各写一份或借道假载体。
 - `agent._sessionHead` · `none found:` 查过 `thincoder-core/agent.mjs` 的构造字面量——`_inject` ∥ `_retained` ∥ `_pendingInject` 三处装的是要拼进请求的消息，`_compactCheckpoint` 是压缩产物，`_sessionStart` 是会话文件身份键，没有一处存「只供装配取用的环境文本」。它与 A 段各格同位不同寿：一格住 `_inject`、每请求拼；这一处是一个字符串，只在两次刷新之间变。
-- `pushSessionHeadBlock` · `none found:` 查过 `thincoder-core/agent/setup-reminders.mjs` 的 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`——四条都写 A 段格位；`setSessionHead` 只写字段、不读六项，拼内容是这一层的事。
+- `pushSessionHeadBlock` · `none found:` 查过 `thincoder-core/agent/setup-reminders.mjs` 的 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`——四条都写 A 段格位；`setSessionHead` 只写字段、不读七项，拼内容是这一层的事。
 
 ### 连带面：靠线上消息维持的机制
 

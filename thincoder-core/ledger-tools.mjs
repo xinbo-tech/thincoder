@@ -183,7 +183,7 @@ const FULL_ACTIONS = ["add", "update", "close", "query", "count"]
 const READ_ACTIONS = ["query", "count"]
 
 /** cwd 参数描述（五前身声明同文——文本单点）。 */
-const CWD_DESC = "本次动作的目标路径——项目根由它推导：沿祖先链取最近的项目目录（带 PROJECT-MANIFEST.json 的那一层；库在盘不算项目）。多根工作区 / 无项目目录 ⇒ 报明并给候选，不向下取子项目当根。台账按项目根关联存储于用户数据目录（工作树外、不进 git）。相对路径按当前会话锚解析；项目根按上溯界取——界外不挂项目。缺省 = 当前会话锚"
+const CWD_DESC = "The action's target path. The project root is the nearest ancestor directory holding a `PROJECT-MANIFEST.json`. A ledger file on disk does not make a project. A workspace with several roots and no project directory is reported with the candidates. The search never descends into a sub-project. The ledger is stored per project root in the user data directory, outside the work tree. A relative path resolves against the session anchor; no project is attached outside that boundary. Default: the session anchor"
 
 /** 各 action 声明条目（= 前身旧工具 `parameters` 逐字；伪工具对象守卫 + 弃用壳共用单源）。
  *  `parameters` 内的键 = 交模型 / provider 的那一份声明；**组判据两键（`oneOfRequired` / `whenPresent`）
@@ -195,14 +195,14 @@ const ACTION_SPECS = {
       required: ["kind", "title"],
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        kind: { type: "string", enum: ["requirement", "tech_todo"], description: "类别" },
-        title: { type: "string", description: "条目标题" },
-        board: { type: "string", description: "归属板块（需求档文档名，可空）" },
-        req_doc: { type: "string", description: "需求档指针（可空）" },
-        task_book: { type: "string", description: "任务书指针（可空；在途 / 待核销必填——咬合 CHECK）" },
-        evidence: { type: "string", description: "最小证据行（可空）" },
-        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "技术待办触发（可空）" },
-        resume_when: { type: "string", description: "复启条件句（可空；`trigger=条件` 行的一句话条件 + 可选锚 `@YYYY-MM-DD` ∥ `@事件件名`）——值非空：空串 / 全空白 ⇒ 拒" },
+        kind: { type: "string", enum: ["requirement", "tech_todo"], description: "What kind of row to open — required on add." },
+        title: { type: "string", description: "The row's title — required on add." },
+        board: { type: "string", description: "The owning board — a requirements document name (optional)." },
+        req_doc: { type: "string", description: "Requirements-document pointer (optional)." },
+        task_book: { type: "string", description: "Task-book pointer (optional). Required while the row is 在途 or 待核销 — the ledger CHECK enforces it." },
+        evidence: { type: "string", description: "Minimal evidence line (optional)." },
+        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "Tech-todo trigger — one of the `enum` values (optional)." },
+        resume_when: { type: "string", description: "Resume condition sentence (optional): one sentence for rows whose trigger is the conditional-resume kind, plus an optional anchor `@YYYY-MM-DD` or `@<event name>`. A blank or whitespace-only value is refused." },
       },
       additionalProperties: false,
     },
@@ -212,18 +212,18 @@ const ACTION_SPECS = {
       type: "object",
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        id: { type: "number", description: "条目 id（与 batch 恰携其一）" },
-        batch: { type: "string", description: "批档指针（与 id 恰携其一）——批级批量：一次结算该批的行；携 status ⇒ 逐行按迁移表重判，不携 status ⇒ 纯字段补丁（status 零写）" },
-        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "目标状态（六态之一，缺省 = 不变）" },
-        title: { type: "string", description: "标题（缺省 = 不变）" },
-        board: { type: "string", description: "归属板块（缺省 = 不变）" },
-        req_doc: { type: "string", description: "需求档指针（缺省 = 不变）" },
-        task_book: { type: "string", description: "任务书指针（缺省 = 不变）" },
-        evidence: { type: "string", description: "证据（缺省 = 不变；传入 = 追加——旧值非空 ⇒ 拼 `旧｜新`（「｜」零空格）、旧空直写；新值全空白 ⇒ 拒；覆盖 = 与 `evidenceReplace: true` 同传）。在途 / 待核销 → 待讨论 时本笔必填，作为退回理由并随回执返回 reason" },
-        evidenceReplace: { type: "boolean", description: "覆盖旗（布尔）：与 evidence 同传 = 整段替换（旧文零保留）；缺省 / false = 追加；旗独传（无新文）⇒ 拒" },
-        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "触发（缺省 = 不变）" },
-        resume_when: { type: "string", description: "复启条件句（缺省 = 不变；值非空——空串 / 全空白 ⇒ 拒）" },
-        executor: { type: "string", description: "执行者 sessionId（可选——普通接手改写归属用；缺省 = 按状态迁移语义：进入待设计 / 在途自动写本会话；出在途 / 撤回 / 退回待讨论清空；待核销 → 在途恒写本会话，显式值不覆盖）" },
+        id: { type: "number", description: "Row id — pass exactly one of id and batch." },
+        batch: { type: "string", description: "Batch-record pointer — pass exactly one of id and batch. Batch-level bulk: settles that batch's rows in one call. With `status`, every row is re-judged against the migration table; without it this is a plain field patch (status is not written)." },
+        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Target state — one of the six; omitted ⇒ unchanged." },
+        title: { type: "string", description: "Title; omitted ⇒ unchanged." },
+        board: { type: "string", description: "Owning board; omitted ⇒ unchanged." },
+        req_doc: { type: "string", description: "Requirements-document pointer; omitted ⇒ unchanged." },
+        task_book: { type: "string", description: "Task-book pointer; omitted ⇒ unchanged." },
+        evidence: { type: "string", description: "Evidence line; omitted ⇒ unchanged, given ⇒ appended: a non-empty old value is joined as `旧｜新` (no spaces around the bar), an empty one is replaced outright. A whitespace-only value is refused. Pass `evidenceReplace: true` to replace the whole range. Required when moving 在途 or 待核销 back to 待讨论 — it is the return reason. The receipt returns it as `reason`." },
+        evidenceReplace: { type: "boolean", description: "Replace flag: pass it with `evidence` to replace the whole range (no part of the old text survives). Omitted or false ⇒ append. Passed alone, with no new text ⇒ refused." },
+        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "Tech-todo trigger; omitted ⇒ unchanged." },
+        resume_when: { type: "string", description: "Resume condition sentence; omitted ⇒ unchanged. A blank or whitespace-only value is refused." },
+        executor: { type: "string", description: "Executor session id (optional — override the owner when taking a row over). The default follows the state transition: entering 待设计 or 在途 writes this session automatically. Leaving 在途, withdrawing or returning to 待讨论 clears it. 待核销 → 在途 always writes this session, and an explicit value does not override it." },
       },
       additionalProperties: false,
     },
@@ -235,11 +235,11 @@ const ACTION_SPECS = {
       required: ["status"],
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        id: { type: "number", description: "条目 id（与 batch 恰携其一）" },
-        batch: { type: "string", description: "批档指针（与 id 恰携其一）——批级批量结算：只销已到 待核销 的行；待讨论 / 待设计 点名跳过（须先 update 到 在途 认领）；在途 点名跳过（不可跳）" },
-        status: { type: "string", enum: ["已核销", "已废弃"], description: "目标态（勾销 / 撤回）——携 batch 时可不给（缺省 = 勾销单值），给了只能是 已核销" },
-        evidence: { type: "string", description: "最小工作证据行（可选；传入 = 追加缺省——旧值非空 ⇒ 拼 `旧｜新`（「｜」零空格）、旧空直写；新值全空白 ⇒ 拒；覆盖 = 与 `evidenceReplace: true` 同传）。核销只判应用本笔后的 evidence 非空白，不读锚批收口或评审状态" },
-        evidenceReplace: { type: "boolean", description: "覆盖旗（布尔）：与 evidence 同传 = 整段替换（旧文零保留）；缺省 / false = 追加；旗独传（无新文）⇒ 拒" },
+        id: { type: "number", description: "Row id — pass exactly one of id and batch." },
+        batch: { type: "string", description: "Batch-record pointer — pass exactly one of id and batch. Batch-level settlement: only rows already 待核销 are settled. Rows in 待讨论 or 待设计 are skipped and named (claim them first with update, which moves them to 在途). A 在途 row named here is skipped as well — the transition cannot jump over 待核销." },
+        status: { type: "string", enum: ["已核销", "已废弃"], description: "Target state: settle or withdraw. With `batch` it may be omitted (the settle value); given, it must be 已核销." },
+        evidence: { type: "string", description: "Minimal work-evidence line (optional); given ⇒ appended: a non-empty old value is joined as `旧｜新` (no spaces around the bar), an empty one is replaced outright. A whitespace-only value is refused. Pass `evidenceReplace: true` to replace the whole range. The settle gate only asks whether the evidence is non-blank after this write — it never reads the anchoring batch's closeout or review state." },
+        evidenceReplace: { type: "boolean", description: "Replace flag: pass it with `evidence` to replace the whole range (no part of the old text survives). Omitted or false ⇒ append. Passed alone, with no new text ⇒ refused." },
       },
       additionalProperties: false,
     },
@@ -251,12 +251,12 @@ const ACTION_SPECS = {
       type: "object",
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "按状态过滤（六态之一，缺省 = 不过滤）" },
-        kind: { type: "string", enum: ["requirement", "tech_todo"], description: "按类别过滤" },
-        board: { type: "string", description: "按归属板块过滤（需求档文档名）" },
-        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "按技术待办触发过滤（三枚举，缺省 = 不过滤——无触发（NULL）不过滤）" },
-        task_book: { type: "string", description: "按任务书指针过滤（原值等值——批→行反查；缺省 = 不过滤）" },
-        cursor: { type: "string", description: "分页游标（可空）：照上一页尾行原样传入（形 `<updated_at>|<id>`）。缺省 = 首页（自最新一行起）；形不合 ⇒ 拒，不静默回首页" },
+        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Filter by state — one of the six; omitted ⇒ no filter." },
+        kind: { type: "string", enum: ["requirement", "tech_todo"], description: "Filter by kind." },
+        board: { type: "string", description: "Filter by owning board (a requirements document name)." },
+        trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "Filter by tech-todo trigger — one of the three `enum` values. Omitted ⇒ no filter, and rows carrying no trigger (NULL) are left in." },
+        task_book: { type: "string", description: "Filter by task-book pointer (exact value — the batch→row lookup). Omitted ⇒ no filter." },
+        cursor: { type: "string", description: "Page cursor (optional): copy the previous page's tail line verbatim (form `<updated_at>|<id>`). Omitted ⇒ the first page, newest row first. A malformed cursor is refused — never silently treated as page one." },
       },
       additionalProperties: false,
     },
@@ -266,7 +266,7 @@ const ACTION_SPECS = {
       type: "object",
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        task_book: { type: "string", description: "按任务书指针过滤（原值等值）" },
+        task_book: { type: "string", description: "Filter by task-book pointer (exact value)." },
       },
       additionalProperties: false,
     },
@@ -280,20 +280,20 @@ const UNION_PARAMETERS = {
   properties: {
     action: { type: "string", enum: FULL_ACTIONS, description: "" }, // 变体构造时填描述
     cwd: { type: "string", description: CWD_DESC },
-    kind: { type: "string", enum: ["requirement", "tech_todo"], description: "类别（add 必填 / query 过滤；缺省 = 不过滤）" },
-    title: { type: "string", description: "条目标题（add 必填；update 可改——空串 / 全空白 ⇒ 拒）" },
-    board: { type: "string", description: "归属板块（需求档文档名；add 可空 / update 缺省 = 不变 / query 过滤）" },
-    req_doc: { type: "string", description: "需求档指针（add 可空 / update 缺省 = 不变）" },
-    task_book: { type: "string", description: "任务书指针（add 可空 / update 缺省 = 不变；在途 / 待核销必填——咬合 CHECK）" },
-    evidence: { type: "string", description: "最小证据行（add 可空；update / close 传入 = 追加缺省——旧空直写、旧非空拼 `旧｜新`（「｜」零空格）、新值全空白 ⇒ 拒；覆盖 = 与 `evidenceReplace: true` 同传；update 缺省 = 不变 / close 缺省 = 判行值）" },
-    evidenceReplace: { type: "boolean", description: "覆盖旗（布尔）：与 evidence 同传 = 整段替换；缺省 / false = 追加；旗独传（无新文）⇒ 拒（update / close）" },
-    trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "技术待办触发（add / update 可空 / query 过滤）" },
-    resume_when: { type: "string", description: "复启条件句（add / update 可空；值非空——空串 / 全空白 ⇒ 拒；`trigger=条件` 行的一句话条件 + 可选锚 `@YYYY-MM-DD` ∥ `@事件件名`）" },
-    id: { type: "number", description: "条目 id（update / close：与 batch 恰携其一）" },
-    batch: { type: "string", description: "批档指针（update / close：与 id 恰携其一）——批级批量：一次结算该批的行（update 携 status ⇒ 逐行迁移表重判；不携 status ⇒ 纯字段补丁；close 只销 待核销 行、status 可空）" },
-    status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "状态（单行 close 必填 ∈ {已核销, 已废弃}；close 携 batch 时可空、给了只能是 已核销；update 迁移 / query 过滤——六态之一）" },
-    executor: { type: "string", description: "执行者 sessionId（update 可选——普通接手改写归属；缺省 = 按状态迁移语义：进入待设计 / 在途自动写本会话；出在途 / 撤回 / 退回待讨论清空；待核销 → 在途恒写本会话，显式值不覆盖）" },
-    cursor: { type: "string", description: "分页游标（query，可空）：照上一页尾行原样传入（形 `<updated_at>|<id>`）；形不合 ⇒ 拒，不静默回首页" },
+    kind: { type: "string", enum: ["requirement", "tech_todo"], description: "Kind — required on add, a filter on query; omitted ⇒ no filter." },
+    title: { type: "string", description: "Row title — required on add, changeable on update. Empty or whitespace-only is refused." },
+    board: { type: "string", description: "Owning board — a requirements document name: optional on add, unchanged when omitted on update, a filter on query." },
+    req_doc: { type: "string", description: "Requirements-document pointer: optional on add, unchanged when omitted on update." },
+    task_book: { type: "string", description: "Task-book pointer: optional on add, unchanged when omitted on update. Required while the row is 在途 or 待核销 — the ledger CHECK enforces it." },
+    evidence: { type: "string", description: "Evidence line: optional on add. On update and close, given ⇒ appended: an empty old value is replaced outright, a non-empty one is joined as `旧｜新` (no spaces around the bar). A whitespace-only value is refused. Pass `evidenceReplace: true` to replace the whole range. Omitted on update ⇒ unchanged; omitted on close ⇒ the row's own value is judged." },
+    evidenceReplace: { type: "boolean", description: "Replace flag: pass it with `evidence` to replace the whole range. Omitted or false ⇒ append. Passed alone, with no new text ⇒ refused (update / close)." },
+    trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "Tech-todo trigger — one of the `enum` values: optional on add and update, a filter on query." },
+    resume_when: { type: "string", description: "Resume condition sentence: optional on add and update, for rows whose trigger is the conditional-resume kind. One sentence plus an optional anchor `@YYYY-MM-DD` or `@<event name>`. A blank or whitespace-only value is refused." },
+    id: { type: "number", description: "Row id — on update and close, pass exactly one of id and batch." },
+    batch: { type: "string", description: "Batch-record pointer — on update and close, pass exactly one of id and batch. Batch-level bulk: settles that batch's rows in one call. On update, with `status` every row is re-judged against the migration table; without it this is a plain field patch. On close only 待核销 rows are settled, and `status` may be omitted." },
+    status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Status — one of the six. Single-row close requires it and accepts `已核销` or `已废弃`. With `batch`, close may omit it; given, it must be `已核销`. update migrates the row; query filters by it." },
+    executor: { type: "string", description: "Executor session id (update, optional — override the owner when taking a row over). The default follows the state transition: entering 待设计 or 在途 writes this session automatically. Leaving 在途, withdrawing or returning to 待讨论 clears it. 待核销 → 在途 always writes this session, and an explicit value does not override it." },
+    cursor: { type: "string", description: "Page cursor (query, optional): copy the previous page's tail line verbatim (form `<updated_at>|<id>`). A malformed cursor is refused — never silently treated as page one." },
   },
   additionalProperties: false,
 }
@@ -312,15 +312,15 @@ function makeLedgerTool(actions, { readonly = false, writeFace = false } = {}) {
   const readProps = {}
   if (readonly) for (const a of actions) Object.assign(readProps, ACTION_SPECS[a].parameters.properties)
   const properties = readonly
-    ? { action: { type: "string", enum: actions, description: "操作（只读二值）：query 查询 / count 计数" }, ...readProps }
+    ? { action: { type: "string", enum: actions, description: "Which operation to run — read-only: `query` or `count`." }, ...readProps }
     : {
         ...UNION_PARAMETERS.properties,
         action: {
           ...UNION_PARAMETERS.properties.action,
           enum: actions,
           description: writeFace
-            ? "操作（五值）：add 新增 / update 更新 / close 收口 / query 查询 / count 计数——写三仅主 agent 装配面"
-            : "操作（只读二值）：query 查询 / count 计数",
+            ? "Which operation to run. The three write actions are assembled for the main agent only."
+            : "Which operation to run — read-only: `query` or `count`.",
         },
       }
   return {

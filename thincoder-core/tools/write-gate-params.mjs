@@ -17,10 +17,10 @@
 // 为什么不进 `required`（决策 35）：`required` 是静态字面，而这十一把工具在两模式、子代理、出辖目标下共用；
 // 静态必填会让普通模式读到一条不成立的强制（写锁仅工程模式），也让子代理读到一条没人核的要求。
 // 机械强制在门（缺号即拒），schema 只负责让模型知道有这个参数；拒文因此是唯一教学面（决策 38）。
-export const LEDGER_PARAM_DESC = '本笔调用服务的在途台账号，`"#N"` 或 `"N"`'
+export const LEDGER_PARAM_DESC = 'In-flight ledger row this call serves: `"#N"` or `"N"`'
 /** `memory`：只有 `layer:"project"` 写项目内 `.thincoder/memory/**`（决策 39；`put` 缺省 `personal`）。 */
 export const LEDGER_PARAM_DESC_MEMORY = LEDGER_PARAM_DESC
-  + '；仅落 project 层的写型 action 要号：`layer:"project"`，或省略 `layer`、单条删除且 id 以 `project:` 开头（此时层由前缀定；`personal` ∥ `team` 落用户数据目录，不要号）'
+  + '; only write actions landing in the `project` layer need one. Pass `layer:"project"`, or omit `layer` on a single delete whose id starts `project:` — the prefix picks the layer. `personal` and `team` land in the user data directory and need none.'
 /** 写门 `project` 参数（2026-11-03 项目声明面批 · 设计档 §2.3「工具 schema 面」/ 决策 40）：项目根路径（带
  *  `PROJECT-MANIFEST.json` 的那个目录）—— 台账按项目根算键，所以「传项目」就是把这个根传进来，零映射表。
  *  定位参数在场时以它为准，`project` 只补位；纯声明，不改执行目录（第二句因此是语义，不是「何时必带」）。
@@ -28,4 +28,4 @@ export const LEDGER_PARAM_DESC_MEMORY = LEDGER_PARAM_DESC
  *  而「目标取不到项目根」真会发生（工作区根的文件）——那时 `project` 是唯一可用的判据点，schema 不给
  *  这一格，门里的口子就永远触发不了（模型不知道有这个参数，第一次撞的还是拒文）。何时必带那条口径
  *  在工程纪律段的写门参数一节，参数行只留身份。 */
-export const PROJECT_PARAM_DESC = '本笔调用服务的项目根——带 `PROJECT-MANIFEST.json` 的那个目录（绝对路径，或相对会话 cwd）。纯声明：不改执行目录（`bash` 仍在会话 cwd 执行，`workdir` 才是改执行目录的那个）。'
+export const PROJECT_PARAM_DESC = 'Project root: the directory holding `PROJECT-MANIFEST.json` (absolute or cwd-relative). Declaration only — `workdir` changes cwd.'

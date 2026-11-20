@@ -1,3 +1,3 @@
-Cancel a still-running consultation session (会诊).
+Cancel a still-running consultation session.
 
 {{knowledge:tool-consult-stop}}

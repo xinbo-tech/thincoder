@@ -138,14 +138,14 @@ function assertArgs(name, decl, args) {
 }
 
 /** 各 action 声明条目（= 参数并集按 action 收窄的单源；schema 与守卫同源）。 */
-const SCOPE_DESC = `"repo"（缺省——当前仓，自动派生）∥ "team"（全队跨仓）`
+const SCOPE_DESC = `"repo" (default — this repo, derived automatically) or "team" (every repo in the team)`
 const ACTION_SPECS = {
   query: {
     type: "object",
     properties: {
       scope: { type: "string", enum: ["repo", "team"], description: SCOPE_DESC },
-      status: { type: "string", enum: STATUSES, description: "按状态过滤（六态之一，缺省 = 不过滤）" },
-      owner: { type: "string", description: "按负责人过滤（用户名精确匹配）" },
+      status: { type: "string", enum: STATUSES, description: "Filter by state — one of the six; omitted ⇒ no filter." },
+      owner: { type: "string", description: "Filter by owner (exact username)." },
     },
     additionalProperties: false,
   },
@@ -153,8 +153,8 @@ const ACTION_SPECS = {
     type: "object",
     properties: {
       scope: { type: "string", enum: ["repo", "team"], description: SCOPE_DESC },
-      status: { type: "string", enum: STATUSES, description: "按状态过滤（六态之一，缺省 = 不过滤）" },
-      owner: { type: "string", description: "按负责人过滤（用户名精确匹配）" },
+      status: { type: "string", enum: STATUSES, description: "Filter by state — one of the six; omitted ⇒ no filter." },
+      owner: { type: "string", description: "Filter by owner (exact username)." },
     },
     additionalProperties: false,
   },
@@ -162,9 +162,9 @@ const ACTION_SPECS = {
     type: "object",
     required: ["title"],
     properties: {
-      title: { type: "string", description: "标题（必填——trim 非空 ∥ ≤200）" },
-      detail: { type: "string", description: "正文（可空 ∥ ≤4000）" },
-      owner: { type: "string", description: "负责人（缺省 = 自己）" },
+      title: { type: "string", description: "Title — required; trimmed non-empty and at most 200 characters." },
+      detail: { type: "string", description: "Body — optional, at most 4000 characters." },
+      owner: { type: "string", description: "Owner; omitted ⇒ you." },
     },
     additionalProperties: false,
   },
@@ -172,11 +172,11 @@ const ACTION_SPECS = {
     type: "object",
     required: ["id"],
     properties: {
-      id: { type: "number", description: "条目编号（全局）" },
-      title: { type: "string", description: "标题（缺省 = 不变）" },
-      detail: { type: "string", description: "正文（缺省 = 不变）" },
-      owner: { type: "string", description: "负责人（交接 = 换负责人；缺省 = 不变）" },
-      status: { type: "string", enum: STATUSES, description: "目标状态（迁移表合法后继——非法由服务端 400）" },
+      id: { type: "number", description: "Row number (global)." },
+      title: { type: "string", description: "Title; omitted ⇒ unchanged." },
+      detail: { type: "string", description: "Body; omitted ⇒ unchanged." },
+      owner: { type: "string", description: "Owner — set it to hand the row over; omitted ⇒ unchanged." },
+      status: { type: "string", enum: STATUSES, description: "Target state — must be a legal successor in the migration table; anything else is refused by the server with 400." },
     },
     additionalProperties: false,
   },
@@ -184,8 +184,8 @@ const ACTION_SPECS = {
     type: "object",
     required: ["id", "status"],
     properties: {
-      id: { type: "number", description: "条目编号（全局）" },
-      status: { type: "string", enum: ["已核销", "已废弃"], description: "目标态（收口 / 撤回）" },
+      id: { type: "number", description: "Row number (global)." },
+      status: { type: "string", enum: ["已核销", "已废弃"], description: "Target state: settle or withdraw." },
     },
     additionalProperties: false,
   },
@@ -198,11 +198,11 @@ const UNION_PARAMETERS = {
   properties: {
     action: { type: "string", enum: FULL_ACTIONS, description: "" }, // 变体构造时填描述
     scope: { type: "string", enum: ["repo", "team"], description: SCOPE_DESC },
-    status: { type: "string", enum: STATUSES, description: "状态（query ∥ count 过滤——六态之一；update 目标态——迁移表合法后继；close ∈ {已核销, 已废弃}）" },
-    owner: { type: "string", description: "负责人（query ∥ count 过滤——用户名精确匹配；add ∥ update 设值）" },
-    title: { type: "string", description: "标题（add 必填 ∥ update 可改——trim 非空 ∥ ≤200）" },
-    detail: { type: "string", description: "正文（add ∥ update——可空 ∥ ≤4000）" },
-    id: { type: "number", description: "条目编号（update ∥ close 必填——全局编号）" },
+    status: { type: "string", enum: STATUSES, description: "Status — one of the six. On query and count it filters; on update it is the target state and must be a legal successor in the migration table. On close it is `已核销` or `已废弃`." },
+    owner: { type: "string", description: "Owner: on query and count it filters (exact username); on add and update it sets the value." },
+    title: { type: "string", description: "Title: required on add, changeable on update — trimmed non-empty and at most 200 characters." },
+    detail: { type: "string", description: "Body: on add and update, optional, at most 4000 characters." },
+    id: { type: "number", description: "Row number: required on update and close; the numbering is global." },
   },
   additionalProperties: false,
 }
@@ -214,13 +214,13 @@ function makeTeamLedgerTool(actions, { readonly = false, writeFace = false } = {
   const readProps = {}
   if (readonly) for (const a of actions) Object.assign(readProps, ACTION_SPECS[a].properties)
   const properties = readonly
-    ? { action: { type: "string", enum: actions, description: "操作（只读二值）：query 查询 / count 计数" }, ...readProps }
+    ? { action: { type: "string", enum: actions, description: "Which operation to run — read-only: `query` or `count`." }, ...readProps }
     : {
         ...UNION_PARAMETERS.properties,
         action: {
           ...UNION_PARAMETERS.properties.action,
           enum: actions,
-          description: writeFace ? "操作（五值）：query 查询 / count 计数 / add 新增 / update 更新 / close 收口或撤回——写三仅主 agent 装配面" : "操作（只读二值）：query 查询 / count 计数",
+          description: writeFace ? "Which operation to run. The three write actions are assembled for the main agent only." : "Which operation to run — read-only: `query` or `count`.",
         },
       }
   return {

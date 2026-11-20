@@ -4,8 +4,8 @@
  *
  * 本档写两类东西：
  *   - A 段格位：`time`（`pushTimeReminder`）· `peer`（`pushPeerReminder`）· `editor`（`pushInjections`）。
- *   - 会话头块：`pushSessionHeadBlock`——现读六项（端名 · 工作模式 · 槽 · OS 与工作目录 · 项目相位 ∥ 报明行 ·
- *     依赖大纲）拼成一段文本，写进 `agent._sessionHead`（机制 = `CONTEXT-COMPACTION.md` §1.1「会话头块」）。
+ *   - 会话头块：`pushSessionHeadBlock`——现读七项（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 ·
+ *     项目相位 ∥ 报明行 · 依赖大纲）拼成一段文本，写进 `agent._sessionHead`（机制 = `CONTEXT-COMPACTION.md` §1.1「会话头块」）。
  *     会话内恒定的东西住这里，不再每请求重拼。大纲正文由调用方构好传入（`sessionOutlineOf` 是那一处）。
  * 每轮只留真正每轮会变的三格（`time` ∥ `peer` ∥ `mode`）；`model` 与 `resumed` 不是每轮变化的事实，已随
  * env 身份行一并退场——`agent._sessionStart` 字段本身仍在（会话文件身份键、轨迹关联等直接读它）。
@@ -34,6 +34,8 @@ import { resolveWorkMode, specForModel } from "../config.mjs"
 import { docRootPaths, manifestFilePath, readManifest, projectView } from "../manifest.mjs"
 import { normalizeOrigin } from "../memory/origin.mjs"
 import { OUTLINE_INJECT_PREFIX } from "./helpers.mjs"
+// 执行器身份那一行（件 ⑤）：身份与版本的单源 = `shell-identity.mjs`，本档只取一行文案。
+import { resolveShellIdentity, shellVersionLine } from "../shell-identity.mjs"
 // 降级留痕（`sessionOutlineOf` 的 skip 行）——核日志单一通道，与 `compaction-work-state.mjs` 同一条。
 import { logEvent } from "../log.mjs"
 // A 段当前状态的唯一写入口与会话头块的唯一写入口都住装配档（CONTEXT-COMPACTION §1.1）：本档写 `time` ∥ `peer`
@@ -197,13 +199,14 @@ export async function sessionOutlineOf(agent) {
 }
 
 /**
- * 会话头块的写入方单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：现读六项拼成一段文本，
+ * 会话头块的写入方单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：现读七项拼成一段文本，
  * 交 `setSessionHead` 整段替换 `agent._sessionHead`（不进人读线、不进记录存储、不进会话存储）。
  * 项序固定，缺项整行不写、不补占位：
  *   ① 端名（`sessionEnd()`）· 工作模式（`resolveWorkMode`）· 槽（`agent._slot`；无绑定不写这一项）
  *   ② OS 与工作目录
- *   ③ 项目相位 ∥ 报明行（`projectStateLine`）
- *   ④ 项目依赖大纲（`outline`；空串 ⇒ 整段不写）
+ *   ③ 执行器身份（`shellVersionLine`——名字，探到版本时带版本；探测在本函数之外结算）
+ *   ④ 项目相位 ∥ 报明行（`projectStateLine`）
+ *   ⑤ 项目依赖大纲（`outline`；空串 ⇒ 整段不写）
  * `outline` 必填、无默认：这一趟没有大纲就明确传空串，函数不替调用方补一个猜的值。
  * 每个 agent 各得一份（`prepareRun` 那一行不判 depth）：子代理的块没有大纲那两段，`outline` 传空串。
  * @param {object} agent 目标 agent（`agent.cwd` ∥ `agent._slot` ∥ `agent.manifest`）
@@ -219,6 +222,8 @@ export function pushSessionHeadBlock(agent, { outline } = {}) {
   const platform = { win32: "Windows", darwin: "macOS", linux: "Linux" }[process.platform] ?? process.platform
   const lines = [`${SESSION_HEAD_PREFIX} ${sessionEnd()} · mode: ${mode}${slot === null ? "" : ` · slot: ${slot}`}`]
   lines.push(agent?.cwd ? `· OS: ${platform} · Working directory: ${agent.cwd}` : `· OS: ${platform}`)
+  // 执行器身份：同步只读版本缓存（探测在 `prepareRun` 里、本函数之前已结算）。没探到就只有名字。
+  lines.push(`· Shell: ${shellVersionLine(resolveShellIdentity(agent?.config?.shell ?? null))}`)
   const projectState = projectStateLine(agent)
   if (projectState) lines.push(`· project state: ${projectState.slice(MANIFEST_LINE_PREFIX.length).replace(/\.?\]$/, "")}`)
   if (outline) lines.push("· project dependency outline:", `${OUTLINE_INJECT_PREFIX}\n${outline}`)
