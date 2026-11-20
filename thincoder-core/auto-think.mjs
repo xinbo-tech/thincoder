@@ -16,7 +16,7 @@
  */
 import { chat } from "./provider/core.mjs"
 import { specForModel } from "./config.mjs"
-// #860（AGENT-LOOP.md §6.1 ∥ §7 D-AL26）：off 形族的单一实现源（写面取形 + 有效 off 路径判据）
+// #860（MODEL-SPECS.md §4 effort 与 off ∥ AGENT-LOOP.md §7 D-AL26）：off 形族的单一实现源（写面取形 + 有效 off 路径判据）
 import { thinkOffPath, thinkOffShape } from "./think-off.mjs"
 import { flattenHistory } from "./context-push.mjs"
 

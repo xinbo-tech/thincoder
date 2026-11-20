@@ -94,7 +94,7 @@ export async function runTurnLoop(agent, {
   agent._mutSeqMark = agent._mutationSeq
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    // #793（核面小修批——AGENT-LOOP.md §6.2 环边界中止前置 ∥ 需求 F5）：环头检查点——中止恒以
+    // #793（核面小修批——AGENT-LOOP.md §3 环边界中止前置 ∥ 需求 F5）：环头检查点——中止恒以
     // AbortError 收束、不开启新轮（环头注入族 / 压缩 / 模型调用零触）。
     if (signal?.aborted) throw abortError(signal, "agent", "turn-head")
     // 第 19 批（TURN-ACROSS-SEGMENTS——设计 TURN-CAP-CONTINUE.md §4）：编号帧——
@@ -161,7 +161,7 @@ export async function runTurnLoop(agent, {
       systemPrompt, toolSchemas, streamOutput, callbacks, signal, streamRuleFired, autoTurn, depth, turn,
     })
 
-    // 空响应预算复位（AGENT-LOOP.md §6.5① · D-AL28）：本轮响应**有实质** ⇒ 计数清 0（实质 = 有正文
+    // 空响应预算复位（AGENT-LOOP.md §6 完成守卫 · D-AL28）：本轮响应**有实质** ⇒ 计数清 0（实质 = 有正文
     // 或带工具调用；判据单源 = completion.mjs `isSubstantiveResponse`）。落位 = 本轮响应存在的第一处、
     // 也是四支路（下方流规则 abort ∥ 用户中断 ∥ 工具批 ∥ 零工具）发散前的最后一处——落进任一分支都会漏其余三支。
     // 与下方工具批执行处的推回预算复位分工：那处复位 verify ∥ advisor 两面——verify 面看「有工具批」、
@@ -351,7 +351,7 @@ export async function runTurnLoop(agent, {
   // #417（撞帽载荷「本段零落盘轮数」）：收尾轮（撞帽轮）单结——与环内同一谓词（不另作 alert ∥ streak
   // 判定，链尾无下一轮可推报）；轮顶计数只覆盖到倒数第二轮（maxTurns ≤ 0 时环未跑，不虚计）。
   if (maxTurns > 0 && !wroteSince(agent, agent._mutSeqMark)) agent._zeroWriteTurns += 1
-  // #793（核面小修批——AGENT-LOOP.md §6.2 环边界中止前置 ∥ 需求 F5）：环尾检查点——中止恒以
+  // #793（核面小修批——AGENT-LOOP.md §3 环边界中止前置 ∥ 需求 F5）：环尾检查点——中止恒以
   // AbortError 收束（不落 ContinueError——用户 Stop 优先于继续提示；消费契约 = 外层按 reason 判定）。
   if (signal?.aborted) throw abortError(signal, "agent", "turn-tail")
   throw new ContinueError(maxTurns)

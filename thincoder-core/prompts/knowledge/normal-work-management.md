@@ -15,8 +15,8 @@ Six states: 待讨论 → 待设计 → 在途 → 待核销 (the four unsettled
 - **Register** — the user states a real requirement ⇒ one requirement-pool row (`title` = the requirement name, `board` = the owning board).
   Scan the existing rows on the same face first — **the same topic = the same item** (same problem ∥ same work object — irrespective of the `kind` field): merge it in; otherwise note the relation.
 - **Advance** — the task is confirmed and the record opened ⇒ the row steps up to **在途** (待讨论 → 待设计 → 在途), its `task_book` pointing at the batch record; **the account precedes the pen**: open the record and hang the row before the first stroke.
-- **Book a debt** — work turns up a new defect / debt / doc drift **within scope** → record it as a row **(tech todo)** **before the closeout of the batch that carries it**,
-  and settle it there; **out-of-scope items are not booked** (scope test: inside this task book's scope → booked; beyond it → a suspicion, not a fact).
+- **Report a debt** — work turns up a new defect / debt / doc drift **within scope** → state it to the user, who decides whether to record it as a row **(tech todo)** **before the closeout of the batch that carries it**,
+  and settle it there; **out-of-scope items are not booked** (scope test: inside this task book's scope → a fact worth reporting; beyond it → a suspicion, not a fact).
   `trigger` is one of three values: `归批` (the batch name goes into `evidence`) · `条件` (the condition sentence goes into `evidence`) · `认账不排期`.
   **The closeout names the count** — `本批新债 N 条 + #<row>`, or `本批无新债`.
   Why: a debt left in report prose or code comments is seen by nobody and gets done by nobody; and a debt whose closeout says nothing is one the next
@@ -37,6 +37,8 @@ Six states: 待讨论 → 待设计 → 在途 → 待核销 (the four unsettled
 - **Guardrails** (same judgment as engineering): a single record >1000 lines = an overrun signal ⇒ start a new batch; written content is not back-edited (a back-edit rewrites history); the deciding authority = the main agent; a subagent hitting the batch boundary ⇒ stop and bounce it back.
 
 ### Closeout discipline
+
+**Whose chain this is**: the closeout chain below belongs to the main agent — a subagent runs no closeout, and a closeout question goes up through `notify_parent`.
 
 **Landing**: land batch by batch — details ∥ defects ∥ problems named on the spot are changed directly (no per-pen design → review gate).
 The routing criterion has the same source as engineering, not a second set: design first, then act.

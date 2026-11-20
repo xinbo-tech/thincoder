@@ -40,7 +40,7 @@ import { flushPeerDomains } from "../peer-domains.mjs"
 // 投递面名册（MULTI-INSTANCE-COLLAB §5.2 · D-MI28）：回合收尾刷新 `updatedAt`（与足迹 flush 同点；
 // 不在册 ⇒ 零动作——入册只发生在取件面装配处）
 import { refreshInstance } from "../instance-registry.mjs"
-// 第 30 批 D1（Stop 钩子——AGENT-LOOP.md §6.13）：主会话 run 终止事件（触发块见 finalizeAgentTurn）
+// 第 30 批 D1（Stop 钩子——AGENT-LOOP.md §8 Stop 钩子）：主会话 run 终止事件（触发块见 finalizeAgentTurn）
 import { runHooks } from "../hooks.mjs"
 
 /** 结束信号缺席提醒（§6.31.7 F-DA5——逐字 = 父侧定稿；与「非 stop 异常」同面）。 */
@@ -423,7 +423,7 @@ async function collectSettledAsync(agent, { suspDriven = false } = {}) {
       if (!e.done) continue // still running — stays in the pool (D-S1)
       await injectAsyncResult(agent, e)
       if (e.role === "advisor") injectedAdvisor = true
-      // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §6.15 消费点①——回合尾收集）：注入完成 → 释放条目持有
+      // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §9 消费点①——回合尾收集）：注入完成 → 释放条目持有
       releaseSettledEntry(e)
       map.delete(String(e.id))
     }

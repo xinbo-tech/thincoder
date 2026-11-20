@@ -14,7 +14,7 @@
  *   consult / depth-0 不装配）；调用**同步返回**（零 await、零等待态——本档不提供任何拉取 /
  *   轮询 / 等答复动作：D-UC3 非阻塞 = 结构保证）。
  * - 父侧接收 = 队列 `_childUpstream`（数组；条目 `{seq, from, kind, message, ts}`）+ 单调计数
- *   `_childUpstreamSeq`——**两字段皆属载体字段集**（AGENT-LOOP.md §2.3，与 `_asyncQueue` /
+ *   `_childUpstreamSeq`——**两字段皆属载体字段集**（AGENT-LOOP.md §9.1，与 `_asyncQueue` /
  *   `_asyncAdvisorQueue` 同列）：读单点 = `async-settle.mjs` 的 `carrierField`，写单点 = 本档的
  *   `upstreamHolder`（父字段优先 / `history` 命中即借用 / 皆无则建在父字段 + 载体别名）。
  *   生命周期与子代理生命周期**解耦**（settle / cancel 不迁移、不清队列——F3）。

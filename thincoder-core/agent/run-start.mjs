@@ -89,7 +89,7 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
   } else if (pendingAsync?.length) {
     const { injectAsyncResult } = await import("../agent-tools/subagent.mjs")
     const { injectConsultResult } = await import("../agent-tools/consult.mjs")
-    // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §6.15 消费点②——run 起始 pending 注入）：
+    // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §9 消费点②——run 起始 pending 注入）：
     // 注入完成后释放条目对子代理对象的持有（childAgent/report 置空——幂等 helper）。
     // §6.31 出口缝②（#44 披露①扩散面 · 父侧裁定 2026-10-05）：fallback 支同判据延伸——
     // 注入前按投递账分区：已投递未销账条（`_daDelivered === true`——内容已在历史）不注入且
@@ -183,7 +183,7 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   agent._advisorSession = null // advisor session is per-run: discard when the task ends, next task starts fresh
   agent._emptyRetries = 0 // empty-response retry budget is per-run: a fresh user turn restarts from zero
   agent._compressFailures = 0 // compaction summary-failure counter is per-run: a fresh user turn restarts from zero
-  // §6.6（AGENT-LOOP.md）两个载体与 `_emptyRetries` 同点复位（链起点）：`wrote` 判据（`_batchWrites`）与注入帽计数
+  // §7.1（AGENT-LOOP.md）两个载体与 `_emptyRetries` 同点复位（链起点）：`wrote` 判据（`_batchWrites`）与注入帽计数
   // （`_designTurnNotices`）均按整流累计读——续跑不重置，否则「已落过盘」与「已告知过」的痕迹会被抹掉。
   agent._batchWrites = 0
   agent._designTurnNotices = 0

@@ -22,7 +22,7 @@ import { pushInject, pushRecord } from "../context.mjs"
 import { offloadToolResult } from "../agent/helpers.mjs"
 import { logEvent } from "../log.mjs"
 import { digestBudgetOver, persistOverflowReport, _digestOffloadDirForTest } from "./digest-budget.mjs"
-// 群 B 批 B5（AGENT-LOOP.md §6.14 D-DG4）：预算单源迁出（digest-budget.mjs）——原处 re-export 保测试
+// 群 B 批 B5（AGENT-LOOP.md §9 D-DG4）：预算单源迁出（digest-budget.mjs）——原处 re-export 保测试
 // 导入面零改（DIGEST_INJECT_BUDGET / _setDigestOffloadDirForTest）。
 export { DIGEST_INJECT_BUDGET, _setDigestOffloadDirForTest } from "./digest-budget.mjs"
 import {
@@ -362,7 +362,7 @@ export async function runChildPipeline(child, input, childOpts, childRunOpts, { 
 }
 
 // ─── BATCH-3-STRUCTURE F-2：digest 注入批量预算（2026-09-09）───
-// AGENT-LOOP.md §6.14 D-DG1（群 B 批 B5）：常量 / 判超 / 记账 / 落盘四处合一入 digest-budget.mjs 叶子模块
+// AGENT-LOOP.md §9 D-DG1（群 B 批 B5）：常量 / 判超 / 记账 / 落盘四处合一入 digest-budget.mjs 叶子模块
 // （四族共享单源——D2）；本文件保留 re-export（顶部）与经本入口的三族注入器接线。
 
 /**
@@ -380,7 +380,7 @@ export async function injectAsyncResult(agent, entry) {
   // 批 browser-async-fix：后台浏览器动作族（role="browser"）同式单列（摘要文法 = ack 族同源）。
   if (entry.role === "browser") return injectBrowserResult(agent, entry)
   const body = entry.error ?? entry.report ?? "(no report)"
-  // F-2（BATCH-3-STRUCTURE）+ AGENT-LOOP.md §6.14 D-DG2（群 B 批 B5）：注入前查轮累计（单源）——超限条目不
+  // F-2（BATCH-3-STRUCTURE）+ AGENT-LOOP.md §9 D-DG2（群 B 批 B5）：注入前查轮累计（单源）——超限条目不
   // inline 全文，改清单行（全文经 persistOverflowReport 落盘——path 随行）。首条豁免
   // （used===0 不判超）。
   const raw = String(body)

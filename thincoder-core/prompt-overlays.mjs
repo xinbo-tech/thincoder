@@ -1,7 +1,7 @@
 /**
  * prompt-overlays.mjs — prompt slot constants + the scenario→slot assembly (PROMPT-SYSTEM
  * 施工② G1+G2, 2026-09-10). Slot constants are loaded ONCE (byte-stable, module scope);
- * assemblePrompt composes them per PROMPT-SYSTEM.md §3.2 装配矩阵 (D1 内联表——设计锚).
+ * assemblePrompt composes them per PROMPT-SYSTEM.md §5.2「场景→槽位矩阵」 (D1 内联表——设计锚).
  *
  * Slot model (PROMPT-SYSTEM.md §1/§2): persona → common → discipline → [4] subagent-base
  * (AGENTS/skills ride the existing tail logic — tail block, no numbered slot). explore/coder/plan
@@ -35,8 +35,8 @@ export const DISCIPLINE_ENGINEERING = SLOT_CONTENTS["discipline-engineering.md"]
 export const DISCIPLINE_NORMAL = expandKnowledgeTopics(SLOT_CONTENTS["discipline-normal.md"])
 export const CONSULT_BASE = loadSlot("consult-base.md")
 
-// ── D1 场景→槽位文件表（PROMPT-SYSTEM.md §3.2 装配矩阵内联——①②并行契约锚：
-//    槽文件路径字符串以本表为唯一权威——设计 §1.1 红线。explore/coder/plan 行 =
+// ── D1 场景→槽位文件表（PROMPT-SYSTEM.md §5.2「场景→槽位矩阵」内联——①②并行契约锚：
+//    槽文件路径字符串以本表为唯一权威——设计 §5.2 红线。explore/coder/plan 行 =
 //    persona-{role}（蓝图 §3.2 1:1——施工①已落地三份角色人格文件；advisor round1
 //    修正：此前误按 G1 括注映射 persona-normal 使三文件永不被消费）。──
 export const SCENARIO_SLOT_FILES = {
@@ -48,7 +48,7 @@ export const SCENARIO_SLOT_FILES = {
   coder: ["persona-coder.md", "common.md", "discipline-normal.md", "subagent-base.md"],
   plan: ["persona-plan.md", "common.md", "discipline-normal.md", "subagent-base.md"],
   // AGENT-LOOP-SUBAGENT.md §6.59.2 ③：tester 的 scenario 名取自 `agent._role`（setup.mjs 装配面）——
-  // 不登记 = 静默落到 consult 基底（assemblePrompt 未命中即返 CONSULT_BASE、零警告）。
+  // 未登记的场景名在装配入口抛错并点名（不返回任何基底）；本行登记即在矩阵内，装配走四槽。
   // 纪律槽取普通纪律（D-TT6）：工程纪律装的是四步流程与 §2 账，tester 不写账、不推流程。
   tester: ["persona-tester.md", "common.md", "discipline-normal.md", "subagent-base.md"],
   consult: null, // §3.3 特殊模块——consult-base.md 自含基底，不入主装配链（CONSULT_BASE 直出）
@@ -71,8 +71,15 @@ export function slotWarning(fileName) {
  * 必须保持的不变量：每个 return 分支都经 `applyPromptInjections`，新增分支未挂即错。
  */
 export function assemblePrompt(scenario, mode = "normal") {
+  // 未登记的场景名在入口拒绝（PROMPT-SYSTEM.md §5.1 装配入口）：判「登记过」看键在不在，不看值真假——
+  // 键在场而值为 `null` 是 `consult` 一支，键不在场就是未登记名；两条路不共用返回路径。
+  if (!Object.hasOwn(SCENARIO_SLOT_FILES, scenario)) {
+    throw new Error(
+      `assemblePrompt: unregistered scenario ${JSON.stringify(scenario)} — no base prompt is returned; register it in SCENARIO_SLOT_FILES (PROMPT-SYSTEM.md §5.2 场景→槽位矩阵).`,
+    )
+  }
   const files = SCENARIO_SLOT_FILES[scenario]
-  if (!files) return { prompt: applyPromptInjections(CONSULT_BASE), warnings: [] }
+  if (files === null) return { prompt: applyPromptInjections(CONSULT_BASE), warnings: [] }
   const parts = []
   const warnings = []
   for (const file of files) {

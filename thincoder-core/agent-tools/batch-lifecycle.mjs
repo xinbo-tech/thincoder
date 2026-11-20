@@ -289,7 +289,7 @@ export async function statusBatchRecord({ args, ctx, review, reviewTrack, pickTa
     //（值非「已收口」；写后门态 = open，后续 append/status 恢复放行）。
     writeFileSync(abs, rewriteAsReopen(src, note))
     // 记账口径同 status 径（记「落过盘」，回档不回退）——见 `statusBatchRecord` 写盘处的注释。
-    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（写盘成功才增）
+    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（写盘成功才增）
     onWritten?.(ctx?.agent ?? {}, abs)
     // ② 台账回收（§2.17 重开步序 3–4 · 写序：档先写、台账后写）：失败 ⇒ 用写前全文（冻结态）补偿回滚档，
     // 然后抛拒——「档已开、行仍 待核销」的残态会让写锁拒每一笔写盘且没有任何提示，正是本批要消掉的那一形。
@@ -321,8 +321,8 @@ export async function statusBatchRecord({ args, ctx, review, reviewTrack, pickTa
   writeFileSync(abs, written)
   // 记账口径（明示，不改行为）：`_batchWrites` 与端侧记账记的是「本笔**落过盘**」，位次 = 写盘成功那一刻；
   // 台账失败由 `ledgerAfterRecordWrite` 把档回档后本计数不回退（档字节净变 = 零，而写盘事实发生过）。
-  // 它不进任何判据（§6.6 `wrote` 只问「有没有写过」），故不以回档为准重算。
-  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（写盘成功才增）
+  // 它不进任何判据（§7.1 `wrote` 只问「有没有写过」），故不以回档为准重算。
+  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（写盘成功才增）
   onWritten?.(ctx?.agent ?? {}, abs)
   // 收口重锚（§6.2 · C · AC-M2-30）：值余核 = §1「已收口」⇒ 本 action 就是收口 ⇒ 同调单源
   // `reanchorOnClose`（不复制 close 径逻辑）；次序位 = 状态行写盘之后（写序单源 = §2.17）。
@@ -367,7 +367,7 @@ export async function closeBatchRecord({ args, ctx, review, pickTarget, onWritte
   const written = repair.repair ? appendLineToSection(statusWritten, 1, repairTraceLine(date, repair.rows)) : statusWritten
   writeFileSync(abs, written)
   // 记账口径同 status 径（记「落过盘」，回档不回退）——见 `statusBatchRecord` 写盘处的注释。
-  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（写盘成功才增）
+  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（写盘成功才增）
   onWritten?.(ctx?.agent ?? {}, abs)
   // 收口重锚（§6.2 · C · AC-M2-30）：顺序位 = 全部拒因通过、§1 状态行写盘**之后**——close 被拒 ⇒ 台账零写。
   // 台账失败 ⇒ 用写前全文回滚档 + 抛拒（§2.17 写序；不可逆的一方排最后）。

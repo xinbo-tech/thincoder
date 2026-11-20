@@ -53,6 +53,8 @@ settleAsyncEntry 负责：
 
 getAsyncPool 吸收不同池与宿主 carrier。buildChildSignal 统一会话与调用信号。
 
+子代理条目在 start 时刻把 child 绑到条目上（`entry.childAgent = child`）；settle 分类与 status 的 touched 摘要按这个绑定读，不在 settle 时重找 child。绑定点在 start，是因为 status 在条目还在排队时就要报 touched 摘要，settle 时才找等于那一窗无值。
+
 ## 5. 后台评审
 
 ### 5.1 可观测与控制

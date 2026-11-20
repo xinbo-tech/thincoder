@@ -222,7 +222,7 @@ export async function supersedeBatchRecord({ args, ctx, review, pickTarget, onWr
   const statusWritten = updateSectionStatusLine(src, 1, `已收口 ${date}（被取代）`)
   writeFileSync(abs, appendLineToSection(statusWritten, 1, supersedeTraceLine(date, successor.label, counts)))
   // 记账口径同 close 径（记「落过盘」，回档不回退）——见 `batch-lifecycle.mjs` 写盘处的注释。
-  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（写盘成功才增）
+  if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（写盘成功才增）
   onWritten?.(ctx?.agent ?? {}, abs)
   // 写序：档先写、台账后写；台账失败 ⇒ 用写前全文回滚档并抛拒（与 close 同一单源）。
   const reanchor = await ledgerAfterRecordWrite({

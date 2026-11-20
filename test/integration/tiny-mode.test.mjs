@@ -16,7 +16,7 @@ import { applySession, loadSlotFile } from "../../thincoder-core/session.mjs"
 import { newSlotData, saveSlotData } from "../../thincoder-core/session-slot-write.mjs"
 import { _setSessionsDirForTest, _resetSessionsDirForTest } from "../../thincoder-core/session-slots.mjs"
 import { assembleBuiltinTools } from "../../thincoder-core/tools/index.mjs"
-import { listKnowledgeTopics, loadKnowledgeTopic } from "../../thincoder-core/prompt-files.mjs"
+import { expandKnowledgeTopics, listKnowledgeTopics, loadKnowledgeTopic } from "../../thincoder-core/prompt-files.mjs"
 import { _upsertCodeFile, createMemory, docSync, put } from "../../thincoder-core/memory.mjs"
 // 期望值取核的单源算式（`CONTEXT-COMPACTION.md` §2.2 两个预算出口）——本档不手算第二套。
 import { policyBudget } from "../../thincoder-core/config.mjs"
@@ -280,4 +280,85 @@ test("CLI 50-6 tiny 档切进切出，窗口分母随档变化", { timeout: 180_
   assert.ok(toolNames(tinyRequest.body).includes("context"))
   assert.ok(tinyRequest.body.system.includes("PROJECT-RULE-MARKER"), "tiny 档项目规则仍在")
   assert.ok(afterRequest.body.system.includes("PROJECT-RULE-MARKER"), "normal 档项目规则仍在")
+})
+test("CLI 50-8 母版行内真实标识按正文原样进入两档，独占一行的同一标识才展开", () => {
+  // 产品文本里没有「同一真实标识两形同存」的母版：`thincoder-core/prompts` 与 `tool-docs` 的锚都独占一行，
+  // 唯一的行内出现是占位符形 `{{knowledge:<id>}}`。这一面只能由夹具造，断的是展开器对两种形态的两个动作。
+  const marker = "{{knowledge:doc-lookup}}"
+  const body = loadKnowledgeTopic("doc-lookup", { promptOnly: true })
+  const master = [
+    `Read the topic ${marker} before you answer.`,
+    "",
+    marker,
+    "",
+    "Tail line stays.",
+  ].join("\n")
+
+  const full = expandKnowledgeTopics(master)
+  const tiny = expandKnowledgeTopics(master, { tiny: true })
+
+  assert.ok(full.includes(`Read the topic ${marker} before you answer.`), "完整档：句子里的真实标识按正文原样留着")
+  assert.ok(tiny.includes(`Read the topic ${marker} before you answer.`), "极简档：句子里的真实标识也按正文原样留着")
+  assert.ok(full.includes(body), "完整档：独占一行的同一标识展开成主题正文")
+  assert.equal(full.includes(`\n${marker}\n`), false, "完整档：独占一行的锚字面不留")
+  assert.ok(tiny.includes(`\n${marker}\n`), "极简档：独占一行的锚行原样留着")
+  assert.equal(tiny.includes(body), false, "极简档：主题正文不在场")
+  assert.doesNotThrow(() => expandKnowledgeTopics(master, { tiny: true }), "极简档装配不因保留的锚行抛错")
+})
+test("CLI 50-9 台账节、并发节与批档节的义务各归其位", { timeout: 180_000 }, async (t) => {
+  // 需求 = PROMPT-SYSTEM §8「相同规则只在一个主题或槽位详述」∥ ENGINEERING-MODE-V2-SPEC-LEDGER AC-M2-42
+  // （装配档里不存在未获用户指令即自行新增台账行的条款）。组件 = assemblePrompt 与 SCENARIO_SLOT_FILES 的装配
+  // ⟷ runAgent 主循环：断言的是结构不是措辞——三处义务各自落在点名它的那一节，且全档各只出现一次。
+  const root = makeProject("50-9")
+  const endpoint = await fakeAnthropic()
+  t.after(async () => {
+    await endpoint.close()
+    removeTempDirBestEffort(root)
+  })
+
+  const agent = await agentOf(root, endpoint.port, { mode: "engineering" })
+  await runAgent(agent, "read the three sections once", {}, {})
+  const system = endpoint.requests.at(-1).body.system
+
+  assert.ok(system.includes("[Engineering mode — engineering discipline is in force for this session.]"), "这一发是真的工程装配")
+
+  // 取一节正文：标题行逐字相等，取到下一个同级或更高级标题为止。
+  const sectionOf = (heading) => {
+    const lines = system.split("\n")
+    const level = heading.match(/^#+/)[0].length
+    const start = lines.findIndex((line) => line.trim() === heading)
+    if (start < 0) return null
+    const body = []
+    for (let i = start + 1; i < lines.length; i++) {
+      const next = lines[i].match(/^(#+)\s/)
+      if (next && next[1].length <= level) break
+      body.push(lines[i])
+    }
+    return body.join("\n")
+  }
+
+  const ledger = sectionOf("### Debts, ledger upkeep, and the closeout sweep")
+  const parallel = sectionOf("## Parallel dispatch & multi-task")
+  const batch = sectionOf("## Batch-record lifecycle (six rules)")
+  assert.ok(ledger, "台账节在 system 里")
+  assert.ok(parallel, "并发节在 system 里")
+  assert.ok(batch, "批档节标题计数为六")
+
+  const principle = "Book no ledger row on your own decision: report the debt and the user decides whether it is booked."
+  const drain = "While subagents run, clear your own verification, closure, settlement and mechanical-correction queue in parallel."
+  const pen = "read at least two of that round's §1 pen lines"
+
+  assert.ok(ledger.includes(principle), "记账由用户决定那一句落在台账节内")
+  assert.equal(ledger.includes(drain), false, "并发调度句不在台账节")
+  assert.equal(ledger.includes(pen), false, "笔迹抽样句不在台账节")
+
+  assert.ok(parallel.includes(drain), "并发调度句落在并发节内")
+  assert.ok(parallel.includes("Wait only on real dependencies."), "等待句落在并发节内")
+
+  assert.ok(batch.includes(pen), "笔迹抽样句落在批档节内")
+  assert.ok(batch.includes("check each answers its three questions: where the change lives, its name verbatim, and who consumes it."), "三问在句子里写全")
+
+  assert.equal(count(system, principle), 1, "记账原则句全档只出现一次")
+  assert.equal(count(system, drain), 1, "并发调度句全档只出现一次")
+  assert.equal(count(system, pen), 1, "笔迹抽样句全档只出现一次")
 })

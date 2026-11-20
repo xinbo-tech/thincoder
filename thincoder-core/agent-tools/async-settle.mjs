@@ -23,7 +23,7 @@
  * escalate-async/consult）单向 import 本模块；scheduler 反向 import 本模块（getAsyncPool）
  * 与既有 scheduler ↔ subagent-async 同款惰性环——无求值期依赖。
  *
- * S1 续轮第二批（2026-09-14——异步机械族 VSC 侧并入，AGENT-LOOP.md §2.3 载体口径）：
+ * S1 续轮第二批（2026-09-14——异步机械族 VSC 侧并入，AGENT-LOOP.md §9.1 载体字段）：
  * - #94 载体吸收：`carrierField`（父对象字段优先 / 回退 `history`——VSC 形跨 runAgent
  *   载体）+ 墓碑三函数单点（`writeTombstoneTo` / `writeTombstone` / `tombstoneOf`，
  *   原核内 3 处 inline 写全部收口）；`getAsyncPool` / `parkAsyncPending` 走吸收。
@@ -38,12 +38,12 @@ import { dependentLabels, maybeRefillAsync, refreshQueuedTokens } from "./subage
 // ED-4（2026-09-16）：advisor 排队补位——同 scheduler ↔ 本模块惰性环（函数声明提升——无求值期依赖）
 import { refillAdvisorQueue } from "./advisor-async.mjs"
 
-// ─── #94 载体吸收（VSC 侧并入——AGENT-LOOP.md §2.3 载体五字段）───────────────
+// ─── #94 载体吸收（VSC 侧并入——AGENT-LOOP.md §9.1 载体字段）───────────────
 
 /**
  * 载体字段读取吸收（#94——「VSC 的跨 runAgent 存活载体面按核内结构归一」）：
- * §2.3 载体口径 = `_asyncSubagents` · `_asyncAdvisors` · `_consultSessions` ·
- * `_pendingAsyncResults` · `_suspended`（AGENT-LOOP.md §2.3 seam 表）；#9 后台任务池
+ * §9.1 载体口径 = `_asyncSubagents` · `_asyncAdvisors` · `_consultSessions` ·
+ * `_pendingAsyncResults` · `_suspended`（AGENT-LOOP.md §9.1）；#9 后台任务池
  * `_bgTasks` 同列（写侧父字段 + 借用/别名 history——见 `bash-async.mjs` `ensureBgPool`）。
  * CLI 形：字段直接挂 agent（跨 run 存活）；VSC 形：字段挂 depth-0 `history`
  * （agent per-run 重建——run 起始把 history 容器绑到 agent 字段，绑定不变式）。
@@ -171,7 +171,7 @@ export function buildChildSignal(parent, ctx) {
 // ─── D3 settle 共享 helper ───────────────────────────────────────────────────
 
 /**
- * AGENT-LOOP.md §6.15 消化窗口持有释放（TUI-OOM-ROOTCAUSE——D-SM2 表 2 候选 1）：注入完成后置空条目
+ * AGENT-LOOP.md §9 消化窗口持有释放（TUI-OOM-ROOTCAUSE——D-SM2 表 2 候选 1）：注入完成后置空条目
  * 对子代理对象的引用（`childAgent`/`report`——条目前此从不显式释放，挂起期 = 分钟级驻留）。
  * 幂等（重入不抛）；池内/挂起未消化窗口语义零变（settle 时刻不释放——表 2 候选 2 否决：
  * status/observe 在窗口内仍读 child 摘要）。三消费点（回合尾收集 / run 起始 pending 注入 /

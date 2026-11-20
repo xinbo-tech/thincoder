@@ -224,7 +224,7 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
       throw e
     }
     created.flag = true
-    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（建档写盘成功才增）
+    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（建档写盘成功才增）
     onWritten?.(ctx?.agent ?? {}, abs)
   }
 
@@ -361,7 +361,7 @@ export async function attachBatchRecord({ args, ctx, review, cwd, pickTarget, on
     if (edited.already) { header.already = true; return }
     writeFileSync(abs, edited.src)
     header.wrote = true
-    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §6.6 `wrote` 判据（写盘成功才增）
+    if (ctx?.agent) ctx.agent._batchWrites = (ctx.agent._batchWrites ?? 0) + 1 // §7.1 `wrote` 判据（写盘成功才增）
     onWritten?.(ctx?.agent ?? {}, abs)
   }
   let result

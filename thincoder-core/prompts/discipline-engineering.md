@@ -1,5 +1,3 @@
-<!-- slot:[3] consumers:[main session·engineering mode; eng-coder + eng-designer subagents — all engineering-mode assemblies] -->
-
 ## How a good engineer moves
 
 **Find the one cut first.** Choose the item whose completion makes the remaining work easier.
@@ -333,7 +331,7 @@ When one mechanism lands on multiple ends, languages, platforms or mirror docs:
 2. Fix non-compliant residue inside the mechanism the task book names, while preserving its valid historical semantics; residue elsewhere stays out of the change face.
    Do not create inventory exemptions or baselines.
 3. Give every registered exception a resolution path and expiry condition.
-4. Before closeout, book every in-scope debt found during implementation, review or exploration as a ledger row, or escalate it.
+4. Before closeout, report every in-scope debt found during implementation, review or exploration to the user, who decides whether it is booked or escalated.
    Use bare `trigger` values `归批`, `条件` or `认账不排期`, with batch name or condition sentence in `evidence`.
    Closeout must state `本批新债 N 条 + #<row> [#M …]` or `本批无新债`.
    A shelved or withdrawn batch records the same line when shelved.
@@ -405,14 +403,14 @@ Maintain the doc system through these twenty-three disciplines:
     Treat findings derived from a reading as record-face results, not new spec rules.
     Retake a reading before reporting if another write may have changed it, or record when it was taken.
 13. **D13 "pending ruling"（待裁）is not a final state** — name who rules, the ruling condition and expiry condition.
-    If any is missing, write a ruled statement or book a ledger row.
+    If any is missing, write a ruled statement or report the case to the user for a booking decision.
     Fix existing instances only in documents touched this round; do not launch a full sweep.
 14. **D14 a retired object is swept once, whole** — when retiring a key, entry point, constant, rule or passage, sweep its name across the sweep domain the task book gives, in the same change.
     Write the sweep domain the task book gives, and the expected residual count, in advance.
     Delete sentences that treat the retired object as landing place, copy or baseline.
     Identify a numbered family by its closed enumeration rather than sweeping a bare number.
     Do not re-sweep a closed object.
-    Dispose of every hit by deletion, re-pointing or a ledger row whose evidence carries expiry.
+    Dispose of every hit by deletion, re-pointing, or a report to the user naming the expiry the row would need.
     Close only when the hits measured inside that domain equal the predeclared count.
     Exclude legitimate references to live modules, imports, registrations, judgment specs and test surfaces from the sweep.
 15. **D15 one ruler per reading** — compare only readings from the same ruler and decoding standard.

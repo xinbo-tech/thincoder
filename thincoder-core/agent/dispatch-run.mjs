@@ -13,7 +13,7 @@ import { snapshotForUndo } from "../undo-stack.mjs"
 import { PEER_WRITE_TOOLS, peerCollabNote, recordPeerWrites, markClaimNoted } from "../peer-domains.mjs"
 import { logToolError, noteExecutedMutation } from "./dispatch-gates.mjs"
 
-/** console 回显预算（AGENT-LOOP.md §6.4 · #863）：采集端 cap = 与 helpers.mjs `TOOL_RESULT_OFFLOAD_LIMIT`
+/** console 回显预算（AGENT-LOOP.md §5.3 结果 · #863）：采集端 cap = 与 helpers.mjs `TOOL_RESULT_OFFLOAD_LIMIT`
  *  同值（65536 字符）——累计到限停收（超出丢弃）；发生丢弃 ⇒ 回显段尾恰一行截断标记（逐字——两路径同款）。 */
 const CONSOLE_CAPTURE_LIMIT = 64 * 1024
 const CONSOLE_TRUNCATED_MARK = "[console truncated at 65536 chars]"

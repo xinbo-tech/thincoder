@@ -11,7 +11,7 @@ export const STALL_WINDOW_SIZE = 5
 export const STALL_THRESHOLD = 3
 export const GOAL_BUDGET_WARN_RATIO = 0.75
 
-// 设计轮轮数注入阈值（AGENT-LOOP.md §6.6「设计轮轮数注入」· 台账 #1661）：
+// 设计轮轮数注入阈值（AGENT-LOOP.md §7.1「设计轮轮数提醒」· 台账 #1661）：
 // 5 = 在 persona 判定点（过 7 轮未落盘 ⇒ 降级）之前 3 轮给出计数；8 = 与 persona 同一判定点；
 // 15 = persona 的首版预算（注入串里的 15 一律由它插值——改常量即改注入文本，不另留字面）。
 // 2 = 每条链的注入帽（两档各一条：5 轮计数条 + 8 轮骨架判定条）——到帽即静默；
@@ -23,7 +23,7 @@ export const DESIGN_TURN_NOTICE_MAX = 2
 
 /**
  * 设计轮轮数提醒（纯函数——注入串 | `null`；判据源 = 链内累计轮号 + 本设计轮是否落过盘 + 本链已注入条数）。
- * 逐字注入形 = `AGENT-LOOP.md` §6.6「注入形逐字」；角色表当前一行（`eng-designer`），
+ * 逐字注入形 = `AGENT-LOOP.md` §7.1；角色表当前一行（`eng-designer`），
  * `eng-coder` 零注入（其零落笔面另由零落笔看门狗兜）。
  * **何时发（有上限、有去重）**：每条链两档各一条——`notices` 0 ⇒ 5 轮起常行；1 ⇒ 8 轮起降级行（未落盘）∥ 常行（已落盘）；
  * 到帽（`DESIGN_TURN_NOTICE_MAX`）⇒ 静默。注入的唯一作用是让模型看见「已用轮次 + 是否落过盘」，该信息只在 5 轮与 8 轮各改一次判断。
@@ -65,7 +65,7 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
     agent._pendingInject = []
   }
 
-  // Stall detection —— 暂停注入（设计档 §1.1「暂停注入」表）：重复调用提醒不注入，签名累积与判定一并停用。
+  // Stall detection —— 暂停注入（设计档 §7.1「暂停注入」）：重复调用提醒不注入，签名累积与判定一并停用。
   // 代码保留可恢复：恢复时把下面那条改为 `pushInject(agent, { role: "user", content })`。
 
   // Goal status injection
@@ -86,7 +86,7 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
     })
   }
 
-  // 设计轮轮数注入（AGENT-LOOP.md §6.6 · 台账 #1661）：轮号取 `_currentTurn`（链内累计、续跑不重置），
+  // 设计轮轮数注入（AGENT-LOOP.md §7.1 · 台账 #1661）：轮号取 `_currentTurn`（链内累计、续跑不重置），
   // 写入痕迹取 `_touchedFiles`（六件写工具）∥ `_batchWrites`（batch 成功写盘计数）——两者与注入帽计数
   // `_designTurnNotices` 都在 resume 保留集内 ⇒ 续跑段沿用前段痕迹；段内 `turn` 形参不参与判据。
   // 注入帽计数与注入同址自增（判据与自增一处，不写第二份）。

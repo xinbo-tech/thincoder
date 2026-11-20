@@ -216,7 +216,7 @@ export function emitNestedChildEvent(ctx, relayPrefix, kind) {
   return true
 }
 
-/** 捕获额度（TUI-OOM-ROOTCAUSE——AGENT-LOOP.md §6.15：滞后水位截断）：
+/** 捕获额度（TUI-OOM-ROOTCAUSE——AGENT-LOOP.md §9：滞后水位截断）：
  *  `_capturedOutput` 是子代理流式文本的第二份全量拷贝（原无上限——勘察 C2）；超 hard 即
  *  裁至头 16K + 标记 + 尾 48K（摊还 O(1)）——消费面读时已各自 slice(0, 2000/4000)，头尾
  *  保真覆盖；停止报告内联场景出现截断标记（可断言——D-SM1）。纯函数本体住
@@ -273,7 +273,7 @@ export async function runWithContinue(runner, child, input, callbacks, runOpts, 
   // Review #4 fix: strip sentinel/control chars from the capture — `output` feeds
   // onDeclined's partial-output return, which lands in the PARENT LLM history where
   // the display-layer sanitizeDisplay backstop does not apply.
-  // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §6.15）：捕获滞后水位截断——超 CAPTURE_CAP_OPTS.hard 裁至
+  // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §9）：捕获滞后水位截断——超 CAPTURE_CAP_OPTS.hard 裁至
   // 头 + 标记 + 尾（_capturedOutput 有界；续跑同闭包累积，语义一致）。
   const capture = callbacks?.onToken
     ? (t) => { output = appendCappedText(output, stripEventTokensForCapture(String(t)), CAPTURE_CAP_OPTS); child._capturedOutput = output; callbacks.onToken(t) }

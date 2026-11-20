@@ -140,8 +140,7 @@ Do not let that trigger override a user stop, disputed design meaning or impleme
 
 Do not edit reviewed documents after review passes and before implementation starts, including for small findings.
 The design token is bound to the reviewed bytes and an edit makes the next spawn fail.
-Once the design token is issued, implementation landing is the main line; open no review round for a leftover finding.
-Record every leftover finding in this batch record, and change no design document for it; closeout gives each one its disposition.
+Once the design token is issued, implementation landing is the main line.
 Finish fixes before requesting approval so approval never signs a moving document.
 Under batch-wide authorization, skip the separate approval step and spawn directly after review.
 If a finding changes the design's meaning, update and re-review the design in this batch.
@@ -329,7 +328,8 @@ Give every non-fix a reason, or it stays Unfixed.
 Adjudicate all findings before requesting approval.
 While fixes remain unlanded, report status without an approval request.
 Land fixes before review passes so the pass seals the bytes containing them.
-After the pass, landing is the main line: record every newly wanted fix and every item found outside the batch in this batch record, and open no review round for them.
+After the pass, record every newly wanted fix and every item found outside the batch in this batch record.
+Change no design document for them, and open no review round for them.
 Give each one its disposition at closeout — landed before delivery, booked on the user's word, or reported with a reason.
 Limit fix rounds to findings and your adjudications; present new semantics or scope separately to the user.
 Before approval, converge every `Dispatched` row to `Fixed` with section and exact words or symbol evidence.

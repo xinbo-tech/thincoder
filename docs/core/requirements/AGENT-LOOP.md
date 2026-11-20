@@ -114,6 +114,12 @@ eng-designer/eng-coder 连续 50 轮无文件写序推进时向父发 note；异
 
 中止错误保留结构化 trigger、layer、detail。报告标明 user/timeout/cancel/stop/unknown 与 provider/agent/settle 来源；未知要显式。
 
+### 6.4 设计轮轮数提醒
+
+eng-designer 在一条链里轮数达阈值时收到进度注入，内容是已用轮数、首版预算和是否已落盘。注入按已发条数分档：第 1 条 5 轮起发常行；第 2 条 8 轮起按落盘与否分常行与降级行；发满 2 条后静默。
+
+降级行要求当轮就交骨架与未决清单，之后就地完善。常行只报状态，不改变任何要求。
+
 ## 7. 上下文与模型
 
 - 记忆召回只在 depth-0 非 resume 面注入，子代理按需查询。
