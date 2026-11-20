@@ -82,7 +82,7 @@ task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一�
 
 **语言一律英文；协议字面与回执值分开处理。** 一次调用渲染多把工具、每把工具有多个参数，中英混排让同一次调用读起来像两套作者写的规则。描述面的散文一律英文；描述里引用的协议字面与运行时回执值保留原文——它们是模型必须逐字写出、或必须在回执里认出的值，翻译即改行为。保留面见下条登记。
 
-**句子短，一句一条规则。** 新增或改写的句子不超过 120 字符；改动某条描述时，把这条描述里的长句同轮拆短。一个事实只说一次，规则写完不再举例复述。省字是副产品，目标是让模型一眼看出该填什么。
+**句子短，一句一条规则。** 一个事实只说一次，规则写完不再举例复述。省字是副产品，目标是让模型一眼看出该填什么。不设字符数上限：句长按可读性判，一条规则说完即止；卡一条字符线只把一句话挤成两截。
 
 **祈使句优先，不复述参数名。** 写 `Must be a Unix timestamp`，不写 `The value of this field must be a Unix timestamp`。读者已经在看这个参数，`the xxx parameter` 只是重复。
 
@@ -109,6 +109,24 @@ task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一�
 **schema 装不下的清单由描述承载。** `cookies` 的 `items.properties` 为空，字段名与可选标记只在描述里；这类清单是唯一规格，删了就无规格。
 
 **描述只写规则，不写来历。** 日期、工单号、决策号、版本注记与「建议这么用」的偏好句不进描述：它们是作者的路标，对模型是噪音，而读者会把注记当成当前约束。来历写进设计档与批次记录。
+
+### 1.4 参数级说明的存放面
+
+参数级说明住在工具定义文件里，与工具对象同一个档、同一个字面字符串。
+
+- **落点** = 工具对象 `parameters.properties.<名>.description` 的字面。`edit` 的八项在 `thincoder-core/tools/file.mjs` 的 `editTool`；`apply_patch` 的 `patch` 在 `thincoder-core/tools/patch.mjs`；`browser` 的 `cookies` 在 `thincoder-core/tools/browser.mjs`。
+- **工具级母版不是参数面**：`thincoder-core/tool-docs/edit.md`、`apply_patch.md`、`browser.md` 这一类母版由 `DESC("<tool>")` 读出、拼成工具级 `description`，只带一句简介与知识锚，参数正文不在其中，改参数说明也不进它。
+- **参数正文**住知识主题 `tool-<tool>`（`thincoder-core/prompts/knowledge/tool-edit.md` 这一族），由 `thincoder-core/tool-docs/<tool>.md` 的 `{{knowledge:tool-<tool>}}` 锚在正常档展开；它写参数正文、回执形与失败形，可以比参数行更细。
+
+**参数行与主题面各写一份，职责不同。** 参数行由代码写出，是极简档唯一可见的参数面，所以「填错什么」的规则必须落在参数行；缺一条就是极简档缺规则。主题面在正常档叠加展开，与参数行同时渲染，比它细不算分叉。
+
+**两面不得相反。** 并列读两处，一处说必填而另一处说可选、一处说拒而另一处说收，就是缺陷：模型拿不准该信哪一处。
+
+**同轮改的触发是规则变了，不是字变了。** 新增、删除或反转一条规则时，另一处同轮改到与它相符；只压掉复述与引导语而读者该填什么不变时，另一处不动。判据是并列读两面：两处说法一致即合规，宽窄不同不在此列。
+
+**描述与规格分写。** `description` 承载规则：该填什么、填错什么后果。类型、必填、枚举与缺省语义由 schema 字段承载。两边不互相复制：描述复列已有 `enum` 的处置、schema 装不下的清单（`cookies` 的字段清单）如何承载，都归 §1.3，本节不复述。
+
+参数行同受 §1.3 的书写口径约束：协议字面与运行时回执值按该节的保留面表原样保留，表是闭集，未登记的 CJK 段即缺陷。
 
 ## 2. 调度
 
@@ -210,7 +228,7 @@ VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、DOC-G
 - `doc_search` 不带该参数：文档索引的语料本身不含过程档，它没有可排除可取回的行。
 - `read` 带层标识、不带该参数，理由见 `docs/core/design/DOC-SYSTEM.md` §3.2「两处不参与默认排除」。
 
-模型面的文字分两处，各有职责。工具 schema 的每个属性 `description` 由代码写出，是 tiny 档下唯一可见的参数面；参数正文与工具介绍住 `thincoder-core/prompts/knowledge/tool-<tool>.md`，由 `thincoder-core/tool-docs/<tool>.md` 里的 `{{knowledge:tool-<tool>}}` 锚在正常档展开。`tool-docs/<tool>.md` 只有一句简介与那个锚，不复制参数正文；改参数时同轮改 schema 与对应主题。
+模型面的文字分两处：工具 schema 的参数 `description` 与知识主题 `tool-<tool>` 的展开面。两处的职责划分、不得相反与何时必须同轮改，见本档 §1.4。
 
 ## 8. 验证
 

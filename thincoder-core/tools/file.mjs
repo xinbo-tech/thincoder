@@ -233,16 +233,16 @@ export const editTool = {
   parameters: {
     type: "object",
     properties: {
-      path: { type: "string", description: "File path — single form: required; with the edits array: optional top-level default for entries without their own path" },
-      old_string: { type: "string", description: "Exact text to replace (tolerant matching: exact → whitespace-only variant → fuzzy match at ≥90% line equality after whitespace/indent/quote normalization). Mutually exclusive with line/startLine/endLine" },
-      new_string: { type: "string", description: "Replacement text — content-based edits require it (an empty string is an explicit error there: with replace_all it would delete every match); with line-based targeting (line/startLine/endLine) give it to replace the line/range, or OMIT it — an empty string is the same delete, not an error" },
-      line: { type: "integer", description: "1-based line number — replace that single line with new_string, or OMIT new_string (an empty string deletes too) to DELETE the line; no old_string needed (mutually exclusive with old_string and startLine/endLine)" },
-      startLine: { type: "integer", description: "1-based first line of the range to replace with new_string (inclusive — requires endLine; mutually exclusive with old_string); OMIT new_string (an empty string deletes too) to DELETE the range" },
-      endLine: { type: "integer", description: "1-based last line of the range to replace with new_string (inclusive — requires startLine; mutually exclusive with old_string); OMIT new_string (an empty string deletes too) to DELETE the range" },
-      replace_all: { type: "boolean", description: "Replace all occurrences (default false)" },
+      path: { type: "string", description: "Path. Required in single form; with `edits`, a default for entries lacking their own." },
+      old_string: { type: "string", description: "Text to replace. Match order: exact, then whitespace-only variant, then fuzzy at ≥90% line equality (whitespace, indent and quotes normalized). Mutually exclusive with line/startLine/endLine." },
+      new_string: { type: "string", description: "Replacement text. Content targeting requires it, and an empty string is an error there (with replace_all it would delete every match). Line targeting may omit it or pass \"\" — both delete the range." },
+      line: { type: "integer", description: "1-based line to replace. Omit new_string to delete it. Mutually exclusive with old_string, startLine and endLine." },
+      startLine: { type: "integer", description: "1-based first line of the range. Requires endLine. Omit new_string to delete the range." },
+      endLine: { type: "integer", description: "1-based last line of the range. Requires startLine. Omit new_string to delete the range." },
+      replace_all: { type: "boolean", description: "Replace every occurrence (default false)." },
       edits: {
         type: "array",
-        description: "Batch form — multiple edits in ONE call, each entry reported as its own block: an entry that fails is named and the rest still apply (a file whose final content is rejected writes nothing and all its entries fail; a file already written is never rolled back). Line-number entries apply first, in descending startLine order, and their ranges must not overlap — an overlapping pair fails on both sides; content entries then apply in array order. Use it for multiple changes to the same file AND for independent changes across multiple files — prefer one batched call over N single edits. A top-level path is allowed — it defaults entries without their own path (entry paths win). Mutually exclusive with top-level old_string/new_string/line/startLine/endLine — provide each change's targeting (old_string, or line / startLine+endLine) inside its edits entry; new_string replaces when given, and line-targeted entries may omit it (or pass an empty string — same delete) to DELETE the line/range, while content-targeted entries need a non-empty new_string.",
+        description: "Batch form: several edits in one call, each reported separately. A failing entry does not stop the rest; but if the file's final content is rejected, that file writes nothing. Files already written are never rolled back. Line entries apply first, descending by startLine, ranges non-overlapping; content entries then in array order. Top-level path defaults entries without one (an entry's own path wins). No top-level targeting params here — put them inside each entry.",
         items: {
           type: "object",
           properties: {
