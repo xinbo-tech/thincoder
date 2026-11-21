@@ -1,7 +1,7 @@
 aliases: 文档图, 锚点图, 引用关系
 The graph is stored as edges in the same SQLite file as the ledger (`doc_edges` beside `items`) — no second store to keep in step.
 
-Edges come from the same per-line pass `doc_check` already runs — one parser, two consumers — so an edge never disagrees with a pointer verdict.
+Edges come from one `checkAnchors` pass over each document — the edges and the existence verdicts are taken from the same run, so an edge never disagrees with a pointer verdict.
 
 Four questions, one action each:
 - `scan` — collect the edges. It reads the repository's document layers (the `docRoot` keys the write gate uses: requirements, specs, design, modules, batches, standards — `standards` is a directory layer like the rest, its `.md` files, subdirectories included, being the standards), the RTM face (`test/RTM.md` and `test/rtm/*.md`), and the case files those RTM rows name (for `imports` edges). One explicit pass, no watcher, no background index.

@@ -7,7 +7,7 @@ Every call needs `target` — the project root (the directory carrying PROJECT-M
 
 Arguments:
 
-- `node` (forward / reverse / chain) — the identity form: `req:F16` · `doc:<path>` · `doc:<path>#<section>` · `case:CLI 41-1` · `symbol:editTool` · `ledger:#2236`.
+- `node` (forward / reverse / chain) — the identity form: `req:F16` · `doc:<path>` · `doc:<path>#<section>` · `case:CLI 41-1` · `symbol:editTool` · `ledger:#2236` · `board:core` · `session:<id>`.
 - `depth` (chain only) — edge steps to walk; hops are counted in edges, not nodes.
 - `kind` (optional on the three queries) — a comma-separated subset of `cites`, `cites-req`, `mentions-case`, `case-file`, `cites-symbol`, `imports`. Omit it to read every kind (ledger projections included); the receipt's first line always prints the set in force.
 

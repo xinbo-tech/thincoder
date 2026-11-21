@@ -26,6 +26,10 @@ replace_all applies to content-based edits only: literal replacement of every oc
 A file whose final content the write gate rejects writes nothing and all its entries fail; a file already written is never rolled back.
 One permission ask and one turn instead of N. Per-entry shape and targeting are in the schema.
 
+Write-gate parameters:
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+
 Line-number entries in one array must not overlap: an overlapping pair fails on both sides, each naming the other's range, and the rest of the batch still applies. Each anchors on the numbers you last read, and the receipt stays in call order.
 
 Notes:

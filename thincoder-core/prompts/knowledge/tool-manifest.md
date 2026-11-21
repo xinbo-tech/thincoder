@@ -14,7 +14,10 @@ key — dot path into the manifest: version / phase / codePaths, or a sub-key of
 
 value — JSON first (null / true / 5 / ["a","b"]), else a literal string (docs/design). "null" is the explicit "no such face" for docRoot.<key>: a legal value, not a deletion.
 
-Refusals throw `manifest <action>: refused — …`; a missing parameter throws `manifest <action>: <param> is required — …`. Both leave the disk unchanged; the written file reaches the project-state line next turn.
+Refusals throw `manifest <action>: refused — …`; a missing parameter throws `manifest <action>: <param> is required …`,
+and what follows takes that parameter's own form — a dash clause for `target`, a parenthetical for `key` and `value` —
+so match on `is required`, not on the punctuation after it.
+Both leave the disk unchanged; the written file reaches the project-state line next turn.
 
 read is read-only (no approval); init / write are side effects (approval gate).
 

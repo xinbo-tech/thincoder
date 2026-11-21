@@ -4,9 +4,13 @@ All-or-nothing: every hunk is checked before anything is written, one permission
 
 Parameters:
 - patch (required): unified diff text. One `--- a/path` / `+++ b/path` header pair per file, then `@@ -old,count +new,count @@` hunks. `--- /dev/null` creates a new file. The `+++ b/path` pair may be omitted for existing files — a lone `--- a/path` (or `--- b/path`) header followed directly by hunks applies to that path; new files still need `--- /dev/null` + `+++ b/path`.
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
 
 Notes:
-- A hunk header `@@` without coordinates is accepted: that hunk is located by its context and removed (-) lines and applies only on a unique match. A pure-addition hunk needs at least 2 context lines; a hunk that removes something is anchored by that sequence, so one context line suffices.
+- A hunk header `@@` without coordinates is accepted: that hunk is located by its context and removed (-) lines and applies only on a unique match.
+  A pure-addition hunk needs at least 2 context lines. A hunk that removes at least one line is anchored by those removed lines,
+  so it may carry no context at all — a context line is a courtesy there, not a requirement.
 - Hunks are located by context and removed lines, not line numbers, and the context must match the file EXACTLY: read the files first and build the patch from actual content. A context matching several locations is rejected — add surrounding lines.
 - For one file, `edit` is simpler; to rewrite a file whole, `write` is simpler. Deleting files is not supported — use `delete`.
 - Returns the applied-file summary (`Applied patch to N file(s)`, per-file change lines, syntax-check notes for changed .mjs files).

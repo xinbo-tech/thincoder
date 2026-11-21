@@ -1,5 +1,8 @@
 aliases: 批次档, 批次记录, 任务书
-Each section has one author: `append` adds text at its end, `edit` rewrites its lines in place, `status` alone writes the status line.
+Each section has one author: `append` adds text at its end, `edit` rewrites its lines in place,
+and `status` writes the status line — with one exception.
+An `append` or `edit` that leaves content in §2 or §5 sets that section's done word in the same write
+(`设计完成` / `实施完成`), so a writer who never calls `status` can still leave a completed section behind.
 
 No write is silent. A pre-write refusal leaves the file byte-for-byte unchanged (`Nothing was written.`); a later failure rolls the record back, or names the rollback failure and points at `check`.
 
@@ -11,7 +14,10 @@ No write is silent. A pre-write refusal leaves the file byte-for-byte unchanged 
   - Its ledger parameters are create's own: `ledger` / `newDebt` / `board`, same meaning and same-face rule. Replaying the same attach is zero-write once the number is in that list; a settled row is never reopened here.
   - attach skips the dead-placeholder gate on purpose: a header still carrying `#<编号>` is already real on the ledger side, and attach is how that placeholder becomes a number.
   - Refused, nothing written: the record is frozen (reopen first, or start a new batch), its §1 status line is unreadable, the header has no `台账` line, a new row without `title`, or a face with unsettled rows and no `newDebt` reason.
-- append: add `text` to the END of YOUR section — existing lines stay byte-for-byte. A line starting with the status-line form (`**状态行**：…`) is refused: that line has one writer (`status`), and this channel may only make such lines fewer, never more. Quote it with a leading `> `, or write prose.
+- append: add `text` to the END of YOUR section — existing lines stay byte-for-byte.
+  A line that STARTS with the status-line form (`**状态行**：…`) is refused: no channel adds such a line here,
+  and this channel may only make such lines fewer, never more.
+  Quote it with a leading `> `, or write prose.
 - edit: replace one anchored range inside YOUR OWN section — `oldText` must match exactly once, byte for byte (line endings included). `newText` replaces it; empty deletes it. Limit 20000 characters per call — the same cap append enforces. Refused, nothing written: blank `oldText`, zero hits, two or more hits (matching lines named), an anchor crossing the section boundary, an anchor touching the section's FIRST `**状态行**：` line, or a replacement that introduces a status line or leaves more than before. Deleting a surplus status line is allowed — the repair path for a section that reads as unset.
 - status: update YOUR section's `**状态行**：` line. `value` carries exactly ONE legal keyword of your section's word list (the schema enumerates them) plus decoration only — symbols, a trailing ISO date, whitespace. Prose goes to `note`, landing as a parenthetical.
   - A section's status reads only with exactly one status line in its header zone; two or more read as unset and `status` refuses, naming the repair order (edit the surplus away, then rewrite the remaining one; on §1 the main agent repairs it with a document write).

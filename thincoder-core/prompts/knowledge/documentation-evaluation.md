@@ -27,6 +27,7 @@ aliases: 文档, 文档体系, 文档评审, 文档标准
    Never invent a grep count, probe or fixture merely to fill a verification blank.
    `verifiable` describes a reader's judgment and does not require machine execution.
 10. Keep requirement and design docs in final-state form.
+    Remove anything retrieval could mistake for a current rule when it is not.
     Test each sentence in isolation: if a reader would act on it as current although it is not, remove it.
     Examples include history, superseded statements, changelogs, dead pointers, point-in-time snapshots and negations about removed objects.
     Keep the change trail in git commits.

@@ -8,7 +8,11 @@ aliases: 台账, 待办, 记账
   - **The `task_book` gate** — same on `add` and `update`, judged on what this call writes. An entry that ends up in `在途` / `待核销`, or a call that sets `trigger` = `归批`, must carry `task_book`: absent / empty / blank is refused.
   - A call that writes `task_book` (non-empty), or that sets `trigger` = `归批`, is also held to the pointer: its file part, the text before the first `§`, must resolve with that file on disk, else refused.
   - A call that does not touch the pointer is not judged: a stale pointer from an earlier call never blocks a `status` / `evidence` / other-field update — "is the file on disk" is the `taskBookOnDisk` reading, not a gate.
-  - **Reserved pointer** — the marker `（预定）` at the tail of the value (`docs/batches/<x>.md（预定）`) registers the intent to work a record that does not exist yet; that pointer passes the gate while its file is absent (`taskBookOnDisk` stays `false`, a reading not a gate). It must be a project-relative path — no declared-repo prefix, no absolute path, or it is refused — and once that record is on disk the marker is surplus and refused (drop it).
+  - **Reserved pointer** — the marker `（预定）` at the tail of the value (`docs/batches/<x>.md（预定）`) registers the intent to work a record that does not exist yet;
+    that pointer passes the gate while its file is absent (`taskBookOnDisk` stays `false`, a reading not a gate).
+    It must be a project-relative path — no declared-repo prefix, no absolute path — must sit under this project's batch root,
+    and the record must not be on disk yet: any of the three failing is refused, naming the pointer and the legal form.
+    Once that record is on disk the marker is surplus and refused (drop it).
   - `batch create` on that same path later **claims this row** instead of opening a second one: the pointer becomes the plain form, the row goes to `在途`, no new row appears. Omit `ledger` and `newDebt` there and a reserved row for the path wins before the same-face check. Two reserved rows on one path are refused, each named — picking one would silently drop the other's intent.
 - `close --batch`: settles only the rows already at `待核销`. `待讨论` / `待设计` rows are skipped and named (move them to `在途` first to claim them), `在途` rows are skipped and named (they cannot be jumped), settled and withdrawn rows are not counted.
   - `status` may be omitted (default `已核销`) and can only be `已核销`.

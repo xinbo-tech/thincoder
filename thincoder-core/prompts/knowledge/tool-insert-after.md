@@ -6,6 +6,8 @@ Parameters:
 - `content` (required): the text to insert; it becomes its own line, placed after the target line.
 - `after_line`: line number to insert after (1-based). Preferred when you know the exact line number from `read`.
 - `after_regex`: a JavaScript regex finding the line to insert after. It must match exactly one line; when it matches several the tool errors and shows the matching line numbers.
+- `ledger`: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- `project`: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
 
 Notes:
 - Either `after_line` or `after_regex` is required; if both are given, `after_line` wins.

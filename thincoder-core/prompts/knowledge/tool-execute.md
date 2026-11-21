@@ -8,6 +8,11 @@ File reads/writes/searches belong to the dedicated read/ls/glob/grep/write/edit 
 - `node <script.mjs>` → execute with scriptFile (runs the file in a child node process)
 - `node --test <file>` / `node --check <file>` → execute with scriptFile + nodeArgs (timeoutMs up to 600000 — long suites fit)
 
+Write-gate parameters:
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+  `project` is asked for only where the engineering write gate applies, and only when the call passes no `workdir`.
+
 Notes:
 - `console.log(...)` prints to the result; objects are JSON-stringified where needed.
 - A non-zero exit or thrown exception returns the stderr (error + stack) as the result.

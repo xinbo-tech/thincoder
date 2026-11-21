@@ -15,7 +15,7 @@ Parameters (one `action` per call). Per-parameter rules live on each parameter; 
 - evaluate: expression — JavaScript in the page context (cannot reach Node or the host). A returned promise is awaited; an expression that never settles blocks the call.
 - wait: exactly one of selector | text | url | networkIdle:true.
 - screenshot: fullPage? — writes a PNG and returns its path; view it with read_image.
-- close: releases this instance (closes your own tab). No session ⇒ `[close] no browser session` (success, idempotent).
+- close: releases your tab and your registration. Other users still hold the shared browser ⇒ it keeps running; you were the last ⇒ it is closed too. No session ⇒ `[close] no browser session` (success, idempotent).
 - press: a real key event — pages see `isTrusted` keystrokes; use it to submit forms and drive shortcuts. ref? focuses first.
 - hover: ref or x+y — moves the pointer to the target (drives hover menus). No activation.
 - wheel: deltaX / deltaY (at least one non-zero) at ref or x+y (default: viewport center); the receipt reports the settled scroll position.
@@ -48,7 +48,8 @@ Permission: click, evaluate, press, mouse, drag, touch taps and every clipboard 
 navigate / type / snapshot / screenshot / wait / close / hover / wheel / insert / touch swipes/pinches and every `cookies` / `storage` form are not gated.
 
 Session and errors:
-- One browser session per instance, actions serialized. The session may be closed externally or time out — never assume it is alive; on `closed externally` run the action again (page state lost, login kept). `close` releases only this instance.
+- One browser session per instance, actions serialized. The session may be closed externally or time out — never assume it is alive; on `closed externally` run the action again (page state lost, login kept).
+  `close` drops your registration and your tab, and closes the shared browser when you were its last user.
 - Every action returns within a hard budget; a timeout reads `Error: <action> timed out after <ms>ms (stuck in <step>)` — retry, or run `close` to reset the session.
 - Errors come back as `Error: …`, never thrown:
   stale or disabled refs, `wait timed out after <ms>ms`, `evaluate failed: <message>`, `unknown key "<k>"`, `clipboard requires op`, `blocked by browser.allowDomains — host "<h>" not allowed`, `no Chromium-based browser found (Edge/Chrome) — install one or set BROWSER_PATH`.

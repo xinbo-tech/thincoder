@@ -1,5 +1,5 @@
 aliases: git, 只读, 版本库, 查看提交
-Nothing here writes: no commit, no staging, no branch or tag changes, no push, no checkout, no snapshot restore.
+Nothing here writes the repository: no commit, no staging, no branch or tag changes, no push, no checkout, no snapshot restore. One exception sits in `checkpoint`, described below.
 
 The actions this tool face carries: diff / status / log / show / ls-remote / blame / checkpoint list·cat / tag list / branch list / stash list / remote list / worktree list.
 
@@ -10,6 +10,8 @@ The actions this tool face carries: diff / status / log / show / ls-remote / bla
 - ls-remote: light remote-ref check — network (`remote`, optional `ref`).
 - blame: file blame (`path` required).
 - checkpoint: snapshots — `checkpointAction` `list` (shows file tree) or `cat` (a file from the snapshot id); `checkpointId` for `cat`.
+  `list` first clears this project's snapshot directory when HEAD is newer than the newest snapshot,
+  so a `list` can remove files while adding none; `cat` does not take that path.
 - tag / branch / stash / remote / worktree: `tagAction` / `branchAction` / `stashAction` / `remoteAction` / `worktreeAction` `list` only.
 
 `filter` narrows any of these outputs (case-insensitive regex); `workdir` runs git in a subdirectory (default: the discovered project repo root); `config` carries `git -c` overrides for `ls-remote`.

@@ -12,10 +12,10 @@ Parameters:
 - `includeProcessDocs`: include docs from process layers (batch records, archived material) - excluded by default; pass `true` to get them back.
 
 Notes:
-- Skips node_modules, .git, dist, build, .turbo, coverage.
+- Skips noise directories before matching — `node_modules`, `.git`, `dist`, `build`, `.turbo`, `coverage` are examples, not the list. The whole set is `SKIP_DIRS` in `thincoder-core/skip-dirs.mjs`, one list behind the index, the tree walk and both search tools.
 - Results are capped at 200 matches.
 - Every document row carries its layer label at line start, e.g. `[design] path:line: text`; a row from a process layer keeps the `[process doc: not a design basis]` prefix and then its layer.
 - When the output would contain rows from process layers, a final line reports how many were excluded, or how many were included on request. Excluded rows spend none of the 200-match cap.
-- Binary and unreadable files are skipped silently.
+- Unreadable files are skipped silently, and so is anything over 10 MB. A binary file is not detected as one: it is read as UTF-8 and searched, so a match inside it can come back garbled.
 - Use this to find usages, definitions and patterns; use `glob` to find files by name.
 - With `before` / `after`: a matching line uses the `:` separator and a context line uses `-` (as in ripgrep), and overlapping context ranges in one file are merged and de-duplicated - you see each context line once.

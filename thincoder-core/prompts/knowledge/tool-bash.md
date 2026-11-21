@@ -14,6 +14,9 @@ Parameters:
 - timeout: Timeout in milliseconds (default 120000 for synchronous runs; background runs have no default — an explicit timeout still applies; no upper bound)
 - filter: Optional — a regex; only output lines matching it are returned (case-insensitive). Use instead of hand-writing a pipe into `findstr`/`grep`.
 - async: Run in the background (default false) — returns an ack at once (bash#<id>, log path); the result arrives as a digest when the process exits. Depth-0 only.
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+  `bash` has no locating parameter of its own, and `project` does not change where the command runs.
 
 Output format:
 ```

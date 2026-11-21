@@ -5,6 +5,8 @@ Parameters:
 - `path` (required): file path.
 - `old_hashes` (required): array of the line hashes to replace (12-char hex). Read the file with `hashes=true` first to get them; a single line takes `[hash]`, a contiguous block takes `[hash1, hash2, ...]` in order.
 - `new_content` (required): the replacement text (multi-line ok, `\n` separated).
+- `ledger`: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- `project`: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
 
 Notes:
 - Hashes are position-independent: they identify lines by content, not by line number, so a line-number drift after an edit does not touch them.

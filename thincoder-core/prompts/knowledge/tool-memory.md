@@ -8,6 +8,10 @@ The action picks the operation:
 - clear — {layer: "personal", confirm: true} wipes ALL personal entries. It is personal-only: a missing layer or a project / team layer is refused (use delete batch filters on shared layers).
 - maintain — index self-maintenance, dry run by default: without confirm:true you get the plan and its readings and nothing is written; confirm:true executes. It takes no layer — it works on the whole store.
 
+Write-gate parameters:
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+
 Layer = the memory tier: personal (private) / project (shared via this repo's .thincoder/memory/) / team (CLI only, git-synced). The [layer] tag, the id prefix and the layer parameter are one concept — pass a result row's [layer] as layer.
 
 Team deletion is local only: a later team sync may bring the entry back while the remote still holds it.

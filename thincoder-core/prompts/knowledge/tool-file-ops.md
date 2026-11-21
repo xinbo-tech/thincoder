@@ -8,6 +8,8 @@ Parameters:
 - action (required): move | copy | rename
 - source (required): source path, relative to cwd or absolute
 - dest (required): destination path
+- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
+- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
 
 Notes:
 - Paths resolve relative to cwd — no directory restriction (same boundary as bash; the approval gate is the guard).

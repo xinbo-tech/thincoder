@@ -11,7 +11,7 @@ Parameters:
 
 Notes:
 - Invalid glob syntax is an EXPLICIT error, never a silent no-match: unsupported extglob dialects (`?(x)` / `@(a|b)` / `+(x)`) and malformed braces (empty `{}`, unclosed `{`, nested `{a,{b,c}}`) return `glob error: ...` - use `{a,b}`, or a space-separated `!exclude`, instead.
-- Skips node_modules, .git, dist, build, .turbo, coverage.
+- Skips noise directories before matching — `node_modules`, `.git`, `dist`, `build`, `.turbo`, `coverage` are examples, not the list. The whole set is `SKIP_DIRS` in `thincoder-core/skip-dirs.mjs`, one list behind the index, the tree walk and both search tools.
 - Results are capped at 1000 matches.
 - Every row carries the layer label of its document, e.g. `[design] docs/core/design/TOOLS.md`; when rows from process layers are excluded (or included on request), a final line reports how many. Excluded rows spend none of the 1000-match cap.
 - Prefer a pattern with a literal anchor (an extension or a subdirectory) over a bare wildcard.

@@ -65,7 +65,7 @@ Automatic compaction at the line is a fallback, not a signal to stop; continue a
 | `hashline_edit` | content-hash-addressed edit (position-independent) | `sed` by line number |
 | `insert_after` | insert a block after a known line / regex anchor | `sed` insertion, line-number surgery |
 | `apply_patch` | multi-file unified diff (all-or-nothing) | `git apply` by hand |
-| `delete` | delete a single file (tracked files need force) | `del`, `rm` |
+| `delete` | delete one file, or an empty directory (tracked files need force) | `del`, `rm` |
 | `file_ops` | move / copy / rename files or dirs | `mv`, `cp`, `ren` |
 | `ls` / `glob` / `grep` / `tree` | list dirs / find files by pattern / regex search / directory tree | bash `dir`/`find`/`findstr`/`grep -rn` |
 | `repo_outline` / `code_search` / `doc_search` | module dependency graph / code search / doc search | ad-hoc scripts, grep gymnastics |

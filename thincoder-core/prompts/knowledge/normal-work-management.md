@@ -27,14 +27,14 @@ Six states: 待讨论 → 待设计 → 在途 → 待核销 (the four unsettled
 ### Batch record usage
 
 **One delivery goal = one batch record** (boundaries same-source with engineering): the delivery goal changes (the topic word changes) ∥ a phase boundary crossed ∥ the entry set changes ⇒ a new batch, a new record.
-**Record opening trigger = any delivery** — a delivery opens a record whatever its size; diagnostics ∥ read-only probes that end in a delivered answer are deliveries too, and the zero-chain exemption is retired.
+**Record opening trigger = a complex delivery** — a task of 3+ steps or a new feature opens a record; a medium or small delivery back-fills the owning document and carries a `task` instead. A diagnostic or a read-only probe that ends in a delivered answer stays out of the record and the ledger.
 
 - **Open the record** (main agent only): `batch`'s create — the six-segment skeleton comes complete; **the account precedes the pen**: open the record first, then hang the ledger row (its `task_book` points at the record), and only then start the work.
 - **Record as you go**: log each pen in `§1` (change coordinates ∥ walkthrough readings ∥ the ledger row); `§2` = batch task & design; `§5` = implementation record.
   **The implementer writes §5** (same source as engineering): you work directly ⇒ you write it; a coder takes it on ⇒ pass `batchDoc` at spawn and it writes its own; unbound handoffs (escalate and the like) ⇒ you record on its behalf from its report and your review, noting the source.
   After the freeze, back-editing rewrites history and the account stops being checkable — a change = a new batch, a new record.
 - **The author seats**: normal mode has no designer role — the pens of `§1` / `§2` / `§4` / `§5` / `§6` are all in your hand (the designer seat folds into the main agent); `§3` = independent review.
-- **Guardrails** (same judgment as engineering): a single record >1000 lines = an overrun signal ⇒ start a new batch; written content is not back-edited (a back-edit rewrites history); the deciding authority = the main agent; a subagent hitting the batch boundary ⇒ stop and bounce it back.
+- **Guardrails** (same judgment as engineering): written content is not back-edited (a back-edit rewrites history); the deciding authority = the main agent; a subagent hitting the batch boundary ⇒ stop and bounce it back.
 
 ### Closeout discipline
 

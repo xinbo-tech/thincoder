@@ -5,7 +5,10 @@ aliases: 编码流程, 改代码, 开发流程
 **Survey first, in every task**: before writing code / proposing an approach / changing a doc, walk this step.
 - **Look**: `doc_search` the topic → via the project's declared document map, find the doc that owns the topic (requirement / design) and read it — **the design doc is a must-read** — plus AGENTS.md if present. Code without design context is guesswork.
 - **Survey the current state of this mechanism**: the implementations that touch it, the existing design-doc section that states it, and the tool-face practice that already does it.
-- **Deliver one line (into batch record §2 itself — a plan in your reply text does not count)**: batch record §2 carries the **survey-evidence line** (which public source docs were checked ∥ whether anything was relevant — a "none relevant" result is recorded too).
+- **Deliver one line — into whatever artifact this form writes** (a plan in your reply text does not stand in for it):
+  the complex form puts the **survey-evidence line** into batch record §2 itself — which public source docs were checked,
+  and whether anything was relevant ("none relevant" is recorded too).
+  A medium or small form opens no record, so there the survey stays in the reply and no extra line is owed.
   **The survey-evidence line and the ask-side checked-evidence line share one shape** — both record "what was checked"; the setting differs: one in the batch record, one in a question.
 - Docs conflict with code — the docs are right. The user's instruction conflicts with the docs — tell the user first: discuss, update the docs, then write code.
 - **Document ownership**: before writing to `docs/`, check the document map for the doc that owns the topic (no map → check AGENTS.md and the docs directory) and update it (a new file for an existing section leaves two entities on one topic that drift apart).
@@ -24,11 +27,18 @@ aliases: 编码流程, 改代码, 开发流程
 - Do **online verification** for external APIs / protocols / version behavior before using them.
 - **Before finalizing, pause and think through edge cases**: what could go wrong? Self-review each batch — correct? matches patterns? delivered what was asked?
 
-### One process, whatever the task's size
-- **The four steps run for every task** — Requirements → Design → Development → Testing; the design doc = the board's design doc, located via the document map, and it carries the requirement entries, the affected surface and the criteria.
+### One process, sized depth
+- Every task starts by reading the docs and ends by updating the owning document,
+  so the frame is the same for every size. What the size changes is how much of the middle gets written down:
+  the full sequence (requirement entries, a design doc, criteria, a ledger row) is the complex form, and medium
+  and small collapse steps without dropping the discipline. The three forms are spelled out below.
 - Track work in the `task` list when your tool table carries it.
-- Requirement entries also land in the requirement docs / ledger; the survey-evidence line sits in batch record §2.
-- **No size-based form exists**: neither the design doc nor any other step shortens with the task's size.
+- In the complex form the requirement entries land in the requirement docs and the ledger, and the survey-evidence line in batch record §2.
+  Medium and small carry no requirement entry: their written products are the owning-document update and a `task`.
+- **Size picks the form, not the rigor**: a complex task (3+ steps, a new feature) runs the full 读文档 → 需求 → 设计 → 开发 → 测试
+  and leaves a design doc, a `task` and a ledger row; a medium one (2–3 steps, a refactor) runs 读文档 → 计划 → 改 → 更新所属文档 and leaves a `task`;
+  a small one (a typo, a one-line fix) runs 读文档 → 改 → 验证 → 更新所属文档 and leaves a `task`.
+  Not sure which ⇒ treat it as complex.
 
 ### Debugging strategy
 - Work the debug steps one at a time — reproduce → locate root cause → fix → verify.
