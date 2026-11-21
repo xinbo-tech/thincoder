@@ -6,19 +6,19 @@
 
 ## 1. 参数
 
-path、old_hashes、new_content 必填。old_hashes 来自当前 read(hashes=true)，是连续行的 12 位 SHA256 前缀序列。
+path、old_hashes、new_content 必填。old_hashes 来自当前 read(hashes=true)，是连续行的 12 位 SHA256 前缀序列；取的是 UTF-8 解码与 CRLF→LF 归一（`normalizeEOL`）后的整行文本，不是盘上原始字节。
 
 new_content 替换整个目标块；未包含的旧行删除，空内容删除整块。
 
 ## 2. 匹配
 
-hashLine 在 stripBom + normalizeEOL 域计算。滑窗匹配整个序列，多个位置时报歧义。
+hashLine 在 normalizeEOL 域计算（CRLF→LF 归一后的整行文本；`hashLine` 取 SHA256 十六进制串前 12 位）。滑窗匹配整个序列，多个位置时报歧义。
 
-找不到时错误带当前 hashes 并引导重新 read。U+FFFD 给编码警告。
+找不到时错误带当前 hashes 的前 50 行（档更短时带全部），每行给 12 位哈希、行号与该行前 80 字符，并提示该档可能在上次 read 之后被改过。U+FFFD 给编码警告。
 
 ## 3. 写回
 
-按原 EOL 与当前 BOM/编辑器规则写回并记账。目标内容已变时失败，不按旧 hash 改其他行。
+按原档 EOL 风格写回并记账：`joinWithEol(lines, raw)` 用 `detectFileEol` 按**首个换行**判风格（混合档随首行，不数次数）。BOM 无剥除代码，作为首行首字符随内容往返；编辑器注入面存在时经 `writeThroughPath` 走编辑器径。目标内容已变时失败，不按旧 hash 改其他行。
 
 ## 4. 验证
 

@@ -33,7 +33,7 @@ Write-gate parameters:
 Line-number entries in one array must not overlap: an overlapping pair fails on both sides, each naming the other's range, and the rest of the batch still applies. Each anchors on the numbers you last read, and the receipt stays in call order.
 
 Notes:
-- A `line` / `startLine` + `endLine` target is judged against the last write to that file. A drifted target is refused, naming the path, the drift (`L<startLine>`, `±shift`) and two ways on: re-read, or address the region without line numbers.
+- A `line` / `startLine` + `endLine` target is judged against the last write to that file. A drifted target is refused, naming the path and two ways on: re-read, or address the region without line numbers. The write point and the offset (`L<startLine>`, `±shift`) are named only when a write point was recorded and the drift can be measured; a file rewritten in full by a write since the last read, a file changed with no recorded write point to check against, and a file whose drift cannot be measured because a write in this session changed it after the recorded write point are each refused without those numbers, and the refusal says why they are unavailable.
 - old_string matching zero times (even fuzzy) is an error; matching twice without replace_all is an error — add surrounding context to make it unique.
 - Never fabricate old_string: copy it verbatim from a read.
 - Use the most recent read as the source of old_string, line numbers and hashes — re-read after the file changed.

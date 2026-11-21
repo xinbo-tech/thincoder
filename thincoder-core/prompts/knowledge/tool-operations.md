@@ -2,7 +2,9 @@ aliases: 工具纪律, 工具选择, 检索优先级
 ## Tool discipline
 ### Search tool priority
 Check the tool table before searching: MCP search tools (`*_web_search*`, `*_search_prime`) are primary for technical verification and general search.
-Use `websearch` (Bing) only when MCP search is not configured or its call failed.
+Use `websearch` only when MCP search is not configured or its call failed.
+It is not Bing-only: a configured DeepSeek provider answers first, then Tavily when `websearch.apiKey` is set and returned results, then Bing.
+`websearch.backend: "local"` skips the DeepSeek leg, as does a query over 128 characters; an empty or failed DeepSeek answer falls through and adds one note beside the results a fallback leg carried.
 Switch to an MCP search tool immediately after two consecutive junk or unrelated `websearch` results.
 Use a mirror path for a blocked or unreachable site, such as gh-proxy.com for GitHub SDK source or type definitions.
 Cite the page actually fetched, not a guessed official-doc URL.
@@ -29,7 +31,7 @@ Use `grep` to locate exact wording once repository, directory and file are known
 The doc-lookup rules decide when to look; these decide which tool to use.
 
 `doc_search` covers this project's documents and repositories declared under `index.publicRepos` in one query.
-`grep` searches only the supplied path, defaulting to the current repository; it cannot see other repositories unless given their absolute paths.
+`grep` searches only the supplied `path`, defaulting to `.` in the session's working directory; no repository boundary applies — `path: "../<repo>"` and an absolute path are searched like any other directory.
 Treat a `grep` empty result as limited to its actual reach, not proof of cross-repository absence.
 Report when a search finds nothing.
 After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file; report `doc_search: none found` beside that `grep` result.
@@ -77,7 +79,7 @@ Automatic compaction at the line is a fallback, not a signal to stop; continue a
 | `timer` | set a thinking-budget reminder — non-blocking; a system reminder lands at the deadline | `sleep` hacks / pushing work to later turns |
 | `verify` | pre-completion gate (you declare verification.status; it gates mechanically — it does not run checks) | expecting it to run your tests |
 | `memory` | long-term memory (search/put/list/delete/clear/maintain) | session notes |
-| `fetch` / `websearch` / MCP search | fetch a URL (explicit proxy) / Bing fallback / technical lookups primary | `curl` scraping |
+| `fetch` / `websearch` / MCP search | fetch a URL (explicit proxy) / search with a provider chain (DeepSeek → Tavily → Bing) / technical lookups primary | `curl` scraping |
 | `checkpoint` | git snapshots / rewind safety | manual branches |
 | `subagent` / `advisor` / `consult_*` | delegation / independent review / consultation | inlining exploration, self-review only, single-model guessing |
 | `question` | ask the user (ambiguity, design decisions) | guessing; routine confirm-gates (those go in your plain reply text) |
