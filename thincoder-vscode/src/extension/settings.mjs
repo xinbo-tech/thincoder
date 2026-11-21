@@ -42,6 +42,9 @@ export function loadAgentSettings() {
     subagentModel: a?.subagentModel ?? d.subagentModel,
     subagentModels: a?.subagentModels ?? d.subagentModels,
     compactThreshold: a?.compactThreshold ?? null, // null = auto（本端面板显示口径）
+    // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：0 ∥ 无键 = 全部轮次保留；
+    // 面板首帧拿不到现值就是一个空控件的假象，故读面与 push 快照各补一次。
+    keepToolTurns: a?.keepToolTurns ?? null,
     verifyGuard: a?.verifyGuard ?? d.verifyGuard,
     autoThink: a?.autoThink ?? d.autoThink,
     injectProjectRules: a?.injectProjectRules ?? d.injectProjectRules, // #1465（§6.27）：① 项目指令注入独立键
@@ -171,6 +174,7 @@ export function agentSettings(session) {
     subagentModel: s.subagentModel,
     subagentModels: s.subagentModels,
     compactThreshold: s.compactThreshold, // null = auto
+    keepToolTurns: s.keepToolTurns, // 0 ∥ null = 全部保留（读链补环——同 autoThink 三键）
     verifyGuard: s.verifyGuard,
     autoThink: s.autoThink, // #17：读链补环（loadAgentSettings 已载；此前 push 快照未携）
     injectProjectRules: s.injectProjectRules, // #1465：读链补环（loadAgentSettings 已载）

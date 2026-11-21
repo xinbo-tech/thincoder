@@ -49,7 +49,7 @@ import { positiveInt, warnContextOnce } from "./model-context.mjs"
 // §2.2 把「窗口事实」与「窗口策略」两件事分开，本档越 500 行硬限按设计给的候选线抽出；以下 re-export
 // 保既有导入面（同 `model-specs.mjs` 拆分形态）。`resolveCompactThreshold` 在本档装载期自用
 // （auto 档派生 `compactThresholdResolved`——按本会话档位现算，tiny 档随之落在有效窗口上），故先 import 再转口。
-import { resolveCompactThreshold } from "./window-policy.mjs"
+import { nonNegativeIntValue, resolveCompactThreshold } from "./window-policy.mjs"
 export {
   TINY_WINDOW_CAP, INJECT_HEADROOM_TOKENS, RETAIN_CAP_TOKENS, effectiveWindow, outputReserve, usableWindow, requestBudget, policyBudget, resolveCompactThreshold,
 } from "./window-policy.mjs"
@@ -102,6 +102,21 @@ export { sanitizeSubagentModel, sanitizeSubagentModels, normalizeProxy, normaliz
 
 /** Module-level one-time warn dedupe for invalid providers[].context (PROVIDER.md §15 D-C1). */
 const warnedContextProviders = new Set()
+
+/**
+ * 计数值配置键的装载期一次性告警（§1「保留窗与跨轮清理」∥ §2.2）：去重键 = 键名，一个进程内同一个键只响一条。
+ * 报文点名键名、取值与该项的缺省语义——读的人要能据此改对文件，而不是只被告知「有一个值不对」。
+ * 只报不管：清键由调用点做（那一处才知道该键的缺省语义落到哪个值上），本函数不碰配置对象。
+ */
+const warnedConfigCounts = new Set()
+function warnConfigCountOnce(key, raw) {
+  if (warnedConfigCounts.has(key)) return
+  warnedConfigCounts.add(key)
+  const semantics = key === "compactThreshold"
+    ? "留空或 0 = 按当前窗口派生压缩线"
+    : "留空或 0 = 全部轮次保留"
+  console.warn(`[config] agent.${key} must be a non-negative integer — got ${JSON.stringify(raw)} — ignored: ${semantics}`)
+}
 
 /**
  * Find provider by name in providers[].
@@ -313,17 +328,34 @@ export function loadConfig() {
     ? null
     : plan.reason ?? defaultModelReason(merged.providers, merged.defaultModel)
 
-  // Compaction threshold 三档落值（CONTEXT-COMPACTION.md §6.17）：数值在场 = 显式（原样，不猜来源）；
-  // 不在场 = auto——派生值只进 compactThresholdResolved，永不写 agent.compactThreshold、不落盘。
-  const explicitThreshold = config.agent?.compactThreshold
-  if (explicitThreshold != null) {
-    merged.agent.compactThreshold = explicitThreshold
-    merged.agent.compactThresholdResolved = explicitThreshold
-    merged.agent.compactThresholdAuto = false
+  // Compaction threshold 三档落值（CONTEXT-COMPACTION.md §2.2）：过同一个取值域谓词与同一个解析函数——
+  // 「显式」= 有限正数。正数 ⇒ 原样落 `compactThreshold`；0 ∥ 缺省 ∥ 手改的非法值 ⇒ auto 支，
+  // 键清出内存镜像（`delete`，与下面 `keepToolTurns` 同一做法），派生值只进 `compactThresholdResolved`、不落盘。
+  // 非法值（负数 ∥ 小数 ∥ 非数字）与 0 在内存镜像里同形（键不存 + `auto: true`），另告警一条点名键与取值：
+  // 磁盘上的 0 是用户的选择，磁盘上的 -1 是笔误，两者取值相同但只有后者该被说出来。
+  const rawThreshold = config.agent?.compactThreshold
+  const thresholdValue = nonNegativeIntValue(rawThreshold)
+  const thresholdResolved = resolveCompactThreshold(thresholdValue, merged.provider, merged.agent.mode)
+  if (thresholdResolved.auto) delete merged.agent.compactThreshold
+  else merged.agent.compactThreshold = thresholdResolved.value
+  merged.agent.compactThresholdResolved = thresholdResolved.value
+  merged.agent.compactThresholdAuto = thresholdResolved.auto
+  if (rawThreshold != null && rawThreshold !== "" && thresholdValue === null) warnConfigCountOnce("compactThreshold", rawThreshold)
+
+  // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：合法值归一成数字写回内存镜像，一个字节不动磁盘；
+  // 空值（缺省 ∥ `null` ∥ 空串）= 全部轮次保留，键不进镜像；非法值（负数 ∥ 小数 ∥ 非数字）清出镜像并按缺省
+  // 语义取值（0 = 全部保留），同一条一次性告警。进程不因手改文件的笔误被挡在门外。
+  const rawKeep = config.agent?.keepToolTurns
+  if (rawKeep == null || rawKeep === "") {
+    delete merged.agent.keepToolTurns
   } else {
-    merged.agent.compactThreshold = undefined
-    merged.agent.compactThresholdResolved = resolveCompactThreshold(null, merged.provider, merged.agent.mode).value
-    merged.agent.compactThresholdAuto = true
+    const keep = nonNegativeIntValue(rawKeep)
+    if (keep === null) {
+      delete merged.agent.keepToolTurns
+      warnConfigCountOnce("keepToolTurns", rawKeep)
+    } else {
+      merged.agent.keepToolTurns = keep
+    }
   }
 
   // Write back to merged for convenient access by upper layers

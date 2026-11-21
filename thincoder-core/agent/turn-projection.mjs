@@ -4,7 +4,7 @@
  *
  * 机读线不按轮记录重拼：线上本来就是一整轮的原消息。轮边界只有一个动作——删更早轮次的
  * `assistant(tool_calls)` 与它按 `tool_call_id` 配对的 `tool` 结果；该轮其余消息原对象、原顺序、原文本。
- * 最近 `TOOL_PROCESS_WINDOW` = 2 轮（保留窗）的工具调用与结果原样留在线上。轮的位置由结构给出：
+ * 最近 `agent.keepToolTurns` 轮（保留窗；0 ∥ 缺省 = 全部轮次不删）的工具调用与结果原样留在线上。轮的位置由结构给出：
  * 第 k 轮 = 外层第 k 个轮元素，在途轮 = 外层最后一个轮元素；消息上不带 `turn`，也不另立下标账。
  *
  * 本档三面：
@@ -35,14 +35,14 @@ import { todayLogPath } from "../log.mjs"
 import { flattenHistory, flatIndexOf } from "../context-push.mjs"
 // 清理改变线上结构（删 / 换对象），实测基线按 §3.1 重定——与压缩、蒸馏、prune、shrink 同一把尺。
 import { estimateTokens, rebaseMeasured } from "../token-window.mjs"
-// 工具过程保留族（五个常量 ∥ 八个函数）住在 `turn-tool-process.mjs`——拆档理由见该档头注。
+// 工具过程保留族（四个常量 ∥ 九个函数）住在 `turn-tool-process.mjs`——拆档理由见该档头注。
 // 搬走的符号在本档原路径 re-export：拆档不动调用方，三个导入方（`context.mjs` ∥ `context-degrade.mjs` ∥
 // `agent-tools/context.mjs`）一字不改。装配接缝仍在本档，故本档也按名取用它其中几个。
-import { TOOL_PROCESS_WINDOW, foldHintOf, isCallGroupStart, toolProcessLostOf, toolProcessOf } from "./turn-tool-process.mjs"
+import { foldHintOf, isCallGroupStart, toolProcessLostOf, toolProcessOf, toolProcessWindow } from "./turn-tool-process.mjs"
 export {
   FOLD_HINT_TOKENS, TOOL_PROCESS_DROP_MARK, TOOL_PROCESS_MSG_CHARS, TOOL_PROCESS_TURN_TOKENS,
-  TOOL_PROCESS_WINDOW, clampToolMessage, foldHintOf, isCallGroupStart,
-  retentionWindowStart, toolProcessLostOf, toolProcessOf, toolSliceOf, trimToolProcess,
+  clampToolMessage, foldHintOf, isCallGroupStart,
+  retentionWindowStart, toolProcessLostOf, toolProcessOf, toolProcessWindow, toolSliceOf, trimToolProcess,
 } from "./turn-tool-process.mjs"
 
 // ────────────────────────────── 轮记录与投影 ──────────────────────────────
@@ -190,10 +190,15 @@ export function registerCompletedTurn(agent, { finalResponse = null, status = "c
   const segment = Array.isArray(history.at(-1)?.messages) ? history.at(-1).messages : []
   const tool = toolProcessOf(segment)
   if (!Array.isArray(agent._turns)) agent._turns = []
-  // 窗口外最旧那一轮：推入本记录之后它就是第 3 轮（`TOOL_PROCESS_WINDOW` 之外的第一个）
-  const expiringIndex = agent._turns.length - TOOL_PROCESS_WINDOW
-  const expiring = agent._turns[expiringIndex] ?? null
-  const expiringTurn = history[expiringIndex] ?? null
+  // 保留窗外的目标轮（§1「轮记录与嵌套线并存」）：两个数组各自按下标取，同一条规则不用同一个下标。
+  // 轮记录侧 = 推入本记录之后它就落在窗宽之外（`_turns.length − N`）。
+  // 机读线侧按自己的长度取 = `history.length − 1 − N`：压缩把被摘要覆盖的轮元素整条移出外层，
+  // `history` 此后比 `_turns` 短 k 项，沿用轮记录侧的下标会落到偏晚 k 轮的位置（k ≤ N 时正落在保留窗内）。
+  // 越界即 `null`：窗宽 0（全部保留）时两处都越界，一道闸给出「一条不删」——`expiring` 为 null 时
+  // 下面的清理整段不执行，`expiringTurn` 那一刻指向在途轮，绝不能单独授人以柄。
+  const keep = toolProcessWindow(agent)
+  const expiring = agent._turns[agent._turns.length - keep] ?? null
+  const expiringTurn = history[history.length - 1 - keep] ?? null
   const record = buildTurnRecord(ledger, {
     finalResponse,
     status,

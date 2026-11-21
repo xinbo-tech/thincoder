@@ -32,12 +32,20 @@ import { probeTargetOf } from "@thincoder/core/provider-flows.mjs"
 import { specForModel } from "@thincoder/core/model-specs.mjs"
 import { thinkOffPath, applyAdvisorEffort } from "@thincoder/core/think-off.mjs"
 import { _checkKnownKeyValue } from "@thincoder/core/agent-tools/settings.mjs"
+// 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
+// renderer 是浏览器环境、零直连核模块，判定因此落在本写径——不在这里另写一份规则。
+import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
 import { readIndexCounts } from "./index-status.mjs"
 // 值面 ∕ 遮罩族（R7 先拆后改拆出 —— 导出面零改：本档同名 re-export）。
 import { SLOT_AUTHORITY_PATHS, agentFields, deleteKeyPath, isConfigured, setKeyPath } from "./settings-values.mjs"
 // provider 态投影（#841 —— 设置写回执携 `providerState`：三回执族载荷单源，零第二实现）。
 import { providerStateOf } from "./session-slots.mjs"
 export { MASK, isConfigured, maskKey } from "./settings-values.mjs"
+
+/** 计数值配置键（`settings:agent` 写径上过核谓词的两条路径）：`agent.compactThreshold` = 压缩阈值
+ *  （0 ∥ 留空 = 按窗口派生）、`agent.keepToolTurns` = 保留窗宽（0 ∥ 留空 = 全部轮次保留）。
+ *  集合本身不是判据——判据只有核 `nonNegativeIntValue` 一份；这里只说「哪些路径归那条规则」。 */
+const COUNT_VALUE_PATHS = new Set(["agent.compactThreshold", "agent.keepToolTurns"])
 
 /**
  * `config:write(payload)` ⇒ `{ ok, reason:null, locale, dict, configured }` ∥ `{ ok:false, reason }`。
@@ -269,6 +277,11 @@ export function settingsAgent(payload) {
     return { ok: false, reason: "slot-authority", fields: agentFields(config), models: modelsFace(config) }
   }
   for (const [path, value] of entries) {
+    // 两个计数值键的取值域 = 核谓词（§1 三端通道表 ∥ §2.2）：非法值 ⇒ 回执点名该键与规则、零写盘。
+    // 提示：`value === null` 是**显式清除**（删键、回缺省语义，既有写链约定），与「谓词给 null」不是一回事。
+    if (COUNT_VALUE_PATHS.has(path) && value !== null && nonNegativeIntValue(value) === null) {
+      return { ok: false, reason: `${path} must be a non-negative integer`, fields: agentFields(config), models: modelsFace(config) }
+    }
     try {
       _checkKnownKeyValue(path, value)
     } catch (e) {

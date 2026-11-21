@@ -41,19 +41,22 @@ export function effortMenuLevels(enumList) {
   return ["none", ...(enumList ?? []).filter((l) => l !== "none")]
 }
 
-/** `/config` 压缩阈值显示后缀（§6.17 显示面）：auto 派生 ⇒ `" (auto)"`；显式 ⇒ `""`。
+/** `/config` 压缩阈值显示后缀（§2.2 显示面）：auto 派生 ⇒ `" (auto)"`；显式 ⇒ `""`。
  *  三处显示路径（header / 主菜单项 / View full config）共用本函数——后缀文案单源。 */
 export function compactThresholdSuffix(auto) {
   return auto ? " (auto)" : ""
 }
 
-/** `/config` 压缩阈值提问行后缀（§6.17 写回面——台账 `#1679`）：按 `compactThresholdAuto` 二选一。
+/** `/config` 压缩阈值提问行后缀（§2.2 写回面——台账 `#1679`）：按 `compactThresholdAuto` 二选一。
  *  两档要的指令相反——auto 档「输数值会锁死派生线」、显式档「怎么回 auto」——只给其中一档，
  *  另一档的人就看不到自己该看的那半句；逐字恒发两句则其中一句必为空操作。
+ *  取值域（非负整数）两档同发：0 在两条路上都是合法值，不把这条规则放在档位上。
  *  非 compact 数值项传 `null` ⇒ 空串（= 该项无后缀）。分隔符自带（空格 + `—` + 空格）。 */
 export function compactThresholdHint(auto) {
   if (auto == null) return ""
-  return auto ? " — 输入数值即固定为显式阈值" : " — 输入 auto 回到自动派生（删键）"
+  return auto
+    ? " — 只收非负整数：输入数值即固定为显式阈值（0 = 自动）"
+    : " — 只收非负整数；输 auto 删键回自动派生（0 = 自动）"
 }
 
 export function createConfigHelpers(agent, opts = {}) {

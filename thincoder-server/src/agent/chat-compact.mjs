@@ -10,8 +10,9 @@
  * 〔零回声〕∥ 修复跳过 ∥ 压缩跳过）——**回合不阻断**（一面一条警告）。核件原文复用（不收窄 schema、不二次包装——KD-SV-113）。
  * 压缩垫片（§17.3 A3.2）＝ `{ history, provider, config: { traces: { enabled: false } }, cwd, tasks: [] }`——**专用垫片**，
  * 勿与 env 垫片混用；`tasks: []` = `applyCompression` 读 `agent.tasks.length` 的注入面（服务面零任务重注入）。
- * 阈值口径 = **本档自持** `DEFAULT_COMPACT_THRESHOLD`（= 100_000，服务端独立于核的 auto 现算面）。
- * 2026-10-18（父侧直接执行 · 可 revert）：核已删同名常量（`setup.mjs` 改每 run `resolveCompactThreshold` 现算），原「核缺省镜像」表述失效。
+ * 阈值口径 = **核 `resolveCompactThreshold` 现算**（与客户端同源，服务端不自持）：值 = `resolveCompactThreshold(undefined, provider, workMode).value`，
+ * `workMode` 取自垫片自己的 `config.agent`（垫片不带 `agent` 段 ⇒ 缺省 `normal`）。
+ * 不读客户端的 `agent.compactThreshold`：服务端配置面没有那一项，且那个数是按客户端窗口派生的。
  * 落库单源 = 压缩标记行（`role="user"` ∥ `data.kind="compaction"` ∥ `data.covers=[seq首, seq尾]` ∥ 内容 = 压缩产物文本）——
  * 回放面解析 = `chat-store.mjs`（覆盖区间以标记行代；嵌套标记自然消解）；**原行不删**（审计面原文留存）。
  * 覆盖区间 = 压缩前后差分求（首变点 ⇒ 尾重合段前沿——`applyCompression` 实读口径：head ＋ 压缩摘要〔＋占位 ∥ 并入尾首相邻助手〕＋ tail；
@@ -21,9 +22,6 @@
  * 中断（`AbortError` ∥ signal 已中止）⇒ 零计数跳过（回合环自收尾）。
  * 缩减路径（核 `shrinkOversized`——`_lastCompressInfo` 缺席）⇒ 机器线已缩（逐回合瞬态）但零摘要产物 ⇒ **零标记**（回放面零动）。
  */
-/** 压缩阈值（**服务端自持**常量；核已改为每 run `resolveCompactThreshold` 现算——两者不同源，核变不自动同步）。 */
-export const DEFAULT_COMPACT_THRESHOLD = 100_000
-
 /** 压缩标记行判别值（`data.kind`——落库形单源；回放解析 = `chat-store.mjs` `compactionCoversOf`）。 */
 export const COMPACTION_KIND = "compaction"
 
@@ -33,6 +31,8 @@ let coreHelpersCache = null // A2 懒载缓存（`repairHistory`）
 let coreHelpersError = null
 let coreCompactCache = null // A3 懒载缓存（`compressIfNeeded` ∥ `compressFallback`）
 let coreCompactError = null
+let corePolicyCache = null // A3 阈值面懒载缓存（`resolveCompactThreshold` ∥ `resolveWorkMode`）
+let corePolicyError = null
 const warnedFaces = new Set() // 缺核警告旗（一面一条——沿 `noteEnvToolsDegraded` 先例）
 
 /** 缺核退化警告（一面一条——模块级旗）；出 = 本条是否发出。`error` = 失败因（携进日志——免「真核 API 漂移」与「未装载」不可辨）。 */
@@ -100,6 +100,26 @@ export async function loadCoreCompact({ coreCompact = null } = {}) {
     return coreCompactCache
   } catch (e) {
     coreCompactError = e
+    throw e
+  }
+}
+
+/** A3 阈值面核件装载（`config.mjs`——压缩线与档位两个入口；同上一档先例）。服务端不自持阈值常量：
+ *  它的线由核 `resolveCompactThreshold` 现算，与客户端同一份算式、同一个函数。 */
+export async function loadCorePolicy({ corePolicy = null } = {}) {
+  if (corePolicy !== null) return corePolicy
+  if (corePolicyCache !== null) return corePolicyCache
+  if (corePolicyError !== null) throw corePolicyError
+  try {
+    const mod = await import("@thincoder/core/config.mjs")
+    assertCoreFace(mod, ["resolveCompactThreshold", "resolveWorkMode"], "config")
+    corePolicyCache = Object.freeze({
+      resolveCompactThreshold: mod.resolveCompactThreshold,
+      resolveWorkMode: mod.resolveWorkMode,
+    })
+    return corePolicyCache
+  } catch (e) {
+    corePolicyError = e
     throw e
   }
 }
@@ -239,7 +259,8 @@ function diffRangeOf(before, after) {
 /**
  * A3 压缩（§17.3——回合起跑段：本轮消息与投递落库后、模型调用前）：阈值触发 ⇒ 压缩（摘要调用经垫片 provider——同一出口，
  * `usage` 行可归因）⇒ 覆盖区间差分求 ⇒ 出标记面（`covers` + `compactionSummary`）。`entries`/`history` 同序（修复注入的合成行经前向对齐补 `null`）；
- * `provider` = loopback 描述子（缺位 ⇒ 跳过——回合不阻断）；`pad` = 会话垫片（`_compressFailures` 计数挂面）。
+ * `provider` = loopback 描述子（缺位 ⇒ 跳过——回合不阻断）；`pad` = 会话垫片（`_compressFailures` 计数挂面）；
+ * `coreCompact` ∥ `corePolicy` = 核件注入口（单测直引真件）；压缩线 = 核 `resolveCompactThreshold` 现算（无 `threshold` 参数）。
  * 出 = `{ history, mode, compactionSummary, covers, shrunk, skipped }`：`covers`/`compactionSummary` 非空 ⇒ 调用侧落标记行（落库单源——`appendMessage`）。
  */
 export async function compactTurnHistory({
@@ -254,7 +275,7 @@ export async function compactTurnHistory({
   log = null,
   pad = null,
   chatId = null,
-  threshold = DEFAULT_COMPACT_THRESHOLD,
+  corePolicy = null,
 } = {}) {
   const skip = (reason) => ({ history, mode: null, compactionSummary: null, covers: null, shrunk: false, skipped: reason })
   if (provider === null || provider === undefined) return skip("no_provider")
@@ -277,6 +298,17 @@ export async function compactTurnHistory({
     _lastCompressInfo: null, // 复位（区分摘要/降级产物与缩减路径）
   }
   let compressed = false
+  // 压缩线 = 核现算（与客户端同源）：服务端不读客户端的 `agent.compactThreshold`——服务端配置面没有那一项，
+  // 而那个数是按客户端窗口派生的。`workMode` 取自垫片自己的 `config.agent`（垫片不带 `agent` 段 ⇒ `normal`）。
+  let policy
+  try {
+    policy = await loadCorePolicy({ corePolicy })
+  } catch (e) {
+    noteCoreFaceDegraded(log, "compact", e)
+    return skip("core_missing")
+  }
+  const workMode = policy.resolveWorkMode(compactPad.config?.agent)
+  const threshold = policy.resolveCompactThreshold(undefined, provider, workMode).value
   try {
     compressed = await core.compressIfNeeded(
       compactPad,

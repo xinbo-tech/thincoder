@@ -176,5 +176,15 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 66-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体里会话头块那一行 | 头块里恰有一行以 `· Shell: ` 起头，位置在 `· OS: ` 那一行之后、`· project state:` 之前；其值以执行器名打头（名字取同一条探测链 `resolveShellIdentity` 的 `name`）；值里若有版本段，形如 `\d+(\.\d+)+`（执行器自报的那个，不是文件名里的数字）；该行不含 `&&` ∥ `/dev/null` ∥ `PS 5.1` 之类语法断言 | 本机 `.cmd` ∥ shim 之类探不到版本的情形不算失败：这一行只有名字也是通过（判据是「有名字、版本只来自自报」） | `test/integration/session-head-block.test.mjs` |
+## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义，非法值进不来
+
+> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「按窗口自算」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
+> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §5「轮次边界的机读历史」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2；交互组件 = 装载归一（`thincoder-core/config.mjs` 过核谓词 `thincoder-core/window-policy.mjs` 的 `nonNegativeIntValue` ∥ `resolveCompactThreshold`）⟷ 跨轮清理（`thincoder-core/agent/turn-projection.mjs` 的 `registerCompletedTurn` ∥ `thincoder-core/agent/turn-tool-process.mjs` 的 `toolProcessWindow`）⟷ 写面（`thincoder-cli/src/tui/cmd-config.mjs` 的 `/config`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）⟷ 本机假 OpenAI SSE 端点；进入口 = CLI 会话（配置档 + `/config`）；两态 = 67-1 留空 ∥ 配 0 同义、67-2 正数窗宽、67-3 输入面拒写。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 67-1 | 同一 cwd 上两程真会话（真 `createAgent` + `runAgent`，各 3 轮带工具对话，模型侧 = 本机假 OpenAI SSE 端点）：第一程两个键都不写，第二程盘上都写 0 | 两程 `ctxCacheOf(agent, null).threshold` 逐字相等且 `agent.config.agent.compactThresholdAuto === true`；第二程 3 轮之后每一轮的 `assistant(tool_calls)` 与配对 `tool` 仍在机读线上（窗宽 0 = 一条不删） | 红侧读数 = 保留窗宽退回常量 2：第一轮的工具段在第 3 轮登记后消失 | `test/integration/context-caps-config.test.mjs` |
+| 67-2 | `agent.keepToolTurns` 配 1，同一 cwd 跑 2 轮带工具对话 | 最早轮的调用组整组离开该轮内层、配对 `tool` 同数删掉（该轮只剩用户请求与最终回复两条），窗内那一轮的工具段完整 | 红侧读数 = 保留窗宽退回常量 2：最早轮的工具段一条不删 | `test/integration/context-caps-config.test.mjs` |
+| 67-3 | `/config` 里对 `agent.compactThreshold` 与 `agent.keepToolTurns` 依次输 `-1` ∥ `1.5` ∥ `abc`，随后输合法值 0 | 每次出一行点名该键与规则的错误行（压缩阈值那行说 0 = 自动、保留窗宽那行说 0 = 全部保留），命令循环照常走到下一步；三个非法值之后配置档逐字不变；输 0 后盘上出现该键且值等于 0 | 红侧读数 = 输入面判据换成 `Number(...) || 0`：六次都落盘、零错误行 | `test/integration/context-caps-config.test.mjs` |
 
 

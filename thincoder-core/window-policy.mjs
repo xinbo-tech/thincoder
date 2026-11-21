@@ -47,6 +47,23 @@ export const RETAIN_CAP_TOKENS = 262144
  *  取 1 不取 `INJECT_HEADROOM_TOKENS + 1`：小请求会过我们的守卫、被服务端 400，白付一次往返与自愈。 */
 export const BUDGET_FLOOR_TOKENS = 1
 
+/**
+ * 配置计数值的**唯一**取值域谓词（`CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2）：
+ * 数字或数字串、有限非负整数 ⇒ 该数；其余（负数 ∥ 小数 ∥ 非数字 ∥ 布尔 ∥ 对象 ∥ `null` ∥ 空串）⇒ `null`。
+ * `agent.compactThreshold` 与 `agent.keepToolTurns` 共用它——三端输入面与装载期一律调这一份，另写一个
+ * 等价判断就是同一规则的第二个实现（改一处、别处不跟，正是不一致的老路）。
+ * 数字串按十进制整数文本收（`"1e3"` ∥ `"0x10"` ∥ `"+5"` 一律 `null`）：配置里手写的这两种形是笔误，
+ * 静默转数会把「想写哪个量」藏起来。空串先返回 `null`——`Number("")` 是 0，不先判就变成一个合法的 0。
+ */
+export function nonNegativeIntValue(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) && Number.isInteger(raw) && raw >= 0 ? raw : null
+  if (typeof raw !== "string") return null
+  const text = raw.trim()
+  if (!/^\d+$/.test(text)) return null
+  const num = Number(text)
+  return Number.isFinite(num) && Number.isInteger(num) && num >= 0 ? num : null
+}
+
 /** 模式入参的准入判据（§2.3 缺参即拒）：无默认值。合法值域单源 = `WORK_MODES`（不在此重列字面）。 */
 function assertWorkMode(workMode, fnName) {
   if (!WORK_MODES.includes(workMode)) {
@@ -229,16 +246,21 @@ export function policyBudget(provider, spec, workMode) {
   return budgetOf(provider, resolved, capWindow(resolved?.context ?? 0, workMode), resolution.source)
 }
 
-/** Derive compaction threshold; explicit is the value explicitly set in config file (takes priority),
- *  otherwise auto = policyBudget().threshold (§6.17 single source — min(limit − INJECT_HEADROOM_TOKENS,
- *  RETAIN_CAP_TOKENS), over the EFFECTIVE window, §2.1). Second param accepts EITHER a model name string (pure spec lookup —
+/** Derive compaction threshold; `explicit` 是配置文件里的原始值（可缺省、可为 0）。
+ *  「显式」的判据 = **有限正数**（CONTEXT-COMPACTION.md §2.2）：过 `nonNegativeIntValue` 之后
+ *  `v !== null && v > 0` ⇒ 该值覆盖派生线（`auto: false`）；0 ∥ 空值 ∥ 非法值（手改落盘的负数、小数、
+ *  非数字）一律走 auto 支，`value = policyBudget().threshold`（min(limit − INJECT_HEADROOM_TOKENS,
+ *  RETAIN_CAP_TOKENS)，over the EFFECTIVE window，§2.1）。0 与缺省同义，都表示「不覆盖派生线」。
+ *  装载期（`config.mjs`）与三端输入面都调本函数/本谓词，不另写一份同形判断。
+ *  Second param accepts EITHER a model name string (pure spec lookup —
  *  compat shape, no caller passes a string today) OR a provider object (providerSpec — the
  *  providers[].context override in K units is honored, PROVIDER.md §15 T-C2).
  *  `workMode` is checked at the entrance even when `explicit` is present: the value domain has one
  *  gate, and a caller that forgot the mode is wrong whichever branch it lands on. */
 export function resolveCompactThreshold(explicit, modelOrProvider, workMode) {
   assertWorkMode(workMode, "resolveCompactThreshold")
-  if (explicit != null) return { value: explicit, auto: false }
+  const v = nonNegativeIntValue(explicit)
+  if (v !== null && v > 0) return { value: v, auto: false }
   const provider = typeof modelOrProvider === "string" ? { model: modelOrProvider } : (modelOrProvider ?? {})
   return { value: policyBudget(provider, undefined, workMode).threshold, auto: true }
 }

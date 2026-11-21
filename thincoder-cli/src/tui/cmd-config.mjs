@@ -3,6 +3,9 @@ import { embeddingPatch, poolCur, compactThresholdSuffix, compactThresholdHint }
 // 四子菜单（代理 ∥ 会诊池 ∥ 并发池 ∥ 默认模型）已迁 `cmd-config-menus.mjs`（§6.16.9 —— C2）
 import { createProxyMenu, createConsultMenu, createPoolMenu, createDefaultModelMenu } from "./cmd-config-menus.mjs"
 import { resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
+// 两个计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
+// 本端只采集与展示，取值域不在这里重写一份。
+import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
 
 /** /config command: view and set agent/embedding/proxy config. */
 export async function handleConfigCommand(ctx, args = []) {
@@ -71,7 +74,7 @@ export async function handleConfigCommand(ctx, args = []) {
     }
     // 运行时重建后同步注入结果（cfg.provider 系 loadConfig 内建——injectProxy 后建）
     agent.provider.proxyUri = cfg.providersList.find((p) => p.name === agent.activeProvider)?.proxyUri
-    // §6.17：auto 派生值永不回写 agent.compactThreshold——只刷新显示面 compactThresholdResolved
+    // §2.2：auto 派生值永不回写 agent.compactThreshold——只刷新显示面 compactThresholdResolved
     // （每 run 的判定阈值由 setup.mjs 现算，本处只管 /config 显示面与显式键隔离）
     if (agent.config?.agent?.compactThresholdAuto) {
       const { resolveCompactThreshold, resolveWorkMode } = await import("@thincoder/core/config.mjs")
@@ -120,18 +123,23 @@ export async function handleConfigCommand(ctx, args = []) {
     const consultCount = (ac.consultModels ?? []).length
     const pl = ac.poolLimits ?? {}
     const cur = poolCur(pl, DEFAULTS)
-    // §6.17 显示面（一处助手，四处共用）：数值 = compactThresholdResolved（缺场 ⇒ `(unavailable)`——
+    // §2.2 显示面（一处助手，四处共用）：数值 = compactThresholdResolved（缺场 ⇒ `(unavailable)`——
     // 链尾不产数、不回落任何默认数——回落 100000 会造一条 10% 假线；该支不可达，纯护栏）；
     // auto 旗 ⇒ 缀 ` (auto)`。写入数值 = 固定为显式阈值（保存回显明示）。
     const ctResolved = ac.compactThresholdResolved
     const ctDisplay = ctResolved === undefined ? "(unavailable)" : String(ctResolved)
     const ctSuffix = compactThresholdSuffix(ac.compactThresholdAuto)
+    // 保留窗宽（§1「保留窗与跨轮清理」）：0 ∥ 缺省 = 全部轮次保留——显示面用 `(all)` 说这件事，
+    // 不显示一个 0（0 在界面上读不出「不删」这层意思）。值经同一个谓词取，读面不重判规则。
+    const keepValue = nonNegativeIntValue(ac.keepToolTurns) ?? 0
+    const keepDisplay = keepValue === 0 ? "(all)" : `${keepValue} 轮`
     const mainEntries = [
       { type: "header", text: `proxy=${proxySummary()} | maxTurns=${ac.maxTurns ?? 200} | compactThreshold=${ctDisplay}${ctSuffix} | verifyGuard=${ac.verifyGuard === true ? "on" : "off"} | consult=${consultCount} model(s) | embedding=${agent.memory?.embedder ? "on" : "off"} | traces=${tc.enabled === false ? "off" : "on"}` },
       { type: "item", text: `agent.maxTurns = ${ac.maxTurns ?? 200}`, action: "agent.maxTurns" },
       { type: "item", text: `agent.subagentTurns = ${ac.subagentTurns ?? 100}`, action: "agent.subagentTurns" },
       { type: "item", text: `并发池 agent.poolLimits = engCoder ${cur("engCoder")} / other ${cur("other")} / advisor ${cur("advisor")}（async 分域上限）`, action: "pool" },
       { type: "item", text: `agent.compactThreshold = ${ctDisplay}${ctSuffix}`, action: "agent.compactThreshold" },
+      { type: "item", text: `agent.keepToolTurns = ${keepDisplay}`, action: "agent.keepToolTurns" },
       { type: "item", text: `config.defaultModel = ${agent.config?.defaultModel ?? "(未设置 — 新会话起点)"}`, action: "defaultModel" },
       { type: "item", text: `agent.mode = ${defaultMode}（新会话默认工作模式；当前会话 ${ac.mode ?? "normal"}）`, action: "agent.mode" },
       { type: "item", text: `agent.verifyGuard = ${ac.verifyGuard === true ? "on" : "off"}`, action: "agent.verifyGuard" },
@@ -162,6 +170,7 @@ export async function handleConfigCommand(ctx, args = []) {
       pushLine(`agent.maxTurns: ${ac.maxTurns ?? 200}`, C.dim)
       pushLine(`agent.subagentTurns: ${ac.subagentTurns ?? 100}`, C.dim)
       pushLine(`agent.compactThreshold: ${ctDisplay}${ctSuffix}`, C.dim)
+      pushLine(`agent.keepToolTurns: ${keepDisplay}（保留窗宽——0 或缺省 = 全部轮次保留）`, C.dim)
       pushLine(`agent.verifyGuard: ${ac.verifyGuard === true ? "on" : "off"}`, C.dim)
       pushLine(`traces.enabled: ${tc.enabled === false ? "off" : "on"}（默认 off——发布隐私——本地分析可开）`, C.dim)
       pushLine(`traces.retentionHours: ${tc.retentionHours ?? 24}（超期文件启动清理——D-TR10）`, C.dim)
@@ -280,20 +289,23 @@ export async function handleConfigCommand(ctx, args = []) {
     const label = choice.action
     const isTimeout = label === "agent.consultTimeoutMs"
     const isCompact = label === "agent.compactThreshold"
+    const isKeep = label === "agent.keepToolTurns"
     const current = label === "agent.maxTurns" ? (ac.maxTurns ?? 200)
       : label === "agent.subagentTurns" ? (ac.subagentTurns ?? 100)
-      // §6.17 编辑初值 = 同一数值（resolved 缺场 ⇒ 留空——不预填任何默认数）
+      // §2.2 编辑初值 = 同一数值（resolved 缺场 ⇒ 留空——不预填任何默认数）
       : label === "agent.compactThreshold" ? (ctResolved ?? "")
+      : isKeep ? keepValue
       : label === "agent.consultTurns" ? (ac.consultTurns ?? 40)
       : label === "traces.retentionHours" ? (tc.retentionHours ?? 24)
       : isTimeout ? Math.round((ac.consultTimeoutMs ?? 600000) / 60000)
       : ""
-    // §6.17 提问行后缀（两档互斥文案）：compact 项按 auto 旗二选一，非 compact 项传 null ⇒ 空串
+    // §2.2 提问行后缀（两档互斥文案）：compact 项按 auto 旗二选一，非 compact 项传 null ⇒ 空串
     // （台账 `#1679`——auto 档学「数值会锁死派生线」、显式档学「怎么回 auto」）。
-    const hint = compactThresholdHint(isCompact ? ac.compactThresholdAuto === true : null)
+    // 保留窗宽项自带一条不变的取值域说明：它没有第二档，规则只有「非负整数 + 0 = 全部保留」。
+    const hint = isKeep ? "（只收非负整数——0 = 全部保留）" : compactThresholdHint(isCompact ? ac.compactThresholdAuto === true : null)
     const val = await askQuestion(`${label} (current: ${current}${isTimeout ? " min" : ""}${hint}):`)
     if (!val) continue
-    // §6.17 写回面：输入 auto（大小写不敏感、去首尾空白）⇒ 删键回 auto（仅 `agent.compactThreshold`
+    // §2.2 写回面：输入 auto（大小写不敏感、去首尾空白）⇒ 删键回 auto（仅 `agent.compactThreshold`
     // 认该形；其余数值项照旧走数值判，空输入仍 = 取消）。
     if (isCompact && String(val).trim().toLowerCase() === "auto") {
       try {
@@ -303,11 +315,31 @@ export async function handleConfigCommand(ctx, args = []) {
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
       continue
     }
+    // 两个计数值键的取值域 = 核谓词一问（§1 三端通道表 ∥ §2.2）：给 `null` ⇒ 报一行点名规则、不落盘。
+    // 0 是合法值，原样写盘——这里不把 0 改写成删键（磁盘上两种同义状态，读的人分不出来）。
+    if (isCompact || isKeep) {
+      const value = nonNegativeIntValue(String(val).trim())
+      if (value === null) {
+        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动）", C.error)
+        continue
+      }
+      try {
+        await saveProxy((raw) => {
+          raw.agent ??= {}
+          raw.agent[isKeep ? "keepToolTurns" : "compactThreshold"] = value
+        })
+        pushLabel("❯ Config", ansi.bold + C.tool)
+        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 未配置——压缩线按窗口自算）") : ""}`, C.tool)
+        if (isCompact && value > 0) pushLine("显式阈值——auto 派生线不再生效（压缩线改按该显式值判定）", C.dim)
+        pushLine("(restart to apply)", C.dim)
+      } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
+      continue
+    }
     try {
       const num = Number(val)
       if (isNaN(num)) {
-        // 报错行射程：`auto` 子句仅 `agent.compactThreshold` 一项，其余数值项文案不变（R13）
-        pushLine(isCompact ? `Value must be a number (or "auto" to clear the explicit override)` : "Value must be a number", C.error)
+        // 两个计数值键已在上面的谓词闸里处置完（`auto` 子句同在那里），能到这里的只剩其余数值项。
+        pushLine("Value must be a number", C.error)
         continue
       }
       const stored = isTimeout ? Math.round(num * 60000) : num
@@ -319,7 +351,6 @@ export async function handleConfigCommand(ctx, args = []) {
       })
       pushLabel("❯ Config", ansi.bold + C.tool)
       pushLine(`${label} = ${isTimeout ? `${val} min (${stored} ms)` : val}`, C.tool)
-      if (isCompact) pushLine("显式阈值——auto 派生线不再生效（压缩线改按该显式值判定）", C.dim)
       pushLine("(restart to apply)", C.dim)
     } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
     // 回主菜单（Esc 退出）——数值输入 Enter 空值也已 continue 于此

@@ -23,7 +23,10 @@ export function agentCardHtml() {
   html += `<div class="key-field"><label title="${t("settings.poolEngHelp")}">${t("settings.poolEng")}</label><input id="ag-pool-engcoder" type="number" min="1" value="${pool.engCoder ?? 4}"></div>`
   html += `<div class="key-field"><label title="${t("settings.poolOtherHelp")}">${t("settings.poolOther")}</label><input id="ag-pool-other" type="number" min="1" value="${pool.other ?? 4}"></div>`
   html += `<div class="key-field"><label title="${t("settings.poolAdvisorHelp")}">${t("settings.poolAdvisor")}</label><input id="ag-pool-advisor" type="number" min="1" value="${pool.advisor ?? 4}"></div>`
-  html += `<div class="key-field"><label title="${t("settings.compactThresholdHelp")}">${t("settings.compactThreshold")}</label><input id="ag-compact" type="number" min="0" placeholder="auto" value="${as.compactThreshold ?? ""}"></div>`
+  html += `<div class="key-field"><label title="${t("settings.compactThresholdHelp")}">${t("settings.compactThreshold")}</label><input id="ag-compact" type="number" min="0" step="1" placeholder="auto" value="${as.compactThreshold ?? ""}"></div>`
+   // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：0 ∥ 留空 = 全部轮次保留。
+   // 取值域判定在扩展侧写面（`saveAgentSettingsFromPanel` 拿核谓词判）——本档只采集，不判规则。
+   html += `<div class="key-field"><label title="${t("settings.keepToolTurns")}">${t("settings.keepToolTurns")}</label><input id="ag-keeptoolturns" type="number" min="0" step="1" value="${as.keepToolTurns ?? ""}"></div>`
   html += `<label class="switch" title="${t("settings.verifyGuardHelp")}"><input type="checkbox" id="ag-verifyguard" ${as.verifyGuard ? "checked" : ""}> ${t("settings.verifyGuard")}</label>`
   // #17：autoThink 档位开关（verifyGuard 后位；两态 = `SS.agentSettings.autoThink` 驱动——键面 ∕ 控型与桌面同）
   html += `<label class="switch"><input type="checkbox" id="ag-autothink" ${as.autoThink ? "checked" : ""}> ${t("settings.agent.autoThink")}</label>`
@@ -89,6 +92,8 @@ export function bindAgentControls() {
     const get = (id) => document.getElementById(id)?.value?.trim()
     const chk = (id) => document.getElementById(id)?.checked ?? false
     const compactRaw = get("ag-compact")
+    // 保留窗宽：空串 ⇒ "" 原样上送（写面据它删键——回「全部保留」）；0 照送 "0"（falsy 巧合不当未配置）
+    const keepRaw = get("ag-keeptoolturns")
     const advEffortEl = document.getElementById("adv-effort") // select 未渲染 ⇒ null（载荷不发该字段）
     const subModels = {}
     for (const role of ["explore", "plan", "coder", "eng-coder", "eng-designer"]) {
@@ -124,6 +129,7 @@ export function bindAgentControls() {
         subagentModel: document.getElementById("submodel-slot-global")?.dataset.value || null,
         subagentModels: subModels,
         compactThreshold: compactRaw === "" ? "" : (compactRaw || undefined),
+        keepToolTurns: keepRaw === "" ? "" : (keepRaw || undefined),
         consultTurns: get("consult-turns") || undefined,
         consultTimeoutMs: (() => { const m = get("consult-timeout"); return m ? String(Math.round(Number(m) * 60000)) : undefined })(),
         verifyGuard: chk("ag-verifyguard"),
@@ -155,6 +161,7 @@ export function bindAgentControls() {
   const EDIT_FIELDS = {
     "ag-mode": ["mode"],
     "ag-maxturns": ["maxTurns"], "ag-subturns": ["subagentTurns"], "ag-compact": ["compactThreshold"],
+     "ag-keeptoolturns": ["keepToolTurns"],
     "ag-verifyguard": ["verifyGuard"], "ag-autothink": ["autoThink"], "ag-pool-engcoder": ["poolLimits"],
     "ag-injectprojectrules": ["injectProjectRules"],
     "ag-injectdocs": ["injectDocs"], "ag-injectmemories": ["injectMemories"],

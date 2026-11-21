@@ -28,8 +28,11 @@ export const DEFAULTS = {
     // 连续该值无新 chunk 才断。登记进 DEFAULTS 是为了 `settings list` 可见（判据 A3）——
     // 与 `agent.fetchTimeoutMs`（只被 config 提升、不进本表）不同的一处偏离，理由即此。
     bodyIdleTimeoutMs: DEFAULT_BODY_IDLE_MS,
-    // compactThreshold: 键缺省 = auto（CONTEXT-COMPACTION.md §6.17 三档落值）——无默认值：留着默认值
+    // compactThreshold: 键缺省 = auto（CONTEXT-COMPACTION.md §2.2 三档落值）——无默认值：留着默认值
     // 会让每份配置看着都像显式。派生线只进 agent.compactThresholdResolved（内存面，不落盘）。
+    // keepToolTurns: 键缺省 = 全部保留（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）——这里同样不添默认值：
+    // 缺省即「一条工具过程也不删」，而补一个 2 就把「未配置」静默改成保留两轮，方向与这条键的缺省相反。
+    // 这条注记本身就是那件要说的事——没有它，下一位维护者会把空位当成漏项补回来。
     verifyGuard: false,  // push model back to verify when files were mutated but verify not run (opt-in)
     // Multi-model consultation ("会诊") + escalate ("飞刀") — CLI parity with the VS Code plugin.
     // consultModels: candidate pool for BOTH consult and escalate ({ provider, model, effort? }, up to 5).

@@ -344,27 +344,53 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 线上窗内那几轮的工具调用与结果原对象、原文、原顺序留着，不裁、不移、不重写。
 
-第 k 轮完成登记时，第 k−N 轮的 `assistant(tool_calls)` 与配对 `tool` 结果在那一刻从它自己的内层数组里删掉——目标轮 = 外层轮元素数 − 窗宽的那个元素，不再传轮下标。窗宽 0 时这个下标落在最后一个轮元素之后，取不到目标轮，因此一条也不删。
+第 k 轮完成登记时，第 k−N 轮的 `assistant(tool_calls)` 与配对 `tool` 结果在那一刻从它自己的内层数组里删掉。
+
+目标轮只在轮记录侧判定：`expiringIndex = _turns.length − N`，`expiring = _turns[expiringIndex] ?? null`。
+
+机读线侧按自己的长度独立定位：`lineIndex = history.length − 1 − N`，`expiringTurn = history[lineIndex] ?? null`。
+
+两个下标不是同一个数。压缩把被摘要覆盖的轮元素整条移出外层之后，`_turns[i]` 对应 `history[i − k]`（k = 压掉的轮元素数）；`thincoder-core/context.mjs` 的 `applyCompression` 用 `agent.history = cutTurns(before, from, to)` 重写机读线，`cutTurns` 只产出新的外层数组、全文不碰 `_turns`。
+
+拿 `_turns` 侧的下标去索引 `history`，压缩之后落到偏晚 k 轮的位置——k ≤ N 时正落在保留窗内，删掉的是窗内那一轮。
+
+窗宽 0 时 `_turns[length]` 越界、`expiring` 为 null，因此一条也不删；`lineIndex` 那一刻指向在途轮（`history.length − 1`），由 `if (expiring)` 这道闸挡住。两条合起来给出「一条也不删」，闸必须在实现里保留。
+
+`_turns.push` 在取值之后：压缩之前 `history` 比 `_turns` 多一个尚未登记的在途轮元素，尾部一项对一项；压缩之后两个长度各自独立，登记当刻 `_turns` 比 `history` 多 k 条（k = 压掉的轮元素数）。
 
 保留窗起点 = `retentionWindowStart(agent)`，返回 `{ turn: 外层轮元素数 − 窗宽, msg: 0 }` 或 `null`（轮元素不足窗宽）。它不返回拍平下标。窗宽 0 时返回 `{ turn: 外层轮元素数, msg: 0 }`——合法线尾位置，`flatIndexOf` 把它换算成拍平总条数，`splitHistory` 的 `Math.min(tailStart, protectFrom)` 因此不变 ⇒ 不额外保护、压缩照常工作。
 
-窗宽的归一只有一处：`toolProcessWindow(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）读 `agent.config.agent.keepToolTurns`，有限非负整数取该值（数字字符串按数值收），负数 ∥ 小数 ∥ 非数值 ∥ 缺省一律记 0。两个消费方（`retentionWindowStart` ∥ `thincoder-core/agent/turn-projection.mjs` 的 `expiringIndex`）都从它取，不在各自函数里重判一次。
+取值域的归一只有一处：`nonNegativeIntValue(raw)`（`thincoder-core/window-policy.mjs`）——数字或数字串且有限非负整数取该值，其余（负数 ∥ 小数 ∥ 非数字 ∥ 布尔 ∥ 对象 ∥ 缺省 ∥ 空串）给 `null`。`agent.compactThreshold` 与 `agent.keepToolTurns` 共用这一个谓词：两个键的合法输入面于是同一条（空值或非负整数），差别只在取值之后的语义。
+
+`toolProcessWindow(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）读 `agent.config.agent.keepToolTurns`，经 `nonNegativeIntValue` 取值，`null` 记 0（全部保留）。两个消费方（`retentionWindowStart` ∥ `thincoder-core/agent/turn-projection.mjs` 的 `registerCompletedTurn`）都从它取，不在各自函数里重判一次。
 
 为什么窗宽 0 不等于「保护全部历史」：两者在 `splitHistory` 上方向相反。`protectFrom = 0` 把切点钉在线的开头、中段为空、压缩无事可做；窗宽 0 要的是「不额外保护」，起点落在拍平总条数上。把 0 映射成前者，等于用一个保留设置关掉压缩。
 
-窗宽的取值范围不加上限：它就是用户要的保留量，装不下时的报错由越窗守卫给（下「已知边界」）。负数与小数按 0 处理（全部保留），与 `agent.compactThreshold` 的负数同形——两个键都是「不合法即回缺省语义」，不因一个手改笔误阻断启动。
+窗宽的取值范围不加上限：它就是用户要的保留量，装不下时的报错由越窗守卫给（下「已知边界」）。
 
-这个键不进 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`。缺省即全保留，表里再留一个 2 就是第二个默认值，而 2 恰是这条键取代掉的旧窗宽——补一个回去，等于不声不响地把「未配置」改回「保留两轮」。表里这个位置只留一条注释说明为什么空着，与同表 `compactThreshold` 处那条「无默认值」注记同形；没有这条注记，后来的人会当成漏项补回去。
+非法值分两条路处置，主路径是拒写：三端输入面只收空值或非负整数，负数 ∥ 小数 ∥ 非数字在输入处被拒绝并说明原因，一个字节也不落盘。手改配置与旧版本落盘的键绕过输入面，这一路不阻断启动——装载期（`thincoder-core/config.mjs`）把该键清出内存镜像、按缺省语义取值（`keepToolTurns` = 全部保留，`compactThreshold` = 自动派生），并告警一条点名键名与取值；一次进程内同一个键只响一条。运行期读点仍过同一个谓词，那是兜底，不是主处理路径。
+
+这个键不进 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`。缺省即全保留，表里再留一个 2 就是第二个默认值，而「默认保留两轮」与「未配置 = 全部保留」方向相反——补一个回去，等于把这条键的缺省静默改成保留两轮。表里这个位置只留一条注释，内容就是这两句（缺省 = 全部保留；补一个默认值即推翻本键的缺省），与同表 `compactThreshold` 处那条「无默认值」注记同形；没有这条注记，后来的人会当成漏项补回去。
 
 三端写面与文案（同一个键、三份控件，文案同义）：
 
-| 端 | 控件落点 | 文案 |
-|---|---|---|
-| CLI | `/config` 主菜单的 `agent.keepToolTurns` 数值项 | `agent.keepToolTurns = <N 轮 ∥ (all)>`；写入数值，0 照写 |
-| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`） | `settings.agent.keepToolTurns`：`Tool turns kept (0 = keep all)` ∥ `保留几轮工具记录（0 = 全部保留）` |
-| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-keeptoolturns` 输入框 | `settings.keepToolTurns`：同上 |
+| 端 | 控件落点 | 文案 | 拒写面 |
+|---|---|---|---|
+| CLI | `/config` 主菜单的 `agent.keepToolTurns` 数值项 | `agent.keepToolTurns = <N 轮 ∥ (all)>`；写入数值，0 照写 | 负数 ∥ 小数 ∥ 非数字：报一行「只收非负整数（0 = 全部保留）」，不落盘 |
+| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`、带非负整数规则） | `settings.agent.keepToolTurns`：`Tool turns kept (0 = keep all — whole numbers)` ∥ `保留几轮工具记录（0 = 全部保留；只收整数）` | 控件回退现值，段级失败面点名该键与取值 |
+| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-keeptoolturns` 输入框 | `settings.keepToolTurns`：同上 | `saveAgentSettingsFromPanel` 整载荷零写，回一句点名该键与规则的报文 |
 
-三端都把用户输入原样写盘：0 就是 0，空输入才删键。语义只由解析层给，写面不在自己那端把 0 改写成删键——那会让「磁盘上 0」与「磁盘上没这个键」变成两个没人能分辨的事实源。
+三端都把合法输入原样写盘：0 就是 0，空输入才删键。语义只由解析层给，写面不在自己那端把 0 改写成删键——那会让「磁盘上 0」与「磁盘上没这个键」变成两个没人能分辨的事实源。
+
+三端的拒绝判定只有一份实现 = `nonNegativeIntValue`（`thincoder-core/window-policy.mjs`，同节上文）。通道按各端运行环境分三种，判据仍是一份：
+
+| 端 | 通道 | 依据 |
+|---|---|---|
+| CLI | 直接 import `@thincoder/core/window-policy.mjs` | `thincoder-cli/src/tui/cmd-config.mjs` 已在同一包解析下引核模块（`import { resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"`），不新增依赖面 |
+| VSCode | 直接 import 同一模块 | `thincoder-vscode/src/extension/settings-panel-write.mjs` 是纯 Node 档（头注「纯 Node——无 vscode import」）且已引 `@thincoder/core/config-io.mjs` |
+| desktop | 主进程校验，renderer 只采集与显示 | renderer 是浏览器环境、零直连核模块：`thincoder-desktop/renderer/mount-settings-segments-agent.mjs` 头注「写径 = `settings:agent` `{ patch }`」，`thincoder-desktop/renderer/app.mjs`「零直连 IPC（只经窄桥 `window.thincoder.invoke`）」，实测该目录对核模块零 import。判定落在主进程 `thincoder-desktop/src/main/settings.mjs` 的 `settings:agent` 写径：在 `_checkKnownKeyValue` 同一道校验循环里过 `nonNegativeIntValue`，给 `null` ⇒ 回执 `{ ok: false, reason }` 点名该键与规则、零写盘；renderer 把回执渲染成段级失败面，控件回退现值 |
+
+renderer 的 `namedOut` 只做既有 P14 归一（空 ∥ 非数 ⇒ 零发送），不判取值域：取值域在 renderer 与主进程各写一次，就是这条规则的第二份实现。
 
 `splitHistory` 在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），第四参 `protectFrom` 收拍平下标：起点由 `flatIndexOf(history, pos)` 换算一次，线上不存下标。
 
@@ -424,7 +450,15 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 ### 轮记录与嵌套线并存
 
-`_turns` 与嵌套 history 并存，既不合并也不派生：`_turns` 是轮记录（`userRequest` ∥ `finalResponse` ∥ `taskState`，槽里 `turns` 键），读者是人读回查与端侧恢复；嵌套 history 是机读线，读者是装配面与压缩。两者不互读位置——保留窗与清理只数外层轮元素，覆盖账只数被切走的轮元素，没有一处拿 `turns[i]` 去对 `history[i]`。
+`_turns` 与嵌套 history 并存，既不合并也不派生：`_turns` 是轮记录（`userRequest` ∥ `finalResponse` ∥ `taskState`，槽里 `turns` 键），读者是人读回查与端侧恢复；嵌套 history 是机读线，读者是装配面与压缩。两个数组的长度不相等：压缩把被摘要覆盖的轮元素整条移出外层，它们的轮记录留在 `turns` 里；机读线外层另有一个尚未登记的在途轮元素。
+
+对齐在压缩之前只在尾部成立：记录的最后一项对应外层的倒数第二个元素，往前一一对应，直到较短的数组用完。
+
+压缩把 k 个轮元素整条移出外层之后，这个对应整体前移 k 项（`_turns[i]` 对应 `history[i − k]`），逐项对应不再成立。
+
+需要两本账指向同一轮的地方（`registerCompletedTurn` 的保留窗清理）各按自己那一侧的长度定位：轮记录侧 `expiringIndex = _turns.length − N`，机读线侧 `lineIndex = history.length − 1 − N`；两个下标不互相复用，超出自己那一侧的长度即取 `null`。
+
+计数也各在自己那一侧做：保留窗数外层轮元素，覆盖账数被切走的轮元素。
 
 合并会把「记录」与「内容」绑成一条命：内容被摘要吃掉时，记录要么跟着消失，要么留下一条没有消息的空元素把外层越堆越长。
 
@@ -554,7 +588,10 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 本档条目用到的常量与函数名，按三问逐个回答：
 
 - `agent.keepToolTurns` · `none found:` 查过 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`（无同名键）∥ CLI `thincoder-cli/src/tui/cmd-config.mjs` 的主菜单表 ∥ desktop `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS` ∥ VSC `thincoder-vscode/webview/settings-agent.js` 的 agent 段——没有现成的「保留几轮」配置项。新键的名字、取值域与 0 语义单源在 §1「保留窗与跨轮清理」；本键不进 `DEFAULTS`，表里只留一条注释，理由见同节。
-- `toolProcessWindow` · `none found:` 查过 `thincoder-core/window-policy.mjs`（`effectiveWindow` ∥ `resolveCompactThreshold` 一族只读模型窗口与压缩线，没有读保留量的面）——「从配置读出保留窗宽」没有现成函数。新函数的签名是 `toolProcessWindow(agent)`，无参数默认；归一规则（有限非负整数，否则 0）单源在它体内。
+- `toolProcessWindow` · `none found:` 查过 `thincoder-core/window-policy.mjs`（`effectiveWindow` ∥ `resolveCompactThreshold` 一族只读模型窗口与压缩线，没有读保留量的面）——「从配置读出保留窗宽」没有现成函数。新函数的签名是 `toolProcessWindow(agent)`，无参数默认；它只做一件事：把 `agent.config.agent.keepToolTurns` 过 `nonNegativeIntValue`，`null` 记 0。
+- `nonNegativeIntValue` · `none found:` 查过 `thincoder-core/window-policy.mjs` 的 `outputReserve` ∥ `budgetOf`（各有一次 `Number(...)` 加有限正数判，判的是 `provider.maxTokens`，不是配置里的计数值）∥ `thincoder-core/config.mjs` 的 `providers[].context` 归一（内联的 `Number.isInteger(Number(p.context)) && > 0`）∥ `thincoder-core/config-normalize.mjs`（三条清洗各管模型槽与代理，无计数值）——「非负整数取值域」没有现成谓词。它落在 `window-policy.mjs`：该档零 import 环且已被 `config.mjs` 转口，装载期与运行期各调一次即同一判据。
+- `warnConfigCountOnce` · `none found:` 查过 `thincoder-core/config.mjs` 的 `warnedContextProviders`（模块级 `Set` 去重加 `console.warn`，但去重键是渠道名、报文写死 `providers[].context` 一条规则）∥ 同档迁移分支的两处 `console.warn`（每次装载都响，无去重）——「两个配置键、一键一条、点名键与取值」的一次性告警没有现成面。签名 `warnConfigCountOnce(key, raw)` 无参数默认；报文点名键名、取值与该项的缺省语义。
+- `settings:agent` 的主进程写径 · `existing:` `thincoder-desktop/src/main/settings.mjs` 的 `settings:agent(payload)`——写 `{ patch }` ⇒ `{ ok, reason, fields, models }`，值校验在 `_checkKnownKeyValue` 那道循环里、先于 `writeConfigAtomic`（零写盘）。desktop 的取值域判定落在这条既有写径上，不新开通道、不在 renderer 里补一份。
 - `TOOL_PROCESS_MSG_CHARS` = 4000 · `existing:` 同档 `export const TOOL_PROCESS_MSG_CHARS = 4000`——消费方 = 同档 `clampToolMessage`（超过就交给 `buildDualEndPreview` 双端预览）；保留窗的单条上限就是它，不另立量。
 - `TOOL_PROCESS_TURN_TOKENS` = 8000 · `existing:` 同档 `export const TOOL_PROCESS_TURN_TOKENS = 8000`——消费方 = 同档 `trimToolProcess`（切片越限就从最旧调用组起整组移出）；本档沿用它作整段预算，不另立量。
 - `FOLD_HINT_TOKENS` = 1000 · `existing:` 同档 `export const FOLD_HINT_TOKENS = 1000`——消费方 = 同档 `foldHintOf`（`total.tokens < FOLD_HINT_TOKENS ? null : total`，低于门整行不出现），`thincoder-core/agent/turn-projection.mjs` 取它的结果；门只有这一处。
@@ -758,23 +795,51 @@ tiny 档的判据随 `effectiveWindow` 走：`capWindow` 是 `effectiveWindow` �
 
 显式 compactThreshold 优先；auto 派生只写运行时 compactThresholdResolved，不回写用户配置。
 
-「显式」的判据是**有限正数**：`agent.compactThreshold` 为正数才覆盖派生线；0 ∥ 负数 ∥ 非数值 ∥ 缺省一律回落 `policyBudget().threshold`。
+「显式」的判据是**有限正数**：`agent.compactThreshold` 为正数才覆盖派生线；0 ∥ 空值 ∥ 手改落盘的负数都不覆盖，回落 `policyBudget().threshold`。
 
-判据只有一处 = `resolveCompactThreshold(explicit, modelOrProvider, workMode)`（`thincoder-core/window-policy.mjs`）：它把值归一成 `{ value, auto }`，`auto` 为真表示没有覆盖。
+判据只有一处 = `nonNegativeIntValue(raw)` 给取值域、`resolveCompactThreshold(explicit, modelOrProvider, workMode)` 给语义（同住 `thincoder-core/window-policy.mjs`）：谓词收空值 ∥ 数字 ∥ 数字串里的非负整数，其余给 `null`；解析函数把 0 与 `null` 都归一成 `{ value: 派生线, auto: true }`，正数归一成 `{ value, auto: false }`。
 
-装载期（`thincoder-core/config.mjs`）不另写一份同形判断——它调同一个函数，按 `auto` 落 `compactThreshold` ∥ `compactThresholdResolved` ∥ `compactThresholdAuto` 三档。判据只此一处：两处各判一次，就是磁盘上两种口径的开始。
+装载期（`thincoder-core/config.mjs`）不另写一份同形判断——它调同一个谓词与同一个函数，按 `auto` 落 `compactThreshold` ∥ `compactThresholdResolved` ∥ `compactThresholdAuto` 三档。判据只此一处：两处各判一次，就是磁盘上两种口径的开始。
 
-为什么用解析层收 0、而不是让三端 UI 都不许写 0：配置文件是用户能直接改的，手改出的 0 必须与 UI 清空同义。写入面因此只在文案上交代规则（留空或 0 = 自动），不另设删键分支——一个语义留一处判。
+非法值在主路径上到不了配置：三端输入面只收空值或非负整数，负数 ∥ 小数 ∥ 非数字在输入处被拒绝并说明原因，不写进配置。0 是合法值，与空值同义（自动派生），因此输入面不拦它，也不把它改写成删键。
+
+手改配置与旧版本落盘的键绕过输入面，这一路是兜底：装载期把该键清出内存镜像、按缺省语义取值（自动派生），并告警一条点名键名与取值（一次进程内同一个键只响一条）。配置照常装载，进程照常启动。
 
 三端写面与文案（同一个键、三份控件，文案同义）：
 
-| 端 | 控件落点 | 文案 |
-|---|---|---|
-| CLI | `thincoder-cli/src/tui/cmd-config.mjs` 的 `agent.compactThreshold` 数值项 | `settings.agent.compactThreshold` 的提示后缀改成「输入正数即固定为显式阈值；输 0 或 auto 回到自动派生」；输 0 的回显改成「0 = 未配置——压缩线按窗口自算」 |
-| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`） | `settings.agent.compactThreshold`：`Compact Threshold (empty or 0 = auto)` ∥ `压缩阈值（留空或 0 = 自动）` |
-| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-compact` 输入框 | `settings.compactThreshold`：同上 |
+| 端 | 控件落点 | 文案 | 拒写面 |
+|---|---|---|---|
+| CLI | `thincoder-cli/src/tui/cmd-config.mjs` 的 `agent.compactThreshold` 数值项 | 提示后缀改成「输入非负整数即固定为显式阈值（0 = 自动）；输 auto 删键回自动派生」；输 0 的回显改成「0 = 未配置——压缩线按窗口自算」 | 负数 ∥ 小数 ∥ 非数字：报一行「只收非负整数（0 = 自动）」，不落盘 |
+| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`、带非负整数规则） | `settings.agent.compactThreshold`：`Compact Threshold (empty or 0 = auto — whole numbers)` ∥ `压缩阈值（留空或 0 = 自动；只收整数）` | 控件回退现值，段级失败面点名该键与取值 |
+| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-compact` 输入框 | `settings.compactThreshold`：同上 | `saveAgentSettingsFromPanel` 整载荷零写，回一句点名该键与规则的报文 |
 
-三端都把用户输入原样写盘：0 就是 0，空输入 ∥ `auto` 字面才删键。VSC 写面现行 `Number(payload.compactThreshold) || undefined` 是靠 falsy 巧合把 0 当未配置——那行改成显式的「非正数 ⇒ 写出该数」，与另两端同一个磁盘态。
+三端都把合法输入原样写盘：0 就是 0，空输入 ∥ `auto` 字面才删键。语义只由解析层给，写面不在自己那端把 0 改写成删键——那会让「磁盘上 0」与「磁盘上没这个键」变成两个没人能分辨的事实源。VSC 写面现行 `Number(payload.compactThreshold) || undefined` 是靠 falsy 巧合把 0 当未配置，改成显式判：空串删键、合法非负整数照写、其余整载荷零写并回点名报文。
+
+三端写面对本键的拒绝判定与通道单源 = §1「保留窗与跨轮清理」的那张三端通道表：本键不另立一份取值域判断，desktop 的判定同样落在主进程 `settings:agent` 写径。本键作用于核；服务端算式同源、输入不读客户端配置，理由见 §2.2.2。
+
+### 2.2.2 服务端压缩线与核同源
+
+`thincoder-server/src/agent/chat-compact.mjs` 不自持压缩线：它的值 = `resolveCompactThreshold(undefined, provider, workMode).value`，与核同一个函数、同一份预算算式。
+
+服务端没有「显式值」这一档。它的配置面（`thincoder-server/src/ops/config.mjs` 的 `loadConfig`）只收 `providers[]` ∥ `embedding` ∥ `tls` ∥ `rateLimits` 这些段，没有 `agent` 段。
+
+用户的 `agent.compactThreshold` 是客户端会话设置，按客户端的窗口派生；服务端的请求经它自己的 provider 行发出。把客户端的数搬过来，等于把为另一个窗口算出的线贴到这条请求上。
+
+`workMode` 从压缩垫片自己取：`resolveWorkMode(pad.config?.agent)`——与核内 `compressIfNeeded` 取档位的是同一个函数、同一个输入。
+
+垫片的 `config` 只有 `{ traces: { enabled: false } }`，没有 `agent` 段，`resolveWorkMode` 因此按它自己的缺省给 `normal`。服务端这条链没有档位事实可喂：不凭空取 `tiny`（它按策略压小窗口，而没有用户选择支撑它），也不另立第四档（`policyBudget` 的准入是 `WORK_MODES` 闭集，越界即拒）。
+
+档位若将来随会话行进服务端，它是 `pad.config.agent.mode` 这一个字段：压缩线与核内各道门同时跟随，本节不改第二处。
+
+垫片不带 `agent` 段还有第二个后果：`toolProcessWindow(pad)` 给 0——服务端不按轮裁工具过程、全部保留，与「未配置 = 全部保留」同义（§1「保留窗与跨轮清理」）。
+
+传参通道保留：`core.compressIfNeeded(compactPad, threshold, …)` 照旧由调用方给线，核不自己现算。这条参数是调用方的决定——客户端那条线上还叠着用户的显式覆盖，核读不到、也不该读；改成核内派生会让同一条线有两个来路。
+
+`provider` 是同一个对象：`compactTurnHistory` 拿它派生线，又原样放进垫片的 `provider`。核内 `policyBudget(agent.provider, …)` 读的因此是同一个渠道条目，线与门不会分家。
+
+`compactTurnHistory` 不设 `threshold` 参数。服务端没有配置面能供出覆盖值，参数因此没有正当调用方；一个没有调用方来源的参数只会长出一个默认值，而默认值就是第二条线。线在函数内由 `provider` 与垫片配置派生一次，核收到的是这个派生值。
+
+派生取核的一个模块：`@thincoder/core/config.mjs` 同时导出 `resolveWorkMode`（自 `config-migrate.mjs` 转出）与 `resolveCompactThreshold`（自 `window-policy.mjs` 转出）。服务端按本档已有的动载 + 缓存 + 缺核降级形取它；缺核 ⇒ 与压缩本体同一条 `core_missing` 跳过，不另立中性阈值。
 
 上述四个发送面使用同一 maxTokens；stats、守卫和压缩使用同一预算对象——window ∥ limit ∥ threshold 同源，不各算一套。
 
@@ -1462,6 +1527,12 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 - 块里每条批档行给出项目根相对路径与文档顺序头两条已定决定（超出的报条数）；越限收紧时条目级省略写出条数，字符级截断只留 `…`。
 - 成功路径的压缩摘要就是本次摘要正文逐字（`agent._inject` 的 `compaction-summary` 格与 `agent._compactCheckpoint.compactionSummary` 两处同值），开头不含任何固定说明文本；降级压缩摘要（`FALLBACK_COMPACTION_SUMMARY`）与 §6.1「成功路径与降级路径的分界」那条里引的那句逐字相同，且成功路径的压缩摘要里不含 `Re-verify` 句。
 
-也验证保留窗与跨轮清理按外层轮元素成立：同一份槽重启前后数出同一个保留窗起点、重启后压缩切点与 prune 保护尾照常收紧、`shrinkOversized` 在窗内的消息一条不改、更早轮次的调用与结果在轮登记那一刻离开该轮内层而该轮其余消息原对象原序仍在、中断支的占位结果由发送层按 `tool_call_id` 配对补齐而不在线上、中断注记进待发队、也不在线上。
+也验证保留窗与跨轮清理按外层轮元素成立：同一份槽重启前后数出同一个保留窗起点、重启后压缩切点与 prune 保护尾照常收紧、`shrinkOversized` 在窗内的消息一条不改、更早轮次的调用与结果在轮登记那一刻离开该轮内层而该轮其余消息原对象原序仍在、中断支的占位结果由发送层按 `tool_call_id` 配对补齐而不在线上、中断注记进待发队、也不在线上。压缩之后登记下一轮时，被清理的仍是窗宽之外那一轮：轮记录侧按 `_turns.length − N`、机读线侧按 `history.length − 1 − N` 各取下标，窗内那一轮的工具调用一条不少。
 
-也验证两个配置键的取值域：`agent.compactThreshold` 配 0 与留空得到同一个派生压缩线、配正数时压缩线等于该值且 `compactThresholdAuto` 为假；`agent.keepToolTurns` 配 0 时跑过窗宽以外的多轮后最早那轮的工具调用仍在线上、配正数 N 时第 N+1 轮登记后最早轮的调用与配对结果同删、负数与小数按 0 处理；`DEFAULTS.agent` 里没有这个键（补一个默认值就是把「未配置」改成那个数）。
+也验证两个配置键的语义与取值域：`agent.compactThreshold` 配 0 与留空得到同一个派生压缩线、配正数时压缩线等于该值且 `compactThresholdAuto` 为假；`agent.keepToolTurns` 配 0 时窗宽以外多轮之后最早那轮的调用与配对结果仍在线上、配正数 N 时第 N+1 轮登记后同一条被成组删掉；`DEFAULTS.agent` 里没有这个键。
+
+也验证非法值两条路的分工：输入面把负数 ∥ 小数 ∥ 非数字拒在盘外、配置一字不改；绕过输入面的写入不阻断启动，装载期按该项缺省语义取值并告警一条点名键与取值。
+
+也验证输入面判据单源：三端拒绝非法值的结果由同一份 `nonNegativeIntValue` 决定——改该谓词一处，三端拒绝行为同步变化；三端源码里不存在第二份取值域判断（desktop 的判定在主进程 `settings:agent` 写径，renderer 只渲染回执）。
+
+也验证服务端压缩线与核同源：桩核捕获 `compressIfNeeded` 的第二实参，它等于 `resolveCompactThreshold(undefined, provider, resolveWorkMode(pad.config?.agent)).value`；同一个 provider 换一个窗口，两个数同步变；`thincoder-server/src/agent/chat-compact.mjs` 里不存在第二个阈值常量、默认值或比例项。

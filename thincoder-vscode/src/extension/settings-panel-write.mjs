@@ -17,6 +17,9 @@ import { probeChannelModels } from "@thincoder/core/provider/list-models.mjs"
 import { overrideAdmissionIfHostBusy } from "./loop-sampler.mjs"
 import { specForModel } from "../specs.mjs"
 import { WORK_MODES } from "@thincoder/core/config-migrate.mjs"
+// 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
+// 本端是纯 Node 档、已直引核模块，判定走同一份谓词——不在这里另写一个 if。
+import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
 
 /** VSC 端 `$schema` 指针（§2.5 #80 端差——本端写盘注入；CLI 不注入）。 */
 export const VSC_CONFIG_SCHEMA = "https://thincoder.dev/schemas/config.json"
@@ -81,7 +84,19 @@ export function saveAgentSettingsFromPanel(payload) {
     }
     patch.subagentModels = Object.keys(m).length > 0 ? m : undefined
   }
-  if (payload.compactThreshold !== undefined) patch.compactThreshold = payload.compactThreshold === "" ? undefined : (Number(payload.compactThreshold) || undefined)
+  // 两个计数值键（CONTEXT-COMPACTION.md §1 三端通道表 ∥ §2.2）：取值域 = 核谓词一问。
+  // 空串 ∥ null = 删键（回缺省语义），合法值照写——0 写 0，不靠 falsy 巧合把它当未配置；
+  // 其余 ⇒ 整载荷零写并回一句点名该键与规则的报文（先例 = 本函数对 `agent.mode` 非法值的零写）。
+  for (const [field, key] of [["compactThreshold", "agent.compactThreshold"], ["keepToolTurns", "agent.keepToolTurns"]]) {
+    const raw = payload[field]
+    if (raw === undefined) continue
+    const text = raw === null ? "" : typeof raw === "number" || typeof raw === "string" ? String(raw).trim() : null
+    if (text === null) return `${key} must be a non-negative integer`
+    if (text === "") { patch[field] = undefined; continue }
+    const value = nonNegativeIntValue(text)
+    if (value === null) return `${key} must be a non-negative integer`
+    patch[field] = value
+  }
   if (payload.verifyGuard !== undefined) patch.verifyGuard = !!payload.verifyGuard
   if (payload.autoThink !== undefined) patch.autoThink = !!payload.autoThink // 显式布尔写（false 亦写——同 verifyGuard 式）
   // #1420 #1465（PROMPT-SYSTEM.md §6.24 §6.27）：注入开关三键——显式布尔写（false 亦写；默认 true）

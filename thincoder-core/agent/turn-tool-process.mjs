@@ -1,6 +1,6 @@
 /**
  * agent/turn-tool-process.mjs — 工具过程保留族（设计 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1 ∥ §1.2；
- * 批次 = `docs/batches/2026-11-17-machine-line-snapshot.md`）。五个常量 ∥ 八个函数：保留窗口与两道
+ * 批次 = `docs/batches/2026-11-17-machine-line-snapshot.md`）。四个常量 ∥ 九个函数：保留窗宽与两道
  * 预算、切片与整段移出、折叠提示的记账、保留窗起点。
  *
  * 为什么单出一档：这一族与「轮记录成形 ∥ 计数 ∥ 装配接缝」三面不同，同住 `turn-projection.mjs` 会把那档推过 500 内容行的
@@ -21,11 +21,19 @@
 import { buildDualEndPreview } from "./offload.mjs"
 // 预算与 `folded` 同一把尺：`estimateTokens` 是压缩面的计量尺（§1.2「预算用共享估算器，不另立尺」）。
 import { estimateTokens } from "../token-window.mjs"
+// 配置计数值的取值域谓词（单源 = 窗口策略面）：窗宽与压缩阈值共用一份判断。
+import { nonNegativeIntValue } from "../window-policy.mjs"
 
 // ────────────────────── 保留窗与工具段预算（CONTEXT-COMPACTION.md §1.1 ∥ §1.2） ──────────────────────
 
-/** 保留窗口 = 最近 2 轮（§1.1：常量，不是配置项——用户可调的是预算，这是保留边界）。 */
-export const TOOL_PROCESS_WINDOW = 2
+/** 保留窗宽（§1「保留窗与跨轮清理」）= 配置键 `agent.keepToolTurns`：最近 N 轮的工具调用与结果原样留在
+ *  机读线上；**0 或缺省 = 全部轮次不删**。窗宽没有上限：装不下的实情由 `enforceContextFit` 的
+ *  `context_overflow` 如实报出并点保留窗，静默改小用户配的窗是改写执行事实。
+ *  读点兜底：非法值（负数 ∥ 小数 ∥ 非数字）在装载期已清出配置，这一层再给 0——手改、旧槽、直接构造的
+ *  agent 对象都落在「不删」上，而不是落在一个猜出来的轮数上。 */
+export function toolProcessWindow(agent) {
+  return nonNegativeIntValue(agent?.config?.agent?.keepToolTurns) ?? 0
+}
 /** 单条工具内容的字符预算（§1.2）：越限取双端——头 + 省略数注记 + 尾。 */
 export const TOOL_PROCESS_MSG_CHARS = 4000
 /** 单轮工具段的 token 预算（§1.2）：越限从最旧调用组起整组移出。 */
@@ -138,14 +146,18 @@ export function foldHintOf(...sources) {
 }
 
 /**
- * 保留窗起点（§1.2 结构保护）：保留窗 = 最近 `TOOL_PROCESS_WINDOW` 轮（按外层轮元素数）。
+ * 保留窗起点（§1.2 结构保护）：保留窗 = 最近 `toolProcessWindow(agent)` 轮（按外层轮元素数）。
  * 返回位置 `{ turn, msg }`：`turn` = 外层轮元素数 − 窗宽，`msg` 恒 0（从那一轮的头开始）。
  * 轮元素不足窗宽 ⇒ `null`（不收紧）：调用方拿到 `null` 就传拍平条数，不猜位置。
+ * 窗宽 0（全部保留）⇒ `{ turn: history.length, msg: 0 }`——合法线尾位置，一次换算得拍平总数，
+ * 于是 `Math.min(tailStart, protectFrom)` 自然不收紧，调用方不必另开一条分支。
  * 不返回拍平下标——位置与拍平序的换算只在调用方做一次（`flatIndexOf`），线上不存下标。
  * 消费面 = `splitHistory` 的第四参（经一次换算）：压缩的中段 ∥ prune 的合格集 ∥ 尾部预算三处同源受益。
  */
 export function retentionWindowStart(agent) {
   const history = Array.isArray(agent?.history) ? agent.history : []
-  if (history.length < TOOL_PROCESS_WINDOW) return null
-  return { turn: history.length - TOOL_PROCESS_WINDOW, msg: 0 }
+  const keep = toolProcessWindow(agent)
+  if (keep === 0) return { turn: history.length, msg: 0 }
+  if (history.length < keep) return null
+  return { turn: history.length - keep, msg: 0 }
 }

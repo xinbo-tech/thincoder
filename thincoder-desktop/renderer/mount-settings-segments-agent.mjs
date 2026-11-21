@@ -46,7 +46,8 @@ export function createAgentExits(deps = {}) {
   }
 
   /** 具名控件写路（P15 即改即存 —— 单键 patch 直发，含显式清除 `null`）：回执 ⇒ `fields` 就地刷新（核已回读）；
-   *  失败 ⇒ 段级失败面（**零乐观写**）；无效出值 ⇒ **零发送**。 */
+   *  失败 ⇒ 段级失败面（**零乐观写**）+ 重绘（控件回退现值——主侧拒写时输入框里的非法值不再留在框里）；
+   *  无效出值 ⇒ **零发送**。取值域不在本档判：主侧 `settings:agent` 写径拿核谓词判，本档只渲染回执。 */
   async function applyNamedField(entry, event) {
     const value = namedOut(entry, event)
     if (value === undefined) {
@@ -57,6 +58,7 @@ export function createAgentExits(deps = {}) {
     const receipt = await ask("settings:agent", { patch: { [entry.path]: value } })
     if (receipt.ok !== true) {
       report("agent", receipt, "settings:agent")
+      paintSettings()
       return
     }
     clearReport()
