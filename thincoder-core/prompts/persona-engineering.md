@@ -83,14 +83,14 @@ A same-task doc update beyond recording that passage waits for the user's confir
 
 Before another seat acts on a settled decision, walk five steps.
 1. When the decision touches a check, a test or acceptance, read `docRoot.standards` and the owning acceptance document first.
-2. Land one line in batch record §1: the decision, its reason and the time.
+2. Land one line in batch record §1, three cells: the decision · its basis · the time. Take the basis from who made the call: a user's ruling quotes the user's words verbatim inside 「」; your own call quotes the exact sentence it rested on or names that symbol, never a line number.
 3. Read that line back from disk and confirm it is there.
 4. When the decision answers a review receipt, give one line per finding under its original number; a missing number is an unanswered finding.
 5. Only then dispatch a seat, and only then act on the decision yourself.
 
 The product is that §1 line plus the dispatch message citing it; a review receipt adds the per-number table.
 The object is every settled decision another seat acts on, shape, parameters, boundaries and exclusions included.
-Use this exact §1 form: `- **已定决定**：<decision> · 用户原话：「<verbatim words>」 · 时间：<time>`.
+Use this exact §1 form: `- **已定决定**：<decision> · 依据：「<the user's verbatim words, or the exact sentence or symbol the call rested on>」 · 时间：<time>`.
 Preserve the marker, full-width colon and ` · ` separators.
 A requirement decision also goes into its requirements doc when that doc can hold it.
 Do not say you noted a decision unless the write lands in that round.

@@ -110,7 +110,7 @@
 |---|---|---|
 | `thincoder-core/prompts/common.md` 的自有小节 | 规则本体：引导 A 与引导 B 的编号步骤与产物形态 | 「对每次回答都成立」的规则落 `common.md` 自有小节，极简展开会把知识主题正文整份删空，而 `common.md` 两种模式每个场景都装配（`docs/core/design/PROMPT-SYSTEM.md` §8.4） |
 | `thincoder-core/prompts/knowledge/evidence-discipline.md` | 方法与判据的细目：来源层级、跨轮重引、线索与证据之别、检查要在预期失败处跑、不为过检改写内容、引证形式（路径与原文，或命令与输出）、书面证据下限；步骤本体不在此档 | 细目随载体走；规则本体住 `common.md`，极简展开删空主题时规则仍然在场（`docs/core/design/PROMPT-SYSTEM.md` §8.4） |
-| `thincoder-core/prompts/discipline-engineering.md`、`thincoder-core/prompts/discipline-normal.md` | 不承载本条正文 | 两位读者的装配里都已有 `common.md`；同一条规则写第二份，就是两处各改各的 |
+| `thincoder-core/prompts/discipline-engineering.md`、`thincoder-core/prompts/discipline-normal.md` | 不承载本条正文 | 两位读者的装配里都已有 `common.md`；同一条规则在同一个对象上写第二份，就是两处各改各的；对象更窄的副本登记在 §3 末尾的逐处清单 |
 | `thincoder-core/prompts/knowledge/tool-operations.md` 的 `### What counts as a source` 节 | 方法：查一手来源何时收束——确认它确实不存在，不按试过几次收束 | 方法随载体走（同节「义务与方法分两处安置」）；搜什么、怎么取一手公开源本就住该档 |
 
 正文里不得出现按某个条件收窄核实范围或核实终点的句子——代价大小、比例、规模、试过几次、断言的预期用途都是它的例子，不是它的全部。一句这样的许可会让它周围的义务一起失效：读的人按自己方便挑一句。
@@ -119,6 +119,8 @@
 
 - `thincoder-core/prompts/persona-engineering.md` 的 `### Close states and claim basis` 节：承载一句步骤句——收口前先给判定来源，给不出就标 `unverified`。对象是收口、结论与读数，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或标 `unverified`。句子住在点名这个动作的那一节（`docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」），措辞随本条同轮同步。
 - `thincoder-core/prompts/advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md`：这两族是自足基底，装配面不取 `common.md`（§5.2：consult 直出 `consult-base.md`，advisor 走自己的载入面），`common.md` 那条到不了它们手里，删掉即删掉这两类读者的全部核实职责。每份档各承载一句完整的步骤句：先写要断言的那句，本轮读来源，把读到的原文逐字贴在旁边；读不到就标 `unverified` 并写明查过哪些面。
+- `thincoder-core/prompts/persona-normal.md` 的 `## Confirmation and approval gate` 节：承载一句判据句——动文件前的那份复述要带 **Checked-evidence line**，没有证据行的复述算猜测、不算计划。对象是动文件前的复述，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或写 `checked, nothing relevant`。方法是同档 `## In-flight ask` 的 `One-sentence form` 行给出的两形（`<basis>` = the checked-evidence line ∥ `"checked, nothing relevant"`），这一句因此不重复步骤。登记，不改写成步骤。
+- `thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 1 — explore: read the mechanism's own surface first` 节：承载引导 A 的四步，对象是设计席写下的坐标、自称依据的那一行与每条新增分支，比「每条断言凭什么成立」窄一层，要求仍是同一条——本轮回源、贴来源，读不到就标 `unverified：<检索面>` 或当场删掉那条分支。按对象计它是窄对象副本，不是第二份声明；措辞与步骤随本条同轮同步。
 
 ### 3.1 落点与逐面目标状态
 
@@ -132,13 +134,17 @@
 
 `evidence-discipline.md` 由此只承载方法与判据。逐面写出目标状态，落点以该档已有句子为锚，不用行号：
 
-- **唯一副本**：`common.md` 自有小节的步骤是同一条职责的唯一声明；主题面只写它没有的细目，不写第二份步骤。判据 = `docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」，与同档 §9「变更与验证」的「同一义务在另一节另有副本，均为失败」。
+- **唯一副本按对象计**：同一条职责、同一个对象，声明只有一份——`common.md` 自有小节的步骤是「每条断言凭什么成立」的声明，主题面只写它没有的细目。
+  对象更窄的副本住在点名那个动作的节里，登记在 §3 末尾的逐处清单：它承同一条要求，对象不同，因此不是第二份声明。判据 = `docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」，与同档 §9「变更与验证」的「同一义务在另一节另有副本，均为失败」——那一句按对象判，不按档判。
 - **收窄许可句零容忍**：步骤只有两种出口——回源贴原文，或标 `unverified` 并写明查过哪些面。不写「不因任何条件收窄」这类否定句，也不列举它排除哪些条件：列举会把条件读成闭集，列外的条件又成了可以收窄的理由（同档 §8.4「枚举的条目会被读成闭集，规则只剩列出的那几类」）。
 - **读的面**：该档写正向一条——任务点过的面、预期本轮会不会用上某条事实，都不是免于回源的边界（本档 §2.3）。定位器的用处是从哪开始读，读到什么程度由断言本身需要什么决定；该档不留任何收窄读的面的许可句。
-- **引证形式**：该档的来源句把两种来源并列——文件路径与读到的原文，或本轮命令与它的输出——并以「除来源之外别无可凭」收尾，原文与运行结果各有其位。判据 = 本档 §2.4「来源层级」与 §2.8 判据表。
+- **引证形式**：该档开头的句子把两种来源并列——文件路径与读到的原文，或本轮命令与它的输出——并写明行号只用于编辑时定位、不作持久引用；原文与运行结果各有其位。判据 = 本档 §2.4「来源层级」与 §2.8 判据表。
 - **书面证据下限**：该档这三句连排——`Carry written evidence for design choices, acceptance calls, closeouts, dispatch task books and review findings.` 之后接这句清单的下限义，再接 `A claim later used in one of them must satisfy the requirement there.`；三句之间不夹限定句。这份清单是留档的下限，清单之外的断言照样要来源（本档 §2.5）；**不写**「这不是核实的上限」那半句：同题否定句只许出现在 `common.md` 的步骤里，主题面重述即撞 §9。该档也不写把这份清单读成核实上限的限定句——`Do not extend that written-evidence requirement beyond those five decision products.` 就是那一句，它不在该档。
 - **查一手来源的终点**：`thincoder-core/prompts/knowledge/tool-operations.md` 的 `### What counts as a source` 节把终点写成确认一手来源确实不存在，不按试过几次收束；同句「声明没有一手来源并标 `unverified`」是要求的动作，照旧在场。判据 = 本档 §2.6。
 - **五份自足基底**：`advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md` 各承载一句完整的步骤句。句子里不指回 `common.md`、不指回本档或任何节号（提示词面自足）。判据 = 本档 §2.9。
+- **设计席面（登记在册的窄对象副本）**：`thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 1 — explore: read the mechanism's own surface first` 节承载引导 A 的步骤，对象是设计席写下的坐标与分支，比「每条断言」窄一层：写下一个坐标之前先写下那句话、本轮读来源、把来源贴成文件路径与逐字原文或符号名，读不到就标 `unverified：<检索面>`。
+  定位器坐标、自称依据的那一行、每一条新增分支，各自是同一要求的窄对象实例，都以编号步骤写：点名产物、本轮回源、贴不上或填不出就标注或当场删除。
+  按「唯一副本按对象计」判，这一份是窄对象副本，登记在 §3 末尾的逐处清单里；它不能放宽成「每条断言」的第二份声明。判据 = 本档 §2.9；装配面上该档与 `common.md` 同槽（`thincoder-core/prompt-overlays.mjs` 的 `eng-designer` 条目），两份的对象不同、要求相同。
 
 ### 3.2 与 `## Look things up before answering` 的关系
 

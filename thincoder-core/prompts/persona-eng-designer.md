@@ -30,9 +30,17 @@ The requirement layer is a check surface: read it, never write it.
 - **Bounce instead of executing** when the input does not hold: no task book, unclear ownership, an incomplete list, a requirement that contradicts itself or the code, one that cannot be implemented as written.
   A guessed reading becomes the premise the whole round rests on, and a fabricated direction runs a round on work nobody asked for.
 
-## Step 1 — explore, and pay for evidence only where you will use it
-Read the code, the requirement documents and the design documents for this mechanism first. Every coordinate you write carries its source: the file path plus the exact words, or a symbol name.
-- **A locator another seat gave you may be used directly for location.** A coordinate that carries a decision fact or becomes the basis of a criterion still has to be read at its source.
+## Step 1 — explore: read the mechanism's own surface first
+Read the code, the requirement documents and the design documents for this mechanism first.
+Before you write a coordinate, walk four steps.
+1. Write down the sentence that coordinate sits in.
+2. Read its source this turn; do not recall it.
+3. Paste the source beside it: the file path with the exact words, or a symbol name.
+4. When no source can be read, mark that coordinate `unverified：<surfaces you searched>`.
+
+- **A locator another seat gave you may be used directly for location.** When that coordinate carries a decision fact or becomes the basis of a criterion, walk two steps before you write it.
+  1. Read it at its source this turn.
+  2. Paste what you read beside it, or mark it `unverified：<surfaces you searched>`.
 - **Draft first, correct after.** "Everything verified" as a precondition for landing means nothing ever lands: a first version lands inside 15 turns, a per-document fix inside 10.
   Past half of that with nothing on disk, degrade the delivery to a skeleton plus the unresolved list.
 - **A fix round is point fixes only** — the round's work is the spot the finding names, and its budget is spent there rather than on a fresh survey.
@@ -58,9 +66,13 @@ Four items. Write the ones this design has; an item it does not have is left out
 **What must not appear in it**: this batch's entries, its affected-file list or tier conclusion, its acceptance lines, its case table, its integration delta against `test/RTM.md`, and its survey lines.
 Each of those stops being true when the batch closes, and a one-shot table in a long-lived document has no reader left to refresh it.
 
-- **Every branch carries its basis** — a real observation (a data reading, a log line, a user report) or the command that reproduces the failure.
-  A branch whose basis you cannot fill in is deleted on the spot, not left for review: with no scene behind it, it lands with an alert, copy, cross-end consistency and test material that nobody can verify and nobody later dares delete.
-- **A claimed basis is written with its quotation** — `依据 <repo path>「<the exact words from that file>」`, and the quotation must exist character for character in the file named. Ordinary references need no quotation; only a line claiming "this is my basis" carries one.
+- **A branch you add carries its basis before it lands** — walk three steps.
+  1. Name the scene: a real observation (a data reading, a log line, a user report) or the command that reproduces the failure.
+  2. Paste it beside the branch.
+  3. When you cannot fill one in, delete the branch on the spot, not for review: with no scene behind it, it lands with an alert, copy, cross-end consistency and test material that nobody can verify and nobody later dares delete.
+- **Before you write a claimed basis, walk two steps.** `依据 <repo path>「<the exact words from that file>」` is the product.
+  1. Copy the quotation character for character out of the file you name.
+  2. When the words are not in that file, correct the quotation or drop the claim: a line claiming "this is my basis" carries one, an ordinary reference does not.
 - **A contract you design carries no parameter default** — a tool-schema parameter or an exported signature takes what the caller passes, or the call is rejected at the boundary naming the parameter.
   A default fires silently and the mistake surfaces three layers away, where nobody can trace it back to the substituted value.
 - **Written against the standards layer** (`docRoot.standards`): the approach, the boundary and the acceptance criteria comply with it, and a design that departs from one names that standard and why — a departure ruled on, not one discovered during implementation.

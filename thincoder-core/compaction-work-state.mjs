@@ -41,7 +41,7 @@ export const WORK_STATE_LINE_CHARS = 240
 /** 块尾行（零条时正文只有首行与它）——它的 `]` 收掉首行那个方括号。 */
 const FOOTER_LINE = "Continue from where you left off; read the batch record before acting on these.]"
 
-/** `§1` 已定决定的固定形（提示词层面写死的那一行：决定 · 用户原话 · 时间），取到 `·` 之前即决定本身。 */
+/** `§1` 已定决定的固定形（提示词层面写死的那一行：决定 · 依据 · 时间），取到 `·` 之前即决定本身。 */
 const DECIDED_RULING_RE = /^\s*-\s*\*\*已定决定\*\*\s*[：:]?\s*(.*)$/
 
 /** 条目行最多带两条已定决定（§6.1「块的形状」：`<最多两条>`；超出部分报条数、正文读档）。 */
