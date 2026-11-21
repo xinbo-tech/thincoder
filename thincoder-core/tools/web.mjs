@@ -102,7 +102,7 @@ export const websearchTool = {
       limit: { type: "number", description: "Max results (default 8, max 20)" },
       engine: { type: "string", enum: ENGINE_NAMES, description: "Specific engine — \"bing\" (Bing). Omit to search all engines concurrently." },
       page: { type: "number", description: "Page number for pagination (1-based, default 1). Only used when engine is specified." },
-      proxy: { type: "string", description: "http://host:port explicit proxy (optional) — use ONLY when passed; no proxy = direct. config.json proxy is NOT auto-applied (2026-08-31 ruling: fixed config breaks domestic sites)" },
+      proxy: { type: "string", description: "`http://host:port` explicit proxy. Use ONLY when passed; no proxy = direct. config.json's proxy is NOT auto-applied — pick per target (github and foreign sites usually need one, domestic ones do not)." },
     },
     required: ["query"],
   },
@@ -207,7 +207,7 @@ export const fetchTool = {
     type: "object",
     properties: {
       url: { type: "string", description: "http/https URL" },
-      proxy: { type: "string", description: "http://host:port explicit proxy (optional) — use ONLY when passed; no proxy = direct. config.json proxy is NOT auto-applied (2026-08-31 ruling); pick per target (github/foreign sites need a proxy, gitee/domestic don't)" },
+      proxy: { type: "string", description: "`http://host:port` explicit proxy. Use ONLY when passed; no proxy = direct. config.json's proxy is NOT auto-applied — pick per target (github and foreign sites usually need one, domestic ones do not)." },
     },
     required: ["url"],
   },

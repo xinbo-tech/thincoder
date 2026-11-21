@@ -59,7 +59,7 @@ export const gitTool = {
       action: { type: "string", enum: ["diff", "status", "log", "show", "checkpoint", "add", "rm", "commit", "push", "tag", "branch", "checkout", "restore", "stash", "fetch", "pull", "reset", "revert", "merge", "cherry-pick", "ls-remote", "clone", "init", "rebase", "remote", "clean", "switch", "apply", "worktree", "archive", "blame", "mv"], description: "Subcommand to run. `clean` and `rebase` snapshot the tree first; recover with `checkpointAction: \"rewind\"`." },
       // diff/log params
       staged: { type: "boolean", description: "(diff) Show staged changes instead of working tree" },
-      path: { type: "string", description: "File or directory to scope to / stage / restore. `checkout` and `restore` snapshot the tree first; recover with `checkpointAction: \"rewind\"`. add / rm / commit take several paths, space-separated — a file name containing spaces is split as several paths." },
+      path: { type: "string", description: "File or directory this subcommand acts on. `checkout -- <path>` and `restore` snapshot the tree first; recover with `checkpointAction: \"rewind\"`. `add`, `rm` and `commit` take several paths, space-separated — a name containing spaces is split as several paths." },
       ref: { type: "string", description: "(diff/show/checkout/reset/revert/merge/cherry-pick/tag:create/branch:create/rebase/worktree:add/archive) Commit/branch/ref; (push/pull/fetch) the branch or tag (space-separated for multiple)" },
       count: { type: "number", description: "(log) Number of commits (default 10)" },
       oneline: { type: "boolean", description: "(log) One-line-per-commit format" },

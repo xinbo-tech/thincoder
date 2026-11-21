@@ -174,11 +174,11 @@ export const executeTool = {
     properties: {
       code: {
         type: "string",
-        description: "JavaScript code to execute (top-level await and dynamic import() supported). Pure node ESM — no preloaded globals; import node: modules (fs/path) yourself when needed. File reads/writes go through the dedicated read/ls/glob/grep/write/edit tools. Use this OR scriptFile.",
+        description: "JavaScript to run (top-level await and dynamic import() supported). Pure node ESM — no preloaded globals; import `node:` modules yourself when needed. File reads and writes go through the dedicated tools. Use this OR scriptFile.",
       },
       scriptFile: {
         type: "string",
-        description: "Run a .mjs/.js file with node (self-contained — the file imports what it needs). Path relative to workdir — no directory restriction. Use this OR code. For `node <script>` / `node --test <file>` / `node --check <file>`.",
+        description: "Run a .mjs/.js file with node (self-contained — it imports what it needs). Path relative to workdir, no directory restriction. Use this OR code. For `node <script>` / `node --test <file>` / `node --check <file>`.",
       },
       nodeArgs: {
         type: "array",
