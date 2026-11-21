@@ -1,12 +1,33 @@
 aliases: 远程, 网络设备, 登录
-A session survives across tool calls. Password hosts get a credential window — the value never appears in tool args or results.
+A session survives across tool calls. Password hosts get a credential window, or reuse a saved credential silently — the value never appears in tool args or results.
 
 **Route to ssh instead of bash:**
-- a one-shot non-interactive command over ssh → `bash` with `ssh host <command>` (cheaper, no session)
+- a one-shot non-interactive command over ssh on a key / ssh-agent host → `bash` with `ssh host <command>` (cheaper, no session); a password host takes the session's long wait instead
 - an interactive shell that must survive several calls (network device CLI, interactive prompts) → ssh
 - one file to or from a host you already have a session on → `put` / `get` (they reuse the session's host and credential chain, which `bash scp` cannot reach)
 - a whole directory tree, a resumable transfer or a progress bar → not this tool (single file only)
 - port forwarding (`ssh -L` / `-R`) → `bash`
+
+**Long waits:**
+- Two triggers: the wait is expected to run past 30 seconds, or two consecutive reads of the same observation show no change.
+  Either one means change shape — never send the next identical read of that observation.
+- Key or ssh-agent host (a connect that showed no credential window and reused no saved credential): run the wait as a `bash` background task (`async`).
+  It returns an ack at once and opens a round with the result when the process exits.
+- Password host (a connect that showed the credential window, or one that reused a saved credential): keep the session and wait once — `send` with a large enough `timeoutMs`.
+  `timeoutMs` bounds that wait, so give the remote command a hard bound of its own that makes it return.
+- Never run `bash ssh` against a password host: that shell has no terminal, the password prompt has nowhere to answer, and the process hangs.
+- The auth face is known only after the first connect: reach an untouched host with the session `connect`, then split by auth face from its next wait on.
+
+**Session reuse:**
+- `list` before `connect`: reuse the live session for that host through its `ssh#N`, and `connect` only when `list` shows no session for the host.
+- Never keep a second session on a host that already has one.
+- `close` when the task ends; do not leave it to the idle sweep.
+- When the session id is lost, take it back from `list` instead of reconnecting.
+- A `connect` refused because the pool is full names every live session: `close` one of those and continue.
+  A retry meets the same refusal and frees nothing.
+- When a long wait outlives the round, end the round with user-facing text that says what you are waiting for and what wakes you.
+  A long wait is no exception to that close.
+- A subagent has neither this tool nor the background channel: hand the long wait up to the parent instead of polling in its own layer.
 
 Parameters:
 - action (required): connect | send | read | secret_input | close | list | credentials | forget | put | get

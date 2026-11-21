@@ -210,6 +210,61 @@ ssh.mjs 管理 connect/send/read/secret_input/close/list/credentials/forget/put/
 
 SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get 经当前写门。
 
+### 6.1 会话池
+
+池帽与闲置回收是两个常量，不做配置项：`SSH_SESSION_MAX = 4`、`SSH_IDLE_MS = 600_000`（`thincoder-core/agent-tools/ssh-session.mjs`）。闲置到点自动关闭并投递一条注记。
+
+池满时显式拒并点名存活会话，不静默关旧：依据 `thincoder-core/agent-tools/ssh-session.mjs`「ssh session cap reached (${live.length}/${SSH_SESSION_MAX} live: ${live.map(idLabel).join(", ")})」。拒文那行既是拒因，也是回收时该关哪一条的清单（§6.3）。
+
+### 6.2 长等待的两种形态
+
+触发条件与「不得再发下一次同一观测」的条文住需求 §5「长等待不轮询」；换形态的理由是重复轮询既耗尽回合预算，又让回合以零文本收尾。本节定两件事：换到哪一面，以及凭什么这么分工。
+
+形态按认证面分工，两条互不通用：
+
+- **密钥 / agent 认证的主机**：走宿主后台任务（`bash` 的 `async` 形态），进程退出时 digest 自动开一轮，不占 ssh 会话。依据 `thincoder-core/prompts/knowledge/tool-bash.md`「async: Run in the background (default false) — returns an ack at once (bash#<id>, log path); the result arrives as a digest when the process exits. Depth-0 only.」
+- **密码认证的主机**：走 ssh 会话的一次长等待，`send` 带足够大的 `timeoutMs`，远端命令自带硬边界保证一定返回。这条形态靠两个既有事实成立：等待预算只夹下界、无上界（依据 `thincoder-core/agent-tools/ssh-transport.mjs`「const deadline = Date.now() + Math.max(1, Number(timeoutMs) || SSH_TIMEOUT_MS)」）；等待在设备转为等你输入时结束，一条安静下去的操作继续等而不半路交回（依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「Ready means the device waits for you, not that output stopped: a prompt or an answer prompt (`--More--`, y/n, password) ends the wait, and a slow operation that goes quiet keeps waiting instead of returning half its output.」）。
+
+后一条同时是这条形态的既有约束：`timeoutMs` 是上界、不是一段固定等待，所以远端命令必须自带硬边界——它安静下去就一直等，等到预算耗尽。
+
+**密码认证的主机上不得用宿主 shell 直连 ssh。** 宿主 shell 没有终端，也没有会话的 askpass 包装档，密码提示无处作答，进程会卡住。此条的依据是 `writeAskpassWrapper` 的调用面只有会话面与传输面（`thincoder-core/agent-tools/ssh-transport.mjs` 导出，调用点不含 `bash`）。
+
+认证面在第一次连接之后才可见，不在连接之前。密钥优先：密钥成功时连接不出凭据窗；出过凭据窗、或用上保存件的，是密码主机。依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「Key-first: keys, your ssh config and ssh-agent are always tried before any saved credential, so a connect succeeds without a window when a key works.」
+
+尚未连过的主机因此没有已知认证面，第一次接触取会话形态的 `connect`——会话形态在任何主机上都成立，形态分工从它的下一次等待起生效。
+
+### 6.3 复用判据的来源
+
+规则本体住需求 §5「会话复用与回收」；本节只定判据与 id 从哪取。
+
+`list` 的行由 `listSsh` 自建，与各动作的冠行 `statusLine` 是两形。`list` 形为 `[ssh (ssh#N) <host>[ user <u>] — <state> · idle <Ns>]`，`user <u>` 只在登录用户已知时出现；依据 `thincoder-core/agent-tools/ssh-session.mjs`「e.user ? ` user ${e.user}` : ""」。
+
+冠行形为 `[ssh (ssh#N) <host> — <state> · idle <Ns>]`，无 `user` 段，定义在 `thincoder-core/agent-tools/ssh-transport.mjs`；`connect` / `send` / `read` / `secret_input` / `close` 与传输回执的首行用它。两形的 `ssh#N` 都是 `send` / `read` / `secret_input` / `close` / `put` / `get` 的 `id`。
+
+`list` 出两种存活状态，两者都占池帽一格。`ready` 是可发送的复用对象；`connecting` 表示该主机的连接正在进行，因此不得再为同一主机开第二个。`connecting` 行不能当 `send` 的接收端：状态不是 `ready` 时 `sendSsh` 拒并点名状态（依据 `thincoder-core/agent-tools/ssh-session.mjs`「is not ready (state: ${entry.state})」）。
+
+判据因此分三支：同主机有 `ready` 行 ⇒ 用它；只有 `connecting` 行 ⇒ 等它转为 `ready`，不新建；`list` 里没有该主机 ⇒ `connect`。会话号丢失时从同一份回执取回，不重新连接。
+
+回收的清单来自 §6.1 的拒文：它逐条点名存活会话的 `ssh#N`，按清单 `close` 一条即可继续，重试只会再撞同一条拒。
+
+复用排在新建之前，因为池帽按会话计、不按主机计（§6.1）：每次新建占一格，池满之后所有主机都连不上。
+
+### 6.4 轮次收尾与子代理上抛
+
+零文本收官那句规矩的本体住 `thincoder-core/prompts/persona-engineering.md`「End every round with user-facing text or an explicit wait state.」，条文住需求 §5「轮次收尾」。ssh 主题只写它与长等待的关系：长等待不是这句的例外，等不到结果时照样以一句面向用户的等待态收尾并写明唤醒通道。收尾规则不复述到 ssh 主题，两处并列读不得相反。
+
+子代理没有 ssh 工具（`depth>0` 排除），`bash` 的后台形态也只在 `depth 0` 提供（`thincoder-core/prompts/knowledge/tool-bash.md` 的 `async` 行「Depth-0 only」）。子代理遇长等待上抛父级，不在自己那层轮询。
+
+### 6.5 教学落在提示词面
+
+以上各条是模型的行为规则，落点是 ssh 工具的动作语义面 `thincoder-core/prompts/knowledge/tool-ssh.md`。工具级母版 `thincoder-core/tool-docs/ssh.md` 只带一句简介与该主题锚，不承载规则。规则不进工具签名，也不进参数行。
+
+提示词母版三端同源，改这一份即三端生效；理由与装配面见本档 §1。
+
+工程模式的工具面里这段文本与 `thincoder-core/prompts/persona-engineering.md` 的轮次收尾句同场并列读；收尾规则的本体在那档与需求 §5，ssh 主题只写关系（§6.4）。
+
+路由表里「一次性命令 → `bash ssh host <command>`」一行同轮收窄：它只对密钥 / agent 主机成立，密码主机按 §6.2 走会话长等待。
+
 ## 7. 专门工具
 
 VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、DOC-GRAPH、BROWSER-TOOL 和各编辑专题文档负责其详细契约，本档不复制。
