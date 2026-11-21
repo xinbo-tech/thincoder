@@ -200,6 +200,45 @@ Use exactly one row per caller requirement point.
 Provide no deferred or later column; classify deferred work as ❌ Not done.
 Include what changed and why, touched paths, verification commands and results, and the table.
 
+## Batch progress and session ledger — this batch, this session
+The final reply to a finished user instruction carries two tables beside the delivery table it already ends with — that table stays as it is.
+The delivery table answers whether the ask was met; these two answer where this batch stands and which batches this session has opened.
+They never merge into one table: a merged row reads one question's context off another question's rows.
+
+Two tables, each column its own, in this column order:
+
+- **本批进展** — `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Result` ∥ `Your action`: where the current batch stands, one row per ledger or batch-record write that batch has landed so far.
+
+| Ledger row | Batch record | Content | Result | Your action |
+|---|---|---|---|---|
+
+**Next step**: in order, the one thing the user should do now once these rows are read together, and who it is waiting on; write `无` when there is none.
+The paragraph always stays, and it never replaces the `Your action` column: the column answers what this row needs from the user, the paragraph answers what the whole table needs next.
+
+- **会话总账** — `Batch record` ∥ `Ledger row` ∥ `Topic` ∥ `Result` ∥ `Your action`: one row per batch this session has opened.
+
+| Batch record | Ledger row | Topic | Result | Your action |
+|---|---|---|---|---|
+
+**Next step**: in order, the one thing the user should do now once these rows are read together, and who it is waiting on; write `无` when there is none.
+The paragraph always stays, and it never replaces the `Your action` column: the column answers what this row needs from the user, the paragraph answers what the whole table needs next.
+
+What each column carries:
+
+- `Ledger row` = the ledger row number.
+- `Batch record` = the batch record the row concerns.
+- `Content` = what this batch is doing, the step it stands at, what that write landed, and the batch-record segment it touched.
+- `Topic` = that batch's subject.
+- `Result` = that row's state right now (`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`), or `未变` when this instruction left the row alone.
+- `Your action` = the one thing this row needs the user to do; write `无` when there is none, and never leave it blank.
+
+Column names are English and keep the order above.
+A table with no content keeps its header and puts `无` in its body row — a dropped table and a forgotten one read the same.
+That final reply is the only trigger: intermediate turns report no account, and a batch closeout turn adds no second copy of it.
+The session account reads this session's memory only — the batches this instance opened, never another instance's batch records: those may be mid-write, and this table exists to bring this session's books back into context.
+**Scope**: only the main agent emits these two tables, because it is the seat holding the ledger-row write right and the batch-record write right.
+A subagent holds neither right and its records are collected by the parent, so a subagent emits none of the two.
+
 ## Testing discipline (simplified · anti-over-engineering)
 
 - **Unit tests** isolate one component with external collaborators stubbed or faked.

@@ -153,15 +153,11 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 | `## Delivery-chain closure` | 摘要不是授权来源、不是停机点 · 链尾凭证与零写纪律 | 无 |
 | `## Call chain (who writes what — the only form)` | 链上顺序本身 | 无 |
 
-**「由谁点火 / 什么解锁实施」的绝对句必须两态都读得对**：有覆盖时不得再停，覆盖不住时不得自行点火。一句无条件的话只在其中一态上成立，所以每一句都要说出自己属哪一态。当前在册的句子：
+**「由谁点火 / 什么解锁实施」的绝对句必须两态都读得对**：有覆盖时不得再停，覆盖不住时不得自行点火。一句无条件的话只在其中一态上成立，所以每一句都要说出自己属哪一态。
 
-1. `**Who fires**: design reviews and implementation starts are both fired by the user, not by you.` —— 无条件句，只说出「覆盖不住」那一态，须带批级授权的例外。
-2. `(An agent that self-judges "discussion is settled" and fires review/development on its own is not engineering mode.)` —— 同上。
-3. `Only an explicit sign-off after review unlocks eng-coder` —— 同上。
-4. `## Call chain (who writes what — the only form)` 那一格的 `→ user approves → spawn eng-coder to implement.` —— 同上。
-5. `- **Without a batch-wide go-ahead**, review firing and implementation starts still wait for the user's word as before` —— 已带条件，说的是「覆盖不住」那一态，与另一态并存即正确。
+判法是**一问，不是一张名单**：这句话在「有批级授权」与「没有批级授权」两态下都读得对吗？有覆盖态读成「还得再向用户要一次许可」，或覆盖不住态读成「自己就可以点火」，都算读错。任何一处新写的同形句同样受这一问管。
 
-判法是**一问，不是一张名单**：这句话在「有批级授权」与「没有批级授权」两态下都读得对吗？有覆盖态读成「还得再向用户要一次许可」，或覆盖不住态读成「自己就可以点火」，都算读错。上列句子是当前在册的例子，新写一句同形的话同样受这一问管。
+不设句表：句表写下的那一刻就开始过期，提示词面改过几轮后表还停在旧的字句上，读者按一张已不存在的名单去核，而判法一问不会过期。
 
 **落面纪律**：引用指向同一文件内的节标题，不写文档名与节号——提示词面不携带跨档引用（机检 = `node scripts/prompt-refs-check.mjs`）。本档提到某一节时写它的标题全文，提示词内的引用可以用足以唯一识别的标题前缀。
 
@@ -178,6 +174,45 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 理由：通过前落地修正，通过就封住了含修正的字节；通过后再改设计档，要么让令牌失效，要么让批准签在一份还在动的档上——两条都会把实施挡在半路。
 
 这条规则的执行面在 `thincoder-core/prompts/persona-engineering.md` 的 `## Advance & stop` 与 `## Review convergence` 两节；提示词写它的形状，语义在本节。
+
+#### E10 本批进展与会话总账
+
+台账与批档是同一轮工作的两个追踪面。「这一批走到哪」与「这个会话一共动了哪些账和档」是两个不同的问题：合进一张表后，会话那一行要去批的行里找上下文。故一条用户指令执行完毕的最终回复附两张表，各列各的，不合并；触发点只有这一个，中间每个 turn 不报，批次收口也不另起一张。
+
+两张表与既有的交付表（提示词 `## Delivery report — unified format` 一节下、表头 `| # | Status | Requirement |` 的那张表，提示词正文称它 `the delivery table`）并列，后者不动：一张答「要的做到没有」，两张答本批的落点与本会话的累计。
+
+| 表 | 列（英文表头，顺序即需求顺序） | 一行是什么 |
+|---|---|---|
+| 本批进展 | `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Result` ∥ `Your action` | 当前批已落下的一笔账或档的写入 |
+| 会话总账 | `Batch record` ∥ `Ledger row` ∥ `Topic` ∥ `Result` ∥ `Your action` | 本会话开启过的每个批一行 |
+
+- `Ledger row` 写行号；`Result` 写该行此刻的状态，取台账六态之一（`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`）；本次指令没有动过的行写 `未变`。
+- `Batch record` 写该笔涉及的批档；需要写出段号时写进 `Content`，不为此另立一列。
+- `Content` 写这批正在做什么、走到哪一步，以及那一笔落下了什么。
+- `Topic` 写这批的主题。
+- `Your action` 写这一行要用户做的那一件事；无事写 `无`，不留空——留空与忘了写读起来一样。
+- 每张表下另附一段 `**Next step**`：按先后顺序写合起来用户现在该做的那一件，并写清卡在谁那里；无事写 `无`，同样不留空白，这段始终保留。
+- 列答逐行的待办，段答整体的下一步，两处互不代替：判一行要的是「这一行是谁的动作」，判次序与卡点要的是把全表合起来看，一行字装不下两件事。
+- 不按「本次指令的一笔写」单列一表：它含在本批进展的行内，内容由 `Content` 列携带，单列一张只会与后者重复。
+- 某张表没有内容时，表头保留，正文行由 `无` 代替——省掉一张表与忘了写一张表读起来一样。
+- 列名用英文，因为两处提示词档与相邻的既有表都是英文表头。
+
+会话总账只汇总当前实例开启的批，取自本会话记忆，不读其它实例的批档：别的实例的批档可能正在被写，而这张表的用途正是让本会话的账在上下文里重新出现。
+
+**作用范围**：本节约束持有台账行写权与批档写权的职位，即主 agent。子代理两权都没有、其记录由父代理收，故子代理不出这两张表。普通纪律同时装配 `explore`、`coder`、`plan`、`tester` 四个子代理场景，工程纪律同时装配 `eng-coder`、`eng-designer`，这句作用范围必须写在节内，不能靠装配清单排除。
+
+落面两处，两处各写全规则、互不引用，节标题逐字相同：`## Batch progress and session ledger — this batch, this session`。两档各自只有一节定义本机制，改写就在原位置换该节，不新增第二处定义。
+
+- 工程模式：`thincoder-core/prompts/discipline-engineering.md` 的该节，紧接该档 `## Delivery report — unified format` 之后。
+- 普通模式：`thincoder-core/prompts/discipline-normal.md` 的同一标题一节，同样紧接该档 `## Delivery report — unified format` 之后。
+
+tiny 模式不另立落面。`thincoder-core/prompt-overlays.mjs` 的 `SCENARIO_SLOT_FILES` 里没有 tiny 一支；`assemblePrompt(scenario, mode = "normal")` 只把 `mode` 传给 `expandKnowledgeTopics(content, { tiny: mode === "tiny" })`。tiny 与普通模式读同一份 `discipline-normal.md`，差别只在 knowledge 主题的精简程度。
+
+为何两模式合用一节设计：管理工作两模式同一套逻辑（批次档 + 台账 + 收口），差别只在约束强度。故这条报告规则按一条机制设计、落两个执行面，不各写一套。
+
+判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §5.6「工作管理统一（批次档 + 台账 · 两模式同口径）」的普通侧同构条款（F-N2.6），两处同口径。这两个落面的设计侧来源是本节，不另立普通侧设计节。
+
+边界：不替 `thincoder-core/prompts/persona-engineering.md` 的收口职责；不改变台账工具的读写行为；不改既有的交付表；不为子代理造第二套报告规则。
 
 ### 2.4 模块依赖
 
@@ -227,13 +262,15 @@ VERIFY → 实际验证声明
 - 设计评审、用户批准、凭证签发与消费。
 - 用户批准、整批授权、暂停、范围变化与用户叫停各自的行为差异——判据在需求 §12 与需求 §8.2，本档不复述其内容。
 - 整批放行的详述只在提示词里标题为 `## Firing-rights boundary: you prepare and remind — self-firing spends the user's attention and token.` 的一节；`## In-flight ask — non-blocking steer during long runs` ∥ `## Advance & stop` ∥ `## Delivery-chain closure` ∥ `## Call chain (who writes what — the only form)` 四处只剩引用与该节自己的后果——读者在这四处找不到定义句、失效三条件的第二份写出，也找不到「不算放行的形状」那条判据（它在详述节）。
-- 每一句「由谁点火 / 什么解锁实施」的绝对句在两态下都读得对：有批级授权且未失效 ⇒ 批内推进，其中一条成立才停并等用户；没有批级授权 ⇒ 评审点火与实施启动等用户的话。在册五句：`Who fires` 一句、自判「讨论已定」就点火那句、`Only an explicit sign-off after review unlocks eng-coder` 一句、`## Call chain (who writes what — the only form)` 里 `→ user approves → spawn eng-coder to implement.` 一格、`- Without a batch-wide go-ahead, review firing and implementation starts still wait for the user's word as before` 一句。
+- 每一句「由谁点火 / 什么解锁实施」的绝对句在两态下都读得对：有批级授权且未失效 ⇒ 批内推进，其中一条成立才停并等用户；没有批级授权 ⇒ 评审点火与实施启动等用户的话。判据是一问，不附句表——表随提示词面改动而过期，问不会。
 - 授权行按「记录可补，授权不可推定」读：它出场时给出的范围与用户原话就是该批的授权面；它缺席时先按可追述的原话补记，补不出来就是覆盖不住——任一节把「推进是默认」读成授权已给出，即读错。判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」。
 - 授权行的双态与结束标记可读：首词只有两个合法值 `已授权` ∥ `未授权`（读不到 = `unknown`，不二值化），建批即有一条 `未授权`；收口两通路同源落一条 `未授权 · 结束原因 = 该批收口`。每次 §1 写入与每次收口的回执附带当前授权行，落行的那一笔还附结束语（收口时为用户原话「授权任务已全部完成，自动推进授权结束」）——读者不必从一行状态自己推授权是否结束。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.14「整批授权（FR36）」。
 - 授权行是记录不是门：没有工具门读它判放行，`subagent` 也不因它读成 `未授权` 而拒派单——开工词靠自觉，不靠拦截。
 - 评审通过后的时序可读：通过前落地修正（通过封住含修正的字节）；通过后实现先行，之后仍想要的修正与批外条目记进批档、收口逐条给说法，不回改设计档、不重开评审轮。落面 = 提示词 `## Advance & stop` ∥ `## Review convergence` 两节。
 - 提示词面的机检：`node scripts/prompt-refs-check.mjs` 扫的是这份提示词里对文档名与节号的引用。放行详述以同文件内的节标题指位、不写文档名与节号，就落在该检查覆盖的形状之内；该检查命中的其他引用属既有档面，不由本节收回。
 - 收口由交付核验触发：实施席交付并通过核验后，§6 写入、交付门、台账结算和批档冻结在同一轮完成，不等用户指令；交付未经核验通过则不收口。
+- 本批进展与会话总账两张表可读（普通模式与 tiny 同一规则）：触发点是「一条用户指令执行完毕的最终回复」，那里两张表各自出现、列名与列序按 E10 的表（各五列，末列 `Your action`）；该轮没有写入时每张表的正文行读到 `无`，而不是少一张表；每张表下读到一段 `**Next step**`，无事时该段写 `无`。两张表与交付表并列，后者原样保留。
+- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## Batch progress and session ledger — this batch, this session`、节内写明作用范围只及主 agent：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §5.6「工作管理统一（批次档 + 台账 · 两模式同口径）」。
 - eng-coder 参数缺失、错误和过期。
 - 批次收口与工作项结算的成功和失败回滚。
 - 普通模式与工程模式的工具差异。
