@@ -99,6 +99,9 @@ task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一�
 | 批档表头字段名与写回值：`来源` ∥ `编制` ∥ `台账` ∥ `前情`、`无（独立批）` | `thincoder-core/agent-tools/batch-skeleton.mjs` 的骨架表头形 | 同上：写回记录的字段名 |
 | `全仓` ∥ `范围 K 档` | `thincoder-core/agent-tools/doc-graph.mjs` 的 `scope` 描述（原话 `the receipt's first field always says which of the two it did`） | `scan` 回执运行时打印这两个值；描述引它是教模型认回执首行，译了模型认不出 |
 | `旧｜新` | `thincoder-core/ledger-tools.mjs` 的 `evidence` 描述所引的回执拼接形 | 回执按这个字面把旧值与新值拼成一行，模型要认得出 |
+| 补关：段尾行 `**补关记录**：…` ∥ 回执标记 `[ledger repair]` | `thincoder-core/agent-tools/batch-closeout.mjs` 的 `repairTraceLine` 与同档补关回执段 | 工具按这两个字面往 §1 落行、往回执打印；模型要认得出这一批走的是补关 |
+| 收口分流出路句：`直接收口（活已做完、档未冻结）` | `thincoder-core/ledger-consistency.mjs` 的 `open-but-settled` 出路句（与 `UNKNOWN_RECORD_EXIT` 同处） | `check` 回执按这个字面给下一步；读者照它决定直接收口还是先修 §1 |
+| 被取代收口的段状态词形：`已收口 <date>（被取代）` | `thincoder-core/agent-tools/batch-supersede.mjs` 的 `updateSectionStatusLine` 调用值 | 冻结真值读取器按「已收口」读作 closed，括号里的词说明它因被取代而冻结 |
 
 未登记在这张表里的 CJK 段即缺陷；新增一处保留面 = 同轮在此表加一行。表是闭集，不是示例。
 
