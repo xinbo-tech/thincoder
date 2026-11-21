@@ -14,6 +14,7 @@ Parameters:
 Notes:
 - Paths resolve relative to cwd — no directory restriction (same boundary as bash; the approval gate is the guard).
 - `copy` is recursive for directories and merges into what `dest` already holds: an existing directory keeps its own entries and gains the source's, and an existing file is replaced. A directory source onto an existing file fails (`ERR_FS_CP_DIR_TO_NON_DIR`).
-- `move` / `rename` land through the rename syscall: an existing file `dest` is replaced; an existing directory `dest` fails the call (measured on Windows: `EPERM`, empty or not). A cross-device `move` falls back to copy + remove.
+- `move` / `rename` land through the rename syscall, and the platform decides what an existing `dest` does. On Windows (measured on win32) an existing file `dest` is replaced, and an existing directory `dest` fails with `EPERM` — empty or not.
+  On POSIX the call keeps `rename(2)` semantics: a file onto a directory fails with `EISDIR`, a directory onto a non-empty directory fails with `ENOTEMPTY` / `EEXIST`, a directory onto an empty one replaces it, and a directory onto an existing file fails with `ENOTDIR`. A cross-device `move` / `rename` falls back to copy + remove.
 - To create a directory, use `write` (creates parent dirs) or `bash mkdir`.
 - Returns one line: `Moved` / `Copied` / `Renamed`, then the two paths exactly as you passed them separated by an arrow; or `Error: ...` (same path, missing path, unknown action).
