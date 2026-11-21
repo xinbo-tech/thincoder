@@ -13,6 +13,7 @@ Parameters:
 
 Notes:
 - Paths resolve relative to cwd — no directory restriction (same boundary as bash; the approval gate is the guard).
-- `dest` is overwritten if it already exists. `copy` is recursive for directories.
+- `copy` is recursive for directories and merges into what `dest` already holds: an existing directory keeps its own entries and gains the source's, and an existing file is replaced. A directory source onto an existing file fails (`ERR_FS_CP_DIR_TO_NON_DIR`).
+- `move` / `rename` land through the rename syscall: an existing file `dest` is replaced; an existing directory `dest` fails the call (measured on Windows: `EPERM`, empty or not). A cross-device `move` falls back to copy + remove.
 - To create a directory, use `write` (creates parent dirs) or `bash mkdir`.
 - Returns one line: `Moved` / `Copied` / `Renamed`, then the two paths exactly as you passed them separated by an arrow; or `Error: ...` (same path, missing path, unknown action).

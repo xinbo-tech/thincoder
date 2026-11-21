@@ -24,8 +24,6 @@ Parameters (one `action` per call). Per-parameter rules live on each parameter; 
 - touch: tap (default) | doubleTap | swipe | pinch. tap/doubleTap take a ref or x+y; pinch also takes scale (>1 zooms in); swipe takes from + to.
 - insert: text — inserted as-is without keystrokes (emoji, long text); ime? stages a composition first. The receipt reports the character count only, never the text.
 - clipboard: read | write (text required) | copy | paste. `write` puts text on the clipboard, `read` returns it (capped at 8000 chars); copy/paste send the platform accelerator keys. A visible session reaches the real system clipboard; a headless one's clipboard lives inside the browser.
-- async: runs the action in the background; the result arrives later as a system reminder summary. `wait_for "browser id:N done"` to wait, `process {action:"kill", id:N}` to cancel. Depth-0 only.
-- headless: the browser's mode. Whichever instance starts it first fixes it; while another instance holds it running your value cannot be applied.
 - cookies: op — get | set | clear.
   - Call shapes: `browser({action:"cookies", op:"get"})` · `browser({action:"cookies", op:"set", cookies:[{name:"sid", value:"abc123", domain:"app.test"}]})`.
   - `get` returns every cookie in the shared profile, httpOnly included, one per line with `; httpOnly` / `; secure` / `; sameSite=` markers.
@@ -40,6 +38,10 @@ Parameters (one `action` per call). Per-parameter rules live on each parameter; 
   - `set` needs `key` + `value`, both strings; `clear` takes an optional `key` (an empty string is a legal key name).
   - It works only on the current page's origin — to write another origin, `navigate` there first; cookies have no such limit, they are browser-level.
   - Values print verbatim, never masked.
+
+Parameters that are not actions — the `action` enum refuses both names:
+- `async: true` runs the named action in the background and returns at once; the result arrives later as a system reminder summary. Wait with `wait_for "browser id:N done"`, cancel with `process {action:"kill", id:N}`. Depth-0 only.
+- `headless` is the shared browser's first-open mode. Whichever instance starts it first fixes it; while another instance holds it running your value cannot be applied.
 
 References are resolved against the live page and scrolled into view before any input action, so off-screen targets work. They stay stable inside the session: unchanged elements keep their number across snapshots, newly seen ones are marked `[new]`.
 Failures are loud: `is stale … — run snapshot again`, `is not focusable — keys would go to another element`; a stale reference's receipt carries a fresh page digest plus element list.
