@@ -33,9 +33,11 @@ Output format:
 Notes:
 - There is NO TTY — editors, pagers (vim, less), and interactive prompts WILL hang. Always pass non-interactive flags: `git commit -m`, `git --no-pager`, `-y`/`--yes` where applicable
 - The environment sets GIT_PAGER=cat, PAGER=cat, EDITOR=true, TERM=dumb — but still always use non-interactive flags
-- Output is capped at 200K chars. A truncated result ends with `[... truncated: N chars omitted — redirect to a file if you need the full output]` — the missing tail may contain errors, so read the saved log file's tail before trusting success.
+- Output is capped twice, in characters, by two independent limits. Each stream (stdout and stderr) keeps accumulating only while its buffer is under 2,000,000 characters; beyond that the rest of that stream is dropped with no notice.
+  The assembled result is then cut to 200,000 characters, and a cut result ends with `[... truncated: N chars omitted — redirect to a file if you need the full output]`, where N counts what this second cut removed.
+  The missing tail may contain errors, so read the saved log file's tail before trusting success.
   Use `filter` to narrow instead of hand-piping.
-  Redirecting to a file to rescue a large output is the one explicit exception to the NEVER rule at the end of this list: those bytes come from the command, not from you.
+  Redirecting to a file to rescue a large output is one of the two exceptions to the NEVER rule at the end of this list: those bytes come from the command, not from you.
 - Check `[stderr]` for error messages, warnings, and diagnostic output — it is separated from `[stdout]` so you can quickly identify problems.
 - Shell identity: the bash tool's shell is NOT fixed — it depends on configuration and environment. The current executor is declared in the session head's `Shell:` item, together with the version it reports; write commands for THAT shell, and when a command fails read its error output to identify the actual shell.
 - Never use bash to read, copy, or transmit secret files (.env, keys, tokens)
