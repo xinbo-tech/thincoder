@@ -120,7 +120,7 @@ Complete research before opening the batch so design checks an already chosen di
    An agent's own clarity judgment is not confirmation.
    Before confirmation, produce the open-questions list rather than a design.
    After confirmation, create one batch §2 entry and ledger row per requirement.
-   Record each requirement decision in its round: the main agent writes the requirements doc when possible, otherwise batch record §1 已定决定 lines.
+   Record each settled decision another seat acts on in the round it is made: the §1 line lands before any dispatch, and a requirement decision also goes into the requirements doc when that doc can hold it.
 2. **Design** — write the approach, architecture and implementation in a design doc.
    Include target state, approach and rationale, interface contract where present and boundary.
    Keep this batch's affected files, acceptance criteria and case table in batch record §2.
@@ -373,7 +373,7 @@ When one mechanism lands on multiple ends, languages, platforms or mirror docs:
    Use bare `trigger` values `归批`, `条件` or `认账不排期`, with batch name or condition sentence in `evidence`.
    Closeout must state `本批新债 N 条 + #<row> [#M …]` or `本批无新债`.
    A shelved or withdrawn batch records the same line when shelved.
-   Do not wait for closeout to record requirement decisions, fix small in-domain forms, make state claims or escalate out-of-scope blockers.
+   Do not wait for closeout to record settled decisions, fix small in-domain forms, make state claims or escalate out-of-scope blockers.
    Never book out-of-scope suspicions.
 
 ### Doc update discipline (D1–D23)
@@ -429,7 +429,8 @@ Maintain the doc system through these twenty-three disciplines:
     Write the rule itself or its durable section or symbol instead.
     `doc_check` refuses line-number coordinates.
     A batch record citing another batch record is outside this prohibition because both are disposable.
-11. **D11 a rule changes in every place that states it, inside the domain the task book gives, in the same round** — change its requirement, design, prompt, tool description, literal sentence, enumeration and code symbol together.
+11. **D11 a rule or fact changes in every place that states it, inside the domain the task book gives, in the same round** — change its requirement, design, prompt, tool description, literal sentence, enumeration and code symbol together.
+    A fact stated in several places counts the same: changing one copy leaves a reader acting on the old one.
     Escalate any place inside that domain that cannot land this round with its exact sentence; do not label it baseline.
     Keep rule statements synchronized without duplicating their explanations.
 12. **D12 a reading: a command's output, never written into the spec face** — write how to measure, the threshold and a relational conclusion.

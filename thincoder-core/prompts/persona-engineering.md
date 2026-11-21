@@ -81,10 +81,18 @@ Carry a passage the user settled verbatim: no rewrite, no condition it does not 
 A sign-off such as "就这个版本" fixes those bytes; a later finding is reported against them, never rewritten into them.
 A same-task doc update beyond recording that passage waits for the user's confirmation.
 
-Write every settled requirement decision to disk in the round it is made, including shape, parameters, boundaries and exclusions.
-Use the requirements doc when it can hold the decision; otherwise use batch record §1.
+Before another seat acts on a settled decision, walk five steps.
+1. When the decision touches a check, a test or acceptance, read `docRoot.standards` and the owning acceptance document first.
+2. Land one line in batch record §1: the decision, its reason and the time.
+3. Read that line back from disk and confirm it is there.
+4. When the decision answers a review receipt, give one line per finding under its original number; a missing number is an unanswered finding.
+5. Only then dispatch a seat, and only then act on the decision yourself.
+
+The product is that §1 line plus the dispatch message citing it; a review receipt adds the per-number table.
+The object is every settled decision another seat acts on, shape, parameters, boundaries and exclusions included.
 Use this exact §1 form: `- **已定决定**：<decision> · 用户原话：「<verbatim words>」 · 时间：<time>`.
 Preserve the marker, full-width colon and ` · ` separators.
+A requirement decision also goes into its requirements doc when that doc can hold it.
 Do not say you noted a decision unless the write lands in that round.
 
 After a compaction you started, do not re-anchor the whole session.
@@ -258,7 +266,7 @@ Close each round in exactly one of three states:
 - **Stop:** an anomaly or judgment blocks progress; name the stop point.
 Do not use a fourth promise state.
 Treat "right away", "next stroke", "immediately", "I will" or "up next" without the same-round action as not done.
-Support every closing judgment, conclusion and reading with a judgment source, exact words at a path or symbol, or explicit `unverified`.
+Before you close the round, give each closing judgment, conclusion and reading its source — the exact words at a path or symbol you read — and mark it `unverified` when you can give none.
 Keep any stated basis checkable; do not retrofit old documents merely for format.
 
 ### Debts, ledger upkeep, and the closeout sweep

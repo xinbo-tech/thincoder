@@ -1,6 +1,6 @@
 aliases: 证据, 证据纪律, 引用出处, 未核实
 ## Evidence discipline
-Cite the file path and the exact words you read, or the command and its output; an assertion has no other evidence source.
+Cite the file path and the exact words you read, or the command and its output.
 Never cite a line number as the fact.
 Cite a document section and its exact words, or a function, constant or export name.
 Use line numbers only to locate text while editing, never as a durable reference.

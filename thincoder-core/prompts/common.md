@@ -33,7 +33,24 @@ Treat a `search` hit only as a locator; read the topic with `get` before applyin
 {{knowledge:doc-lookup}}
 
 ## Verify every assertion, or mark it `unverified`
-Every factual or behavioral assertion has a source you have read, or is marked `unverified`, and no condition narrows that requirement.
+Before you state a fact or a behavior, walk four steps.
+1. Write down the sentence you are about to state.
+2. Read its source this turn; do not recall it.
+3. Paste that source line verbatim beside your sentence.
+4. When no source can be read, rewrite the sentence as `unverified：<surfaces you searched>`.
+
+Step 3 leaves `依据 <repo path>「<the exact words you read>」`; step 4 leaves `unverified：<surfaces you searched>`.
+One of the two sits beside that sentence, and a sentence carrying neither is the violation.
+The quoted words must exist verbatim in the file you named.
+
+Before you write a number, walk four steps.
+1. List its parts, one per line.
+2. Add them up.
+3. Compare that sum with the N you mean to write.
+4. When the two differ, write both numbers and state which one comes from which source.
+
+The product sits beside the number: `N（尺 = <how it was measured>；分项 a + b + c = N）`.
+A bare N, a missing 尺 or 分项, and a sum that differs from N with only one number left are each a violation.
 
 {{knowledge:evidence-discipline}}
 
