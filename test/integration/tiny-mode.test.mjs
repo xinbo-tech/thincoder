@@ -16,7 +16,9 @@ import { applySession, loadSlotFile } from "../../thincoder-core/session.mjs"
 import { newSlotData, saveSlotData } from "../../thincoder-core/session-slot-write.mjs"
 import { _setSessionsDirForTest, _resetSessionsDirForTest } from "../../thincoder-core/session-slots.mjs"
 import { assembleBuiltinTools } from "../../thincoder-core/tools/index.mjs"
-import { expandKnowledgeTopics, listKnowledgeTopics, loadKnowledgeTopic } from "../../thincoder-core/prompt-files.mjs"
+import { expandKnowledgeTopics, loadKnowledgeTopic, loadSlot } from "../../thincoder-core/prompt-files.mjs"
+import { SCENARIO_SLOT_FILES } from "../../thincoder-core/prompt-overlays.mjs"
+import { knowledgeTool } from "../../thincoder-core/tools/knowledge.mjs"
 import { _upsertCodeFile, createMemory, docSync, put } from "../../thincoder-core/memory.mjs"
 // 期望值取核的单源算式（`CONTEXT-COMPACTION.md` §2.2 两个预算出口）——本档不手算第二套。
 import { policyBudget } from "../../thincoder-core/config.mjs"
@@ -118,12 +120,29 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(tiny.system.includes("When the method or a tool convention is unclear, query before acting"), "the pointer tells the model when to query")
   // 行内标记字面是正文：极简档照样装着锚的形态说明本身，装配不因为句子里的 `{{knowledge:<id>}}` 报错。
   assert.ok(tiny.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "极简档该节首句就是锚的标记字面原样（不是残留占位符，也不展开）")
-  // 判据不拿一条小节标题替全体主题：逐个主题标题与整段正文都断，别的主题正文留着也会撞红。
-  const topics = listKnowledgeTopics()
-  assert.ok(topics.length > 0, "the bundled topic inventory is non-empty — an empty list must not read as green")
-  for (const topic of topics) {
-    assert.ok(!tiny.system.includes(topic.title), `tiny carries no topic body: ${topic.id} (${topic.title})`)
-    assert.ok(!tiny.system.includes(loadKnowledgeTopic(topic.id).trim()), `tiny carries no topic body: ${topic.id} (full text)`)
+  // 判据不拿主题标题与整段正文当 needle（散文锚）；改判结构数据——母版里那些独占一行的知识锚，
+  // 就是极简档的主题清单。取 `tiny.system` 里锚行的 id 集合，与母版（本场景槽文件原文）的锚 id
+  // 集合比：某个主题若被误内联，它的锚行被正文替换，集合立刻少一个 id；整档退回完整装配时集合
+  // 为空，故空集判红、不读成绿。抽样 `knowledge get` 证明正文存在且可取，“极简档里缺席”才是
+  // 行为断言而不是空转。锚形读数按 `prompt-files.mjs` 的 `KNOWLEDGE_ANCHOR_LINE_RE` 同一形态
+  // （那个正则未导出），不新增第二套语法。
+  const anchorIds = (text) => new Set(
+    String(text ?? "").split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^\{\{knowledge:[a-z0-9-]+\}\}$/.test(line))
+      .map((line) => line.slice("{{knowledge:".length, -"}}".length)),
+  )
+  const masterAnchorIds = new Set()
+  for (const file of SCENARIO_SLOT_FILES.normal) for (const id of anchorIds(loadSlot(file))) masterAnchorIds.add(id)
+  assert.ok(masterAnchorIds.size > 0, "母版确有独占一行的知识锚——空集不得读成绿")
+  assert.deepEqual(
+    [...anchorIds(tiny.system)].sort(), [...masterAnchorIds].sort(),
+    "极简档保留的锚行 id 集合与母版相等（某个主题被内联，它的锚行就少一个 id）",
+  )
+  const sampled = [...masterAnchorIds].sort()
+  for (const id of sampled.length > 2 ? [sampled[0], sampled[sampled.length - 1]] : sampled) {
+    const body = await knowledgeTool.execute({ action: "get", topic: id })
+    assert.ok(typeof body === "string" && body.trim().length > 0, `knowledge get ${id} 取回非空正文（正文存在，极简档里缺席才是行为）`)
   }
   assert.ok(tinyText.includes("mode: tiny"), "the next request sees the new mode")
   // 注入面从机读线搬到 `_pendingInject`（B 段一次性投递）之后，两档的比法换到新面：normal 档真的注∗过∗
