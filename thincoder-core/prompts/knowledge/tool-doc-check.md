@@ -56,7 +56,8 @@ docs/x/y.md 第 3 段 412 字，超过 300
 docs/x/y.md 第 12 行的 foo.md:120 用行号做锚，行号会漂
 ```
 
-No hit ⇒ `PASS` and not one further line. Any hit ⇒ `REFUSED` first, then every hit on its own line — none dropped, no statistics line added.
+No hit ⇒ `PASS` and no hit line. Any hit ⇒ `REFUSED` first, then every hit on its own line — none dropped, no statistics line added.
+Besides the verdict and the hit lines, a document in the judged domain that could not be read gets its own `… 不在盘，未判` / `… 读不到，未判` line — not a hit. A document outside the judged domain gets no line at all.
 
 In `gate` mode the range is this batch's changed region, so a line outside it produces nothing at all: not a hit, not a name, not a note, and the document is not counted as judged either.
 
@@ -65,6 +66,6 @@ An unstaged file does not show up in the diff, so staging is what gives a docume
 
 Nothing to judge and nothing judged read the same, on purpose.
 
-A document that was not judged says so and counts as neither a hit nor clean (`… 不在盘，未判` / `… 读不到，未判`): a `PASS` over nothing judged would read as "all checked, all clean".
+A document in the judged domain that could not be read counts as neither a hit nor clean: a `PASS` over nothing judged would read as "all checked, all clean".
 
 A batch record is out of the judged set, so it gets no such line: a call naming only batch records prints `DOC-CHECK GATE: PASS` and nothing else — there was nothing else to judge, not that anything was verified.

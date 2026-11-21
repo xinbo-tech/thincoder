@@ -20,7 +20,7 @@ aliases: 台账, 待办, 记账
   - The six states: `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`.
   - **Every page ends with a tail line**: the total, this page's rank range, and — when another page exists — the command for it, `ledger({action:"query"<the filters in force>, cursor:"<cursor>"})`. **Run that line whole**: it repeats this page's filters, and copying only the `cursor` drops them, so the next page comes from the unfiltered set with no error. Omit `cursor` for the first page; a malformed one is refused, never treated as page one.
   - `count` is a different book: it counts the four unsettled states only, while a page's total covers all six.
-- `count`: `{ count, overdue, evidenceTooLong }` — rows in the four unsettled states; how many of those are in an overdue exit state; how many carry over-long evidence. Same equality filters as `query`.
+- `count`: `{ count, overdue, evidenceTooLong }` — rows in the four unsettled states; how many of those are in an overdue exit state; how many carry over-long evidence. `count` takes `task_book` only: every other filter (`status` / `kind` / `board` / `trigger`) is refused as an unknown parameter (`未知参数：…`), so filter after counting or use `query`.
 - `query` / `count` are read-only and open to every role; `add` / `update` / `close` write and are main-agent only.
 - `update`: moves an entry along the six-state table, edge by edge — `待讨论→待设计` / `待讨论→在途` / `待设计→在途` / `在途→待核销` / `在途→待讨论` / `待核销→已核销` / `待核销→在途` / `待核销→待讨论` / any unsettled state → `已废弃`. `已核销` and `已废弃` are terminal; every edge not on that list is refused.
   - `待讨论→在途` is the ignition path: opening a batch moves its coverage rows straight to `在途`, never through `待设计` (`待设计` means design is scheduled, not that ignition happened).
