@@ -119,9 +119,9 @@ task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一�
 
 - **落点** = 工具对象 `parameters.properties.<名>.description` 的字面。`edit` 的八项在 `thincoder-core/tools/file.mjs` 的 `editTool`；`apply_patch` 的 `patch` 在 `thincoder-core/tools/patch.mjs`；`browser` 的 `cookies` 在 `thincoder-core/tools/browser.mjs`。
 - **工具级母版不是参数面**：`thincoder-core/tool-docs/edit.md`、`apply_patch.md`、`browser.md` 这一类母版由 `DESC("<tool>")` 读出、拼成工具级 `description`，只带一句简介与知识锚，参数正文不在其中，改参数说明也不进它。
-- **参数正文**住知识主题 `tool-<tool>`（`thincoder-core/prompts/knowledge/tool-edit.md` 这一族），由 `thincoder-core/tool-docs/<tool>.md` 的 `{{knowledge:tool-<tool>}}` 锚在正常档展开；它写参数正文、回执形与失败形，可以比参数行更细。
+- **动作语义面**住知识主题 `tool-<tool>`（`thincoder-core/prompts/knowledge/tool-edit.md` 这一族），由 `thincoder-core/tool-docs/<tool>.md` 的 `{{knowledge:tool-<tool>}}` 锚在正常档展开；它写动作语义、调用形状、跨动作规则、回执形与失败形。
 
-**参数行与主题面各写一份，职责不同。** 参数行由代码写出，是极简档唯一可见的参数面，所以「填错什么」的规则必须落在参数行；缺一条就是极简档缺规则。主题面在正常档叠加展开，与参数行同时渲染，比它细不算分叉。
+**参数规则只在参数行，动作语义只在主题面。** 参数行由代码写出，是极简档唯一可见的参数面，参数的类型、缺省、上限与错值报错必须落在参数行；缺一条就是极简档缺规则。主题面不复述参数行已写下的规则——两面同时渲染给模型，复述的规则付两次上下文费，两拷贝还会各自漂移。
 
 **两面不得相反。** 并列读两处，一处说必填而另一处说可选、一处说拒而另一处说收，就是缺陷：模型拿不准该信哪一处。
 

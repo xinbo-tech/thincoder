@@ -20,7 +20,7 @@
 
 轮边界对更早轮次做一次清理，只有一个动作：删 `assistant(tool_calls)` 消息与它按 `tool_call_id` 配对的 `tool` 结果消息。该轮其余消息一条不动——原对象、原顺序、原文本，不重排、不改写、不替换成副本，也不追加任何内容。
 
-线不按轮记录重新拼装：线上本来就是那一轮的原消息，跨轮只删工具调用与结果。槽里 `turns` 的每项记 `userRequest` ∥ `finalResponse` ∥ `taskState`，保留窗内那两轮另带 `toolProcess`（该轮工具段的裁剪副本，供人读回查与 VSC 端恢复 `_turns`）。轮记录供人读回查与覆盖账，不参与机读线的成形：`toolProcess` 不展开进线，§1.2 的两道预算因此只落在这份副本上，线上那几条工具消息保持原文。
+线不按轮记录重新拼装：线上本来就是那一轮的原消息，跨轮只删工具调用与结果。槽里 `turns` 的每项记 `userRequest` ∥ `finalResponse` ∥ `taskState`，保留窗内那几轮另带 `toolProcess`（该轮工具段的裁剪副本，供人读回查与 VSC 端恢复 `_turns`）。轮记录供人读回查与覆盖账，不参与机读线的成形：`toolProcess` 不展开进线，§1.2 的两道预算因此只落在这份副本上，线上那几条工具消息保持原文。
 
 **机读线只存对话，按轮嵌套。** `agent.history` 外层每个元素是一轮会话，内层是这一轮自己的消息数组；外层只有这一种元素。不保留扁平数组，也不另立任何下标账（不设轮起点数组、不设行起点、不设重定函数）。
 
@@ -29,7 +29,7 @@
 | 外层元素 | `{ messages: Message[] }` | 一轮会话：该轮的用户输入、模型回复、工具结果，按到达顺序 |
 | `messages` 项 | `{ role, content, tool_calls?, tool_call_id?, reasoning_content?, ts? }` | 消息形如这些字段；不带 `turn` |
 
-轮的位置由结构本身给出：第 k 轮 = 外层第 k 个元素；在途轮 = 外层最后一个元素；最后两轮 = 外层尾数两个轮元素；轮内删除 = 切该轮自己的内层数组。
+轮的位置由结构本身给出：第 k 轮 = 外层第 k 个元素；在途轮 = 外层最后一个元素；保留窗内 = 外层尾数窗宽个轮元素；轮内删除 = 切该轮自己的内层数组。
 
 一轮的消息全部离开机读线（被摘要覆盖、被清理干净）时，它的轮元素整条移出外层，外层因此只装还在线上的轮；它的轮记录留在槽的 `turns` 键里（`SESSION.md` §2），人读回查与端侧 `_turns` 恢复读那里，两处不互读位置。
 
@@ -340,11 +340,31 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 ### 保留窗与跨轮清理
 
-保留窗 = 最近 `TOOL_PROCESS_WINDOW` = 2 轮（按外层轮元素数）。线上那两轮的工具调用与结果原对象、原文、原顺序留着，不裁、不移、不重写。
+保留窗宽 = 配置键 `agent.keepToolTurns`，取值域 = 非负整数。正数 N ⇒ 最近 N 轮（按外层轮元素数）；0 或未配置 ⇒ 全部轮次原样保留，一条工具过程也不删。
 
-第 k 轮完成登记时，第 k−2 轮的 `assistant(tool_calls)` 与配对 `tool` 结果在那一刻从它自己的内层数组里删掉——目标轮 = 外层轮元素数 − `TOOL_PROCESS_WINDOW` 的那个元素（窗宽 2 ⇒ 尾数第三个），不再传轮下标。
+线上窗内那几轮的工具调用与结果原对象、原文、原顺序留着，不裁、不移、不重写。
 
-保留窗起点 = `retentionWindowStart(agent)`，返回 `{ turn: 外层轮元素数 − TOOL_PROCESS_WINDOW, msg: 0 }` 或 `null`（轮元素不足窗宽）。它不返回拍平下标。
+第 k 轮完成登记时，第 k−N 轮的 `assistant(tool_calls)` 与配对 `tool` 结果在那一刻从它自己的内层数组里删掉——目标轮 = 外层轮元素数 − 窗宽的那个元素，不再传轮下标。窗宽 0 时这个下标落在最后一个轮元素之后，取不到目标轮，因此一条也不删。
+
+保留窗起点 = `retentionWindowStart(agent)`，返回 `{ turn: 外层轮元素数 − 窗宽, msg: 0 }` 或 `null`（轮元素不足窗宽）。它不返回拍平下标。窗宽 0 时返回 `{ turn: 外层轮元素数, msg: 0 }`——合法线尾位置，`flatIndexOf` 把它换算成拍平总条数，`splitHistory` 的 `Math.min(tailStart, protectFrom)` 因此不变 ⇒ 不额外保护、压缩照常工作。
+
+窗宽的归一只有一处：`toolProcessWindow(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）读 `agent.config.agent.keepToolTurns`，有限非负整数取该值（数字字符串按数值收），负数 ∥ 小数 ∥ 非数值 ∥ 缺省一律记 0。两个消费方（`retentionWindowStart` ∥ `thincoder-core/agent/turn-projection.mjs` 的 `expiringIndex`）都从它取，不在各自函数里重判一次。
+
+为什么窗宽 0 不等于「保护全部历史」：两者在 `splitHistory` 上方向相反。`protectFrom = 0` 把切点钉在线的开头、中段为空、压缩无事可做；窗宽 0 要的是「不额外保护」，起点落在拍平总条数上。把 0 映射成前者，等于用一个保留设置关掉压缩。
+
+窗宽的取值范围不加上限：它就是用户要的保留量，装不下时的报错由越窗守卫给（下「已知边界」）。负数与小数按 0 处理（全部保留），与 `agent.compactThreshold` 的负数同形——两个键都是「不合法即回缺省语义」，不因一个手改笔误阻断启动。
+
+这个键不进 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`。缺省即全保留，表里再留一个 2 就是第二个默认值，而 2 恰是这条键取代掉的旧窗宽——补一个回去，等于不声不响地把「未配置」改回「保留两轮」。表里这个位置只留一条注释说明为什么空着，与同表 `compactThreshold` 处那条「无默认值」注记同形；没有这条注记，后来的人会当成漏项补回去。
+
+三端写面与文案（同一个键、三份控件，文案同义）：
+
+| 端 | 控件落点 | 文案 |
+|---|---|---|
+| CLI | `/config` 主菜单的 `agent.keepToolTurns` 数值项 | `agent.keepToolTurns = <N 轮 ∥ (all)>`；写入数值，0 照写 |
+| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`） | `settings.agent.keepToolTurns`：`Tool turns kept (0 = keep all)` ∥ `保留几轮工具记录（0 = 全部保留）` |
+| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-keeptoolturns` 输入框 | `settings.keepToolTurns`：同上 |
+
+三端都把用户输入原样写盘：0 就是 0，空输入才删键。语义只由解析层给，写面不在自己那端把 0 改写成删键——那会让「磁盘上 0」与「磁盘上没这个键」变成两个没人能分辨的事实源。
 
 `splitHistory` 在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），第四参 `protectFrom` 收拍平下标：起点由 `flatIndexOf(history, pos)` 换算一次，线上不存下标。
 
@@ -500,7 +520,7 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 状态由运行记账和实际工具结果组装，不能让模型凭最终回复反向编造。没有工具活动的简单问答允许 taskState 为空。
 
-槽里那条机读线逐条原文：各轮的用户消息与助手文本都在其中，保留窗那两轮的工具调用与结果也在（更早轮次的已删），重新打开会话时装回同一条线，不重投影。窗口之外的工具过程原文通过 read_history 读人读线（`SESSION.md` §5），不常驻注入，也不在线上。
+槽里那条机读线逐条原文：各轮的用户消息与助手文本都在其中，保留窗内那几轮的工具调用与结果也在（更早轮次的已删），重新打开会话时装回同一条线，不重投影。窗口之外的工具过程原文通过 read_history 读人读线（`SESSION.md` §5），不常驻注入，也不在线上。
 
 槽里的 `turns` 是轮记录（`userRequest` ∥ `finalResponse` ∥ `taskState`）的权威面；机读线的恢复源是槽里的 `contextHistory`——保存当刻那条线本身。轮记录不升到线上：线是那一轮的原消息删掉工具调用与结果，落槽就是它逐条原文。写槽次序与旧槽的回退次序，归 `SESSION.md` §2。
 
@@ -533,7 +553,8 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 本档条目用到的常量与函数名，按三问逐个回答：
 
-- `TOOL_PROCESS_WINDOW` = 2 · `existing:` `thincoder-core/agent/turn-tool-process.mjs` 的 `export const TOOL_PROCESS_WINDOW = 2`——消费方 = 同档 `retentionWindowStart`（窗宽）∥ `thincoder-core/agent/turn-projection.mjs` 的 `expiringIndex`（第 k−2 轮）。本档只引用，不改大小；为什么是 2，理由在 §1.1。
+- `agent.keepToolTurns` · `none found:` 查过 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`（无同名键）∥ CLI `thincoder-cli/src/tui/cmd-config.mjs` 的主菜单表 ∥ desktop `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS` ∥ VSC `thincoder-vscode/webview/settings-agent.js` 的 agent 段——没有现成的「保留几轮」配置项。新键的名字、取值域与 0 语义单源在 §1「保留窗与跨轮清理」；本键不进 `DEFAULTS`，表里只留一条注释，理由见同节。
+- `toolProcessWindow` · `none found:` 查过 `thincoder-core/window-policy.mjs`（`effectiveWindow` ∥ `resolveCompactThreshold` 一族只读模型窗口与压缩线，没有读保留量的面）——「从配置读出保留窗宽」没有现成函数。新函数的签名是 `toolProcessWindow(agent)`，无参数默认；归一规则（有限非负整数，否则 0）单源在它体内。
 - `TOOL_PROCESS_MSG_CHARS` = 4000 · `existing:` 同档 `export const TOOL_PROCESS_MSG_CHARS = 4000`——消费方 = 同档 `clampToolMessage`（超过就交给 `buildDualEndPreview` 双端预览）；保留窗的单条上限就是它，不另立量。
 - `TOOL_PROCESS_TURN_TOKENS` = 8000 · `existing:` 同档 `export const TOOL_PROCESS_TURN_TOKENS = 8000`——消费方 = 同档 `trimToolProcess`（切片越限就从最旧调用组起整组移出）；本档沿用它作整段预算，不另立量。
 - `FOLD_HINT_TOKENS` = 1000 · `existing:` 同档 `export const FOLD_HINT_TOKENS = 1000`——消费方 = 同档 `foldHintOf`（`total.tokens < FOLD_HINT_TOKENS ? null : total`，低于门整行不出现），`thincoder-core/agent/turn-projection.mjs` 取它的结果；门只有这一处。
@@ -569,7 +590,7 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 `tool_calls.arguments` 不进单条预算。单条预算量的是 `tool` 结果内容，参数不是结果：它是结果的上下文，截过的参数会让这次调用看起来是以别的参数发出的，等于造一条伪的执行事实；而它的自然尺寸是路径与命令行，本身就是小量。病态的巨量参数计入整段 token 预算，随它那一组一起被移出。残留写明：最新一组整组保留、不另加标记，这份副本因此可越过 `TOOL_PROCESS_TURN_TOKENS`——读副本的人拿到的仍是完整的那一组，线上那条与请求面都不受影响。这是已声明的上界，不是漏项。
 
-槽里到底有什么，按射程说：**保留窗内那两轮的工具过程在槽里有两份，各有各的读者**——原文那份在 `contextHistory` 里（机读线本身，`SESSION.md` §2，逐字、不受本节预算约束）；裁过的那份在 `turns` 的 `toolProcess` 里（人读回查与端侧的机器面，整段越限时首项带移出说明）。**窗口之外的工具过程只剩人读线的 slim 前段**（线上那几条已被清理，§1.1），尺寸与射程单源 = `SESSION.md` §5。
+槽里到底有什么，按射程说：**保留窗内那几轮的工具过程在槽里有两份，各有各的读者**——原文那份在 `contextHistory` 里（机读线本身，`SESSION.md` §2，逐字、不受本节预算约束）；裁过的那份在 `turns` 的 `toolProcess` 里（人读回查与端侧的机器面，整段越限时首项带移出说明）。**窗口之外的工具过程只剩人读线的 slim 前段**（线上那几条已被清理，§1.1），尺寸与射程单源 = `SESSION.md` §5。
 
 清理真的丢掉量的时候要说出来：一轮的工具段逾期离开机读线（§1.1 的删除），任务状态里留一行 `folded:`，只报量——折掉几条工具结果、估算多少 token（几轮、几组调用作附注）。这一行不指向任何回查位置：被折掉的那一段已离开保留窗，槽里只剩它的 slim 前段（射程见 `SESSION.md` §5），写「全文可取回」是一句读的人验不了、也兑现不了的话。低于 `FOLD_HINT_TOKENS` = 1000 token 时整行不出现——一行常态化的噪声，读的人第二次起就不看了。
 
@@ -580,7 +601,7 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 保留窗与 prune 的保护尾是同一个尾，而这条关系由结构保证，不由算术保证：`splitHistory`（`thincoder-core/token-window.mjs`）的 `tailStart` 取 `min(tailStart, 保留窗起点)`，收紧之后仍走一遍配对修复。
 起点 = `retentionWindowStart(agent)`（`thincoder-core/agent/turn-tool-process.mjs`）返回 `{ turn, msg: 0 }` 或 `null`：窗与起点的定义单源在 §1「保留窗与跨轮清理」，此处不复述第二份。
 
-先判窗存不存在：外层轮元素不足 `TOOL_PROCESS_WINDOW` 个时还没有轮离开过窗，不收紧（返回 `null`）。
+先判窗存不存在：外层轮元素不足窗宽个时还没有轮离开过窗，不收紧（返回 `null`）。
 
 与在途轮不冲突：在途那一轮是外层最后一个轮元素，尚未登记成轮记录，但它本来就在尾里——保留窗从尾数，它算在窗内。
 
@@ -590,9 +611,11 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 `protectFrom` 是既有参数（`thincoder-core/token-window.mjs` 的整数守卫），必填、没有默认值：默认值等于替调用方决定这一档的保护量，正是这条钳法要消灭的那种静默取舍。传非法值即抛，报文点名该参数并说明该传什么。
 
-**已知边界：保留窗是硬地板，压缩可能因此无事可做。** 保留窗加上最近两轮的逐字请求与回复一起把 `post` 顶到阈值之上时，`compressIfNeeded` 的可达性门（§5）恒为假，压缩成了静默的 no-op，最后由 `enforceContextFit` 按 `context_overflow` 抛出。
+**已知边界：保留窗是硬地板，压缩可能因此无事可做。** 保留窗加上窗内那几轮的逐字请求与回复一起把 `post` 顶到阈值之上时，`compressIfNeeded` 的可达性门（§5）恒为假，压缩成了静默的 no-op，最后由 `enforceContextFit` 按 `context_overflow` 抛出。
 
 这不是新的故障类——尾部地板本来就能钉住同一批消息——但保留窗把这条边界撑宽了。
+
+窗宽可配之后这条边界的宽度由用户定：窗配得大，压缩能压的只剩窗之前那一段，装不下时照旧由 `enforceContextFit` 抛 `context_overflow`，报文点保留窗（§5.2 的第三格）。不因此给窗宽加上限——上限就是「装不下时报错」这件事本身，静默把用户配的窗改小才是改写执行事实。
 
 常见路径上它先被另一格拦住：本仓固定开销已越过 128K 窗格模型的请求上限（§5），固定开销那一格先于这条边界判出，小窗模型本就跑不起来。
 
@@ -600,7 +623,7 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 取舍写在这里：宁可压缩压不动、让越窗守卫如实报错，也不剪掉已经承诺保留的工具过程去换一次压得动。
 
-两条预算关系只是「为什么通常装得下」的理由，不承担正确性：`TOOL_PROCESS_TURN_TOKENS × 2 < tailBudgetTokens`，且保留窗的消息条数通常落在 `keepTailSize` 以内。两条都读 `token-window.mjs`，这里写关系不写当前数字。
+两条预算关系只是「为什么通常装得下」的理由，不承担正确性：窗内各轮工具段的 token 预算之和小于 `tailBudgetTokens`，且保留窗的消息条数通常落在 `keepTailSize` 以内。两条都读 `token-window.mjs`，这里写关系不写当前数字。窗宽可配之后第一条不再是一个常数倍——窗配得够大，窗内预算之和就会超过尾预算，那时承重的只剩结构关系与越窗守卫的报错。
 
 小窗格配置上它们本来就不成立（尾部预算按 §4 的减法链由压缩线扣掉固定开销得出，窗口小到装不下两个满额单轮预算），承重的因此是上面那条结构关系，不是这两条。第三条腿仍在：无中段 ⇒ `tailStart` 归 0。
 
@@ -734,6 +757,24 @@ tiny 档的判据随 `effectiveWindow` 走：`capWindow` 是 `effectiveWindow` �
 `limit ≤ 0` 与 `threshold ≤ 0` 按 §2.4 处置（响一声、夹住、放行）。守卫面因此永远拿到一个正数 `limit`；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
 
 显式 compactThreshold 优先；auto 派生只写运行时 compactThresholdResolved，不回写用户配置。
+
+「显式」的判据是**有限正数**：`agent.compactThreshold` 为正数才覆盖派生线；0 ∥ 负数 ∥ 非数值 ∥ 缺省一律回落 `policyBudget().threshold`。
+
+判据只有一处 = `resolveCompactThreshold(explicit, modelOrProvider, workMode)`（`thincoder-core/window-policy.mjs`）：它把值归一成 `{ value, auto }`，`auto` 为真表示没有覆盖。
+
+装载期（`thincoder-core/config.mjs`）不另写一份同形判断——它调同一个函数，按 `auto` 落 `compactThreshold` ∥ `compactThresholdResolved` ∥ `compactThresholdAuto` 三档。判据只此一处：两处各判一次，就是磁盘上两种口径的开始。
+
+为什么用解析层收 0、而不是让三端 UI 都不许写 0：配置文件是用户能直接改的，手改出的 0 必须与 UI 清空同义。写入面因此只在文案上交代规则（留空或 0 = 自动），不另设删键分支——一个语义留一处判。
+
+三端写面与文案（同一个键、三份控件，文案同义）：
+
+| 端 | 控件落点 | 文案 |
+|---|---|---|
+| CLI | `thincoder-cli/src/tui/cmd-config.mjs` 的 `agent.compactThreshold` 数值项 | `settings.agent.compactThreshold` 的提示后缀改成「输入正数即固定为显式阈值；输 0 或 auto 回到自动派生」；输 0 的回显改成「0 = 未配置——压缩线按窗口自算」 |
+| desktop | `thincoder-desktop/renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`（`kind: "number"`） | `settings.agent.compactThreshold`：`Compact Threshold (empty or 0 = auto)` ∥ `压缩阈值（留空或 0 = 自动）` |
+| VSCode | `thincoder-vscode/webview/settings-agent.js` 的 `ag-compact` 输入框 | `settings.compactThreshold`：同上 |
+
+三端都把用户输入原样写盘：0 就是 0，空输入 ∥ `auto` 字面才删键。VSC 写面现行 `Number(payload.compactThreshold) || undefined` 是靠 falsy 巧合把 0 当未配置——那行改成显式的「非正数 ⇒ 写出该数」，与另两端同一个磁盘态。
 
 上述四个发送面使用同一 maxTokens；stats、守卫和压缩使用同一预算对象——window ∥ limit ∥ threshold 同源，不各算一套。
 
@@ -887,7 +928,7 @@ compactionSummary = contextUsage(agent, extras).compactionSummary   // 压缩摘
 
 `_ctxBasis` 在 run 入口落地而 `_lastPromptTokens` 要等首个响应，两者之间必然经过这一格；这一格不补真值通道，也不伪造固定开销。
 
-`threshold` = `contextUsage(agent, extras).threshold`，即本回合判定所用的那条线。会话上配了显式 `compactThreshold` 时，`policyBudget().threshold` 是预算派生值而不是压缩线——显示与判定各读一条线，「同基准」当场破。判据 = 配显式阈值时读数里的 `threshold` 与 `contextUsage(agent, extras).threshold` 同值、不等于 `policyBudget().threshold`。
+`threshold` = `contextUsage(agent, extras).threshold`，即本回合判定所用的那条线。会话上配了正数 `compactThreshold` 时，`policyBudget().threshold` 是预算派生值而不是压缩线——显示与判定各读一条线，「同基准」当场破。判据 = 配正数阈值时读数里的 `threshold` 与 `contextUsage(agent, extras).threshold` 同值、不等于 `policyBudget().threshold`。
 
 读这一函数的四个面只渲染、端侧零自算式：端侧三面 = CLI 状态行（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf` → `status-line.mjs`）、VSC（`thincoder-vscode/src/specs.mjs`）、Desktop（`thincoder-desktop/src/main/agent-host.mjs` 的回合尾 `ev:usage` 载荷）；核内一面 = stats 的「状态行读数」一项（`thincoder-core/agent-tools/context.mjs`）。
 
@@ -1318,7 +1359,7 @@ Continue from where you left off; read the batch record before acting on these.]
 **需求落点**：本节承载需求 §4「摘要与双线」与 §10「验收」的这几条，一条落本节的一个小节。
 
 - 需求 §4「摘要与双线」的「压缩摘要的文本：成功路径只有摘要正文本身，不带任何固定前缀——前面再叠一段说明只是多花 token。降级路径（摘要没写出来、内容真丢了）仍有一段固定文本，要求重核任何依赖的状态。两条互不借用。」→ 本节「压缩摘要的文本 = 摘要正文本身」与「成功路径与降级路径的分界」。
-- 需求同节「压缩后的第一个动作不是重锚：压缩点之后的对话本体就是这段历史的记录——保留窗每轮裁掉两轮之前的工具过程，裁完剩下的对话即是记录——不做全量重读；只有不在对话里的那一类（盘上的档、别的会话或子代理的写入，以及被裁掉的旧工具过程）在依赖它时才读。」→ 本节「压缩后的第一动作不是重锚」，落到两个提示词面。
+- 需求同节「压缩后的第一个动作不是重锚：压缩点之后的对话本体就是这段历史的记录——保留窗每轮裁掉保留轮数之外的旧工具过程，裁完剩下的对话即是记录——不做全量重读；只有不在对话里的那一类（盘上的档、别的会话或子代理的写入，以及被裁掉的旧工具过程）在依赖它时才读。」→ 本节「压缩后的第一动作不是重锚」，落到两个提示词面。
 - 需求 §10「验收」的「压缩成功后不再要求重核对话内已有的状态，只有降级路径（摘要没写出来）仍要求重核；成功路径的压缩摘要只有摘要正文本身，不含任何固定前缀文本。」→ 本节「压缩摘要的文本 = 摘要正文本身」，以及本档 §10 的那条验证行。
 - 需求 §4「摘要与双线」的「压缩后模型能看到机制回注的在飞工作状态块：在途批档的路径与其既定边界（`§1` 已定决定摘录）、台账未结项及其编号。块只给路径与继续点；未决项的正文留在批档里，按路径读。该块由机制生成，不落机读线（§5），不以摘要作者是否记得为准。读失败时压缩照常完成，且该块不出现；台账库不存在按空账处理，不算读失败，也不得回注「无在飞任务」的断言。」→ 本节「注在哪里」「块的形状」「降级」。
 - 需求同节「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」→ `SUMMARIZE_PROMPT` 的既有各条（§6）；指针那一半由本节这条机制载体承担。
@@ -1354,7 +1395,7 @@ Continue from where you left off; read the batch record before acting on these.]
 
 残留的场景按**因**写，不按某一个槽的形状写：起点取不到时 `retentionWindowStart` 返回 `null`，尾只按 `keepTailSize` 与 `tailBudgetTokens` 收，早于尾的工具结果才可能进合格集。
 
-取不到起点有三类状态：外层轮元素还不足 `TOOL_PROCESS_WINDOW` 个（新会话头两轮即如此）∥ 线来自更早的槽（既无嵌套也无 `turn`，整条装成一个轮元素，没有轮可数；`contextHistory` 空、由 `history` 播种的那一路同样如此，`SESSION.md` §2 恢复顺序的回退项）∥ 窗内那几轮已被摘要覆盖、轮元素整条移出了外层。
+取不到起点有三类状态：外层轮元素还不足窗宽个（新会话头几轮即如此）∥ 线来自更早的槽（既无嵌套也无 `turn`，整条装成一个轮元素，没有轮可数；`contextHistory` 空、由 `history` 播种的那一路同样如此，`SESSION.md` §2 恢复顺序的回退项）∥ 窗内那几轮已被摘要覆盖、轮元素整条移出了外层。
 
 原位替换 content 为 stub，不改 `tool_call_id`、不改轮元素与外层位置，也不动全史。
 
@@ -1422,3 +1463,5 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 - 成功路径的压缩摘要就是本次摘要正文逐字（`agent._inject` 的 `compaction-summary` 格与 `agent._compactCheckpoint.compactionSummary` 两处同值），开头不含任何固定说明文本；降级压缩摘要（`FALLBACK_COMPACTION_SUMMARY`）与 §6.1「成功路径与降级路径的分界」那条里引的那句逐字相同，且成功路径的压缩摘要里不含 `Re-verify` 句。
 
 也验证保留窗与跨轮清理按外层轮元素成立：同一份槽重启前后数出同一个保留窗起点、重启后压缩切点与 prune 保护尾照常收紧、`shrinkOversized` 在窗内的消息一条不改、更早轮次的调用与结果在轮登记那一刻离开该轮内层而该轮其余消息原对象原序仍在、中断支的占位结果由发送层按 `tool_call_id` 配对补齐而不在线上、中断注记进待发队、也不在线上。
+
+也验证两个配置键的取值域：`agent.compactThreshold` 配 0 与留空得到同一个派生压缩线、配正数时压缩线等于该值且 `compactThresholdAuto` 为假；`agent.keepToolTurns` 配 0 时跑过窗宽以外的多轮后最早那轮的工具调用仍在线上、配正数 N 时第 N+1 轮登记后最早轮的调用与配对结果同删、负数与小数按 0 处理；`DEFAULTS.agent` 里没有这个键（补一个默认值就是把「未配置」改成那个数）。
