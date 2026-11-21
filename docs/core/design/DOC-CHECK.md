@@ -119,9 +119,9 @@ DOC-CHECK GATE: PASS
 工具的 `mode` 默认值仍是 `report`，本规则不改代码。这是有意的代价：漏传参数即整份判。所以纪律要落在调用方读得到的地方。本档内这条纪律的落点只有一处，另有一条判据指针：
 
 - `thincoder-core/prompts/discipline-engineering.md` 的 D21 条：判「写的时候这段是不是一堵墙」的判据在同节；同一条也写明批内只走 `gate`。
-- `thincoder-core/prompts/knowledge/tool-doc-check.md` 的 `mode` 参数段：写明批内只走 `gate`——落点就是这一处。
+- `thincoder-core/prompts/knowledge/tool-doc-check.md` 开头那条粗体句「**In engineering mode with a batch record in flight, the delivery verdict runs `gate` only**」：写明批内只走 `gate`——落点就是这一处。`mode` 参数段只写两个取值与各自判域，这条纪律不住在那里。
 
-同一条纪律的表述，本档 §6.4 开头已给一次；本档之外另有三处各自表达，各服务自己那一面的读者，本档不转录、也不合并：
+同一条纪律的表述，本档 §6.4 开头已给一次；本档之外的纪律档与人格档另有三处各自表达，各服务自己那一面的读者，本档不转录、也不合并：
 
 - `thincoder-core/prompts/discipline-engineering.md` 的 D21 条。
 - `thincoder-core/prompts/persona-engineering.md` 的 `Doc-check gate` 一项。

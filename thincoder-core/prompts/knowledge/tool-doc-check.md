@@ -1,19 +1,18 @@
 aliases: 文档检查, 文档校验, 交付门
 `mode` decides what the call is for: the two modes judge **different ranges** and sit differently on the index.
 
-- `report` is read-only: it writes no document, no index entry, asks for no approval, and is safe beside other calls.
-- `gate` writes no document either, but with a batch record bound it stages the documents it was given before judging (`git add` by path, never `git add -A`) — a document this batch created and never staged has no changed region otherwise.
-- With no batch record bound, `gate` has no changed region to take: it judges nothing, and the index is untouched.
+- `report` is read-only: it writes no document, no index entry, asks for no approval, and is safe beside other calls. It judges each document **whole**.
+- `gate` is the delivery verdict: only **this batch's changed region** inside each named document, so a pre-existing dangling pointer outside the region is not reported. It writes no document either, but with a batch record bound it stages the documents it was given before judging (`git add` by path, never `git add -A`) — a document this batch created and never staged has no changed region otherwise. With no batch record bound, `gate` has no changed region to take: it judges nothing, and the index is untouched.
 
-`report` judges each document **whole**; `gate` judges only **this batch's changed region** inside each. Both judge the same three things and print the same sentences.
+**In engineering mode with a batch record in flight, the delivery verdict runs `gate` only**; `report` is the out-of-batch diagnostic face.
+The default stays `report`, so a call that omits `mode` inside a batch judges whole documents — pass `mode:"gate"` there.
 
 The documents are on disk, so this tool judges them at that moment. A batch record is a past round read back — this tool judges nothing in it; writing it is where it does get judged.
 
 Parameters:
 - `target` (required): the base root. Relative `docs` entries resolve against it, and a document belonging to no project falls back to it. Each document is judged against its own project root — the nearest ancestor holding `PROJECT-MANIFEST.json`. A relative target matching several directories is refused as ambiguous; a workspace holding several projects is refused with the candidates named — pass the project root.
-- `mode`: `report` (default) — the diagnostic face, every named document judged whole; or `gate` — the delivery verdict, only this batch's changed region inside each named document judged, so a pre-existing dangling pointer outside the region is not reported.
-  **In engineering mode with a batch record in flight, the delivery verdict runs `gate` only**; `report` is the out-of-batch diagnostic face. The default stays `report`, so a call that omits `mode` inside a batch judges whole documents — pass `mode:"gate"` there.
-- `docs`: the documents to judge, relative to `target` or absolute. In `report` mode each is judged whole, so a pre-existing dangling pointer in a document you touch is reported too. In `gate` mode only the changed region is judged — a `git diff` of the bound batch record's start snapshot against the working tree — and a document with no changed lines has nothing to judge. Required in `report` mode: a bare string, an empty list and a missing list are all refused, nothing is scanned unless you name it. In `gate` mode, omitting it means the Markdown documents this session wrote; a session that wrote no `.md` gets `ERROR（0 档受检——本轮没有碰过 .md）`. With no batch record bound, `gate` has no "this batch" to take a region from: it judges nothing and prints the bare `PASS` line.
+- `mode`: `report` (default) — the diagnostic face, every named document judged whole; or `gate` — the delivery verdict, only this batch's changed region inside each named document judged.
+- `docs`: the documents to judge, relative to `target` or absolute. Required in `report` mode: a bare string, an empty list and a missing list are all refused, nothing is scanned unless you name it. In `gate` mode, omitting it means the Markdown documents this session wrote; a session that wrote no `.md` gets `ERROR（0 档受检——本轮没有碰过 .md）`.
 
 Misuse:
 - Do not wire `report` mode as a gate or a CI step — that is what `mode:"gate"` is for.
@@ -28,12 +27,13 @@ What it checks — three things, nothing else:
 - **A line number used as an anchor** — a file name followed by `:` and digits. A line inserted above shifts every number below it, so the pointer lands on something else.
 - **A dangling pointer** — a file name written in the text that cannot be found inside the repository. A name carrying a directory segment is looked up once at the project root: it passes when that path is on disk, or when any file in the repository ends with that whole token; it is reported only when neither holds. Several files of the same name all count as present — the check asks whether the thing is there, not whether it is unique. A bare name (no directory segment) has no place to look, so this check does not judge it; it can still be a hit for the line-number rule above.
 
-Four cases are not reported at all — none of them is an error:
+Five cases are not reported at all — none of them is an error (the manifest-exclusion case is counted here; the design document files it under its own section):
 
 - **Outside this repository** — a name starting with `../`, a name starting with `/` (an absolute path), or a path whose first segment is a sibling directory that is itself a project. The check does not know what other repositories hold, so it says nothing: not a hit, not a count, not a warning. A wrong outside path stays invisible; the fix is to write the path in full, not to make the check guess.
+- **A runtime path** — a name whose first path segment is `.thincoder/`. The runtime state directory is not a document area, so a stale name pointing into it is silently skipped (`existence.mjs`, `existenceHits`).
 - **A file this batch intends to create** — a name listed in the §2 machine-readable list of an in-flight batch record. A design document must be able to name the file it is about to create, and that file cannot be on disk yet.
 
-  - **How to get a path onto that list**: the record's §2 机读清单 is a block headed `**受影响文件（机读清单）**`, then a two-column table (header `| 档 | 分拆方案 |`, one row per path in the first column). The batch skeleton's §2 placeholder shows the exact form.
+  - **How to get a path onto that list**: the record's §2 机读清单 is a block headed either by a bold line `**受影响文件（机读清单）**` or by a heading line of that same name (leading `#`s, bold marks and inline-code marks stripped, a trailing colon ignored), then a two-column table (header `| 档 | 分拆方案 |`, one row per path in the first column). The batch skeleton's §2 placeholder shows the exact form.
   - Write the path the way the document will write it: root-relative with `/` separators. A leading `./` is ignored; case is ignored on Windows.
   - The list is built once per project root from every record in the batch directory that is a batch record and is not closed (`doc-check/existence.mjs`, `plannedPathsOf`) — no registry to maintain, no comment syntax to get right.
   - The exemption lasts exactly as long as that record: its §1 status line is not `已收口`.
