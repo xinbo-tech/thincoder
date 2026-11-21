@@ -228,7 +228,7 @@ function windowReadings(stats) {
   }
 }
 
-test("CLI 50-6 tiny 档切进切出，窗口分母随档变化", { timeout: 180_000 }, async (t) => {
+test("CLI 50-6 三档窗口同值：切进 tiny 不压窗口，分母、窗口与压缩线都不变", { timeout: 180_000 }, async (t) => {
   const root = makeProject("50-6")
   // 三发 stats：起会话（normal）· `/tiny` 后 · `/normal` 后——每发工具回合占两次对话请求，故按请求序号派单。
   // 每次调用用**不同**的调用 id：真实上游一次调用一个 id，同 id 重复会让配对面无法区分哪一条结果属于哪次调用
@@ -250,14 +250,14 @@ test("CLI 50-6 tiny 档切进切出，窗口分母随档变化", { timeout: 180_
   saveSlotData(root, 1, newSlotData(root))
   const ctx = { agent, pushLine() {}, pushLabel() {} }
   // 期望值从核的单源算式取（不在此手算第二套）：分母 = `limit`，窗口 = 有效窗口（§2.5 / §2.2）。
-  const normalBudget = policyBudget(agent.provider, undefined, "normal")
-  const tinyBudget = policyBudget(agent.provider, undefined, "tiny")
+  // 档位不是窗口的入参（§2.1）：有效窗口恒等于模型窗口，三档读同一个数。
+  const budget = policyBudget(agent.provider)
 
   await runAgent(agent, "read the context window", {}, {})
   const before = windowReadings(statsTextOf(endpoint.requests.at(-1)))
   assert.equal(before.missing, false, "起会话那一发要真的拿到 stats 回执")
-  assert.equal(normalBudget.window, modelWindow, "夹具前提：normal 档窗口 = 模型窗口")
-  assert.deepEqual([before.occupancy, before.budget, before.statusLine], [normalBudget.limit, modelWindow, normalBudget.limit], "normal 档第一/三处读 limit，第二处报窗口")
+  assert.equal(budget.window, modelWindow, "夹具前提：有效窗口 = 模型窗口")
+  assert.deepEqual([before.occupancy, before.budget, before.statusLine], [budget.limit, modelWindow, budget.limit], "normal 档第一/三处读 limit，第二处报窗口")
 
   await handleTinyCommand(ctx)
   assert.equal(loadSlotFile(root, 1).mode, "tiny")
@@ -265,9 +265,9 @@ test("CLI 50-6 tiny 档切进切出，窗口分母随档变化", { timeout: 180_
   const tinyRequest = endpoint.requests.at(-1)
   const tiny = windowReadings(statsTextOf(tinyRequest))
   assert.equal(tiny.missing, false)
-  assert.equal(tinyBudget.window, 262144, "夹具前提：tiny 档窗口落到上限 262144")
-  assert.deepEqual([tiny.occupancy, tiny.budget, tiny.statusLine], [tinyBudget.limit, 262144, tinyBudget.limit], "tiny 档分母与窗口全部落到 262144 那一档派生值")
-  assert.ok(tiny.compactionLine > 0 && tiny.compactionLine < tinyBudget.limit, "压缩线跟着有效窗口压下来，且仍是一条可触及的线")
+  // tiny 不再限制上下文长度（需求 §2、设计 §2.1）：三处读数与起会话那一发逐位相同，没有一个 262,144 出现。
+  assert.deepEqual([tiny.occupancy, tiny.budget, tiny.statusLine], [before.occupancy, before.budget, before.statusLine], "切进 tiny 后三处读数不变（窗口分母不随档变）")
+  assert.equal(tiny.compactionLine, before.compactionLine, "压缩线也不随档变（同一个有效窗口、同一套算式）")
 
   await handleNormalCommand(ctx)
   assert.equal(loadSlotFile(root, 1).mode, "normal")
@@ -275,10 +275,10 @@ test("CLI 50-6 tiny 档切进切出，窗口分母随档变化", { timeout: 180_
   const afterRequest = endpoint.requests.at(-1)
   const back = windowReadings(statsTextOf(afterRequest))
   assert.equal(back.missing, false)
-  assert.deepEqual([back.occupancy, back.budget, back.statusLine], [normalBudget.limit, modelWindow, normalBudget.limit], "切出 tiny 后三处读数回到模型窗口那一档，不残留 262144")
+  assert.deepEqual([back.occupancy, back.budget, back.statusLine], [budget.limit, modelWindow, budget.limit], "切出 tiny 后三处读数仍在模型窗口那一档")
   assert.equal(back.compactionLine, before.compactionLine, "切出后压缩线回到同一条")
 
-  // 两档工具面与提示词面不变：切档只动窗口分母，不动工具集与项目规则块。
+  // 切档只动提示词面与工具面，不动窗口：两档工具集与项目规则块仍在。
   assert.deepEqual(toolNames(tinyRequest.body), toolNames(afterRequest.body), "两档工具面一致")
   assert.ok(toolNames(tinyRequest.body).includes("context"))
   assert.ok(tinyRequest.body.system.includes("PROJECT-RULE-MARKER"), "tiny 档项目规则仍在")

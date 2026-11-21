@@ -55,8 +55,8 @@ export function compactThresholdSuffix(auto) {
 export function compactThresholdHint(auto) {
   if (auto == null) return ""
   return auto
-    ? " — 只收非负整数：输入数值即固定为显式阈值（0 = 自动）"
-    : " — 只收非负整数；输 auto 删键回自动派生（0 = 自动）"
+    ? " — 只收非负整数：输入数值即固定为显式阈值（0 = 自动——压缩线取窗口的六成）"
+    : " — 只收非负整数；输 auto 删键回自动（0 = 自动——压缩线取窗口的六成）"
 }
 
 export function createConfigHelpers(agent, opts = {}) {

@@ -40,7 +40,7 @@
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 16-1 | CLI 端恢复一个**带 `estimateSample`** 的会话（`num` / `den` ⇒ 比 > 1，如 1473 / 1000），读状态行的 `context X%` 段，同一回合再调 `context` 工具的 `stats` | 状态行显示的 X = 核 `historyReading(合并后机读线, provider, `sampleRatio` 出的比).pct`（与未校准读数不同）；`stats` 第 6 行同值——两处一个数 | — | `test/integration/context-percent-calibrated.test.mjs` |
-| 16-2 | 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），手上有一段越过压缩线仍在硬上限之内的历史，再发一条消息 | 派生链：`limit` 262,144 ∥ 压缩线 212,144（两线间距 = 注入余量 50,000）；状态行百分比的分母是 262,144（`limit`）而不是 327,680（窗口），越过 212,144 时该段带告警色；`context overflow` 不出现，回合请求发得出去且压后估算 ≤ `limit` | — | `test/integration/context-window-derivation.test.mjs` |
+| 16-2 | 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），手上有一段越过压缩线仍在硬上限之内的历史，再发一条消息 | 派生链：`limit` 262,144 ∥ 压缩线 196,608（= min(limit − 注入余量 50,000 = 212,144, 窗口六成 = 196,608)，六成那一支接管）；状态行百分比的分母是 262,144（`limit`）而不是 327,680（窗口），越过 196,608 时该段带告警色；`context overflow` 不出现，回合请求发得出去且压后估算 ≤ `limit` | — | `test/integration/context-window-derivation.test.mjs` |
 
 ## CLI 18. 一条后台报告只投递一次，到期升级
 
@@ -176,9 +176,9 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 66-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体里会话头块那一行 | 头块里恰有一行以 `· Shell: ` 起头，位置在 `· OS: ` 那一行之后、`· project state:` 之前；其值以执行器名打头（名字取同一条探测链 `resolveShellIdentity` 的 `name`）；值里若有版本段，形如 `\d+(\.\d+)+`（执行器自报的那个，不是文件名里的数字）；该行不含 `&&` ∥ `/dev/null` ∥ `PS 5.1` 之类语法断言 | 本机 `.cmd` ∥ shim 之类探不到版本的情形不算失败：这一行只有名字也是通过（判据是「有名字、版本只来自自报」） | `test/integration/session-head-block.test.mjs` |
-## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义，非法值进不来
+## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义（阈值 0 按两支取小的算式派生、正数覆盖），非法值进不来
 
-> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「按窗口自算」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
+> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「压缩线按两支取小的算式派生」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §5「轮次边界的机读历史」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2；交互组件 = 装载归一（`thincoder-core/config.mjs` 过核谓词 `thincoder-core/window-policy.mjs` 的 `nonNegativeIntValue` ∥ `resolveCompactThreshold`）⟷ 跨轮清理（`thincoder-core/agent/turn-projection.mjs` 的 `registerCompletedTurn` ∥ `thincoder-core/agent/turn-tool-process.mjs` 的 `toolProcessWindow`）⟷ 写面（`thincoder-cli/src/tui/cmd-config.mjs` 的 `/config`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）⟷ 本机假 OpenAI SSE 端点；进入口 = CLI 会话（配置档 + `/config`）；两态 = 67-1 留空 ∥ 配 0 同义、67-2 正数窗宽、67-3 输入面拒写。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
@@ -188,3 +188,12 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 67-3 | `/config` 里对 `agent.compactThreshold` 与 `agent.keepToolTurns` 依次输 `-1` ∥ `1.5` ∥ `abc`，随后输合法值 0 | 每次出一行点名该键与规则的错误行（压缩阈值那行说 0 = 自动、保留窗宽那行说 0 = 全部保留），命令循环照常走到下一步；三个非法值之后配置档逐字不变；输 0 后盘上出现该键且值等于 0 | 红侧读数 = 输入面判据换成 `Number(...) || 0`：六次都落盘、零错误行 | `test/integration/context-caps-config.test.mjs` |
 
 
+
+## CLI 68. 压缩线随窗口单调、注入余量按比例收缩、tiny 档窗口不封顶
+
+> 目的：压缩线与输入上限只由窗口推定、随窗口不降；注入余量在小窗口按比例收缩、长窗口封在 50,000；档位不再是窗口的入参——tiny ∥ normal ∥ engineering 读同一个模型窗口，要更紧的线只能配显式正数。
+> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §2.1「有效窗口」∥ §2.2「两个预算出口」；交互组件 = 核 `policyBudget` ∥ `effectiveWindow`（`thincoder-core/window-policy.mjs`）→ CLI 渲染缓存 `ctxCacheOf`（`thincoder-cli/src/tui/render-loop.mjs`）→ 三档装配（`thincoder-core/agent/setup.mjs`）；进入口 = 直接读派生链与缓存读数（建 agent、不走会话）；三态（行序）= 68-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit − threshold`；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold < limit` 恒成立；128K 处 `limit − threshold` = floor(0.25 × 65,536) = 16,384，272K 处 = 50,000（封顶）；同为 327,680 窗口时默认预留得 196,608（窗口六成那一支）、100,000 预留得 177,680（limit − 余量那一支）；三档 `window` 都是 1,048,576、`limit` 983,040、`threshold` 629,145 | 红侧读数 = 阈值算式退回「limit − 50,000、上限 262,144 且 tiny 压窗口」：128K 处得 15,536 而非 49,152，320K 处得 212,144 而非 196,608，tiny 档窗口得 262,144 而非 1,048,576 | `test/integration/context-window-derivation.test.mjs` |

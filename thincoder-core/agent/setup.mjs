@@ -18,7 +18,7 @@ import { assembleFamilyTools } from "./family-tools.mjs"
 import { normalizeOrigin } from "../memory/origin.mjs"
 import { searchOrigins } from "../memory/code-search.mjs"
 import { INDEX_ORIGIN_ROW_WARN } from "../memory/schema.mjs"
-import { policyBudget, resolveCompactThreshold, resolveWorkMode, setConfigWorkMode, INJECT_HEADROOM_TOKENS } from "../config.mjs"
+import { policyBudget, resolveCompactThreshold, resolveWorkMode, setConfigWorkMode } from "../config.mjs"
 // 权威层集合由声明派生（正文单源 = `docs/core/design/DOC-SYSTEM.md` §3.1；本档不持成员名单）。
 import { declarationForTarget, docLayers } from "../conventions.mjs"
 import { safeSliceUTF16 } from "../text-budget.mjs"
@@ -78,13 +78,11 @@ function authorityLayersOf(origins) {
   return out
 }
 
-/** 预算矛盾的三个数（§2.4 的提醒与日志同源）：`usable <= 0` 是「预留不小于窗口」那一格（点差值），
- *  否则是「窗口装得下输出、装不下注入余量」那一格（点注入余量）——两格的缺项不同，报文不能同一句。 */
+/** 预算矛盾的三个数（§2.4 的提醒与日志同源）：矛盾只剩一格——`reserve ≥ window`，报文点 window ∥ reserve ∥ 差值。
+ *  旧的比例余量形状（「窗口装得下输出、装不下注入余量」）随比例余量退场，它已不是可达状态。 */
 function contradictionNumbers(contradiction) {
   const c = contradiction ?? {}
-  return (c.usable ?? 0) <= 0
-    ? `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
-    : `window ${c.window} · reserve ${c.reserve} · injection headroom ${INJECT_HEADROOM_TOKENS}`
+  return `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
 }
 
 /** 响一声（`CONTEXT-COMPACTION.md` §2.4）：核日志一行（带 window ∥ reserve ∥ 差值）+ 一条 B 段提醒
@@ -132,13 +130,13 @@ export async function prepareRun(agent, input, callbacks, {
   // 声明在这里是因为它在 `if (!resume)` 之外被消费：下面的会话头块写入不判 depth。
   let outline = ""
   // §6.17 每 run 现算：数值在场 = 显式原样；不在场 = auto 现算（按在用 provider——切模型后下一 run 跟手）。
-  // 派生值不落 agent.compactThreshold（显式键永不被改写）。auto 档走**有效窗口**（§2.1）：tiny 把压缩线一起压下去。
-  const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider, mode).value
+  // 派生值不落 agent.compactThreshold（显式键永不被改写）。auto 档走**有效窗口**（§2.1）。
+  const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider).value
   // 派生不成立的处置（`CONTEXT-COMPACTION.md` §2.4）：判据点仍在这里（provider 落定之后、用户与该模型的第一条读数之前），
-  // 但不再终止进程——响一声、夹住、放行。喂的是 `policyBudget` 那一边的**有效窗口**：用户开 tiny 时的可用窗口
-  // 就是他要用的那个窗（§2.2.1）。显式 `compactThreshold` 会让上面那行跳过派生，所以本行独立走一次：
-  // `reserve ≥ window` 与 `threshold ≤ 0` 两条无解都在 `budgetOf` 里折成 `contradiction`，不再上传。
-  const budget = policyBudget(agent.provider, undefined, mode)
+  // 但不再终止进程——响一声、夹住、放行。喂的是 `policyBudget` 那一边的**有效窗口**（§2.2.1）。
+  // 显式 `compactThreshold` 会让上面那行跳过派生，所以本行独立走一次：`reserve ≥ window` 这一条无解在
+  // `budgetOf` 里折成 `contradiction`，不再上传；`threshold ≤ 0` 在比例余量下不可达（§2.2）。
+  const budget = policyBudget(agent.provider)
   if (budget.contradiction) announceBudgetContradiction(agent, budget.contradiction)
   // 注入开关（PROMPT-SYSTEM.md §6.24 · 台账 #1420）：判据 `!== false`（缺省 = 现行为零变）——
   // 逐 run 现读 `agent.config` ⇒ `settings` 工具 ∕ `/config` 写入后本会话下一次组装即生效。

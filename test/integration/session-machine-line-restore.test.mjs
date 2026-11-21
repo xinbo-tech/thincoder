@@ -30,7 +30,6 @@ import { _resetSessionsDirForTest, _setSessionsDirForTest, slotPath } from "../.
 import { applySession, sessionReading } from "../../thincoder-core/session-lifecycle.mjs"
 import { createAgent } from "../../thincoder-core/agent.mjs"
 import { contextReading, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
-import { resolveWorkMode } from "../../thincoder-core/config.mjs"
 import { ctxCacheOf } from "../../thincoder-cli/src/tui/render-loop.mjs"
 import { renderStatus } from "../../thincoder-cli/src/tui/status-line.mjs"
 
@@ -231,7 +230,7 @@ test("CLI 57-1 正常：重开后装回的机读线与退出前逐条一致，�
 test("CLI 57-2 正常：状态行百分比取自装回的那条线，不回到压缩前的高度", { timeout: SCENE_TIMEOUT_MS }, async () => {
   const { cwd, restartedSlot } = shared
   const data = restartedSlot
-  const opts = { providers: [PROVIDER], fallback: PROVIDER, defaultModel: `fake-anthropic:${MODEL}`, workMode: resolveWorkMode(undefined) }
+  const opts = { providers: [PROVIDER], fallback: PROVIDER, defaultModel: `fake-anthropic:${MODEL}` }
 
   // ① 恢复后的读数面（CLI 16 那一个）：状态行 `context X%` = 核整量读数
   const agent = createAgent({ cwd, provider: PROVIDER })

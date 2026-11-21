@@ -7,7 +7,7 @@
  */
 import { contextUsage, estimateTokens, collectStaleToolOutputs, contextReading, overheadSegments, tokenRatioOf, PRUNE_MIN_TOKENS } from "../token-window.mjs"
 // 预算面 = **有效窗口**（`CONTEXT-COMPACTION.md` §2.2：stats ∥ 守卫 ∥ 压缩同一个预算对象）
-import { policyBudget, resolveWorkMode, INJECT_HEADROOM_TOKENS } from "../config.mjs"
+import { policyBudget } from "../config.mjs"
 import { pruneStaleToolOutputs } from "../context.mjs"
 import { flattenHistory, flatIndexOf, pushInject } from "../context.mjs"
 // 保留窗起点（#2431）：stats 的 prunable 读数与 prune 本体同一个合格集——两处传同一值，不自成第二套（§1.2）。
@@ -44,14 +44,12 @@ export function compactOverheadNote(usage, limit, window) {
 }
 
 /** 压缩 no-op 注记——配置矛盾（`CONTEXT-COMPACTION.md` §2.4）：与守卫抛出的 typed error **同一个原因**，
- *  回执带 `reason: budget_contradiction` 与矛盾三数，并把方向指到配置上（不指向会话内容——那个方向是错的）。
- *  `contradiction` = 预算对象上的 `{ window, reserve, usable, threshold }`（`window-policy.mjs` 的 `budgetOf` 夹点时算出的那四个数）。
+ *  回执带 `reason: budget_contradiction` 与矛盾三数（window ∥ reserve ∥ 差值），并把方向指到配置上（不指向会话内容——那个方向是错的）。
+ *  `contradiction` = 预算对象上的 `{ window, reserve, usable }`（`window-policy.mjs` 的 `budgetOf` 夹点时算出的三个数）。
  */
 export function compactContradictionNote(contradiction) {
   const c = contradiction ?? {}
-  const numbers = (c.usable ?? 0) <= 0
-    ? `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
-    : `window ${c.window} · reserve ${c.reserve} · injection headroom ${INJECT_HEADROOM_TOKENS}`
+  const numbers = `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
   return `${CONTEXT_NOTE_PREFIX} did nothing right now: this channel's configuration has no solution — ${numbers} —` +
     ` reason: budget_contradiction. Compaction cannot help: no request can be sent until the configuration changes` +
     ` (raise the window via providers[].modelContext / a larger-context model, lower provider.maxTokens,` +
@@ -95,14 +93,12 @@ export function pushContextNudge(agent) {
 
 /** stats 报面（§6.16.4 逐行定稿——机判可解析；三段 / 工具输出小计 / 状态行百分比 / 压缩履历）。 */
 function statsReport(agent) {
-  // 档位自 agent 现取（§2.3 握有 agent 的面自取）：本档三处读数（有效窗口预算 ∥ 保护尾 ∥ 状态行分母）同取它。
-  const workMode = resolveWorkMode(agent?.config?.agent)
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const flat = flattenHistory(agent?.history ?? [])
   const protectFrom = retentionWindowStart(agent)
   // 合格集与 prune 本体同一组实参（§2.3 表）：`fixedOverhead` ∥ `ratio` 都当场现算，没有一处落盘。
   const stale = collectStaleToolOutputs(
-    flat, agent?.provider, workMode, protectFrom ? flatIndexOf(agent.history, protectFrom) : flat.length,
+    flat, agent?.provider, protectFrom ? flatIndexOf(agent.history, protectFrom) : flat.length,
     usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
   )
   let toolOut = 0
@@ -113,7 +109,7 @@ function statsReport(agent) {
     toolOut += estimateTokens([m])
   }
   // 预算取一次，全行共用（§7.1「从同一 contextUsage ∥ policyBudget ∥ historyReading 取数，各自具名，不混用分母」）。
-  const budget = policyBudget(agent?.provider, undefined, workMode)
+  const budget = policyBudget(agent?.provider)
   // 分母 = `limit`（用户实际可填的量，§2.5 / §7.1）：与状态行第 6 行同一个数，`window` 只作具名读数出现。
   const pct = Math.round((usage.total / budget.limit) * 100)
   const toGo = Math.max(0, usage.threshold - usage.total) // 已越阈值 ⇒ 0（自动压缩将在下一安全点接手）

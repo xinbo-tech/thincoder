@@ -78,7 +78,7 @@ test("CLI 58-1 回落窗下同一份输出预留照样发得出请求（进程�
   assert.deepEqual(pending, [], "B 段提醒不出现")
   // 状态行读到的两条线仍分离（同一次读数带出；判据在核内）
   const cache = ctxCacheOf(agent, null)
-  assert.equal(cache.threshold, 81_072, "压缩线 = 262,144 − 131,072 − 50,000")
+  assert.equal(cache.threshold, 98_304, "压缩线 = min(limit 131,072 − floor(0.25 × limit) 32,768, 窗口六成 157,286) = 98,304")
 })
 
 test("CLI 58-2 配置矛盾：进程照常起、告警点名三数、首条发送被可读的配置拒绝", { timeout: 120_000 }, async (t) => {

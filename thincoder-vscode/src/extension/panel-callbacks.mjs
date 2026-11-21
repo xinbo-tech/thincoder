@@ -13,8 +13,6 @@
 import { ctxUsageForAgent, ctxUsageForHistory } from "../specs.mjs"
 // 取比单源：该面板 agent 的估算校准比（§6.17——`tokenRatioOf` 是 `_tokRatio` 的唯一读出点）
 import { tokenRatioOf } from "@thincoder/core/token-window.mjs"
-// 档位单源（§2.3）：本面握 `panel._agent`，故自取当前档当参传给只握 provider 的 `specs.mjs`。
-import { resolveWorkMode } from "@thincoder/core/config.mjs"
 // X6（显示面消差批 §2.2）：sync 完成注记锚（turn-cap / stopped-by-user）——核零依赖叶
 // （`child-marks.mjs`；静态引入安全：该叶零 import ⇒ 端壳静态闭包不达 node:sqlite——W8 契约②）。
 import { TURN_CAP_MARK, STOPPED_MARK } from "@thincoder/core/agent/child-marks.mjs"
@@ -236,7 +234,7 @@ export function buildPanelCallbacks(panel, deps) {
       // 仅 history 的估算，那是本批要消灭的第二个分子来源。无 agent 面（未委定）走 `ctxUsageForHistory`。
       const { tokens: ctxTokens, pct: ctxPct } = panel._agent
         ? ctxUsageForAgent(panel._agent, panel._agent?._ctxBasis?.overhead ?? {})
-        : ctxUsageForHistory(history, p, tokenRatioOf(panel._agent), resolveWorkMode(panel._agent?.config?.agent))
+        : ctxUsageForHistory(history, p, tokenRatioOf(panel._agent))
       // §6.30.11（协议 §3.2 行 18）：timer 计数随载荷（webview `⏰N` 段源——核 `_pendingTimers` 活读投影）
       const timers = panel._agent?._pendingTimers ?? []
       const expired = timers.filter((x) => x.expiresAt <= Date.now()).length

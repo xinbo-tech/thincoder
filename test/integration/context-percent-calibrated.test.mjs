@@ -25,7 +25,6 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 import { _resetSessionsDirForTest, _setSessionsDirForTest, slotPath, writeEndMarker, writeSessionFile } from "../../thincoder-core/session-slots.mjs"
 import { applySession, resumeSlot } from "../../thincoder-core/session-lifecycle.mjs"
 import { contextReading, historyPercent, tokenKey, tokenRatioOf } from "../../thincoder-core/token-window.mjs"
-import { resolveWorkMode } from "../../thincoder-core/config.mjs"
 import { ESTIMATOR_VERSION } from "../../thincoder-core/provider/rate.mjs"
 import { createAgent } from "../../thincoder-core/agent.mjs"
 import { contextTool } from "../../thincoder-core/agent-tools/context.mjs"
@@ -102,7 +101,6 @@ test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核�
   const expected = contextReading(agent, agent?._ctxBasis?.overhead ?? {}).pct
   assert.equal(shown, expected, `状态行 ${shown}% 应等于核整量读数 ${expected}%`)
   assert.equal(statsPct, expected, `stats ${statsPct}% 应等于核整量读数 ${expected}%`)
-  // 校准比真的进了显示面：不是未校准读数
-  const mode = resolveWorkMode(agent.config?.agent)
-  assert.notEqual(expected, historyPercent(agent.history, agent.provider, 1, mode))
+  // 校准比真的进了显示面：不是未校准读数（档位不是入参——有效窗口恒等于模型窗口）
+  assert.notEqual(expected, historyPercent(agent.history, agent.provider, 1))
 })

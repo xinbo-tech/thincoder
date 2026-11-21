@@ -27,7 +27,7 @@ import { logEvent } from "./log.mjs"
 import { workStateBlock } from "./compaction-work-state.mjs"
 import { pruneStaleToolOutputs, shrinkOversized } from "./context-degrade.mjs"
 // 固定开销越线判据的另一半（#2398）：`limit` 单源 = `policyBudget`（有效窗口——与守卫面同一个数）。
-import { policyBudget, resolveWorkMode } from "./config.mjs"
+import { policyBudget } from "./config.mjs"
 // 覆盖条数（#2399）：按切点算——一层元素全在切点之前才算覆盖，一轮被切开不记（单源 = `turn-projection.mjs`）。
 // 保留窗起点（#2431）：`splitHistory` 的必填第四参——切点一处收紧，压缩与 prune 同源受益（§1.2）。
 import { coveredTurnCount, retentionWindowStart } from "./agent/turn-projection.mjs"
@@ -249,8 +249,7 @@ function postCompactionTotal(agent, usage, middle) {
 export async function compressIfNeeded(agent, threshold, callbacks, extras, signal) {
   // `extras` 必填、无缺省（§2.3 的同一纪律）：本函数的每一次读数与每一条门都按 `fixed` 算，
   // 缺这一段即 system ∥ tools 两段记 0——读数偏低而看起来正常。缺参在 `contextUsage` 那里抛出并点名。
-  // 档位 = 本 run 的策略输入（§2.3 握有 agent 的面自取）：守卫、尾预算、固定开销判据全从它派生有效窗口。
-  const workMode = resolveWorkMode(agent.config?.agent)
+  // 窗口 = 有效窗口（恒等于模型窗口，§2.1）——守卫、尾预算、固定开销判据都从它派生。
   const ratio = tokenRatioOf(agent)
   // 单源（§6.16.4）：total 与 stats 面同一函数（既有内联式改调 contextUsage，判定语义零改）。
   // ① 阈值早退（force 跳过）
@@ -258,7 +257,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   if (!extras.force && usage.total <= threshold) return false
   // ② 固定开销单独越线（#2398 · §5）：history 归零后 `total` 仍等于固定开销 ⇒ 压缩无解。强压面也不放行
   // （压一次白付一次摘要请求，压完仍抛同一个错）；判据窗口 = 有效窗口（§2.2）。
-  if (usage.fixedFloor > policyBudget(agent.provider, undefined, workMode).limit) return false
+  if (usage.fixedFloor > policyBudget(agent.provider).limit) return false
   // ③ prune 一次 → 基线按 §3.1 重定（在 prune 内部）→ 重测
   if (pruneStaleToolOutputs(agent).pruned > 0) usage = contextUsage(agent, extras)
   // ④ 未 force 且重测后已够 ⇒ 停：prune 换来的线下，不必再付一次摘要请求
@@ -267,8 +266,8 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
 
   // 切点在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），保护尾由位置换算一次（§1.2）。
   const flat = flattenHistory(agent.history)
-  const keepTail = keepTailSize(agent.provider, flat.length, workMode)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
+  const keepTail = keepTailSize(agent.provider, flat.length)
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
   if (!split) {
     // History is too short (≤KEEP_HEAD+keepTail+1 messages) to find a middle section, but tokens exceed threshold — typically a single giant message
     // (large paste / huge injection). When summarization has no room, degrade to deterministic shrinking to ensure context always reduces
@@ -364,14 +363,13 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
 export function compressFallback(agent, workState, outline) {
   assertWorkState("compressFallback", workState)
   assertOutline("compressFallback", outline)
-  const workMode = resolveWorkMode(agent.config?.agent)
   const ratio = tokenRatioOf(agent)
   // 非对话面底数 = `fixed − compactionSummary`（§2.3 表 ∥ §4）：压缩摘要格那一份先减掉、尾预算再按预留额加回来。
   // 本函数没有 extras 形参（调用点只有同档的 `compressIfNeeded`），非对话面就取本回合暂存那一份。
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const flat = flattenHistory(agent.history)
-  const keepTail = keepTailSize(agent.provider, flat.length, workMode)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, workMode, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
+  const keepTail = keepTailSize(agent.provider, flat.length)
+  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
   if (!split) return false
   const tailMessages = flat.length - split.tailStart
   const discardedMessages = split.tailStart - split.headEnd

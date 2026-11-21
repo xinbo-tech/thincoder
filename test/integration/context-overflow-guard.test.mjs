@@ -360,24 +360,25 @@ test('CLI 11-4b 二次越窗：typed 错误浮出、不再压、不截断', { ti
 
 /** 真上游的计法比本机估算高 `TRUE_RATIO` 倍——现场读数 = 723,272 / 491,000（`provider/rate.mjs` 头注同记这一对）：
  *  「本机估 491,000 < 压缩线」而「服务端眼里 723,272 > limit」正是样本存在的理由，也是本行要断的那一跳。
- *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线封顶后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
+ *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线按两支取小后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
 const TRUE_RATIO = 723_272 / 491_000
 
 test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次，不吃 400', { timeout: 120_000 }, async (t) => {
   // RTM 11-5 行的三个数：槽样本 num 723_272 / den 491_000（比 ≈1.473）· 窗档 `providers[].modelContext: 320`
-  // ⇒ window 327,680 · absent 档 reserve 65,536 ⇒ limit 262,144 · 压缩线 212,144（limit − 注入余量 50,000）。
-  // 窗档必须落在封顶门槛以下（`limit ≤ 312,144`）：那一带 `limit − threshold` 恒为 50,000，
-  // 「未校准在线上、校准后越线」这个前提才可达——1M 窗封顶后 threshold 262,144 而 limit 606,784，
-  // 解不出同时满足 `raw < threshold` 与 `raw × 1.473 > limit` 的 raw（下限 411,939 已高于上限）。
+  // ⇒ window 327,680 · absent 档 reserve 65,536 ⇒ limit 262,144 ·
+  // 压缩线 = min(262,144 − 50,000 = 212,144, floor(0.6 × 327,680) = 196,608) = 196,608（六成那一支接管；
+  // 两支的交界随 reserve 浮动，不写成一个窗口数）。
+  // 「未校准在线上、校准后越线」这个前提要一个非空的缺口：raw < 压缩线且 raw × 1.473 > limit
+  // ⇒ raw ∈ (≈177,959, 196,608)；夹具取 195,000——落在窗档的交叉段，前提才可达。
   const GIANT = 195_000
   const SAMPLE = { num: 723_272, den: 491_000 }
   const provider = { model: "deepseek-flash", apiKey: "sk-test", modelContext: { "deepseek-flash": 320 } }
   // 前提三数读生产面同一出口 `policyBudget`（有效窗口那一侧）：压缩线、守卫与尾预算都读它——
-  // 用 `requestBudget` 取的是模型窗口那一侧，normal 档下逐位相同，但换档就会分叉，前提不再镜像被测路径。
-  const budget = policyBudget(provider, undefined, "normal")
+  // `requestBudget` 取的是同一算式，与它只在窗口那一边合流（有效窗口恒等于模型窗口，两个出口因此在窗口上同值）。
+  const budget = policyBudget(provider)
   assert.equal(budget.window, 327_680, `夹具前提：窗口读数 ${budget.window}`)
   assert.equal(budget.limit, 262_144, `夹具前提：limit = window − reserve = ${budget.limit}`)
-  assert.equal(budget.threshold, 212_144, `夹具前提：压缩线 ${budget.threshold}`)
+  assert.equal(budget.threshold, 196_608, `夹具前提：压缩线 ${budget.threshold}`)
 
   // 桩按真上游口径作答：输入估算 × TRUE_RATIO 越 limit 就回越窗 400（报文逐字同 11-4a 那一族）。
   const stub = await providerStub(({ compress, body }) => {

@@ -77,8 +77,8 @@ export async function handleConfigCommand(ctx, args = []) {
     // §2.2：auto 派生值永不回写 agent.compactThreshold——只刷新显示面 compactThresholdResolved
     // （每 run 的判定阈值由 setup.mjs 现算，本处只管 /config 显示面与显式键隔离）
     if (agent.config?.agent?.compactThresholdAuto) {
-      const { resolveCompactThreshold, resolveWorkMode } = await import("@thincoder/core/config.mjs")
-      agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider, resolveWorkMode(agent.config?.agent)).value
+       const { resolveCompactThreshold } = await import("@thincoder/core/config.mjs")
+       agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider).value
     }
   }
 
@@ -311,7 +311,7 @@ export async function handleConfigCommand(ctx, args = []) {
       try {
         await saveProxy((raw) => { if (raw.agent) delete raw.agent.compactThreshold })
         pushLabel("❯ Config", ansi.bold + C.tool)
-        pushLine("agent.compactThreshold = (auto)（键已删除——压缩线按在用模型的窗口每轮现算）", C.tool)
+        pushLine("agent.compactThreshold = (auto)（键已删除——压缩线取窗口的六成，按在用模型的窗口每轮现算）", C.tool)
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
       continue
     }
@@ -320,7 +320,7 @@ export async function handleConfigCommand(ctx, args = []) {
     if (isCompact || isKeep) {
       const value = nonNegativeIntValue(String(val).trim())
       if (value === null) {
-        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动）", C.error)
+        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线取窗口的六成）", C.error)
         continue
       }
       try {
@@ -329,7 +329,7 @@ export async function handleConfigCommand(ctx, args = []) {
           raw.agent[isKeep ? "keepToolTurns" : "compactThreshold"] = value
         })
         pushLabel("❯ Config", ansi.bold + C.tool)
-        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 未配置——压缩线按窗口自算）") : ""}`, C.tool)
+        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 自动——压缩线取窗口的六成）") : ""}`, C.tool)
         if (isCompact && value > 0) pushLine("显式阈值——auto 派生线不再生效（压缩线改按该显式值判定）", C.dim)
         pushLine("(restart to apply)", C.dim)
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }

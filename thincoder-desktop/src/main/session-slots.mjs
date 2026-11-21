@@ -180,7 +180,7 @@ export function providerStateOf(config) {
 /** 打开态播种面（`history:page` 回执 `seed` —— 形态 / 在场 / 缺席降级单源 = `docs/desktop/design/IPC.md`
  *  §2「打开态播种注」）：`tasks` = 槽数据直取（非数组 ⇒ `[]`——沿核水合口径 `data.tasks ?? []`）；
  *  `usage` = 核 `sessionReading` 打开态读数（模型链入参 = `defaultModel`——2026-10-09 清除批；
- *  档位 = 本会话自己的槽（`resolveSessionWorkMode(data, config.agent)`）——打开态分母与该会话实跑同一档；
+ *  档位不是读数入参（§2.1）：有效窗口恒等于模型窗口，打开态分母只由渠道那一行决定；
  *  有效门 = 数字 ∧ `> 0`——否则键缺席，沿 `ev:usage` 同门）；
  *  配置不可读 / 读数计算抛 ⇒ `usage` 键缺席 + `console.error`（零静默；读面保持 fail-soft）。 */
 function openingSeed(data) {
@@ -191,8 +191,6 @@ function openingSeed(data) {
       providers: config.providersList,
       fallback: config.provider,
       defaultModel: config.defaultModel,
-      // 档位 = 本会话自己的槽（槽 `mode` 权威、配置档兜底）——与同回执 `slotFlags` 同源。
-      workMode: resolveSessionWorkMode(data, config.agent),
     })
     if (typeof percent === "number" && percent > 0) seed.usage = percent
   } catch (error) {

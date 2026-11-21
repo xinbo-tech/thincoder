@@ -20,7 +20,7 @@
  *      closePicker, renderPickerLines, confirmDelete }（后四者为 pickers.mjs 通用 picker 绑定——闭包入参，环安全）。
  */
 import { sliceByWidth } from "./render.mjs"
-import { providerSpec, specMatch, resolveCompactThreshold, resolveWorkMode, formatContextK, reloadProviders, configPath } from "@thincoder/core/config.mjs"
+import { providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath } from "@thincoder/core/config.mjs"
 import { saveSession, loadSlotFile } from "@thincoder/core/session.mjs"
 import { carryoverDefaultModel } from "./config-helpers.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
@@ -228,7 +228,7 @@ export function createModelPicker(ctx) {
     // §6.17：auto 派生线随模型跟手——只刷新显示面 compactThresholdResolved，显式键 agent.compactThreshold 永不被改写
     // （档位取本会话当前档：切模型不换模式，但阈值要按当前档的有效窗口算，否则显示面与实际压缩线分家）
     if (agent.config?.agent?.compactThresholdAuto) {
-      agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider, resolveWorkMode(agent.config?.agent)).value
+      agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider).value
     }
     // 写会话槽（saveSession——槽双字段恒非空）——写回单点在其后（槽先配置后）
     saveSession(agent)

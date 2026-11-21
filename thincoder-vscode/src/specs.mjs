@@ -78,15 +78,13 @@ export function effortEnumForModel(model) {
  * 声明。The provider-reported `prompt_tokens` numerator was double-reported once: one
  * session showed two percentages under the same `context X%` label (端差 M2). `pct` = null when the
  * estimate is 0（零值不显示门留在端侧）；`tokens` = 状态行 `Yk` 尾串源（#677 I16a——两值同点产出，
- * 单次估算）。`ratio` = 该 agent 的估算校准比（宿主传 `tokenRatioOf(agent)`）——**无缺省**。
- * `workMode` = 当前档位（`CONTEXT-COMPACTION.md` §2.3「只握有 provider 的面把它当参数透传」）——
- * 本面只有 history ∥ provider ∥ ratio，档位无自取之处，故由宿主（`panel-callbacks.mjs`，握 `panel._agent`）
- * 传 `resolveWorkMode(agent.config?.agent)` 进来；**同样无缺省**：分母只有一种取法，忘传就拒并点名参数。
+ * `ratio` = 该 agent 的估算校准比（宿主传 `tokenRatioOf(agent)`）——**无缺省**。
+ * 档位不是入参（§2.1 ∥ §2.3）：有效窗口恒等于模型窗口，分母只由 provider 那一行决定。
  * 语义边界：仅 history 的估算（`historyReading`）——留给**无 agent 面**（面板还没绑定 agent、
  * 从未发过请求）。握有 agent 的面一律走 `ctxUsageForAgent`（整量、与 CLI 状态行同一分子）。
  */
-export function ctxUsageForHistory(history, provider, ratio, workMode) {
-  const { tokens, pct } = historyReading(history, provider, ratio, workMode)
+export function ctxUsageForHistory(history, provider, ratio) {
+  const { tokens, pct } = historyReading(history, provider, ratio)
   return { tokens, pct: tokens ? pct : null }
 }
 
@@ -101,8 +99,8 @@ export function ctxUsageForAgent(agent, extras) {
   return { tokens, pct: tokens ? pct : null }
 }
 
-/** 占比单值形（既有名面——设计档 `WEBVIEW.md` §4.6 派生单点）。`workMode` 同 `ctxUsageForHistory`：无缺省。 */
-export function ctxPercentForHistory(history, provider, ratio, workMode) { return ctxUsageForHistory(history, provider, ratio, workMode).pct }
+/** 占比单值形（既有名面——设计档 `WEBVIEW.md` §4.6 派生单点）。第三参 `ratio` 同 `ctxUsageForHistory`：无缺省；档位不是入参。 */
+export function ctxPercentForHistory(history, provider, ratio) { return ctxUsageForHistory(history, provider, ratio).pct }
 
 /** 占比单值形（握 agent 面）：同 `ctxUsageForAgent`，`extras` 无缺省。 */
 export function ctxPercentForAgent(agent, extras) { return ctxUsageForAgent(agent, extras).pct }

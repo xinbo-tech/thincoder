@@ -6,8 +6,8 @@
  * 事件回投渲染面 `applyFlags`/`onFlags` → 槽恢复（`pageHistory`）读回唯一 `mode`。
  * 非法值（表外 mode）整笔零写：槽零动、零事件、渲染面 store 零动、回执 fail-loud。
  *
- * 打开态分母（tiny 档上限批 · 用例 12-1 内）：首屏回执 `seed.usage` 的分母取该会话**槽里的档**——
- * 槽 tiny ∥ 配置 normal 与反向两种配置各取一条读数，与核 `sessionReading` 显式传槽档的候选值对拍。
+ * 打开态分母（tiny 档上限批 · 用例 12-1 内；2026-11-21 档位退场批）：首屏回执 `seed.usage` 与核
+ * `sessionReading` 对拍——档位不是读数的入参，槽 tiny ∥ 配置 normal 与反向两种配置读数逐位相同。
  *
  * 主侧/渲染面模块均直接取当前源树（core 经 resolve 钩子指向 `../thincoder-core`，
  * 与包内 `thincoder-desktop/test/work-mode-main.test.mjs` 同式，避免开发目录物化副本落后）。
@@ -39,7 +39,7 @@ registerHooks({
 
 const { _setConfigPathForTest, _resetConfigPathForTest } = await import("@thincoder/core/config-io.mjs")
 // 打开态分母对拍面：`loadConfig` 与端面 `openingSeed` 同源取 providers ∥ fallback ∥ defaultModel，
-// `sessionReading` 是核读数面本身（读面只认调用方传入的档，故候选值由本用例点名档位）。
+// `sessionReading` 是核读数面本身（档位不是入参——分母只由渠道那一行决定）。
 const { loadConfig } = await import("@thincoder/core/config.mjs")
 const { loadSlotFile, sessionReading } = await import("@thincoder/core/session.mjs")
 const {
@@ -168,22 +168,21 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
   assert.equal(wire.failure()?.reason, "invalid-patch")
 
   // ── 打开态分母（本用例 12-1 面 · §2「实施后裁决（第 4 轮）· 一」）─────────────────────────
-  // 判据：打开会话显示的用量百分比必须与该会话实跑所用档位同一条分母。读数点 = 首屏回执 `seed.usage`，
-  // 该键是**百分比数值**（有效门 = 数字 ∧ `> 0`，分母不随回执带出）⇒ 不是读分母，而是与同一槽数据经核
-  // `sessionReading` **显式传该会话槽里的档**算出的候选值对拍。判定前先立「两方向读数不同」——
-  // 否则取槽档与取配置档读同一值，这个检查证明不了走的是哪一路。
-  // 夹具：1M 窗渠道 ⇒ tiny 档有效窗口 262144、normal 档 = 模型窗口（两档可分辨）；
-  // 本块临时改写模块级共享配置档（`configPath`），块尾还原——不让残留配置漏到同档后一个用例。
+  // 判据：打开会话显示的用量百分比只由该会话槽里的渠道那一行决定。档位不是读数的入参（§2.1）：
+  // 有效窗口恒等于模型窗口，槽 `mode` 与配置档 `mode` 都不挪分母。
+  // 读数点 = 首屏回执 `seed.usage`，该键是**百分比数值**（有效门 = 数字 ∧ `> 0`，分母不随回执带出）
+  // ⇒ 与同一槽数据经核 `sessionReading` 算出的候选值对拍。
+  // 夹具：1M 窗渠道。本块临时改写模块级共享配置档（`configPath`），块尾还原——不让残留配置漏到同档后一个用例。
   const channel = { name: "probe", apiKey: "probe-key", model: "probe-model", modelContext: { "probe-model": 1024 } }
   const writeConfig = (mode) => writeFileSync(configPath, JSON.stringify({
     providers: [channel], defaultModel: `${channel.name}:${channel.model}`, agent: { mode },
   }, null, 2))
   const history = Array.from({ length: 400 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(400) }))
-  /** 同一槽数据、同一入参，唯档位由本用例点名：`openingSeed` 的候选值。 */
-  const candidateOf = (workMode) => {
+  /** 同一槽数据、同一入参：`openingSeed` 的候选值（档位不在入参里）。 */
+  const candidate = () => {
     const config = loadConfig()
     return sessionReading(loadSlotFile(cwd, 1), {
-      providers: config.providersList, fallback: config.provider, defaultModel: config.defaultModel, workMode,
+      providers: config.providersList, fallback: config.provider, defaultModel: config.defaultModel,
     })
   }
   const openAt = () => {
@@ -192,23 +191,20 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
     return receipt
   }
 
-  // 方向 A：槽 tiny ∥ 配置 normal ⇒ 按 262144 分母
+  // 方向 A：槽 tiny ∥ 配置 normal
   writeConfig("normal")
   saveSlot(1, { mode: "tiny", history })
-  assert.notEqual(candidateOf("tiny"), candidateOf("normal"), "夹具前提：同一槽数据两档读数不同")
   const tinyOpen = openAt()
-  assert.equal(tinyOpen.seed.usage, candidateOf("tiny"), "槽 tiny：打开态百分比按 262144 分母")
-  assert.notEqual(tinyOpen.seed.usage, candidateOf("normal"), "不得取配置档 normal 的读数")
-  assert.equal(tinyOpen.flags.mode, "tiny", "同回执的模式位与读数同源")
+  assert.equal(tinyOpen.seed.usage, candidate(), "槽 tiny：打开态百分比 = 核读数（分母与档无关）")
+  assert.equal(tinyOpen.flags.mode, "tiny", "同回执的模式位仍是槽里的档")
 
-  // 方向 B：槽 normal ∥ 配置 tiny ⇒ 按模型窗口分母（只翻配置档，槽档不动）
+  // 方向 B：槽 normal ∥ 配置 tiny ⇒ 同一份槽数据两方向读数逐位相同（只翻配置档，槽档也翻）
   writeConfig("tiny")
   saveSlot(1, { mode: "normal", history })
-  assert.notEqual(candidateOf("normal"), candidateOf("tiny"), "夹具前提：同一槽数据两档读数不同")
   const normalOpen = openAt()
-  assert.equal(normalOpen.seed.usage, candidateOf("normal"), "槽 normal：打开态百分比按模型窗口分母")
-  assert.notEqual(normalOpen.seed.usage, candidateOf("tiny"), "不得取配置档 tiny 的读数")
-  assert.equal(normalOpen.flags.mode, "normal", "同回执的模式位与读数同源")
+  assert.equal(normalOpen.seed.usage, candidate(), "槽 normal：读数 = 同一个核读数")
+  assert.equal(normalOpen.seed.usage, tinyOpen.seed.usage, "两方向读数逐位相同——切档不挪分母")
+  assert.equal(normalOpen.flags.mode, "normal", "同回执的模式位仍是槽里的档")
 
   // 夹具收尾：共享配置档还原成档顶那份（`providers: []` / `agent.mode: normal`）。
   writeFileSync(configPath, JSON.stringify({ providers: [], agent: { mode: "normal" } }, null, 2))

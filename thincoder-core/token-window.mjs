@@ -10,20 +10,21 @@
  * 消费面只剩打开态与无 agent 转口）· `overheadSegments`（非对话面六项的分段读法，越线报文两处共用）·
  * `collectStaleToolOutputs`（陈旧工具输出合格集）+ 门槛常量 `PRUNE_MIN_TOKENS`（**与合格集同住本档** ⇒ 消费方单向取用、零回指）·
  * `rebaseMeasured`（结构编辑后的实测基线重定，§3.1）。
- * 窗口面（2026-11-14 · tiny 档上限批）：本档一切窗口读数取**有效窗口** `effectiveWindow`（`window-policy.mjs` §2.1），
- * 不再直读 `providerSpec().context`——`workMode` 无缺省（本档的窗口消费入口 `keepTailSize` ∥ `tailBudgetTokens` ∥
- * `historyReading` ∥ `historyPercent` 各自拒收，`collectStaleToolOutputs` 透传同一拒绝；必填清单的单一出处 = §2.3）。
+ * 窗口面（2026-11-14 · tiny 档上限批；2026-11-21 · 本批）：本档一切窗口读数取**有效窗口** `effectiveWindow`
+ * （`window-policy.mjs` §2.1），不再直读 `providerSpec().context`——有效窗口恒等于模型窗口，档位不是入参
+ * （本档的窗口消费入口 `keepTailSize` ∥ `tailBudgetTokens` ∥ `historyReading` ∥ `historyPercent` 都只收 provider，
+ * `collectStaleToolOutputs` 同形；必填清单的单一出处 = §2.3）。
  * 保留窗面（2026-11-14 · tool-output-retention 批）：`splitHistory` 的第四参 `protectFrom` 必填、无缺省——尾起点不晚于
  * 保留窗起点，压缩中段 ∥ prune 合格集 ∥ 尾部预算三面同源受益（`CONTEXT-COMPACTION.md` §1.2）；起点由 `agent` 面的
  * `retentionWindowStart` 按消息身份当刻解析，本档只收这个下标（纯函数面不读 agent 状态）。
  * 尾预算面（2026-11-15 · window-reserve-and-baseline 批）：`tailBudgetTokens` 由窗口比例改为**可用容量减法链**（§4）——
  * 尾的宽度从压缩线倒推，不取窗口的比例。
- * 依赖面 = `provider/rate.mjs`（`estimateText` / `ESTIMATOR_VERSION`）+ `config.mjs`（`resolveWorkMode` ∥ 有效窗口 ∥
+ * 依赖面 = `provider/rate.mjs`（`estimateText` / `ESTIMATOR_VERSION`）+ `config.mjs`（有效窗口 ∥
  * 预算族转口）+ `context-push.mjs`（拍平投影与位置换算两向）——`context-push.mjs` 不回头 import 本档，
  * **零 import 环**（压缩摘要不再带固定文本，本档因此不再 import `context-echo.mjs`）。
  */
 import { estimateText, ESTIMATOR_VERSION } from "./provider/rate.mjs"
-import { resolveWorkMode, effectiveWindow, resolveCompactThreshold, policyBudget } from "./config.mjs"
+import { effectiveWindow, resolveCompactThreshold, policyBudget } from "./config.mjs"
 // 拍平投影与位置换算（两向同住一档）——本档的读数、切点与基线重定都在拍平视图上算，位置只在结构上取。
 import { flattenHistory, flatIndexOf, positionOf, INJECT_SLOTS } from "./context-push.mjs"
 
@@ -75,14 +76,14 @@ function assertTailArgs(fnName, fixedOverhead, ratio) {
   }
 }
 
-export function keepTailSize(provider, historyLen, workMode) {
+export function keepTailSize(provider, historyLen) {
   // provider is guaranteed at every call site (runAgent always builds one); the window below
   // degrades to DEFAULT_SPEC (256K) only if provider is somehow absent — acceptable
   // because the 40% history cap still bounds the tail. providers[].context override
   // (K units) is honored here (PROVIDER.md §6.15 T-C2: tail formula follows the window).
-  // 窗口 = **有效窗口**（§2.1/§4）：tiny 把窗口压小，尾部跟着变短，不另立一套尾部规则。
+  // 窗口 = **有效窗口**（§2.1/§4）——它恒等于模型窗口，档位不参与（tiny 不再压窗口）。
   // 它是**条数上限**，不是预算：一条消息的体量跨三个数量级，条数推不出容量（§4）。
-  const ctxWindow = effectiveWindow(provider, workMode)
+  const ctxWindow = effectiveWindow(provider)
   return Math.min(Math.max(10, Math.floor((ctxWindow / 100_000) * 30)), Math.floor(historyLen * 0.4))
 }
 
@@ -90,7 +91,7 @@ export function keepTailSize(provider, historyLen, workMode) {
  * 尾预算（§4）——可用容量倒推，不由窗口比例决定：
  *
  * ```text
- * tailBudgetTokens(provider, workMode, fixedOverhead, ratio)
+ * tailBudgetTokens(provider, fixedOverhead, ratio)
  *   = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE)
  * ```
  *
@@ -102,9 +103,9 @@ export function keepTailSize(provider, historyLen, workMode) {
  * 乘除 `ratio` 是必需的：`threshold` 是校准后的量，尾的估算要换到同一把尺上才可比。
  * `fixedOverhead` ∥ `ratio` 都必填无缺省（§2.3）。
  */
-export function tailBudgetTokens(provider, workMode, fixedOverhead, ratio) {
+export function tailBudgetTokens(provider, fixedOverhead, ratio) {
   assertTailArgs("tailBudgetTokens", fixedOverhead, ratio)
-  const threshold = policyBudget(provider, undefined, workMode).threshold
+  const threshold = policyBudget(provider).threshold
   return Math.max(0, Math.floor(threshold / ratio) - fixedOverhead - SUMMARY_TOKEN_ESTIMATE)
 }
 
@@ -307,8 +308,8 @@ export function overheadSegments(usage) {
  * 机读线按轮嵌套：一切计量在拍平视图上算（外层条数是轮数，不是消息数）；基线位置是 `{ turn, msg }`。
  * `threshold` = 该回合判定所用值（`agent._ctxBasis.threshold`——核 `agent.mjs` / VSC `checkAndCompact` 各一处暂存）；
  * 缺省回退 `resolveCompactThreshold`（退化面①）。
- * `window` = **有效窗口** `effectiveWindow(agent.provider, 当前档)`（§2.1）——tiny 档下它就不是模型窗口了，
- * 而这个值就是 stats 首行百分比的分母；模式自 `agent.config` 现取（agent 在场，不靠参数透传）。
+ * `window` = **有效窗口** `effectiveWindow(agent.provider)`（§2.1）——它恒等于模型窗口，
+ * 而这个值就是 stats 首行百分比的分母（agent 在场，不靠参数透传）。
  * `overhead` = `system + tools`（`fixed` 的子集，模型与参数预判面读它）；压缩链读 `fixed − compactionSummary`，不读它。
  * @returns {{basis:"measured"|"estimated", total, history, system, tools, retained, inject, compactionSummary, sessionHead, pending, fixed, overhead, fixedFloor, threshold, window}}
  */
@@ -319,8 +320,6 @@ export function contextUsage(agent, extras) {
   const face = faceEstimate(agent, extras)
   // §6.3 / §6.17 估算自校准：估算值乘 `_tokRatio`；`_lastPromptTokens` 是服务端真值，不乘。
   const ratio = tokenRatioOf(agent) // 取比单源（同下 `historyReading` 的第三参来源）
-  // 档位只从 agent 现取（握有 agent 的面自己取模式，§2.3）——不存窗口位，不添第二个来源。
-  const workMode = resolveWorkMode(agent?.config?.agent)
   const measured = agent?._lastPromptTokens != null
   let total
   if (measured) {
@@ -347,8 +346,8 @@ export function contextUsage(agent, extras) {
     overhead: face.system + face.tools,
     fixedFloor: Math.round(((face.fixed - face.compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) * ratio),
     threshold: agent?._ctxBasis?.threshold
-      ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider, workMode).value,
-    window: effectiveWindow(agent?.provider, workMode),
+      ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider).value,
+    window: effectiveWindow(agent?.provider),
   }
 }
 
@@ -429,12 +428,11 @@ function validSample(sample, provider) {
  * 都把非正值读作「不显示」（CLI `ctxPct > 0` · VSC 分子为假回 `null` · 桌面 `usageFrameWanted` 不发帧）
  * ⇒ 读数**缺席**（不会是错数）；给缺省 1 则相反——忘传处静默显示未校准读数，看着完全正常而差一整个校准比。
  * 两种形状里只有后者会被当作事实读走，所以宁可缺席。
- * `workMode` **同无缺省**（§2.3）：分母的取法只有一种，忘传就拒绝并点名参数——四个参数位次序 = (history, provider,
- * ratio, workMode)，既有三参调用面只添末位，不前移。
+ * `workMode` 不是入参（§2.3）：分母的取法只有一种，窗口恒等于模型窗口，档位不参与预算。
  * 空历史 ⇒ 0（状态行的 `ctxPct > 0` 显示门在端侧，不入本函数面）。
  */
-export function historyReading(history, provider, ratio, workMode) {
-  const budget = policyBudget(provider, undefined, workMode)
+export function historyReading(history, provider, ratio) {
+  const budget = policyBudget(provider)
   const tokens = Math.round(estimateTokens(history ?? []) * ratio)
   return {
     tokens,
@@ -451,7 +449,7 @@ export function historyReading(history, provider, ratio, workMode) {
  * ```text
  * tokens    = contextUsage(agent, extras).total     // 装配面六段：非对话面六项 + 对话面，实测优先
  * pct       = round(tokens / limit × 100)
- * window ∥ limit = policyBudget(provider, undefined, workMode) 的两个字段
+ * window ∥ limit = policyBudget(provider) 的两个字段
  * threshold = contextUsage(agent, extras).threshold  // 本回合判定所用的那条线
  * basis     = "measured" | "estimated"
  * fixed     = contextUsage(agent, extras).fixed       // 非对话面六项（§5.1 ② 的门读 fixedFloor）
@@ -471,8 +469,7 @@ export function contextReading(agent, extras) {
     throw new Error("contextReading: `extras` is required (no default) — pass agent?._ctxBasis?.overhead ?? {}")
   }
   const usage = contextUsage(agent, extras)
-  const workMode = resolveWorkMode(agent?.config?.agent)
-  const budget = policyBudget(agent?.provider, undefined, workMode)
+  const budget = policyBudget(agent?.provider)
   return {
     tokens: usage.total,
     pct: Math.round((usage.total / budget.limit) * 100),
@@ -487,9 +484,9 @@ export function contextReading(agent, extras) {
 
 /** 状态行百分比薄转口（名面与 export 不变）：`historyReading` 的 `pct`——打开态读数（`sessionReading`）
  * 与无 agent 转口两处用；有 agent 的四个面（CLI 状态行 ∥ stats ∥ Desktop ∥ VSC agent 面）一律读 `contextReading`。
- * 第三参 `ratio` ∥ 第四参 `workMode` 同 `historyReading`：无缺省。 */
-export function historyPercent(history, provider, ratio, workMode) {
-  return historyReading(history, provider, ratio, workMode).pct
+ * 第三参 `ratio` 同 `historyReading`：无缺省；档位不是入参。 */
+export function historyPercent(history, provider, ratio) {
+  return historyReading(history, provider, ratio).pct
 }
 
 /** 估算校准比（§6.17）——`agent._tokRatio` 的**唯一**读出点（中性值 1 的唯一出处）：
@@ -513,16 +510,15 @@ export const PRUNE_MIN_TOKENS = 200
  * 陈旧工具输出合格集（§6.16.3——三条件合取，单源实现）：① `role === "tool"`；② **保护尾之外**（复用 `splitHistory` 的同一 `tailStart`——不新增第二处切割判据）；③ 估算 ≥ `PRUNE_MIN_TOKENS`。
  * 返回逐条计数面（prune 回执 + stats 两处消费）：`indexes` 合格索引（升序）· `tokens` 合格集估算和 · `candidates` 全史 tool 结果数 · `tailKept` 保护尾内保留数 · `belowMin` 门槛下跳过数 · `tailCount` 保护尾消息数。
  * **短历史（无中段）⇒ 合格集为空**（no-op——§6.16.3 边界）。
- * `workMode` 无缺省（§2.3）：它向 `keepTailSize` ∥ `tailBudgetTokens` 透传——保护尾与压缩面同取有效窗口，
- * 否则 tiny 档下「可以 prune 的面」会比「会被摘掉的面」大一圈。
+ * `workMode` 不是入参（§2.3）：保护尾与压缩面同取有效窗口（恒等于模型窗口），档位不参与。
  * `protectFrom` 无缺省（`CONTEXT-COMPACTION.md` §1.2）：保留窗起点，原样转给 `splitHistory` 的第四参。
  * 拿不到保留窗的调用方传 `history.length`（= 不收紧）；留一个缺省就是把「保留窗内该不该被清」
  * 静默定给调用方——这一档正是本批要保护的格。
  * `fixedOverhead` ∥ `ratio` 无缺省（§2.3）：尾预算的减法链要用它们；四个消费点各自算好再传（§2.3 表）。
  */
-export function collectStaleToolOutputs(history, provider, workMode, protectFrom, fixedOverhead, ratio) {
+export function collectStaleToolOutputs(history, provider, protectFrom, fixedOverhead, ratio) {
   const h = Array.isArray(history) ? history : []
-  const split = splitHistory(h, keepTailSize(provider, h.length, workMode), tailBudgetTokens(provider, workMode, fixedOverhead, ratio), protectFrom)
+  const split = splitHistory(h, keepTailSize(provider, h.length), tailBudgetTokens(provider, fixedOverhead, ratio), protectFrom)
   // 无中段（短历史）⇒ 可摘要面为空 ⇒ **全史即保护尾**（tailStart = 0——合格集必为空，同压缩面 no-op）
   const tailStart = split ? split.tailStart : 0
   const r = { indexes: [], tokens: 0, candidates: 0, tailKept: 0, belowMin: 0, tailCount: h.length - tailStart }

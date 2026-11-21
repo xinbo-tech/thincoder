@@ -10,8 +10,7 @@
  * 命中项直接改那一轮自己的内层元素（外层数组与内层数组的引用都不换）。
  */
 import { collectStaleToolOutputs, contextUsage, estimateTokens, rebaseMeasured, tokenRatioOf } from "./token-window.mjs"
-// 保护尾跟着**有效窗口**走（`CONTEXT-COMPACTION.md` §2.1 / §4）：档位自 agent 现取，不靠参数透传。
-import { resolveWorkMode } from "./config.mjs"
+// 保护尾跟着**有效窗口**走（`CONTEXT-COMPACTION.md` §2.1 / §4）：有效窗口恒等于模型窗口，档位不是入参。
 // 保留窗起点（#2431）：prune 的合格集与压缩同一个切点——保留窗内那几轮的工具输出不被选中（§1.2）。
 import { retentionWindowStart } from "./agent/turn-projection.mjs"
 // 拍平投影与两向换算（写面单点档）：本档只读投影、只改结构。
@@ -45,7 +44,7 @@ export function pruneStaleToolOutputs(agent) {
   // 非对话面底数 = `fixed − compactionSummary`（§2.3 表）：与压缩链、`post` 同一个测度。
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const stale = collectStaleToolOutputs(
-    flat, agent.provider, resolveWorkMode(agent.config?.agent), protectFromOf(agent, flat),
+    flat, agent.provider, protectFromOf(agent, flat),
     usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
   )
   const counts = {

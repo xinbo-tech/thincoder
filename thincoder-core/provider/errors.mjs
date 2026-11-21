@@ -11,8 +11,6 @@ import { RETRYABLE_STATUS, RATE_LIMIT_BACKOFF_MS } from "./rate.mjs"
 // 非对话面六项的分段读法（`CONTEXT-COMPACTION.md` §2.5）——越线的 typed error 与 `context compact` 的回执
 // 共用它一处；`token-window.mjs` 不回头 import 本档，零 import 环。
 import { overheadSegments } from "../token-window.mjs"
-// 注入余量（§2.4 的第二格报文点它）：值单源在 `window-policy.mjs`——本档不重写数字。
-import { INJECT_HEADROOM_TOKENS } from "../window-policy.mjs"
 
 /** Parse Retry-After: 秒数 or HTTP-date；上限 300s（会诊 #11）— 异常头不得让 CLI 睡数小时。
  *  header 缺失/非法时退回指数退避表（rateLimitHits 计数取档）。 */
@@ -186,14 +184,12 @@ export function overheadOverflowError(provider, budget, usage) {
  * 都该报它，而不是报会话内容——“减少会话内容”在这个态上是错的方向。
  * `kind` 仍取 `context_overflow`（同一种条件一个 `kind`，端侧不必多认一类），`reason` 把处置分开：
  * 矛盾格改配置才能解，压缩与裁剪都不行（压多少次都装不下，白付的摘要请求一次也不付）。
- * 报文点三个数（window ∥ reserve ∥ 差值；`threshold ≤ 0` 那一格点注入余量）与三条出路。
+ * 报文点三个数（window ∥ reserve ∥ 差值）与三条出路。
  */
 export function budgetContradictionError(provider, budget) {
   const cls = classifyResponsesErrorCode("context_length_exceeded")
   const c = budget?.contradiction ?? {}
-  const detail = (c.usable ?? 0) <= 0
-    ? `the output reservation ${c.reserve} leaves no input window (window ${c.window} − reserve ${c.reserve} = ${c.usable})`
-    : `the window ${c.window} fits the output reservation ${c.reserve} but not the ${INJECT_HEADROOM_TOKENS}-token injection headroom above the compaction line`
+  const detail = `the output reservation ${c.reserve} leaves no input window (window ${c.window} − reserve ${c.reserve} = ${c.usable})`
   const err = new Error(
     `budget contradiction: ${detail} — no request can be sent on this channel until the configuration changes:` +
     ` raise the window (providers[].modelContext / a larger-context model), lower provider.maxTokens,` +
