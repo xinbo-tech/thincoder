@@ -100,6 +100,21 @@ export function buildDesignApprovalBlock(designToken, designId, writesSection3) 
 }
 
 /**
+ * `batchBrief` 的形状判据（两个构建面共用一句）：签名不给默认值，非字符串即抛并点名它。
+ * 一个默认值等于替调用方决定「没有简报」，而空串只能是调用方算出来的结果——未绑定的评审传空串，
+ * 块就不出现（`docs/core/design/ADVISOR-GUARDS.md` §2.5「参数面」）。
+ * @param {string} batchBrief — 调用方算好的一段（`buildBatchBrief(...)` 的返回值 ∥ 空串）
+ * @param {string} caller — 抛错点名用（两个构建函数各报自己）
+ * @returns {string} 原值
+ */
+function requireBatchBrief(batchBrief, caller) {
+  if (typeof batchBrief !== "string") {
+    throw new TypeError(`${caller}: batchBrief must be a string — the caller computes it with buildBatchBrief(boundBatchDoc, cwd) and passes "" when no batch record is bound (an unbound review carries no ## Batch record block). It is never defaulted here: a default would pick that block for the caller.`)
+  }
+  return batchBrief
+}
+
+/**
  * Build the user message for an advisor review session.
  * @param {Object} agent — the parent agent
  * @param {Object|null} [prior] — prior issue table
@@ -108,6 +123,8 @@ export function buildDesignApprovalBlock(designToken, designId, writesSection3) 
  * @param {string[]|null} [documents] — design review only: explicit list of doc paths to review (requirements + design + referenced docs).
  *   When set, the review input is built from this list ONLY — no git-diff change-set collection.
  *   When absent, the legacy git-diff-based scope is kept (backward compatible).
+ * @param {string} batchBrief — the bound batch record's briefing block (`ADVISOR-GUARDS.md` §2.5), built by
+ *   `buildBatchBrief`; "" when no record is bound (the block then does not appear). Required — no default.
  * @param {string[]|null} [paths] — code review only: explicit list of file/dir paths to review (deduped; shown under Review Scope)
  * @param {Object|null} [object] — review-object declaration (AGENT-LOOP-ASYNC-POOL.md §6.18 D-OA1/D-OA3):
  *   { type, target, status, reason, exclude } — mechanically injected at the
@@ -119,8 +136,9 @@ export function buildDesignApprovalBlock(designToken, designId, writesSection3) 
  *   `run.mjs` 算一次传进来）。**不给默认值**：绑定值在本档手里没有，就地判只能写成常量。
  * @returns {string} the user message
  */
-export function buildAdvisorUserMessage(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null, writesSection3) {
-  const body = buildAdvisorUserMessageInner(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)
+export function buildAdvisorUserMessage(agent, prior, reviewType, designToken = null, documents = null, batchBrief, paths = null, object = null, designId = null, writesSection3) {
+  requireBatchBrief(batchBrief, "buildAdvisorUserMessage")
+  const body = buildAdvisorUserMessageInner(agent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)
   // B 构建自愈（F12/`ADVISOR-GUARDS.md §2` #1）：design + token 且输出不含逐字信号 ⇒ 尾包补齐 Approval Signal。
   // 覆盖所有出口（含 code 形态分支降级态与 legacy 收敛分支）——既有分支语义零改：已在分支内
   // 注入过的路径因 `[DESIGN-TOKEN:{token}` 逐字在场而不重复追加（幂等）。
@@ -130,7 +148,8 @@ export function buildAdvisorUserMessage(agent, prior, reviewType, designToken = 
 }
 
 /** 内层构建（无自愈尾包）。设计评审每轮走这里：首轮无 prior 参考块，轮 2+ 带 prior 参考块，其余消息形态相同。 */
-function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = null, documents = null, paths = null, object = null, designId = null, writesSection3) {
+function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = null, documents = null, batchBrief, paths = null, object = null, designId = null, writesSection3) {
+  requireBatchBrief(batchBrief, "buildAdvisorUserMessageInner")
   // prior = the full prior review output (string) when a convergence round is
   // being built (decision 2026-08-08 — verbatim injection, model understands it).
   // Deterministic: only _advisorRound > 0 with stored output counts.
@@ -143,6 +162,9 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
   // buildAdvisorFollowUp (T-OA2 — every round stays anchored).
   const declaration = buildObjectDeclarationBlock(object)
   if (declaration) parts.push(declaration)
+  // 批档简报（`ADVISOR-GUARDS.md` §2.5）：位次 = 对象声明之后、`## Design Review` ∥ `## Review Scope` 之前
+  // ——读者先拿到任务书与裁定的所在（§1），再读到被判的对象正文。空串 = 未绑定，块不出现。
+  if (batchBrief) parts.push(batchBrief)
   const docList = Array.isArray(documents) ? documents.filter((d) => typeof d === "string" && d.trim()) : []
   const pathList = Array.isArray(paths) ? [...new Set(paths.filter((p) => typeof p === "string" && p.trim()))] : []
   // 评审范围项 = 指南 ∥ 标准层 ∥ 文档地图共用的**同一份操作数**（序 = 喂给 `findGuideRoot` 的那个序）。

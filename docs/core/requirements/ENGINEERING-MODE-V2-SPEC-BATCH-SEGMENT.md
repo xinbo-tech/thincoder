@@ -10,7 +10,7 @@
 
 1. **六段骨架**：§1 讨论，§2 设计与任务，§3 评审，§4 用户批准，§5 实施，§6 验证与收口。
 2. **作者**：工程模式由主 agent、eng-designer、advisor、eng-coder 分写；其中设计轨评审不在本档写任何段（结论由结算落 §3），代码轨评审写 §3。普通模式席位按 NORMAL-MODE 折叠。
-3. **batch 工具**：create、attach、append、edit、status、close、supersede、check。
+3. **batch 工具**：create、attach、append、edit、status、close、supersede、check、read。
 4. **段写权**：越段拒绝；子代理目标档由 spawn 或评审实例绑定，depth-0 可显式 path。
 5. **段内编辑**：作者可 append 或 edit 自己段；状态行只由工具改值——生命周期动作（status ∥ close ∥ supersede ∥ 重开），或正文写入同笔（`§2` ∥ `§5` 写非空正文即置该段完成词、`§3` 随裁定行置位）；作者不自写状态行。
 6. **冻结**：已收口档不回改；重开需要理由并追加记录。
@@ -47,6 +47,7 @@
 | AC-M3-10 | close、status、supersede、补关和 check 的台账结果可验证 |
 | AC-M3-11 | `§2` ∥ `§5` 写非空正文后状态行同笔置该段完成词；正文只含占位行或写被拒时状态行不动 |
 | AC-M3-12 | 六段的写入时点可判读：§6 在收口前为空不算缺段；设计阶段写进 §6 的正文，收口时被核验或删除 |
+| AC-M3-13 | 只给 action 时 read 返回段索引（档头区 ∥ 逐段状态词与正文行数 ∥ 尾行）；给 `segment` + `offset` 时返回该段从 `offset` 起的窗口并回报行范围；`offset` 缺省、非整数或越界均被拒并点名；冻结档可读，零写盘 |
 
 ## ⑤ 依赖
 

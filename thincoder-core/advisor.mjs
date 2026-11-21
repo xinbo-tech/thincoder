@@ -183,6 +183,8 @@ export { escapeLiteralEscapes }
  * @param {string} [reviewType] — "design" or "code" (已由工具层类型门定轨——此处无缺省；F30)
  * @param {string|null} [designToken] — design-review approval token (design only)
  * @param {string[]|null} [documents] — design review only: explicit list of doc paths to review (passed through to buildAdvisorUserMessage)
+ * @param {string} batchBrief — 本次绑定批档的简报块（`buildBatchBrief` 的返回值；未绑定 ⇒ 空串）；
+ *   紧跟在 `documents` 之后透传给 `buildAdvisorUserMessage`（`ADVISOR-GUARDS.md` §2.5）——**不给默认值**。
  * @param {string[]|null} [paths] — code review only: explicit list of file/dir paths to review
  * @param {Object|null} [object] — review-object declaration (AGENT-LOOP-ASYNC-POOL.md §6.18 D-OA1): passed through
  *   to the user-message builders; mechanically injected at the start of every review
@@ -192,7 +194,7 @@ export { escapeLiteralEscapes }
  * @param {boolean} writesSection3 — 本评审实例是否持有 `§3` 写通道（`reviewHoldsBatchWrite` 的取值，由
  *   `advisor/run.mjs` 算一次传进来）；透传给同档两处 `buildAdvisorUserMessage`。**不给默认值**。
  */
-export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, paths = null, priorParam = null, object = null, designId = null, writesSection3) {
+export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, batchBrief, paths = null, priorParam = null, object = null, designId = null, writesSection3) {
   // Deterministic convergence state (decision 2026-08-08): round 2+ requires
   // _advisorRound > 0 AND a stored prior review output. No history parsing.
   // priorParam (direct callers) wins over the stored output — same derivation
@@ -208,7 +210,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
   if (reviewType === "design") {
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
-      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)) },
+      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)) },
     ]
   }
 
@@ -234,7 +236,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
       agent._advisorRound = 0
     }
     // Mutations exist → KEEP the round (attempts keep advancing through retries).
-    const user = buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, paths, object, designId, writesSection3)
+    const user = buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
       {

@@ -1,7 +1,10 @@
 aliases: 批次档, 实施记录, 工程实施
-Three steps: `append` (add text to the END of §5), `edit` (replace one anchored range inside it), `status` (§5's status line).
+Three write steps: `append` (add text to the END of §5), `edit` (replace one anchored range inside it), `status` (§5's status line).
 
 The record is the one bound to this spawn and its path arrives with the spawn, so there is no path parameter — one record serves one concurrent spawn, and yours is the in-flight one you were given.
+
+`read` is on this face too and writes nothing: with no `segment` it returns the record's section index, and with `segment` + `offset` one window of that section (1-based, at most 200 lines; the receipt names the next `offset`).
+It reads the whole record, not only §5 — §1 carries the rulings and §2 the task book.
 
 - `append` — `text` goes to the end of §5. Limit 20000 characters per call; longer is refused, so split it.
   A line that STARTS with the status-line form (`**状态行**：…`) is refused: no channel adds such a line here,

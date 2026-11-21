@@ -46,6 +46,12 @@ No write is silent. A pre-write refusal leaves the file byte-for-byte unchanged 
   - `header-row-missing` judges existence only: a row that still exists but was legitimately unbound does not count. Drop the missing number from the header with a document write; rerunning attach is the secondary path, subject to the same-face rule.
   - A reserved pointer (`…md（预定）`) is not `pointer-stale`: its record does not exist yet, and that is its legal state.
   - Every `status` and `close` receipt ends with one `[ledger consistency]` line: `一致（本批 N 行）`, or the inconsistent items with their way out. It reports; it never repairs and never blocks.
+- read (read-only; every seat that holds this tool, and it writes nothing): the six sections are readable whether or not you can write them — §1 carries the rulings, §3 the previous round, §5 the implementation record.
+  - No `segment` ⇒ the record's index: the header rows (编制 / 台账 / 批起 sha), one line per section carrying its status word and body line count (`无状态行` when the section has no readable status line), and a tail line with the absolute path and the shape of the next call.
+  - `segment` + `offset` ⇒ one window of that section's body: first line `§N · 行 a-b / 共 T`, then the body lines, then — while lines remain — the next `offset`.
+  - `offset` is required whenever `segment` is given, 1-based (the first body line is 1), and a window carries at most 200 lines.
+  - Refused, nothing written, the parameter named: `segment` without `offset`, a segment the record does not carry, and an `offset` that is not an integer ≥ 1 or runs past that section's body.
+  - A closed record reads the same as an open one — freezing is a write gate; the target is the same binding as `append` / `edit`, so sub-agents and reviews pass no `path`.
 
 Who may write what — identity decides, and a write outside your own section is refused:
 - main agent (depth 0) — create / attach / close / supersede.

@@ -1,7 +1,10 @@
 aliases: 批次档, 评审轮次, 评审结论
-Three steps: `append` (add a round to the END of §3), `edit` (replace one anchored range inside it), `status` (§3's status line).
+Three write steps: `append` (add a round to the END of §3), `edit` (replace one anchored range inside it), `status` (§3's status line).
 
 The record is the one bound to this review instance and its path arrives with the instance key, so there is no path parameter.
+
+`read` is on this face too and writes nothing: with no `segment` it returns the record's section index, and with `segment` + `offset` one window of that section (1-based, at most 200 lines; the receipt names the next `offset`).
+It reads the whole record, not only §3 — §1 carries the rulings and §2 the task book this review judges.
 
 - `append` — a design-review round belongs here: one row per finding (`#` / severity / status / evidence), the evidence cell holding a pointer — a section number, a symbol name, or the exact words of the line — plus the VERDICT line and the counts.
   The report's own paragraphs stay out. The round heading (`### 轮次 N（评审子代理）`) is tool-generated; do not write your own, it would be dropped. Limit 20000 characters per call.

@@ -318,7 +318,7 @@ test("CLI 24-7 会话锚 = 工作区根（无数据档）⇒ 标准层与文档�
   // 从消息组装面进（不是 advisor 工具入口）：被测交互 = 数据档 → 层读取 → 注入 → 评审消息；
   // 工具入口的类型 / 准入（batchDoc）/ 账链三道门不是被测面（工作区锚下 `documents` 还会先被范围门拒）。
   const agent = { cwd: anchor, provider: { model: "gpt-4o" }, config: { agent: { engineering: true } }, history: [] }
-  const body = buildAdvisorUserMessage(agent, null, "design", null, [relative(anchor, join(project, DESIGN_REL)).replace(/\\/g, "/")])
+  const body = buildAdvisorUserMessage(agent, null, "design", null, [relative(anchor, join(project, DESIGN_REL)).replace(/\\/g, "/")], "")
   const absStd = resolve(project, STANDARDS_FILE).replace(/\\/g, "/")
 
   // 一段夹具、两段断言：一条根推导喂两个消费者。

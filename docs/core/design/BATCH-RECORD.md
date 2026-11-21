@@ -45,7 +45,7 @@ node --input-type=module -e "import {readFileSync} from 'node:fs'; import {asser
 
 **时点不设机械门**：提前写与写对在字节上无法区分，能给门的只有「非空」，而非空正是 §6 那一段要查的东西。故时点按上表分两步判读：评审指出哪一段在它那一步之前就有正文，不判真伪；收口定那段正文的去留——对得上的留下，对不上的删掉。收口时缺正文的段由链门拒。
 
-**评审席那一侧由四份 advisor 提示词送达**：评审要判就得拿到这条规则，送达面 = `thincoder-core/prompts/` 的 `advisor-design.md` ∥ `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md`，各自「## Batch-record §3 landing」段的末部——即 §4.5 七面判读表里「评审席自身提示词」那一行。
+**评审席那一侧由四份 advisor 提示词送达**：评审要判就得拿到这条规则，送达面 = `thincoder-core/prompts/` 的 `advisor-design.md` ∥ `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md`，各自「## Batch-record §3 landing」段的末部——即 §4.5 八面判读表里「评审席自身提示词」那一行。
 
 **可执行形态**：工程设计轨的评审席不写 `§3`（§4.4，轮次块只由结算写），故它把提前写在 §6 的正文记成一条 finding 行——🟡，证据格指向那段正文；结算把结论表搬进 `§3`。评审席自己不 `append`，也不把这报成「§3 not written」。
 
@@ -71,7 +71,7 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 
 ### 4.1 动作与段写权
 
-动作 = create、attach、append、edit、status、close、supersede、check。
+动作 = create、attach、append、edit、status、close、supersede、check、read。
 
 | 身份 | 可写段 |
 |---|---|
@@ -84,7 +84,7 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 
 工程模式的设计轨 `§3` 没有席位写者：轮次块只由设计评审结算写（§4.4）。工程模式的代码轨评审与普通模式评审仍写 `§3`——那两条路没有设计结算可代写，而收口门读的是 `§3` 的段级状态行。
 
-create/attach/close/supersede 只由 depth-0 主 agent 执行。check 只读。
+create/attach/close/supersede 只由 depth-0 主 agent 执行。check 与 read 只读；read 与 append/edit 同一个绑定面，但不是写入——它对每个持有批工具的席位都开着（§4.25）。
 
 append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText/newText 精确替换自己段内区间，newText 空表示删除。
 
@@ -173,11 +173,11 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 
 提示词面不靠引用设计档取得规则含义——读者手里未必翻得到设计档——故时点在那份档里自述；两处说法同义，判读规则的单源在 §1.1，写法不一致即评审该点名的事。
 
-另一处复述在需求档 `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md` 的 §② 14 与 §④ `AC-M3-12`。那份档写的是要求，不是提示词面，故不在七面表里；它复述的与提示词页是同一条要求。
+另一处复述在需求档 `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md` 的 §② 14 与 §④ `AC-M3-12`。那份档写的是要求，不是提示词面，故不在八面表里；它复述的与提示词页是同一条要求。
 
 两处复述与本档 §1.1 的判读不一致时，判读以 §1.1 为准，差异由评审点名——需求档那一处同样适用，评审的判据面是 §1.1。
 
-四份 advisor 提示词的「## Batch-record §3 landing」段末部同时要写上评审席这一侧的时点判读职责：把提前写在 §6 的正文记成一条 finding 行，证据格指向那段正文。`§3` 那一笔按轨分两支写清，口径与同一节七面判读表「评审席自身提示词」那一行相同：有工具的轨（代码轨 · 普通模式）照写 `§3`，落档失败要报；工程设计轨没有该工具，块由结算写，段内明写一路沉默、不报「§3 not written」。
+四份 advisor 提示词的「## Batch-record §3 landing」段末部同时要写上评审席这一侧的时点判读职责：把提前写在 §6 的正文记成一条 finding 行，证据格指向那段正文。`§3` 那一笔按轨分两支写清，口径与同一节八面判读表「评审席自身提示词」那一行相同：有工具的轨（代码轨 · 普通模式）照写 `§3`，落档失败要报；工程设计轨没有该工具，块由结算写，段内明写一路沉默、不报「§3 not written」。
 
 时点与结论表在两条轨上都照常往报告里写——「一路沉默」只针对 `§3` 落档，不针对这条 finding。这一面的读者与判读就在那一行，两句在同一个段末部里，不另立一面。
 
@@ -198,7 +198,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 | `tool-docs/batch-review.md`，内联 `knowledge/tool-batch-review` | 评审实例（`review = true` ⇒ profile `review`） | 只发给已经拿到批工具的评审实例 |
 | `tool-docs/batch-eng-designer.md` ∥ `tool-docs/batch-eng-coder.md` | 按角色取 profile | 两个工程席位；两者都没有 `§3` 写面 |
 
-七面逐面判读：
+八面逐面判读：
 
 | 面 | 载体（档 + 拥有该句的条目 ∥ 段名） | 判读 |
 |---|---|---|
@@ -209,6 +209,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 | 评审席自身提示词 | `thincoder-core/prompts/advisor-design.md` ∥ `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md`「## Batch-record §3 landing」段末部 | 按轨分两支写清：有工具的轨（代码轨 · 普通模式）照写，落档失败要报；工程设计轨没有该工具，块由结算写，段内明写一路沉默、不报「§3 not written」 |
 | 普通模式收口 | `thincoder-core/prompts/knowledge/normal-work-management.md` 的评审落档句 | 写的是普通模式收口，与 §4.4 普通模式那一支一致（那条路上结算整段跳过），不是残留 |
 | 运行期 Approval Signal | `thincoder-core/advisor/messages.mjs` 的 `buildDesignApprovalBlock`；注入点 = `buildAdvisorUserMessage` 两处出口与 `advisor/run.mjs` 的 `buildPinnedBrief` | 按轨分两支：有工具的轨（代码轨 · 普通模式）照写「把 VERDICT 行 append 进 §3」，落档失败要报；工程设计轨块由结算按报告里的 VERDICT 行写，评审席没有该工具，句内只叫它把 VERDICT 行写进报告 |
+| 子代理自身提示词 | `thincoder-core/prompts/persona-eng-designer.md`「## What you receive, and when you bounce」首句 ∥ `thincoder-core/prompts/persona-eng-coder.md` 首条 | 两句写同一条：批档住在过程档根下，`grep` ∥ `glob` ∥ `ls` ∥ `tree` 默认排除、取回要 `includeProcessDocs: true`；`doc_search` 不入索引；`read` 无此限；空结果不是档不存在，按 `batchDoc` 路径直读。`subagent-base.md` 不写：它为三类子代理共用，explore ∥ plan 没有批档也能执行，规则写在那里就同时把批工具说给了它们 |
 
 为什么写面表与 `§3` 规则要加限定、评审席侧说明不加：前两面住在 `tool-batch.md`，那是全量面的描述——读它的是派单的主 agent，两条轨都读，句子里不带轨，读到的就是「评审席总能有 `§3` 写面」；后一份住在 `tool-batch-review.md`，随评审实例的工具一起发出，读到它的席位手里都有那件工具，在这样一份描述里写「本轨不适用」与手里的工具相矛盾——而设计轨那一路既收不到它，也没有可写的段。
 
@@ -244,7 +245,7 @@ REFUSED 或无法形成有效通过结果时不得写成成功。检查范围按
 
 ### 4.8 验证面
 
-验证段域、绑定、骨架、路径、凭证剥除、轮次、裁定、结算自写轮次块、块内结论表与计数、结算头、状态行、§1 授权行、冻结、重开、改动面的取材（归属 ∥ 认领，§4.18.1）、收口、补关、取代和 check。
+验证段域、绑定、骨架、路径、凭证剥除、轮次、裁定、结算自写轮次块、块内结论表与计数、结算头、状态行、§1 授权行、冻结、重开、改动面的取材（归属 ∥ 认领，§4.18.1）、收口、补关、取代、check 与 read（段索引 ∥ 窗口 ∥ 缺 `offset` 的拒面 ∥ 已收口档可读）。
 
 ### 4.9 状态读取与冻结
 
@@ -398,6 +399,35 @@ attach 给现有在途批次补挂新工作项。需要新 title，并更新档�
 建批即写一条 `未授权`（新批的默认态由此正向表达，不从缺行去猜）；授权失效时追加一条 `未授权` 并写明原因。收口（`close` ∥ `status` 写 §1「已收口」）两条通路同源落这条行，末条已是 `未授权` 则不重复追加。读面 = 段内最后一条行首该形行的首词，缩进行与引用行不算。语义、词表与失效判据在 `docs/core/design/ENGINEERING-MODE-V2.md` §2.3 `E8`「整批放行在提示词里的单源落面」；本档登记该行的形、住所、建批默认、收口落行，以及下面一段的回执面。
 
 回执面：`batch` 每次 §1 写入与每次 `close` 的回执附带当前授权行；落了 `未授权` 行的那一笔还附结束语（该批收口时为用户原话「授权任务已全部完成，自动推进授权结束」），所以授权结束是一句被读出来的话，不是一行要读者自己推的状态。
+
+### 4.25 read
+
+`read` 是六段的只读通道：把一份批档按段交回给已绑定它的席位。它治的是检索面那一层——过程档在 `grep` ∥ `glob` ∥ `ls` ∥ `tree` 里默认排除，`doc_search` 不收录它们，于是「查不到」与「不存在」在读者眼里同形。
+
+**绑定**：目标 = §4.2，没有 `path` 参数。子代理与评审的目标来自 spawn 绑定 ∥ 实例键，depth-0 走 §4.2 的 path ∥ 唯一在飞批；给了 `path` 的子代理照 D-BR21 拒。
+
+**只读**：零写盘、零台账事务、零 doc-check 门、零 `_batchWrites` 计数。冻结档（§4.9）读得到：冻结是写门，读一份已收口档正是下一批学上一批的方式。
+
+**读域 = 整档，不受段写权约束**：席位要能读它写不到的段——§1 的裁定、§3 的上一轮、§5 的实施记录。写域仍按 §4.1，一个段都不多。
+
+两种调用形：
+
+| 参数 | 返回 |
+|---|---|
+| 只给 action | 段索引：档头区（编制 ∥ 台账 ∥ 批起 sha）+ 逐段一行（状态词 ∥ 正文行数；取不到状态行写「无状态行」）+ 尾行（绝对路径 ∥ 下一次调用的形） |
+| `segment` + `offset` | 该段从 `offset` 起的一个窗口：首行回执 `§N · 行 a-b / 共 T`，其下是正文；未完则尾行给 `offset: b+1` |
+
+**窗口长度**：`READ_WINDOW` = 200 行。一节常见几十到两百行，200 行一次读完一个大节，一次回吐仍压在可读范围；窗口只决定一次取回多少行，尾行永远给出下一个 `offset`，读者不必猜起点。
+
+`offset` 无默认值：1 基、段体首行 = 1。只给 `segment` 不给 `offset` ⇒ 边界拒并点名 `offset`——默认值会替调用方选起点，错的那一次静默从中间读，而读者看不出少了半段。
+
+**判据同源**：段体行集 = `sectionBodyLines`（住 `batch-segment-vocab.mjs`；段界判据 `sectionHeaderRe` 与 `/^## §\d/gm` 就在那份实现里）· 逐段状态词 = `readSectionStatusWord`（`§4` ∥ `§6` 字面「无状态词」，取不到写「无状态行」）· 判空 = `sectionContentState`。本动作不新造解析器。
+
+**段号与 `offset` 的取法**：`segment` 走与 `append` ∥ `edit` ∥ `status` 同形的段号谓词（`§2` 与 `2` 同值）——那枚三行谓词在 `batch-record-write.mjs` 与 `batch-lifecycle.mjs` 各有一份副本，本动作取其一、不造第三种；取不到即拒并点名 `segment`，不回退成整档。`offset` 必须是 ≥ 1 的整数且不超过该段正文行数；越界或非整数即拒并点名 `offset` 与该段总行数。空窗口读起来像「这段读完了」，而它与「这段就到这里」是两件事。
+
+**面**：全量面与三份 profile 描述档（`eng-designer` ∥ `eng-coder` ∥ `review`；普通模式 `coder` 与 `eng-coder` 共用同一份）都带这个动作。`PROFILE_ACTIONS` 是四个 profile 键共用的一枚常量（`thincoder-core/agent-tools/batch.mjs`），加一次即四键都有。只给写权而不给读权的席位，要先背下自己那一段才能对其余五段下有据的话。
+
+**描述面与 schema 同改**：动作与参数进了 schema，说明也得进描述——读者从 enum 看见 `read`，从描述才知道 `segment` 与 `offset` 怎么给。说明正文住知识档（`thincoder-core/prompts/knowledge/tool-batch.md` 与各 profile 的同名档）；`thincoder-core/tool-docs/batch*.md` 只是标题行加一条 `{{knowledge:…}}` 锚，正文由知识档内联，故 shell 不承载动作枚举。
 
 ## 5. 行为与生命周期
 

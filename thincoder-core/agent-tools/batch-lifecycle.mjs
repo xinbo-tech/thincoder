@@ -70,8 +70,10 @@ function isDepthZero(ctx) {
   return ctx?.depth === 0
 }
 
-/** 段号解析（`§2` / `2` / `§2 批次任务` 均可；无法解析 → null——与主档 append 面同型三行谓词）。 */
-function segmentNumber(raw) {
+/** 段号解析（`§2` / `2` / `§2 批次任务` 均可；无法解析 → null——与主档 append 面同型三行谓词）。
+ *  **导出面** = 只读 `read` 动作（`batch-read.mjs`）取用同一条判据——三行谓词已有两份副本，
+ *  `read` 取其一而不造第三种（`BATCH-RECORD.md` §4.25「段号与 `offset` 的取法」）。 */
+export function segmentNumber(raw) {
   const m = /^§?\s*(\d+)/.exec(String(raw ?? "").trim())
   return m ? Number(m[1]) : null
 }
