@@ -5,7 +5,7 @@ A row is one requirement point or one piece of engineering debt. The six states 
 
 Use it to find what work is already queued before proposing more: the open rows on your board, what is in flight for this batch record, and how old the unsettled ones are.
 
-Adding, moving or settling a row belongs to the main agent: those actions are not part of this tool face, and calling one directly is refused before anything is written.
+Adding, moving or settling a row belongs to the main agent; calling one directly is refused before anything is written.
 
 The other filters:
 - `kind` — requirement vs tech_todo (the field itself holds those two words).

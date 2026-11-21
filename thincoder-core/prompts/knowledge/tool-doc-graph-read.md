@@ -1,7 +1,7 @@
 aliases: 文档图, 锚点图, 只读
 This face only queries the graph; it does not build or rebuild it.
 
-The questions this tool face carries: `forward` (the edges leaving a node) · `reverse` (the edges pointing at a node — the question plain text search cannot answer: "who cites this section?") · `chain` (a layered walk outward from a node, one layer per edge count).
+The questions this tool face carries: `forward` (the edges leaving a node) · `reverse` (the edges pointing at a node — the question plain text search cannot answer: "who cites this section?") · `chain` (a layered walk outward from a node).
 
 Every call needs `target` — the project root (the directory carrying PROJECT-MANIFEST.json; a relative path resolves against the session anchor). There is no default for it and none for `node` / `depth`: a missing one is refused by name, never answered with an empty result.
 
@@ -17,4 +17,4 @@ Document targets fold by document — `doc:P` and `doc:P#5` share their neighbou
 
 An empty answer and a degraded one read differently. "This node has no edges" is an empty answer. A graph that was never built reads as a read-only empty state that names itself, and that state is not a business empty graph — retry after the scan entry updates the graph.
 
-Use it to answer relationship questions a full-text search cannot: what a section is cited by, what a requirement's chain down to code looks like, and which document or batch record last mentioned a rule.
+Use it for relationship questions: a requirement's chain down to code, and which document or batch record last mentioned a rule.

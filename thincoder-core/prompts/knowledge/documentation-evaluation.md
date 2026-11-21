@@ -1,8 +1,8 @@
 aliases: 文档, 文档体系, 文档评审, 文档标准
 ## Documentation system — evaluation criteria (generic ruler for projects you work on)
 
-> Follow the target project's own conventions first. Use these generic criteria only when it has no written standard.
-> Report findings to the owner instead of remodeling its system; the project's `AGENTS.md` and established conventions win.
+> Follow the target project's own conventions first — its `AGENTS.md` and established conventions win. Use these generic criteria only when it has no written standard.
+> Report findings to the owner instead of remodeling its system.
 
 **A Layering**:
 1. Keep requirements for what, design for how and tests for verification; code without corresponding docs is a defect.
@@ -27,9 +27,8 @@ aliases: 文档, 文档体系, 文档评审, 文档标准
    Never invent a grep count, probe or fixture merely to fill a verification blank.
    `verifiable` describes a reader's judgment and does not require machine execution.
 10. Keep requirement and design docs in final-state form.
-    Remove anything retrieval could mistake for a current rule when it is not.
-    Examples include history, superseded statements, changelogs, dead pointers, point-in-time snapshots and negations about removed objects.
     Test each sentence in isolation: if a reader would act on it as current although it is not, remove it.
+    Examples include history, superseded statements, changelogs, dead pointers, point-in-time snapshots and negations about removed objects.
     Keep the change trail in git commits.
     Organize by business board rather than feature point, and never back-edit closed records.
 11. Use named, current, one-directional citations instead of relative pointers such as "see earlier".

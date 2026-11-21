@@ -12,6 +12,6 @@ Known keys are type-checked, so a value the app would silently drop is refused:
 
 `null` clears a key: the entry leaves config.json and the built-in default applies. String-typed keys refuse `null` — there is no "unset" state to fall back to. Unknown keys under a known section are stored as given.
 
-SENSITIVE keys are NEVER echoed in plaintext: list / get / set replies show `••••（masked）`. Setting one is allowed and stored, but never echoed back.
+SENSITIVE keys are NEVER echoed in plaintext: list / get / set replies show `••••（masked）`; setting one is allowed and stored.
 
 A key counts as sensitive when a path segment looks like a credential (`apiKey`, `token`, `secret`, `password`, `authorization`, `cookie`, `credential` …), or when it sits under a `headers` / `env` segment.
