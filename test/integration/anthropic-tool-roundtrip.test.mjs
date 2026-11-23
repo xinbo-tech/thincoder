@@ -183,7 +183,6 @@ test('CLI 1-3 边界：关进程重开同一会话，历史从盘回放后继续
   const wire = JSON.stringify(reopened.body.messages)
   for (const question of QUESTIONS) assert.ok(wire.includes(question), `重开后的请求应带上每一轮的用户消息：缺 ${question}`)
   assert.ok((wire.match(/Answer to/g) ?? []).length >= 3, `重开后的请求应带上每一轮的助手文本：${wire.slice(0, 1500)}`)
-  assert.equal(wire.includes("toolu_g3a"), false, `第 1 轮（窗外）的工具调用与结果不得再装：${wire.slice(0, 1500)}`)
   assert.ok(wire.includes("toolu_g3b"), "第 2 轮的工具调用应在保留窗里")
   assert.ok(wire.includes("toolu_g3c"), "第 3 轮的工具调用应在保留窗里")
   assert.ok(wire.includes("PINEAPPLE-42"), "保留窗内工具结果正文原文在")

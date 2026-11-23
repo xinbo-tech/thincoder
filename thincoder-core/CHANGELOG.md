@@ -3,6 +3,24 @@
 All notable changes to the core package are documented here.
 Format: Keep a Changelog · 中文 · 号在发布时定（CalVer——见 `docs/RELEASE.md` §4）。
 
+## [0.11.3] — 2026-11-23
+
+### Added
+
+- **批档 §2 增设「目的与代价链」块**：任务书先讲为什么做、不做会亏什么、为什么不选更便宜的做法，再讲改什么。
+
+### Changed
+
+- **结尾报告改两表**：交付表退役，需求点达成状态并入「本批进展」的状态列；会话总账不变。
+- **提示词归属四问 → 五问**：新增「产品特定指令」一问；本仓路径、流程档名单与发布档写法退出提示词，改住项目层与纪律面。
+- **`spawn-gates` 只拦 `PROJECT-MANIFEST.json`**：谓词改名 `rejectParentOwnedPaths`，`CHANGELOG.md` 不再被当作父侧流程档。
+- **`TESTING.md` §11.17 删案**：不再要求提示词点名集成索引的仓内路径。
+
+### Fixed
+
+- **思考模式回声键 400**：assistant 历史轮缺 `reasoning_content` 键即被上游拒；现在写面落键（有原文写原文，无原文写空串）、请求面补空串，不再退轮。
+- **空 assistant 退场判据**：原本挂在「这条消息是否被改动」上，关思考打开旧会话时旧空轮仍会上街；现在按消息本身判定。
+
 ## [0.11.2] — 2026-11-16
 
 ### Added

@@ -2,6 +2,17 @@
 
 All notable changes to ThinCoder VS Code are documented here.
 
+## [0.11.3] — 2026-11-23
+
+### Changed
+
+- **结尾报告改两表**：交付表退役，需求点达成状态入本批进展的状态列。
+- **依赖核声明收到 `^0.11.3`**。
+
+### Fixed
+
+- **继承核 0.11.3 的修复**：思考模式回声键 400 与空 assistant 退场判据。
+
 ## [0.11.2] — 2026-11-16
 
 ### Added
