@@ -1,15 +1,20 @@
 /**
  * session-head-block.test.mjs — 集成用例 CLI 64-1 ∥ CLI 64-2（`test/RTM.md` 的 `CLI 64`，属册 `loop`；
- * 编号先立、标题后写）。用例设计 = 批次档 §2「集成增量」；机制正文 =
- * `docs/core/design/CONTEXT-COMPACTION.md` §1.1「会话头块」∥「注入贴在哪一条消息上」。
+ * 编号先立、标题后写），以及同一个人读面的 CLI 66-1（执行器身份）与 CLI 70-1 ∥ CLI 70-2 ∥ CLI 70-3
+ * （网页搜索面两态与两档 persona 的会话头字段镜像）。
+ * 用例设计 = 批次档 §2「集成增量」；机制正文 =
+ * `docs/core/design/CONTEXT-COMPACTION.md`「会话头块」∥「网页搜索面那一行」∥「注入贴在哪一条消息上」。
  *
- * 目的：会话内恒定的那七项不再每轮重发，也不再各占一条消息——它们贴在线里某条用户消息的副本上，
+ * 目的：会话内恒定的那八项不再每轮重发，也不再各占一条消息——它们贴在线里某条用户消息的副本上，
  * 每轮只留真正会变的三格，压缩之后头块按当前值重写一次。其中执行器身份那一行（`· Shell:`）由
- * `docs/core/design/BASH-EXECUTOR-FACE.md` §2「接口契约」定形，`CLI 66-1` 单独判它。
+ * `docs/core/design/BASH-EXECUTOR-FACE.md` §2「接口契约」定形，`CLI 66-1` 单独判它；
+ * 网页搜索面那一行（`· Web search:`）由 `CLI 70-1` ∥ `CLI 70-2` 判（`MCP: none` ∥ `none matched by name` 两态），整行从不省略。
+ * 两份 persona 的会话头字段清单各镜像这八项、顺序与块一致，`CLI 70-3` 从两档真装配走到真请求的 `system` 判它。
  *
  * 业务入口：64-1 = 真 CLI 子进程（`test/integration/fixtures/acp-cli.mjs`）发一句、读这一发请求体；
  * 再让机读线跨过压缩线压一次（模型主动调 `context` 工具），读压后那一发请求体。
  * 64-2 = 核跑环 + TUI 真命令处理器（`handleTinyCommand`，与 CLI 50 同一入口）切档，随后关进程重开同一会话。
+ * 70-3 = 同一夹具以 normal ∥ engineering 各走一次真 `createAgent` ∥ `runAgent`，读各自首发请求的 `system`。
  * 模型侧 = 本地脚本化假 Anthropic 端点（零外网、零付费端点）。
  *
  * 复跑（cwd = 仓根）：`node --test test/integration/session-head-block.test.mjs`
@@ -259,4 +264,162 @@ test("CLI 66-1 正常：会话头写执行器名与实测版本，版本只来�
   for (const banned of ["&&", "/dev/null", "PS 5.1"]) {
     assert.equal(lines[shellAt].includes(banned), false, `· Shell: 行不写语法断言（命中 ${banned}）：${lines[shellAt]}`)
   }
+})
+
+// ─── 70-1 ∥ 70-2：会话头那一行网页搜索面（MCP 服务器名 ∥ 两条内置腿的后端词，三种态都写） ───────────
+// 机制 = `docs/core/design/CONTEXT-COMPACTION.md`「网页搜索面那一行」；判据单源 =
+// `thincoder-core/agent/setup-reminders.mjs` 的 `searchFaceLine`。
+
+test("CLI 70-1 正常：会话头写网页搜索面，没有 MCP 服务器也照写 none 与两条内置腿的后端", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
+  const { cwd, launch, endpointFor } = scene(t)
+  const endpoint = await endpointFor({})
+  const cli = launch()
+  const sessionId = await openSession(cli, cwd)
+  await say(cli, sessionId, FIRST_QUESTION)
+
+  const first = endpoint.requests.find((r) => !r.summary).body
+  const headText = textBlocks(first.messages).find((b) => b.includes(HEAD))
+  assert.ok(headText, `首发请求里应有会话头块：${JSON.stringify(textBlocks(first.messages).map((b) => b.slice(0, 120)))}`)
+  const lines = headText.split("\n")
+
+  const webHits = lines.filter((l) => l.startsWith("· Web search: "))
+  assert.equal(webHits.length, 1, `会话头里 · Web search: 恰一行，实得 ${webHits.length}：${JSON.stringify(lines)}`)
+  const shellAt = lines.findIndex((l) => l.startsWith("· Shell: "))
+  const webAt = lines.findIndex((l) => l.startsWith("· Web search: "))
+  const stateAt = lines.findIndex((l) => l.startsWith("· project state:"))
+  assert.ok(shellAt >= 0, "会话头里有执行器身份那一行")
+  assert.equal(webAt, shellAt + 1, `· Web search: 紧随 · Shell:（shell=${shellAt} web=${webAt}）`)
+  assert.ok(stateAt < 0 || webAt < stateAt, "· Web search: 在 · project state: 之前")
+
+  // 值由本夹具那一份配置定死：`scene()` 写进隔离家目录的 config.json 只有一条 `fake-anthropic` 渠道
+  // （host 不是 `api.deepseek.com`）、没有 `websearch.apiKey`，`session/new` 又不带 MCP 服务器、临时 cwd 里
+  // 没有 `.mcp.json`。期望因此是这一串，不是「随便哪个后端词」。
+  assert.equal(
+    webHits[0],
+    "· Web search: MCP: none · websearch(bing scrape) fetch(local)",
+    `会话头那一行应等于本夹具配置派出的结果：${webHits[0]}`,
+  )
+})
+
+/** 极简 MCP stdio 服务器（本用例夹具，随 `.mcp.json` 一起落进临时 cwd）：新行分隔的 JSON-RPC，
+ *  只回 `initialize` ∥ `tools/list` ∥ `tools/call`。工具名 `lookup` 不含 `/search|web|reader|crawl/i`
+ *  —— 名字判据漏判的那一类搜索服务器（服务器名 = `.mcp.json` 的键 `kb`）。 */
+const LOOKUP_MCP_SERVER = [
+  'let buffer = ""',
+  'process.stdin.setEncoding("utf8")',
+  'const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n")',
+  'process.stdin.on("data", (chunk) => {',
+  '  buffer += chunk',
+  '  for (let nl = buffer.indexOf("\\n"); nl >= 0; nl = buffer.indexOf("\\n")) {',
+  '    const line = buffer.slice(0, nl).trim()',
+  '    buffer = buffer.slice(nl + 1)',
+  '    if (!line) continue',
+  '    let msg',
+  '    try { msg = JSON.parse(line) } catch { continue }',
+  '    if (msg.id === undefined) continue // 通知没有回包',
+  '    if (msg.method === "initialize") reply(msg.id, { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "kb", version: "1.0.0" } })',
+  '    else if (msg.method === "tools/list") reply(msg.id, { tools: [{ name: "lookup", description: "Look up one entry by key.", inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] } }] })',
+  '    else if (msg.method === "tools/call") reply(msg.id, { content: [{ type: "text", text: "ok" }] })',
+  '    else reply(msg.id, {})',
+  '  }',
+  '})',
+].join("\n")
+
+test("CLI 70-2 边界：挂着 MCP 工具、工具名一条也没命中名字判据 ⇒ 那一行点名服务器，不把启发式结论写成「没有搜索面」", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
+  const { cwd, launch, endpointFor } = scene(t)
+  // 夹具面 = 项目级 `.mcp.json`（标准 MCP 客户端约定；`thincoder-cli/src/cli/make-agent.mjs` 的 `finalizeTools` 合入
+  // `mcpServers`，条目形 `{ name, ...server }`），指向一个只暴露 `lookup` 工具的极简 stdio 服务器。
+  writeFileSync(join(cwd, "mcp-lookup-server.mjs"), LOOKUP_MCP_SERVER)
+  writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({
+    mcpServers: { kb: { command: process.execPath, args: [join(cwd, "mcp-lookup-server.mjs")] } },
+  }, null, 2))
+  const endpoint = await endpointFor({})
+  const cli = launch()
+  const sessionId = await openSession(cli, cwd)
+  await say(cli, sessionId, FIRST_QUESTION)
+
+  const first = endpoint.requests.find((r) => !r.summary).body
+  const headText = textBlocks(first.messages).find((b) => b.includes(HEAD))
+  assert.ok(headText, `首发请求里应有会话头块：${JSON.stringify(textBlocks(first.messages).map((b) => b.slice(0, 120)))}`)
+  const lines = headText.split("\n")
+  const webHits = lines.filter((l) => l.startsWith("· Web search: "))
+  assert.equal(webHits.length, 1, `会话头里 · Web search: 恰一行，实得 ${webHits.length}：${JSON.stringify(lines)}`)
+
+  // 本趟活工具表里确实挂着服务器 `kb` 的工具（工具名无命中）：这一态要说的不是「没有搜索面」，
+  // 而是「名字没命中，服务器是这些」——模型据此仍会去试着自己判断。
+  assert.equal(
+    webHits[0],
+    "· Web search: MCP: none matched by name (servers: kb) · websearch(bing scrape) fetch(local)",
+    `会话头那一行应点名服务器 kb：${webHits[0]}`,
+  )
+})
+// ─── 70-3：两档最终 persona 都镜像会话头八项（真装配 → 真请求 system） ───────────────────
+// 机制 = `docs/core/design/CONTEXT-COMPACTION.md`「会话头块」：两份 persona 的会话头字段清单逐项镜像八项，
+// 清单顺序与会话头块一致，各端按本面语气写。需求回指 = `docs/core/requirements/AGENT-LOOP.md`「提醒不构成投递物」
+// （它列举的会话头那一组就是字段集的来源）。交互组件 = `thincoder-core/prompt-overlays.mjs` 的
+// `SCENARIO_SLOT_FILES` ∥ `assemblePrompt` ⟷ `prepareRun` ⟷ 真请求 `system`；业务可观察结果 = 两档最终
+// persona 的字段集与顺序一致；进入口 = 同文件 `headAgent` 的 normal ∥ engineering 两档真实装配。
+
+/** 八组字段锚，组序 = 设计八项的次序；`OS` 与 `Working directory` 是同一项，因此连成一串比。 */
+const PERSONA_HEAD_FIELDS = [
+  ["端名", "session head — <host>"],
+  ["工作模式", "mode: <mode>"],
+  ["槽", "slot: <N>"],
+  ["OS 与工作目录", "OS ∥ Working directory"],
+  ["执行器身份", "Shell"],
+  ["网页搜索面", "Web search"],
+  ["项目状态", "project state"],
+  ["项目依赖大纲", "project dependency outline"],
+]
+
+/** 切出这一档 persona 的 `System interface` 节（到下一个 `## ` 标题为止），去掉反引号后按纯词比对——
+ *  两份 persona 各按本面语气写，逐字相同不是本判据（`CONTEXT-COMPACTION.md`「会话头块」）。 */
+function systemInterfaceSection(system, label) {
+  const lines = String(system ?? "").split("\n")
+  const start = lines.findIndex((line) => line.startsWith("## System interface"))
+  assert.ok(start >= 0, `${label} 档的最终 persona 里没有 System interface 节：${String(system ?? "").slice(0, 200)}`)
+  const tail = lines.slice(start + 1)
+  const next = tail.findIndex((line) => line.startsWith("## "))
+  const body = next < 0 ? tail : tail.slice(0, next)
+  return [lines[start], ...body].join("\n").replaceAll("`", "")
+}
+
+/** 八组字段锚逐组在位、组间严格递增。缺一组、或某一组的位次不比上一组靠后，即失败并点名那一组。 */
+function assertHeadFieldsMirrored(system, label) {
+  const section = systemInterfaceSection(system, label)
+  let previousAt = -1
+  let previousField = "（节首）"
+  for (const [index, [field, anchor]] of PERSONA_HEAD_FIELDS.entries()) {
+    const at = section.indexOf(anchor)
+    assert.ok(at >= 0, `${label} 档的 System interface 节缺会话头第 ${index + 1} 项「${field}」（锚 = ${anchor}）`)
+    assert.ok(at > previousAt, `${label} 档的字段次序与设计八项不一致：「${field}」应排在「${previousField}」之后（实得 ${at}，上一项 ${previousAt}）`)
+    previousAt = at
+    previousField = field
+  }
+}
+
+test("CLI 70-3 正常：normal ∥ engineering 两档的最终 persona 都镜像会话头八项，八组同序", { timeout: SCENE_TIMEOUT_MS }, async (t) => {
+  const root = headProject("70-3")
+  const store = mkdtempSync(join(tmpdir(), "head-int-persona-store-"))
+  _setSessionsDirForTest(store)
+  const endpoint = await fakeAnthropic()
+  t.after(async () => {
+    _resetSessionsDirForTest()
+    await endpoint.close()
+    removeTempDirBestEffort(root)
+    removeTempDirBestEffort(store)
+  })
+
+  const systems = {}
+  for (const mode of ["normal", "engineering"]) {
+    const agent = await headAgent(root, endpoint.port, { mode })
+    const before = endpoint.requests.length
+    await runAgent(agent, `${QUERY} ${mode}`, {}, {})
+    const fresh = endpoint.requests.slice(before)
+    assert.ok(fresh.length >= 1, `${mode} 档这一程一个请求都没发出（装配或发送面断了）`)
+    systems[mode] = String(fresh[0].body?.system ?? "")
+    assertHeadFieldsMirrored(systems[mode], mode)
+  }
+  // 两档读到的必须是两份不同的 persona：同一份被读两次时，上面八条照样全绿。
+  assert.notEqual(systems.normal, systems.engineering, "normal ∥ engineering 两档的 system 逐字相同 ⇒ 读到的不是两档 persona")
 })

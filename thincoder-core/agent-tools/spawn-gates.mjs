@@ -165,38 +165,27 @@ export function composeTaskBookBrief(args, role) {
 }
 
 /**
- * F6 过程档 basename 族（父侧维护文件——AGENT-LOOP-SUBAGENT.md §6.9 R26 同族扩展）：
- * CHANGELOG.md。（台账 = 用户数据目录键控库——项目内无文件，不再入族；老台账族 todo.md /
- * todo-archive.md / checklist 族随 M2 SQLite 化 + M7 checklist 废除退役。）
- * 大小写不敏感全名匹配（路径任意层——归一化在调用点 normalizeFileList 已做）。
- */
-const PROCESS_BASENAMES = new Set(["changelog.md"])
-
-/**
  * 写域 basename（**模式无关**——#33 二道防线；`PROJECT-MANIFEST.json` 是项目级状态档，其写门对任何会话生效；设计 docs/core/design/MANIFEST.md §2.5 / KD-M1-14）：
  * PROJECT-MANIFEST.json = M1 项目状态档——写门唯主 agent（`manifest.mjs` `writeManifest` 的
  * `writer` 闸，fail-closed）；本常量 = `files` 声明面**第二道防线**（子代理无法把该路径声明为
  * 写域）。字面量（匹配前已大小写归一；**不** import `MANIFEST_REL`——保本模块「叶子·零 import」
- * 性质；单源指针 = `thincoder-core/manifest.mjs`）。**不入** `PROCESS_BASENAMES`：两族理由不同
- * ——过程档 = 父侧对账职责；本档 = 写门唯主 agent。
+ * 性质；单源指针 = `thincoder-core/manifest.mjs`）。本谓词唯一的一支。
  */
 const MANIFEST_BASENAME = "project-manifest.json"
 
 /**
- * F6 files 声明面拦截谓词（ENGINEERING-MODE-V2-MODULE-DELEGATION §2.2）：过程档（父侧职责）与项目状态档
+ * F6 files 声明面拦截谓词（ENGINEERING-MODE-V2-MODULE-DELEGATION §2.2）：项目状态档
  * → 收集全部违规后抛合并错误（fail-closed——错误即工具结果 JSON——无排队残留）。目录声明不在本谓词
  * （normalizeFileList 循环内先行拒——错误序不变）。调用点 = normalizeFileList（subagent-scheduler.mjs——
- * 本谓词在循环后跑——目录错误先于过程档错误）。
+ * 本谓词在循环后跑——目录错误先于本谓词错误）。
  * 产品面路径（含仓根 `scripts/**` · `test/**`）本就该进 `files` 声明面——工程工具面退役后不再有这一臂。
  */
-export function rejectProcessDocPaths(files) {
+export function rejectParentOwnedPaths(files) {
   const violations = []
   for (const f of Array.isArray(files) ? files : []) {
     const segs = String(f).replace(/\\/g, "/").split("/").filter((s) => s)
     const base = (segs[segs.length - 1] ?? "").toLowerCase()
-    if (PROCESS_BASENAMES.has(base)) {
-      violations.push(`Parent-side maintained file ${f} must not be listed in files — reconciliation is the parent's duty; use the design-doc path if you need to edit a design doc`)
-    } else if (base === MANIFEST_BASENAME) {
+    if (base === MANIFEST_BASENAME) {
       violations.push(`Manifest file ${f} must not be listed in files — PROJECT-MANIFEST.json is the project state manifest and the main agent is its only writer (M1 write gate); this files-domain check is the second line of defense`)
     }
   }

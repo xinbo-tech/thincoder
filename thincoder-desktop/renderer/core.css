@@ -1,4 +1,4 @@
-/* core.css — 核类名 → 桌面变量映射（KD-RC-7 · R3c · `docs/render-core/design/RENDER-CORE.md` §5 样式契约）：
+/* core.css — 核类名 → 桌面变量映射（KD-RC-7 · R3c · 值面规则 = 需求 `docs/desktop/requirements/UI.md §1`「信息呈现」D21）：
    覆盖面 = **核产出 DOM 面**（核类名 + 核 md 产出的原生件）；作用域容器 = 桌面两个文本面类（`.block-text` /
    `.reasoning-content`——容器本身即核内容的落点，非桌面卡/块外壳）；**组外核类名**（「对齐第三批」相抵②：
    `.warn` / `.file-link` —— 宿主 = 工具结果区（非两容器）⇒ 按核类名直落、零容器作用域，
@@ -14,9 +14,12 @@
    块 / 卡 / 池 / 输入区等**桌面外壳类**（`.block*` 除文本面容器 · `.tool-*` · `.chat-*` 等）住对话流四档
    （`renderer/chat.css` ∕ `chat-cards.css` ∕ `chat-composer.css` ∕ `chat-fixes.css` —— R1 四拆）——
    本档零外壳面规则（`data-raw` 等锚为属性，零样式）。
-   **D21 视觉对齐（2026-09-28 · 需求 §4）**：内容面 21 面值以 VSC webview 实值为源（逐面映射表 = 核档 §5 行 1–21；
-   口径三律 = ①宿主主题色角色对位 ②语义常量值照搬 ③核件面自携盒值〔VSC 面级盒值原样落核类名 —— 对话流块壳零盒〕）；
-   本档注释内「面 N」= 该表行号。 */
+   **D21 视觉对齐（2026-09-28）**：内容面 21 面值以 VSC webview 实值为源（值面规则 owner = 需求
+   `docs/desktop/requirements/UI.md §1`「信息呈现」D21「Markdown、推理、工具与会话面视觉使用 render-core 当前值，
+   保持桌面外壳布局。」与设计档 `docs/desktop/design/UI.md §3`「视觉与主题」「颜色和构件值优先 render-core；桌面 CSS
+   负责布局、状态栏、活动池和宿主差。」；
+     口径三律 = ①宿主主题色角色对位 ②语义常量值照搬 ③核件面自携盒值〔VSC 面级盒值原样落核类名 —— 对话流块壳零盒〕）；
+   本档注释内「面 N」是本档的本地编号，不声称存在外部表。 */
 
 /* ── ② 推理块（核件结构）：盒值（边框 0 ∕ 圆角 0〔扁平化 2026-09-30〕 ∕ `--tool-bg` 角色对位 ⇒ `--overlay` ∕ 字号（D29 归基线 `var(--fs)`） ∕ `overflow: hidden`）+
    行内边距（summary `4px 10px` ∕ 内容区 `6px 10px`）= VSC `.reasoning-block` 逐值——

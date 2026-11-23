@@ -16,9 +16,9 @@ import { existsSync, statSync } from "node:fs"
 import { logEvent } from "../log.mjs"
 // M5 F6（ENGINEERING-MODE-V2-MODULE-DELEGATION §2.3）：files 声明面拦截谓词本体落
 // spawn-gates.mjs（纯谓词零依赖——本处只加 import 调用，无环）。
-import { rejectProcessDocPaths } from "./spawn-gates.mjs"
+import { rejectParentOwnedPaths } from "./spawn-gates.mjs"
 // `files` 落点单源 = 统一解析层（`docs/core/design/PATH-RESOLUTION.md` §2.5 的「子代理 `files`（spawn 门）」行：`kind:"none"` /
-// `order:"near-first"` ⇒ 恒解析出、只做调度、不校验存在性）。门判（目录声明 / 过程档）
+// `order:"near-first"` ⇒ 恒解析出、只做调度、不校验存在性）。门判（目录声明 / 项目状态档）
 // 仍吃**原始声明形状**——判据在转绝对之前跑，顺序零改。
 import { resolvePathTarget } from "../path-resolve.mjs"
 import { poolLimitsFor, runningPoolCount, ASYNC_POOL_LIMITS } from "./subagent-async.mjs"
@@ -45,10 +45,10 @@ import { carrierField, getAsyncPool, tombstoneOf } from "./async-settle.mjs"
  *  调用方（subagent.mjs spawn 入口）catch → 错误即工具结果（模型可见——无静默）。
  *  已知限制（评审 #4）：不存在的目录声明（无尾斜杠 + 目录未创建）仍通过——不处理。
  *  R26（2026-09-07）：父侧维护文件黑名单——归一化后 basename 全名匹配 +
- *  大小写不敏感（todo.md/changelog.md 精确——路径任意层含 docs/、根、.thincoder/）——
+ *  大小写不敏感（路径任意层含 docs/、根、.thincoder/）——
  *  命中 → throw（fail-closed——先于调度器准入——无排队残留——错误即工具结果）；
  *  提示列出全部违规条目——英文模板逐字定稿（AGENT-LOOP-SUBAGENT.md §6.9「父侧文件拦截（R26）」）。
- *  M5 F6（2026-09-17——2026-10-15 口径随正）：黑名单随同迁入 spawn-gates.mjs（族 = 过程档（CHANGELOG）+ 项目状态档（PROJECT-MANIFEST.json）；老台账 md 族随 M2 退役）——本函数只留调用（错误文案逐字保留）。 */
+ *  M5 F6（2026-09-17——2026-10-15 口径随正）：黑名单随同迁入 spawn-gates.mjs（族 = 项目状态档（PROJECT-MANIFEST.json））——本函数只留调用（错误文案逐字保留）。 */
 export function normalizeFileList(files, cwd) {
   const out = []
   for (const f of Array.isArray(files) ? files : []) {
@@ -64,11 +64,11 @@ export function normalizeFileList(files, cwd) {
     }
     if (!out.includes(abs)) out.push(abs)
   }
-  // M5 F6（ENGINEERING-MODE-V2-MODULE-DELEGATION §2.2——2026-10-15 口径随正）：过程档 / 项目状态档拦截——
+  // M5 F6（ENGINEERING-MODE-V2-MODULE-DELEGATION §2.2——2026-10-15 口径随正）：项目状态档拦截——
   // 谓词本体落 spawn-gates.mjs（收集全部违规 + 抛合并错误）；
-  // 循环内目录声明先行（错误序不变——目录错误先于过程档错误）。父侧维护文件
-  // basename 族（CHANGELOG——`ledger.db` 随 M2 退役）随同迁入谓词——错误文案逐字保留。
-  if (files !== undefined && files !== null) rejectProcessDocPaths(files)
+  // 循环内目录声明先行（错误序不变——目录错误先于谓词错误）。
+  // 错误文案逐字保留。
+  if (files !== undefined && files !== null) rejectParentOwnedPaths(files)
   return out
 }
 

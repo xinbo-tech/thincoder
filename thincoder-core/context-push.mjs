@@ -16,12 +16,16 @@
  *
  * 会话头块另存 `agent._sessionHead` 一个字符串（不落三段、不落机读线），装配期贴到第一条真实用户消息的
  * 副本末尾；A 段其余 9 格并成一块贴到最后一条用户消息的副本末尾。两份文本都只贴副本，线上消息逐字不动
- * （机制 = 设计档 §1.1「会话头块」∥「注入贴在哪一条消息上」）。
+ * （机制 = 设计档「会话头块」∥「注入贴在哪一条消息上」）。
  *
  * 人读线 `agent._fullHistory` 与记录存储仍由真实消息双写（`appendHumanLine` 是它们的单点）；`pushRecord`
  * 只写人读线、机读线零触——它不再构造假载体去复用 `pushReal`（占位依赖：机读线那一半一旦多写一处，
  * 弃数组承接就悄悄丢一条，而没有任何断言看得见）。
  */
+
+import { specForModel } from "./model-specs.mjs"
+import { logOriginQuarantine, quarantineForeignOrigin, tagOriginProvider } from "./origin-guard.mjs"
+import { isThinkingRequest } from "./think-off.mjs"
 
 /** A 段格位闭集（次序 = 装配次序，唯一例外 = `compaction-summary` 一格装配在对话之前）。
  *  一格一个写入方，格位才替代得了消息上的身份字段。
@@ -31,6 +35,8 @@
 export const INJECT_SLOTS = Object.freeze([
   "compaction-summary", "tasks", "plan", "work-state", "peer", "time", "mode", "turn-domain", "run-overlay", "editor",
 ])
+
+
 
 /**
  * 起一个轮元素（run 入口调用一次，续跑而外层为空时同样调用）。
@@ -65,12 +71,15 @@ function appendHumanLine(agent, msg) {
  * 它只做这一件事：不读任何账、不判轮界、不起轮元素——外层为空即这一轮没有起点，属编码错误，抛出而不就地补一个
  * （就地补出来的轮元素会把两条不相干的对话并进同一轮，而没有任何断言看得见）。
  * 消息时间戳（SESSION.md §6.9）在此打一次；`ts` 是仅本地字段，发送前由 `stripLocalMessageFields` 剥掉。
+ * 同一步给 assistant 消息打产出来源 `originProvider`（设计 `docs/core/design/AGENT-LOOP.md` §5.5.3–§5.5.4 写点）：判据单源 = `origin-guard.mjs`
+ * 的 `tagOriginProvider`；provider 名不可得（`agent.provider?.name` 缺）时不打标，出生点没有判据可写就不猜一个名字。
  */
 export function pushReal(agent, msg) {
   const last = Array.isArray(agent?.history) ? agent.history.at(-1) : null
   if (!last || !Array.isArray(last.messages)) {
     throw new Error("pushReal: agent.history has no turn element — start one with beginTurn at the run entry")
   }
+  tagOriginProvider(msg, agent.provider?.name)
   appendHumanLine(agent, msg)
   last.messages.push(msg)
 }
@@ -106,9 +115,9 @@ export function setInject(agent, slot, content) {
 
 /**
  * setSessionHead — 会话头块的唯一写入口：只写 `agent._sessionHead` 这一个字段。
- * 整段替换（不追加、不与旧值拼接）⇒ 同一份七项重算两次的结果逐字相同，字段上不会长成两份叠加。
+ * 整段替换（不追加、不与旧值拼接）⇒ 同一份八项重算两次的结果逐字相同，字段上不会长成两份叠加。
  * 它不进人读线、不进记录存储、不进会话存储，也不进 A 段格位——`read_history` 读到的因此仍是真实对话；
- * 装配期由 `assembleRequestMessages` 贴到第一条真实用户消息的副本上（设计档 §1.1「会话头块」）。
+ * 装配期由 `assembleRequestMessages` 贴到第一条真实用户消息的副本上（设计档「会话头块」）。
  * `content` 必填、无默认：空串 = 这一趟没有头块，装配时原样返回、不贴。
  */
 export function setSessionHead(agent, content) {
@@ -218,7 +227,7 @@ export function positionOf(history, flatIndex) {
 }
 
 /**
- * 会话头块的锚点判据（档内私有，判据正文 = 设计档 §1.1「会话头块」）：这一条是不是「第一条真实用户消息」。
+ * 会话头块的锚点判据（档内私有，判据正文 = 设计档「会话头块」）：这一条是不是「第一条真实用户消息」。
  * `role === "user"`，且内容不是机器行——字符串形不以 `[System reminder:` 开头；分片数组形取第一个
  * `type === "text"` 分片判同一前缀，一个 text 分片都没有的不合格。内容为空不参与判据（自动回合的用户
  * 消息就是空串，它仍是这一轮的真实用户位置）。
@@ -250,6 +259,8 @@ function appendBlock(content, text) {
 
 /**
  * assembleRequestMessages — 请求消息的**唯一构造点**（system → C → 压缩摘要 → 对话（头块贴首条用户消息）→ A 其余 9 格并成一块 → B）。
+ * `toolsDeclared` 是实际请求是否携带工具声明的必填布尔值；缺参或非布尔在入口点名抛错。它参与完整历史缺回声退轮，
+ * 有正文的退轮保留，纯工具空轮退出本次请求。
  * 次序的理由：稳定前缀 = `system` ∥ C ∥ 压缩摘要 ∥ 对话——C 只在装技能时变，压缩摘要只在压缩时变，对话只追加；
  * A 其余的 9 格里有每回合都变的（`time`），B 每回合进出。块落在本轮用户消息上，因此变化的字节只落在当前
  * 这一轮里，旧轮次不被改动，前缀缓存不因它们失效。
@@ -257,12 +268,16 @@ function appendBlock(content, text) {
  * 排在对话之后就成了一条「比全部真实对话都新」的消息。例外只此一格，因此按格名摘这一个格，
  * 不另立「哪几格该提前」的名单——闭集次序表仍是唯一顺序源。
  * **注入不单独成消息**：A 段其余 9 格并成一块、会话头块自成一串，两份都贴到线里某条用户消息的**副本**上
- * （线上那条逐字不动），因此一次请求里没有一条独立的注入消息（机制 = 设计档 §1.1「注入贴在哪一条消息上」）。
+ * （线上那条逐字不动），因此一次请求里没有一条独立的注入消息（机制 = 设计档「注入贴在哪一条消息上」）。
  * 角色不补：A 与 C 的条目已经是 `role: "user"` 的消息；不换角色，也不新造第二条 `system`。
  * `stripLocalMessageFields`（`thincoder-core/escape.mjs`）在压平之后、格式分发之前剥本地字段——
- * 这与「载体项不新造身份字段」是同一条：剥离表本批不新增项，多一枚未登记字段就是严格 provider 的 400。
+ * 这与「载体项不新造身份字段」是同一条：剥离表本批只增了 `originProvider` 一项（消息产出来源，判据面），
+ * 多一枚未登记字段就是严格 provider 的 400。
  */
-export function assembleRequestMessages(agent, { systemPrompt } = {}) {
+export function assembleRequestMessages(agent, { systemPrompt, toolsDeclared } = {}) {
+  if (typeof toolsDeclared !== "boolean") {
+    throw new Error(`assembleRequestMessages: toolsDeclared 必填且必须是布尔值——实收 ${JSON.stringify(toolsDeclared)}`)
+  }
   // 三个载体各自判「在不在」（`Array.isArray`）再逐格判「空不空」（`if (m)`）：缺前者，`_inject` 为 `null`
   // 时取下标与遍历当场抛；缺后者，没写过的格是 `null`，会照样进请求。
   const summaryAt = INJECT_SLOTS.indexOf("compaction-summary")
@@ -274,7 +289,17 @@ export function assembleRequestMessages(agent, { systemPrompt } = {}) {
   // 压缩摘要：会话历史流的头部（`system` 与累积段之后、对话第一条消息之前）
   if (slots[summaryAt]) out.push(slots[summaryAt])
   // 拍平一次：下面三处都读这一份（每条对话消息因此恰出现一次——非锚点原样进、锚点进它的副本）。
-  const line = flattenHistory(agent?.history)
+  // 跨 provider 历史来源隔离（设计 `AGENT-LOOP.md` §5.5.4 读点、§5.5.5 隔离表）：压平之后、注入贴块之前隔离异 provider
+  // 回声，并按本次思考模式与工具声明退掉完整历史里的缺回声工具轮。空轮退出后两个锚点在退场后的线里重找。
+  const flat = flattenHistory(agent?.history)
+  const spec = specForModel(agent.provider?.model)
+  const { messages: line, reading } = quarantineForeignOrigin(flat, {
+    providerName: agent.provider?.name,
+    spec,
+    thinkingMode: isThinkingRequest(agent.provider ?? null, spec),
+    toolsDeclared,
+  })
+  logOriginQuarantine({ site: "turn-request", providerName: agent.provider?.name, reading })
   // A 其余 9 格并成一块（格序即 `INJECT_SLOTS` 的次序）。
   const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")
   // 两个锚点：头块贴第一条真实用户消息（判据见 `isSessionHeadAnchor`），每轮块贴最后一条用户消息。
@@ -293,7 +318,7 @@ export function assembleRequestMessages(agent, { systemPrompt } = {}) {
   return out
 }
 /**
- * 槽里的机读线两形态归一（设计档 §1.1「槽与迁移」）——**两条装回路径共用的唯一实现点**
+ * 槽里的机读线两形态归一（设计档「槽与迁移」）——**两条装回路径共用的唯一实现点**
  * （核 `session-lifecycle.mjs` 的 `applySession` 与端侧 `thincoder-vscode/src/agent/setup.mjs` 都调它）：
  *  - 已是嵌套轮（某个元素带 `messages` 数组）⇒ 逐元素归一，白名单只有 `messages`——**按原样装回，不筛不丢**；
  *  - 扁平消息数组（本批之前的槽）⇒ 按消息上的 `turn` 分组重建轮元素，随后删掉该字段；

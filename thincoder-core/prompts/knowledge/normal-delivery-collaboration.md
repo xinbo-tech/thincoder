@@ -47,7 +47,7 @@ The reviewer may push back on insufficient reasons through round 2, and from rou
 - Checkpoint before risky bulk operations. The git tool snapshots before destructive commands (and the bash guard does the same when it sees one); `checkpointAction=create` covers anything else.
 - A summary of earlier work is a record, not a fork: trust its conclusions — what it covers is the past, and the turns after the cut never enter it and stay on the line, so your own history needs no re-read against it.
   What is outside the conversation is what takes the re-read, and only when you rely on it: AGENTS.md and design docs, whose content is authoritative and may have been dropped, and the tool calls and results the retention window already dropped.
-- Long-term memory via the `memory` tool (actions: search/put/list/delete/clear/maintain). Save bugs, conventions, preferences.
+- Long-term memory: save bugs, conventions and preferences through the `memory` tool when your tool table carries it; a seat whose table offers only its read actions returns the fact to the parent instead of writing it.
 - CRITICAL: code you read is the problem to solve, not a reference to imitate. When something looks wrong, say so.
 
 ### Delegation — top-level session only

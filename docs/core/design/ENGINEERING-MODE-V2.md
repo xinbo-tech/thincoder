@@ -190,42 +190,43 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 #### E10 本批进展与会话总账
 
-台账与批档是同一轮工作的两个追踪面。「这一批走到哪」与「这个会话一共动了哪些账和档」是两个不同的问题：合进一张表后，会话那一行要去批的行里找上下文。故一条用户指令执行完毕的最终回复附两张表，各列各的，不合并；触发点只有这一个，中间每个 turn 不报，批次收口也不另起一张。
+台账与批档是同一轮工作的两个追踪面。「这一批走到哪」与「这个会话一共动了哪些账和档」是两个不同的问题：合进一张表后，会话那一行要去批的行里找上下文。故一条用户指令执行完毕的最终回复附两张表，各列各的，不合并；中间每个 turn 不报，批次收口也不另起一张。
 
-两张表与既有的交付表（提示词 `## Delivery report — unified format` 一节下、表头 `| # | Status | Requirement |` 的那张表，提示词正文称它 `the delivery table`）并列，后者不动：一张答「要的做到没有」，两张答本批的落点与本会话的累计。
+两张表是结尾报告的账目：本批进展答「每条需求点做到没有、落在哪」，会话总账答「本会话开过哪些批」。交付判定住在「状态」列，不另设交付表——两张并列时读者要跨表对齐才发现它们讲同一件事，而同一件事写两遍就是重复。改动与理由、触碰的文件路径、核验命令与读数写在表旁的文字里，不另开第三张表。
 
 | 表 | 列（英文表头，顺序即需求顺序） | 一行是什么 |
 |---|---|---|
-| 本批进展 | `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Result` ∥ `Your action` | 当前批已落下的一笔账或档的写入 |
+| 本批进展 | `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Status` ∥ `Result` ∥ `Your action` | 本次指令的一条需求点一行 |
 | 会话总账 | `Batch record` ∥ `Ledger row` ∥ `Topic` ∥ `Result` ∥ `Your action` | 本会话开启过的每个批一行 |
 
-- `Ledger row` 写行号；`Result` 写该行此刻的状态，取台账六态之一（`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`）；本次指令没有动过的行写 `未变`。
-- `Batch record` 写该笔涉及的批档；需要写出段号时写进 `Content`，不为此另立一列。
-- `Content` 写这批正在做什么、走到哪一步，以及那一笔落下了什么。
+- `Ledger row` 写这条需求点所挂的台账行号，还没挂上台账行时写 `无`；`Result` 写该行此刻的台账状态，取六态之一（`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`）；本次指令没有动过的行写 `未变`；这条需求点还没有台账行（`Ledger row` 写 `无`）时写 `无`——没有台账行就没有可写的结果。
+- `Status` 写这条需求点的判定：✅ 已达成 ∥ ⚠️ 简化交付 ∥ ❌ 未达成，延后一律归 ❌；提示词面按英文渲染为 ✅ Done ∥ ⚠️ Simplified ∥ ❌ Not done。
+- `Batch record` 写该笔涉及的批档，该批没有批档时写 `无`；需要写出段号时写进 `Content`，不为此另立一列。
+- `Content` 写这条需求点要什么、为它落了哪几笔账或档的写入、落在批档哪一段、走到哪一步。
 - `Topic` 写这批的主题。
 - `Your action` 写这一行要用户做的那一件事；无事写 `无`，不留空——留空与忘了写读起来一样。
 - 每张表下另附一段 `**Next step**`：按先后顺序写合起来用户现在该做的那一件，并写清卡在谁那里；无事写 `无`，同样不留空白，这段始终保留。
 - 列答逐行的待办，段答整体的下一步，两处互不代替：判一行要的是「这一行是谁的动作」，判次序与卡点要的是把全表合起来看，一行字装不下两件事。
-- 不按「本次指令的一笔写」单列一表：它含在本批进展的行内，内容由 `Content` 列携带，单列一张只会与后者重复。
-- 某张表没有内容时，表头保留，正文行由 `无` 代替——省掉一张表与忘了写一张表读起来一样。
-- 列名用英文，因为两处提示词档与相邻的既有表都是英文表头。
+- 不按「本次指令的每一笔写入」单列一表：写入由 `Content` 列携带；按需求点一行与按写入一行并出，行数对不上，读者会拿两种行互相数。
+- 某张表没有内容时，表头保留，正文行由 `无` 代替——省掉一张表与忘了写一张表读起来一样。逐格同理：哪一列没有内容就写 `无`，`Result` 列也不例外。
+- 列名用英文，因为两处提示词档同形；需求档用中文列名与之一一对应。
 
 会话总账只汇总当前实例开启的批，取自本会话记忆，不读其它实例的批档：别的实例的批档可能正在被写，而这张表的用途正是让本会话的账在上下文里重新出现。
 
-**作用范围**：本节约束持有台账行写权与批档写权的职位，即主 agent。子代理两权都没有、其记录由父代理收，故子代理不出这两张表。普通纪律同时装配 `explore`、`coder`、`plan`、`tester` 四个子代理场景，工程纪律同时装配 `eng-coder`、`eng-designer`，这句作用范围必须写在节内，不能靠装配清单排除。
+**作用范围**：本节约束持有台账行写权与批档写权的职位，即主 agent。子代理两权都没有、其记录由父代理收，故子代理不出这两张表；它自己的报告仍交需求点表——一条需求点一行、三值状态、无 deferred 列——由父代理收进本批进展。普通纪律同时装配 `explore`、`coder`、`plan`、`tester` 四个子代理场景，工程纪律同时装配 `eng-coder`、`eng-designer`，这句作用范围必须写在节内，不能靠装配清单排除。
 
 落面两处，两处各写全规则、互不引用，节标题逐字相同：`## Batch progress and session ledger — this batch, this session`。两档各自只有一节定义本机制，改写就在原位置换该节，不新增第二处定义。
 
-- 工程模式：`thincoder-core/prompts/discipline-engineering.md` 的该节，紧接该档 `## Delivery report — unified format` 之后。
-- 普通模式：`thincoder-core/prompts/discipline-normal.md` 的同一标题一节，同样紧接该档 `## Delivery report — unified format` 之后。
+- 工程模式：`thincoder-core/prompts/discipline-engineering.md` 的该节，位于该档 `## Testing discipline (simplified · anti-over-engineering)` 之前。
+- 普通模式：`thincoder-core/prompts/discipline-normal.md` 的同一标题一节，位于该档 `## Testing & delivery — before claiming done` 之前。
 
 tiny 模式不另立落面。`thincoder-core/prompt-overlays.mjs` 的 `SCENARIO_SLOT_FILES` 里没有 tiny 一支；`assemblePrompt(scenario, mode = "normal")` 只把 `mode` 传给 `expandKnowledgeTopics(content, { tiny: mode === "tiny" })`。tiny 与普通模式读同一份 `discipline-normal.md`，差别只在 knowledge 主题的精简程度。
 
 为何两模式合用一节设计：管理工作两模式同一套逻辑（批次档 + 台账 + 收口），差别只在约束强度。故这条报告规则按一条机制设计、落两个执行面，不各写一套。
 
-判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §5.6「工作管理统一（批次档 + 台账 · 两模式同口径）」的普通侧同构条款（F-N2.6），两处同口径。这两个落面的设计侧来源是本节，不另立普通侧设计节。
+判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」的普通侧同构条款（F-N2.6），两处同口径。这两个落面的设计侧来源是本节，不另立普通侧设计节。
 
-边界：不替 `thincoder-core/prompts/persona-engineering.md` 的收口职责；不改变台账工具的读写行为；不改既有的交付表；不为子代理造第二套报告规则。
+边界：不替 `thincoder-core/prompts/persona-engineering.md` 的收口职责；不改变台账工具的读写行为；不另设交付表（交付判定住在「状态」列）；不为子代理造第二套报告规则——实施席与 coder 的报告同形，落在 `thincoder-core/prompts/persona-eng-coder.md`、`thincoder-core/prompts/persona-coder.md` 与 `thincoder-core/prompts/knowledge/tool-subagent.md` 的 coder 行。
 
 ### 2.4 模块依赖
 
@@ -282,8 +283,8 @@ VERIFY → 实际验证声明
 - 评审通过后的时序可读：通过前落地修正（通过封住含修正的字节）；通过后实现先行，之后仍想要的修正与批外条目记进批档、收口逐条给说法，不回改设计档、不重开评审轮。落面 = 提示词 `## Advance & stop` ∥ `## Review convergence` 两节。
 - 提示词面的机检：`node scripts/prompt-refs-check.mjs` 扫的是这份提示词里对文档名与节号的引用。放行详述以同文件内的节标题指位、不写文档名与节号，就落在该检查覆盖的形状之内；该检查命中的其他引用属既有档面，不由本节收回。
 - 收口由交付核验触发：实施席交付并通过核验后，§6 写入、交付门、台账结算和批档冻结在同一轮完成，不等用户指令；交付未经核验通过则不收口。
-- 本批进展与会话总账两张表可读（普通模式与 tiny 同一规则）：触发点是「一条用户指令执行完毕的最终回复」，那里两张表各自出现、列名与列序按 E10 的表（各五列，末列 `Your action`）；该轮没有写入时每张表的正文行读到 `无`，而不是少一张表；每张表下读到一段 `**Next step**`，无事时该段写 `无`。两张表与交付表并列，后者原样保留。
-- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## Batch progress and session ledger — this batch, this session`、节内写明作用范围只及主 agent：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §5.6「工作管理统一（批次档 + 台账 · 两模式同口径）」。
+- 本批进展与会话总账两张表可读（普通模式与 tiny 同一规则）：触发点是「一条用户指令执行完毕的最终回复」，那里两张表各自出现、列名与列序按 E10 的表（本批进展六列、会话总账五列，末列都读 `Your action`）；该轮没有写入时每张表的正文行读到 `无`，而不是少一张表；每张表下读到一段 `**Next step**`，无事时该段写 `无`。本批进展每行一条需求点，`Status` 列读到 ✅ 已达成 ∥ ⚠️ 简化交付 ∥ ❌ 未达成之一；全文读不到独立的交付表；`Ledger row` 为 `无` 的行，`Result` 列读到 `无`。
+- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## Batch progress and session ledger — this batch, this session`、节内写明这两张表只由主 agent 出：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」。
 - eng-coder 参数缺失、错误和过期。
 - 批次收口与工作项结算的成功和失败回滚。
 - 普通模式与工程模式的工具差异。

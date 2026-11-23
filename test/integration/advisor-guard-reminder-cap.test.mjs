@@ -114,7 +114,9 @@ const sseChunks = (reply, turn) => {
     }))
     return [
       { choices: [{ delta: { content: "" }, finish_reason: null }] },
-      { choices: [{ delta: { tool_calls }, finish_reason: null }] },
+      // 思考族（本夹具的模型 = deepseek-flash）的工具轮带推理原文：真服务端在思考模式下一定给；
+      // 工具轮缺回声是缺陷（`docs/core/design/AGENT-LOOP.md` §5.4），夹具不模拟那一态。
+      { choices: [{ delta: { reasoning_content: `guard round ${turn}: run the planned tool call`, tool_calls }, finish_reason: null }] },
       { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
     ]
   }

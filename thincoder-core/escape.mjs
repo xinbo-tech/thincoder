@@ -131,15 +131,16 @@ export function escapeMessageContent(message) {
   return changed ? next : message
 }
 
-/** IKBGX4 + SESSION.md §6.9：剥离仅本地使用的整消息标记字段（transient/ts/turn）——发送给 provider 前移除。
+/** IKBGX4 + SESSION.md §6.9：剥离仅本地使用的整消息标记字段（transient/ts/turn/originProvider）——发送给 provider 前移除。
  * 严格 OpenAI 兼容服务端（opencode/LiteLLM 等）会拒绝消息级未知 key
  * （"Extra inputs are not permitted, field: 'messages[i].transient'"）；ts 同理
  * （消息时间戳是本地取证字段，不进任何 provider 请求——T-S3）；`turn` 是轮归属坐标（CONTEXT-COMPACTION
- * §1.1），只在本地读，不上发送线。copy-on-write：历史里的原对象不动（read_history 仍能读到 ts）。 */
+ * §1.1），只在本地读，不上发送线；`originProvider` 是消息产出的 provider 名（AGENT-LOOP.md §5.5.3，仅本地判据）。
+ * copy-on-write：历史里的原对象不动（read_history 仍能读到 ts）。 */
 export function stripLocalMessageFields(messages) {
   return messages.map((m) => {
-    if (m && typeof m === "object" && ("transient" in m || "ts" in m || "turn" in m)) {
-      const { transient, ts, turn, ...rest } = m
+    if (m && typeof m === "object" && ("transient" in m || "ts" in m || "turn" in m || "originProvider" in m)) {
+      const { transient, ts, turn, originProvider, ...rest } = m
       return rest
     }
     return m

@@ -9,8 +9,9 @@
  * 断言只落用户面那行字：每条子代行以 `explore#1 · ` 起头、父自己的行零子标、正文不重复出现子标；
  * 1-2 判「三个端读同一条记录看到同一件事」——把同一条记录分别喂给两条恢复径，**行全文逐字相等**。
  *
- * 机制单源 = `docs/vsc/design/WEBVIEW.md` §5.7 行形条 ∥ `docs/cli/design/TUI-SESSION-VIEW.md` §6 行首子标条；
- * 记录形单源 = `docs/core/design/SESSION.md` §6.26。本档不复制判据，只验「跨组件后用户看到什么」。
+ * 机制单源 = `docs/render-core/design/RENDER-CORE.md §4.5`「正文 Markdown 渲染」（行形与原文读面 `_mdRaw`）∥
+ * CLI 行首子标读面 = `docs/cli/design/TUI-SESSION-VIEW.md §3`「生命周期记录」；
+ * 记录形单源 = `docs/vsc/design/WEBVIEW.md §3`「活动与工具」。本档不复制判据，只验「跨组件后用户看到什么」。
  *
  * 与批档内单元用例的区别：单元件钉单个派生点的四种形态；本档钉**两条恢复径同判**
  * （含空正文行两端皆不产行——该态活流不可达，故不设单元例，只在此验两端一致）。
@@ -22,8 +23,11 @@ import { Window } from "../../thincoder-vscode/node_modules/happy-dom/lib/index.
 const window = new Window()
 globalThis.window = window
 globalThis.document = window.document
+// 帧调度缺省 = 浏览器 `requestAnimationFrame`（webview 有它）；node 里由 happy-dom 的 window 顶上。
+globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window)
 
 const { renderSubBlock, renderSubagentChunk } = await import("../../thincoder-render-core/subblocks/block.mjs")
+const { flushAdvisorPaint } = await import("../../thincoder-render-core/flow/block.mjs")
 const { rowsOf, boundRows } = await import("../../thincoder-vscode/webview/record-rows.js")
 const { synthSubTask } = await import("../../thincoder-cli/src/tui/lifecycle-records.mjs")
 
@@ -37,6 +41,7 @@ function liveBlock() {
 
 /** 行全文（含行首子标 span 的文本——用户看到的那一行）。 */
 function lineTexts(block) {
+  flushAdvisorPaint() // 正文行按帧合并重绘——读 DOM 文本前先同步尾帧（导出即为此）
   const content = block.querySelector(".advisor-content")
   return [...(content ? content.children : [])].map((el) => el.textContent)
 }

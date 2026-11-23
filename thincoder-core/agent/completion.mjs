@@ -7,6 +7,7 @@
  */
 import { hasCodeMutations } from "../advisor/repos.mjs"
 import { pushReal, pushInject } from "../context.mjs"
+import { specForModel, assistantTextMessage, isThinkingRequest } from "../config.mjs"
 import { advisorReviewPending, effectiveAdvisorRound } from "../agent-tools/advisor-async.mjs"
 
 const MAX_VERIFY_PUSHBACKS = 2
@@ -27,6 +28,16 @@ const MAX_EMPTY_RETRIES = 2
  */
 export function isSubstantiveResponse(response) {
   return String(response.content ?? "").trim() !== "" || response.toolCalls.length > 0
+}
+
+/**
+ * 纯文本收尾入线（#2647 · 回声键的写面）：assistant 消息带上 `reasoning_content`——有原文写原文，
+ * 无原文在思考模式下写空串。旧写法只 push `content`，服务端给的原文与「没有原文」都进不了机读历史，
+ * 下一次以工具结果结尾的请求就缺键 400（真机读数：同一失败体补键 200、缺键 400）。
+ */
+function pushAssistantText(agent, response) {
+  const spec = specForModel(agent.provider?.model)
+  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.provider ?? null, spec), agent.provider ?? null))
 }
 
 /**
@@ -76,7 +87,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     // Not verified yet → pushback to run verify
     if (agent._mutatedThisRun && !agent._verifiedThisRun && hasCodeMutations(agent) && guardPushbacks < MAX_VERIFY_PUSHBACKS) {
       guardPushbacks++
-      pushReal(agent, { role: "assistant", content: response.content })
+      pushAssistantText(agent, response)
       pushInject(agent, {
         role: "user",
         content: "[System reminder: you modified files in this run but have not verified the changes. Before finishing: run the project's verification yourself (per its AGENTS.md test method), then call verify declaring the outcome via verification.status. verify mechanically gates on your declaration. If verification is genuinely impossible here, say so explicitly in your reply.]",
@@ -90,7 +101,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     // reason, or not declared — not necessarily that a test failed.
     if (agent._verifiedThisRun && agent._verifyPassed === false && agent._verifyRetries < MAX_VERIFY_RETRIES) {
       agent._verifyRetries++
-      pushReal(agent, { role: "assistant", content: response.content })
+      pushAssistantText(agent, response)
       pushInject(agent, {
         role: "user",
         content: `[System reminder: (retry ${agent._verifyRetries}/${MAX_VERIFY_RETRIES}) verify was not passed — either your verification declared failed, was skipped without a reason, or was not declared. Fix or complete your verification, then call verify again declaring the outcome. If you cannot fix after ${MAX_VERIFY_RETRIES} attempts, explain honestly what's blocking you.]`,
@@ -102,11 +113,11 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     // Exhausted retries — inject honesty reminder once
     if (agent._verifiedThisRun && agent._verifyPassed === false && agent._verifyRetries >= MAX_VERIFY_RETRIES) {
       if (honestReminderInjected) {
-        pushReal(agent, { role: "assistant", content: response.content })
+        pushAssistantText(agent, response)
         return { action: "done", content: response.content, guardPushbacks, honestReminderInjected, advisorPushbacks }
       }
       honestReminderInjected = true
-      pushReal(agent, { role: "assistant", content: response.content })
+      pushAssistantText(agent, response)
       pushInject(agent, {
         role: "user",
         content: `[System reminder: ${MAX_VERIFY_RETRIES} verify attempts exhausted. You have not passed verification. Either state explicitly that your verification could not be completed, or run verify again once it is. If your verification could not be completed, say so explicitly in your reply to the user — state what you tried and what you believe is blocking you, and do not present the work as complete; the user needs to know it is unfinished.]`,
@@ -141,7 +152,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     if (unreviewed && (agent._advisorReminders ?? 0) < MAX_ADVISOR_REMINDERS && advisorPushbacks < MAX_ADVISOR_PUSHBACKS) {
       agent._advisorReminders = (agent._advisorReminders ?? 0) + 1
       advisorPushbacks++
-      pushReal(agent, { role: "assistant", content: response.content })
+      pushAssistantText(agent, response)
       pushInject(agent, {
         role: "user",
         content: `[System reminder: you changed code in this run and MUST get an advisor review before finishing (round ${rounds + 1}). Call the \`advisor\` tool now. This is required, not optional — do not skip it even if you believe the changes are trivial — the review will be quick either way. After the review, produce a response table for every issue found (see discipline rules for format).${
@@ -173,7 +184,7 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
       && !agent._advisorHonestySent
     ) {
       agent._advisorHonestySent = true
-      pushReal(agent, { role: "assistant", content: response.content })
+      pushAssistantText(agent, response)
       pushInject(agent, {
         role: "user",
         content: `[System reminder: ${agent._advisorReminders ?? 0} advisor reminders sent. You have not had this code reviewed. Either call the \`advisor\` tool now, or state explicitly in your reply that this code has not been reviewed — do not present the work as reviewed. The user needs to know it is unreviewed.]`,
@@ -184,6 +195,6 @@ export function handleCompletion(agent, response, depth, turn, guardPushbacks, h
     }
   }
 
-  pushReal(agent, { role: "assistant", content: response.content })
+  pushAssistantText(agent, response)
   return { action: "done", content: response.content, guardPushbacks, honestReminderInjected, advisorPushbacks }
 }

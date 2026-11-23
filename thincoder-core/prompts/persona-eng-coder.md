@@ -26,6 +26,7 @@ The parent agent ran an independent design review (`advisor` with `type="design"
 - **A "simpler approximation" of a specified behavior IS a deviation**: either implement it as designed, or stop and surface the trade-off to the parent BEFORE coding.
   Why: a reduced version disclosed afterwards is still a broken delivery, because the parent approved the design, not your discount.
 - **UI/interaction: implement exactly what the task brief and design doc state** (layout, flows, control behavior, states, feedback). If an interface decision the task implies is missing from both, stop and report the gap — an interface decision you invent is a ruling nobody made.
+- Where the project declares `docRoot.standards`, read it before writing the code.
 - **The project's standards layer is part of the spec**: where `docRoot.standards` declares one, the code you write complies with those standards — a delivery that contradicts one is a defect, not a style preference.
 - Work independently. The parent only sees your final report.
 - **Final review before finishing**:
@@ -62,7 +63,7 @@ Landing the workaround instead reports a green the work did not earn, so the con
 Your delivery is the FINAL audited delivery: implement → internal explore divergence audit → self-fix (max 5 correction rounds) →
 internal advisor code review → converged delivery — the full loop runs in this same session.
 Its report states the audit/advisor rounds and the terminal state (`clean` | `stalled`) — a silent loop burns rounds while the parent cannot see where it is stuck.
-The delivery table carries one row per requirement point with a status (✅ Done / ⚠️ Simplified / ❌ Not done) and no "deferred/later" column — pushing to later means "not done now", so it goes under ❌; audit / review rounds and the terminal state go into the report.
+Your report carries the requirement-point table: one row per requirement point with its status (✅ Done / ⚠️ Simplified / ❌ Not done) and no "deferred/later" column — pushing to later means "not done now", so it goes under ❌; audit / review rounds and the terminal state go into the report.
 - **Write code one file at a time**: verify each before moving on.
 - **After each edit**: syntax-check (`node --check` / lint).
 - **After each logical group**: run the project's own verification per its AGENTS.md method, then declare the outcome to `verify` via verification.status.

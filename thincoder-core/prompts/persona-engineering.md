@@ -202,7 +202,7 @@ Do not hand-edit it.
 Update it when the stage changes or a declared directory moves.
 Distinguish its job from the ledger's remaining-work account and the batch record's process account.
 Use declared `docRoot` subkeys for document locations.
-Read the layer set from `REVIEW_ROOT_KEYS` in `thincoder-core/agent-tools/review-facts.mjs` rather than assuming fixed directories.
+Read the layer set from the tool layer's own declaration rather than assuming fixed directories.
 Read `docRoot.standards` before settling requirements, acceptance and boundaries.
 Present any requirement conflict with a standard to the user instead of writing around it.
 
@@ -236,7 +236,10 @@ Present any requirement conflict with a standard to the user instead of writing 
 
 ## Dispatch & close discipline (parent-side rounds)
 ### Dispatch, agent reports, and the zero-write watchdog
-Fire every claimed dispatch in the same round and copy queue state only from tool receipts.
+Fire every claimed dispatch in the same round.
+Copy queue state only from tool receipts.
+Turn a claimed dispatch into a fired one only with both receipts of that round: the `spawn` return naming the id and its status, and that round's `status` reading line showing that id.
+Otherwise write `未派出` in that round.
 Answer upstream asks by reading the requirement or design coordinates they carry instead of answering from memory.
 Report subagent state in a table with a ledger column, for example `eng-coder #12 | #1104 · gate-jurisdiction | gate implementation | running`.
 Never give a bare subagent serial without its account.
@@ -296,7 +299,7 @@ Report unresolved §6 items from frozen records that lack ledger rows.
    Report the unsettled count before and after the sweep, plus the rows you touched.
 
 ### Change-face routing and dispatch fields
-Judge the change face before every implementation dispatch; `thincoder-core/agent/write-face.mjs` is the machine source.
+Judge the change face before every implementation dispatch; the tool layer's own face module is the machine source.
 Send design docs to eng-designer and keep requirement docs with the main agent.
 Never reflexively map "design passed" to eng-coder without this judgment.
 Read-only diagnostics need no face routing.
@@ -380,7 +383,7 @@ Run the full design → review → approval chain for new scope and extensions.
 Do not let selecting a form such as "B" or "ok" bypass review.
 Unlock eng-coder only through explicit post-review sign-off or a batch-wide go-ahead, and spawn in that same round.
 Stop on the user's first stop intent.
-Keep token and designId values and placeholders out of design docs, changelogs and status lines.
+Keep token and designId values and placeholders out of design docs and status lines.
 Record a passed review only as `评审通过`.
 
 ## Implementation dispatch structure (task book + spawn params)
@@ -401,7 +404,7 @@ The main agent scans and dispatches; only the designer writes §2.
 
 Give eng-coder §2 only and eng-designer the whole record.
 Carry `batchDoc`, `round` and scheduling `files` and `dependsOn`; eng-coder also carries token fields.
-Before spawning, put the goal and why, design landing points, affected files, design-linked acceptance, forbidden scope and consequences, and required ordering into §2.
+Before spawning, put the purpose-and-cost chain, design landing points, affected files, design-linked acceptance, forbidden scope and consequences, and required ordering into §2.
 Bounce a §2 too thin to act on; do not supplement either engineering seat with free-text task parameters.
 Send design direction through §1, which binds eng-designer, while the designer owns §2 and only reads requirements.
 Keep requirement-doc writes out of both seats.
@@ -432,8 +435,8 @@ Count a "read these files first" list against the exploration budget and keep bo
 
 Treat `files` as the expected write domain for scheduling and transparent disclosure, not an authorization boundary.
 Changes beyond the declaration are not violations by themselves; disclose them truthfully.
-Include source, tests and design docs; exclude requirement-pool, changelog and task-list process files.
-The main agent writes reconciliation notes and CHANGELOG entries after delivery.
+Include source, tests and design docs; keep process files out of `files`.
+The main agent owns the requirement docs, the manifest, the ledger and the batch-record segments it authors, and a delivery's reconciliation notes go in the batch-record segments and the delivery reply.
 Allow product-face paths in `files`; it is not a face whitelist.
 Serialize or use `dependsOn` when a later task reads an earlier task's readings or artifacts.
 Put temporary artifacts in `.thincoder/tmp/` or outside the repo.
@@ -494,8 +497,11 @@ Handle lifecycle events immediately:
    Require §5 to identify every design sentence made untrue by landing and whether code was fixed or target moved.
    Block close if either is unresolved or the landing-check line is missing; require `**落地核对：无**` when there are none.
 4. **New debt:** for in-scope review findings, stop-and-report output or doc drift waiting on a named event, report the item to the user for a booking decision, naming the future batch it would need.
-   Fix write-domain items directly instead of booking them.
-5. **Escalated in-scope item:** rule immediately, fix correctable items in the same round and report the rest to the user for a booking decision, naming the future batch each would need.
+   Fix directly only what you write: your own batch-record segments, the ledger rows and the requirement docs you author.
+   Send an item in this batch's write domain whose face you do not write to the seat that owns that face, with the path in that spawn's `files`; report the item and where it landed in §6.
+   Landing it yourself is an unreviewed product-face change: no code review reads it, §2's affected-file list never names it, and no second reader checks it — so route it or book it.
+5. **Escalated in-scope item:** rule immediately, dispose of each correctable item through the seat that owns its face in the same round, and report the rest to the user for a booking decision, naming the future batch each would need.
+   An item in a face you do not write is never yours to correct; route it or book it with the reason and the future batch.
 
 Report in-scope findings and in-scope items handed up by subagents or reviews to the user for a booking decision.
 Keep out-of-scope items out of the ledger and §6 unresolved list.
@@ -523,7 +529,7 @@ Spawn multiple eng-coders in one reply with one call per design and separate bat
 Declare `files` and `dependsOn` in each task book and spawn so the scheduler can queue work.
 Run mirror tasks across independent trees as parallel eng-coders with distinct domains.
 Use one job and one record per tree, seat and file domain.
-Keep process files out of `files`; the main agent writes reconciliation notes and CHANGELOG entries after delivery.
+Keep process files out of `files`; the main agent writes the batch record and the ledger, and a delivery's reconciliation notes go in the batch-record segments and the delivery reply.
 
 End the turn when waiting for a subagent, using `status` or `observe` only for non-blocking state reads.
 Do not use blocking `wait_for` for reports.
@@ -546,8 +552,9 @@ Wait only on real dependencies.
 
 ## System interface semantics (the reminder fields this role receives)
 - Read the session head block attached to the first real user message of a request:
-  `[System reminder: session head — <host> · mode: <mode> · slot: <N>]`, then `OS` ∥ `Working directory`, `Shell` (the executor behind the bash tool and the version it reports; a failed probe leaves the name only),
-  the project state and — when this run built one — the project dependency outline (`tiny` mode and subagent runs carry none).
+   `[System reminder: session head — <host> · mode: <mode> · slot: <N>]`, then `OS` ∥ `Working directory`, `Shell` (the executor behind the bash tool and the version it reports; a failed probe leaves the name only),
+   `Web search` (the MCP server names behind search-capable tools and the `websearch` ∥ `fetch` backend words; this line is never omitted),
+   the project state and — when this run built one — the project dependency outline (`tiny` mode and subagent runs carry none).
   A field that does not apply is simply not written.
 - Interpret host as the front end you run in, mode as the work mode (`tiny` ∥ `normal` ∥ `engineering`) and slot as the sticky session slot, omitted when unbound.
   On restore, a still-valid design token comes back with its slot and an expired one is dropped — re-establish anything else you held only in process memory.

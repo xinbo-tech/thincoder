@@ -42,12 +42,13 @@
 
 ## VSC 2. 流式输出中视口贴底
 
-> 目的：流式回合进行中，用户用滑轮上滚**一下**就把跟随停下——不必先滚够半视口；停下后有 600ms 宽限窗（窗内不被帧拽回、再上滚续期），窗过后真看历史（仍离底）就维持停跟，回到底部则恢复跟随。
-> 节注：回指 = `docs/vsc/requirements/WEBVIEW.md` F-W2（流式跟随与滚动）∥ `docs/vsc/design/WEBVIEW.md`「布局与滚动」；机制单源 = `docs/render-core/design/RENDER-CORE.md`「滚动与窗口」；交互组件 = 流式帧应用（核 `thincoder-render-core/flow/stream.mjs` 的帧尾）× pin 观察（核 `thincoder-render-core/scroll.mjs` 的 `createPinWatch` 的 `wheel` ∥ `scroll` 两个入口）× 宽限窗（核 `PIN_GRACE_MS` 定时器）；进入口 = VSC 聊天面板消息区，一次流式回合进行中上滚。三态（上滚量）= 2-1 一个用例覆盖三种上滚量（不足 ∥ 恰等于 ∥ 超过半视口）——_三者同判解钉_。
+> 目的：流式回合进行中，用户用滑轮上滚**一下**就把跟随停下；跟随只在离底不足 100 像素时才把视口拉回（固定阈，与视口高无关）——离底更远就停跟。停下后有 600ms 宽限窗（窗内不被帧拽回、再上滚续期），窗过后真看历史（仍离底）就维持停跟，回到底部则恢复跟随。
+> 节注：回指 = `docs/vsc/requirements/WEBVIEW.md` F-W2（流式跟随与滚动）∥ `docs/vsc/design/WEBVIEW.md`「布局与滚动」；机制单源 = `docs/render-core/design/RENDER-CORE.md`「滚动与窗口」；交互组件 = 流式帧应用（核 `thincoder-render-core/flow/stream.mjs` 的帧尾）× pin 观察（核 `thincoder-render-core/scroll.mjs` 的 `createPinWatch` 的 `wheel` ∥ `scroll` 两个入口）× 近底判据（核 `nearBottom`，阈 = 固定 100px，单源 = `docs/render-core/design/RENDER-CORE.md`「滚动与窗口」）× 宽限窗（核 `PIN_GRACE_MS` 定时器）；进入口 = VSC 聊天面板消息区，一次流式回合进行中上滚 ∥ 拖条（非手势位移）。两态（停跟边界）= 2-2 一个用例覆盖新阈下两态（离底 99px 仍贴底 ∥ 300px 停跟），2-1 覆盖手势解钉与宽限窗。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 2-1 | VSC 聊天面板消息区跑一次流式回合（800px 视口；驱动真 webview 装配 `thincoder-vscode/webview/ui.js` 的 `initScrollFollow` + 核帧尾，滚动宿主自带 `scrollHeight` ∥ `scrollTop` ∥ `clientHeight` 读数），回合中依次**用滑轮**上滚 300px（不足半视口）· 400px（恰等于）· 500px（超过），每次之后继续出帧；另两回合：① 上滚后滚回底部 ② 上滚 500px 不滚回，两回合均等宽限窗到期（`PIN_GRACE_MS` + 50ms）再出帧 | 上滚任一量（300 ∥ 400 ∥ 500）⇒ 解钉，后续帧零写视口、离底随内容增高（不再按距离分判）；上滚后滚回底部 ⇒ 窗内不即时复钉（近底自愈挂起），窗到期后复钉、下一帧重新贴底；窗到期仍离底超半视口 ⇒ 维持解钉、帧零写视口 | 修前红：上滚 300px（不足半视口）仍贴底——正是用户报的症状 | `test/integration/vsc-scroll-follow.test.mjs` |
+| 2-1 | VSC 聊天面板消息区跑三个流式回合（800px 视口；驱动真 webview 装配 `thincoder-vscode/webview/ui.js` 的 `initScrollFollow` + 核帧尾，滚动宿主自带 `scrollHeight` ∥ `scrollTop` ∥ `clientHeight` 读数），每回合各**用滑轮**上滚一次（300 ∥ 400 ∥ 500，三者都远超 100px 阈），之后继续出帧；另两回合：① 上滚后滚回底部 ② 上滚 500px 不滚回，两回合均等宽限窗到期（`PIN_GRACE_MS` + 50ms）再出帧 | 上滚任一量（300 ∥ 400 ∥ 500）⇒ 解钉（手势上滚即解，不看距离），后续帧零写视口、离底随内容增高；上滚后滚回底部 ⇒ 窗内不即时复钉（近底自愈挂起），窗到期后复钉、下一帧重新贴底；窗到期仍离底超 100px 阈 ⇒ 维持解钉、帧零写视口 | 无（三个回合的行为断言新旧阈同读；阈值红侧 = 2-2） | `test/integration/vsc-scroll-follow.test.mjs` |
+| 2-2 | VSC 聊天面板消息区跑一次流式回合（同一 800px 视口、同一 `initScrollFollow` 装配），回合中用**拖条**（`dragTo`，只产 `scroll`、不带方向）先后停在离底 99px · 300px，每次之后继续出两帧 | 99px 腿：下一帧贴底（gap 0）；300px 腿：后续两帧 `scrollTop` 逐值不变、离底随内容增高变大 | 修前红：300px 腿贴底（旧阈 = 视口一半 400px 把 300px 也判近底） | `test/integration/vsc-scroll-follow.test.mjs` |
 
 
 ## VSC 9. 三档模式从控件落到会话，重开后仍一致
@@ -59,6 +60,24 @@
 |---|---|---|---|---|
 | 9-1 | 在真实 webview/host 适配链依次切换三档，写非法值，再切槽并 reload | 三档均发 setMode 并落槽；非法值零写；切槽与 reload 后控件恢复目标 mode；engineering 清 PLAN | 无 | `test/integration/vsc-work-mode.test.mjs` |
 | 9-2 | 用旧 engineering 槽恢复，并在设置页写全局默认 mode | 旧槽只读迁移；合法 mode 优先；全局默认只写配置，不覆盖当前槽；非法整载荷零写 | 无 | `test/integration/vsc-work-mode.test.mjs` |
+
+## VSC 10. 子代理块正文按 Markdown 出结构，思考行与工具行仍是纯文本
+
+> 目的：子代理块里模型写的那段正文按 Markdown 出标题、加粗、行内码、列表与表格；同一块里的思考行与工具行仍是纯文本（不被解析）。
+> 节注：回指 = `docs/render-core/requirements/RENDER-CORE.md §2`「文本、流式与帧」RC-T5 与同档 §6「验收边界」；机制单源 = `docs/render-core/design/RENDER-CORE.md §4.5`「正文 Markdown 渲染」；交互组件 = 核 `appendAdvisorChunk` 的帧合并 ⟷ VSC `subagentChunk` ⟷ 归档派生 `rowsOf` ⟷ 核 `renderSubagentChunk` 重放；进入口 = VSC 聊天面板里跑一个带子代理的回合、展开该块读正文，再 reload 窗口读同一块；两态 = 一个用例覆盖活流与重开两段。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 10-1 | 活流段喂标题、加粗、行内码、列表、表格与一条思考行、一条工具行，重开段 reload 后展开归档块 | 两段正文行各出对应结构元素，思考行与工具行零结构元素且逐字保留 | 修前红：正文整段是字面 Markdown，重开后同样字面 | `test/integration/vsc-advisor-body-md.test.mjs` |
+
+## VSC 11. 子代理块跟随中正文变高后视口仍贴底
+
+> 目的：子代理块在跟随状态下出字时，正文由块侧帧合并换新、块内容变高，块内容区仍贴住最新一行（离底为 0）；用户上滚让位之后帧尾零写视口，块头留回底钮。
+> 节注：回指 = `docs/render-core/requirements/RENDER-CORE.md §3`「滚动与窗口」RC-S5 ∥ RC-S2；机制单源 = `docs/render-core/design/RENDER-CORE.md §3`「滚动与窗口」；交互组件 = 子代理 chunk 转发（`thincoder-vscode/webview/streaming.js` 的 `subagentChunk`）× 流式帧尾 `subScroll`（核 `thincoder-render-core/flow/stream.mjs`）× 块侧正文帧合并（核 `thincoder-render-core/flow/block.mjs` 的 `paintFrame`）× 钉底写口（核 `thincoder-render-core/scroll.mjs` 的 `applyPin`）；进入口 = VSC 聊天面板里一个带子代理的回合，块出字时用户不动，随后上滚一次；两态 = 11-1 一个用例覆盖「跟随时贴底」与「让位期零写」。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 11-1 | 活动区里真装配子代理块（`streaming.js` 的 `subagentChunk` + 真流式帧尾），块侧正文帧由用例按「帧尾之后才到」驱动：先出首段，再出一段更长的正文；随后把跟滚旗标置假再出一段 | 跟随中第二段正文落地后块内容区离底为 0（`scrollHeight - scrollTop - clientHeight === 0`）；旗标为假那一段：帧尾之后 `scrollTop` 逐字不变、`.sub-follow-btn` 仍在场 | 修前红：帧尾只钉底 ⇒ 钉在写入时刻的旧内容高度，正文换新后离底 440px | `test/integration/vsc-subblock-follow-paint.test.mjs` |
 
 ## Desktop 12. 三档模式贯穿 slash、控件、IPC 与槽
 

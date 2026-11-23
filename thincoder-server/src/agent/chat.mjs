@@ -28,7 +28,8 @@
  * 出口改道（§16.2/§16.3——修订轮；凭据主体 2026-10-13 收正——谁用谁）：模型出口 = **本进程网关链 loopback**（`<selfBase>/v1` + **本回合发送者**（登录成员）的 `admin-agent` sk 明文——
  * 鉴权/派发/准入/记账全链逐字复用）；`read_history` 记录面 = `pad._recordStore`（`chat-store.mjs` `recordStoreOf`——本会话作用域）。
  * 与核取核形（§17 ∥ KD-SV-137——server-core-unification 批）：**A1** 工具轮回灌形 = 核件构造（`assistantTurnOf`——回声族携
- * `reasoning_content`〔缺值 ⇒ `""`〕；签名 `extraContent` 落库-回放逐值）∥ **A2** 历史修复（`repairTurnHistory`——回合装配期施用）∥
+ * `reasoning_content` 原文（握着原文就逐字带上；没有原文且思考模式 ⇒ 缺陷 ⇒ 本档调用点按「模型错误」终态收场；有效非思考模式
+ * 缺原文则合规省键）；签名 `extraContent` 落库-回放逐值）∥ **A2** 历史修复（`repairTurnHistory`——回合装配期施用）∥
  * **A3** 上下文压缩（`compactTurnHistory`——阈值触发 ⇒ 标记行落库 `data.kind="compaction"`；回放以标记行代覆盖段）；
  * 三面缺核 ⇒ 退中性（回合不阻断）；回放面（含压缩标记解析）= `chat-store.mjs`。
  *
@@ -632,17 +633,25 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
         emitFrame({ type: "end", status: "succeeded", durationMs, calls }) // 帧面读数（§11.3）
         return { status: "succeeded", reason: null, calls, durationMs }
       }
-      // 有工具调用：assistant 行 + 回灌形（§17.3 A1——核件构造；回声族携 `reasoning_content`；签名在场才带；落库 ⇔ 回放逐值）
+      // 有工具调用：assistant 行 + 回灌形（§17.3 A1——核件构造；回声族携 `reasoning_content` 原文；签名在场才带；落库 ⇔ 回放逐值）
       const pending = toolCalls.map((call) => ({ ...call, args: argsFullOf(call.arguments) })) // 落库/回放 = 掩蔽原文（JSON 有效——2026-10-14 缺陷修；帧/审计摘要面另取 `argsTextOf`）
       await askHost.preflight(pending) // 写类门挡（单件 ∥ 批——同批次 >1 写类恰一卡；§11.5）
-      const assistantTurn = await assistantTurnOf({
-        text,
-        toolCalls: pending.map((call) => ({ id: call.id, name: call.name, arguments: call.args, extraContent: call.extraContent })),
-        reasoning: turn?.reasoning,
-        spec: assistantSpec,
-        coreSpecs: deps.coreSpecs ?? null,
-        log,
-      })
+      let assistantTurn
+      try {
+        assistantTurn = await assistantTurnOf({
+          text,
+          toolCalls: pending.map((call) => ({ id: call.id, name: call.name, arguments: call.args, extraContent: call.extraContent })),
+          reasoning: turn?.reasoning,
+          spec: assistantSpec,
+          provider: modelExit.provider ?? null, // 本渠道描述子（`buildChatExit` 的 `exit.provider`）；缺位 = 没有 off 证据，不判成非思考
+          coreSpecs: deps.coreSpecs ?? null,
+          log,
+        })
+      } catch (e) {
+        // 回声缺陷（族已知 `required`、处于思考模式而本轮没有原文）在这里收场：省键静默会让下一次带 `tools` 的请求照旧 400，
+        // 而现场已无从回溯 ⇒ 按既有「模型错误」终态可读收场，不新造终态（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）。
+        return closeFailed("model_error", e?.message ?? String(e), streamed)
+      }
       appendMessage(db, chat.id, { role: "assistant", content: text, data: assistantTurn.data, now })
       messages.push(assistantTurn.message)
       for (let index = 0; index < pending.length; index++) {

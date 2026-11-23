@@ -98,7 +98,9 @@ const giantTool = (tokens) => ({
 
 /** 工具调用帧（OpenAI 形：`delta.tool_calls` + `finish_reason:"tool_calls"`）——模型主动压缩那一路的载荷。 */
 const toolCallChunks = (call) => [
-  { choices: [{ delta: { tool_calls: [{ index: 0, id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) } }] }, finish_reason: null }] },
+  // 思考族（本夹具的模型 = deepseek-flash）的工具轮带推理原文：真服务端在思考模式下一定给；
+  // 工具轮缺回声是缺陷（`docs/core/design/AGENT-LOOP.md` §5.4），夹具不模拟那一态。
+  { choices: [{ delta: { reasoning_content: `call ${call.name} to compress the context`, tool_calls: [{ index: 0, id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) } }] }, finish_reason: null }] },
   { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
 ]
 
@@ -268,7 +270,7 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
       await runCompactionCheck(agent, guardOnly)
       // 回合请求的载荷 = 装配出的真实请求（`assembleRequestMessages` 单点）——量「压完之后这一条发得出去」。
       await chat(provider, {
-        messages: assembleRequestMessages(agent, { systemPrompt: "test-system" }),
+        messages: assembleRequestMessages(agent, { systemPrompt: "test-system", toolsDeclared: false }),
         logCtx: { stage: "turn", traces: false },
       })
     } catch (e) {

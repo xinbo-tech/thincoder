@@ -1,15 +1,15 @@
 /**
  * record-rows.js — 归档快照行派生叶件（#1733 批 · vsc-archive-sublabel）。
  *
- * 行形（`{kind, text, sub?}`）∥ 容读 ∥ 空正文判据的单源 = `docs/vsc/design/WEBVIEW.md` §5.7「行形：子标随行」条；
- * 记录形机制单源 = `docs/core/design/SESSION.md` §6.26。
+ * 行形（`{kind, text, sub?}`）∥ 容读 ∥ 空正文判据的单源 = `docs/render-core/design/RENDER-CORE.md §4.5`「正文 Markdown 渲染」：
+ * 行元素持 `_mdRaw` = 该行 Markdown 原文（归档取它，重放才把结构再渲染出来），`sub` 取 `dataset.sub`。
  * 原 `webview/activity.js` 的同一份实现迁出于此（**禁第二份派生**）：叶件、零依赖、零浏览器全局
  * （只吃元素对象）⇒ 用例可直取，不必拉起整条 webview 模块图（`state.js` 的 `acquireVsCodeApi` ∥ 十处
  * `getElementById` 即读）。
- * 消费面 = `webview/activity.js` `subagentSnapshotOf`（快照 `rows`）；保尾上界同核契约（显示行 ≤ 500）。
+ * 消费面 = `webview/activity.js` `subagentSnapshotOf`（快照 `rows`）。
  */
 
-/** rows 保尾上界（核契约 §6.26「有界保尾」——显示行 ≤ 500；省略标记行不占额度）。 */
+/** rows 保尾上界（显示行 ≤ 500；省略标记行不占额度）。 */
 export const RECORD_ROWS_MAX_LINES = 500
 
 /** 行显示行数（核 `countBlockLines` 同式：按 `\n` 切分、文末换行不计）。 */
@@ -22,7 +22,8 @@ export function rowLines(row) {
  *  其余取 `dataset.kind`（text ∥ think——缺省回落 "text"）。
  *  `sub` = 行首子标的字面（`dataset.sub`——核 `thincoder-render-core/flow/block.mjs` `appendAdvisorChunk`
  *  的工具行支 ∥ 文本/思考行支），`text` = **行正文**
- *  （子标字面不入其中，否则回放双份 `explore#1 · explore#1 · …`）；`sub` 缺席（父自己的行）⇒ 条目不带该键。
+ *  （子标字面不入其中，否则回放双份 `explore#1 · explore#1 · …`；`text` 行 = 原文 `_mdRaw`，
+ *  工具行与思考行 = 文本节点拼接）；`sub` 缺席（父自己的行）⇒ 条目不带该键。
  *  空正文行不产行：跳过判据 = `text` 为空，与 `sub` 在场无关（与 CLI 读面 `synthSubTask` 同一谓词）。 */
 export function rowsOf(block) {
   const content = block.querySelector(".advisor-content")
@@ -38,8 +39,10 @@ export function rowsOf(block) {
   return out
 }
 
-/** 行正文（文本节点拼接——行首 `span.advisor-sub` 不计入）：子标是身份、正文是内容，两者分装两个字段。 */
+/** 行正文：`text` 行取核留的原文 `_mdRaw`（该行 Markdown 源——归档要能重放结构，取渲染后的纯文本就只剩纯文本）；
+ *  其余行逐文本节点拼接，行首 `span.advisor-sub` 不计入（子标是身份、正文是内容，两者分装两个字段）。 */
 function bodyTextOf(el) {
+  if (typeof el._mdRaw === "string") return el._mdRaw
   let out = ""
   for (const node of el.childNodes) {
     if (node.nodeType === 1 && node.classList?.contains("advisor-sub")) continue

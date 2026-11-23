@@ -8,6 +8,7 @@
  */
 
 import { listedContextTokens, manualContextK, warnContextOnce } from "./model-context.mjs"
+import { logEvent } from "./log.mjs"
 
 /**
  * Known model capability spec table (prefix match within the model's last "/"-segment, longer first).
@@ -111,7 +112,7 @@ const MODEL_SPECS = [
   // (6 levels), 3.8-flash adds it (7); enum order = the server's literal order, first member "none"
   // (D-5) — never re-sort by strength. context = doc/web statement (1M class, not API-measured);
   // partialMode / thinkApi / tempRange = same-family carry-over (not independently
-  // measured on these rows); reasoningEcho stays undeclared (cross-turn echo unverified — R-4).
+  // measured on these rows); reasoningEcho stays undeclared（qwen3.8-max / qwen3.7-flash / qwen4-max 真机实测：带 tools 的续跑请求里，历史工具轮缺 `reasoning_content` 键照样 200——DashScope 不强制跨轮回声，故不声明 required）。
   ["qwen3.7-flash",     { context: 1_000_000, maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh"], tempRange: [0, 2] }],
   // qwen3.7-plus（2026-09-24 bench 名单批）：context = **官方口径（网络转述）**（2026-09-20 qwen-flash-specs 批 AC-6 已裁允许入表——「100 万长文档」族点名）；
   // maxOutput / partialMode / thinkApi / tempRange / thinking = **族沿用 qwen3.7-flash 行**；枚举 / 视觉面 = **未探**（不声明）。
@@ -418,34 +419,89 @@ export function providerSpec(provider) {
 }
 
 /**
- * assistantToolCallMessage(response, spec) — the tool-round assistant message pushed onto the
+ * assistantEchoMessage(response, spec, thinkingMode) — the tool-round assistant message pushed onto the
  * machine line (D-CC22, #109 — live-push face of the echo-safety family; single construction
- * point, CONTEXT-COMPACTION.md §6.10 #9).
+ * point, CONTEXT-COMPACTION.md §6.10 #9). 机制正文 = `docs/core/design/AGENT-LOOP.md` §5.4。
  *
- * `reasoningEcho:"required"` families (deepseek / kimi / mimo) MUST carry the reasoning echo on
- * every tool-call assistant message: the field is NEVER omitted — an absent/non-string
- * `response.reasoning` is echoed as `""` (2026-09-22 re-probe: value / missing field / empty
- * string all 200 — the 2026-09-20 "must be passed back" 400 was NOT reproduced). `optional` /
- * undeclared families (incl. DEFAULT_SPEC) never get the field (behavior byte-identical).
+ * 取值次序固定，第三参只参与「手里没有原文」那一支：
+ *  - `reasoningEcho:"required"` 族（deepseek / kimi / mimo）握着非空 `response.reasoning` ⇒ 逐字带上
+ *    `reasoning_content`，其值就是那串原文，不改写——**不因 `thinkingMode === false` 省键**（关闭标记不保证
+ *    服务端没有思考，丢掉手里已有的原文会让带 `tools` 的下一轮缺回声）；
+ *  - 同族没有非空原文且 `thinkingMode === true` ⇒ **写空串**并写 `echo:missing` 留痕事件（provider、model、
+ *    toolCount），不抛错（#2645 降级、#2647 改正写法）。服务端拒的是缺键，空串是合法的「没有原文」编码：
+ *    真机读数——同一具 39 条失败请求体只把缺失的键补成空串即 200，键缺失则 400；
+ *  - 同族没有非空原文且 `thinkingMode === false` ⇒ 不带该键、不抛错——需求 §7「非思考模式下服务端不返回该字段，
+ *    此时不带它，不算缺陷」；
+ *  - `optional` ∥ 未声明的族（含 `spec` 为 `null` 与 DEFAULT_SPEC）⇒ 不带该键。
+ *
+ * 边界（无默认值）：`response` 未传 ⇒ 点名报错；`spec` 未传（`undefined`）⇒ 点名报错；`thinkingMode`
+ * 未传 ∥ 非布尔 ⇒ 各自点名报错。`spec` 传 `null` 是合法的「未声明族」值——服务端 live 工具轮在名字不可解
+ * ∥ 缺核时回落的正是它，不带该键、不抛错。`thinkingMode` 由 `isThinkingRequest(provider, spec)` 算出
+ * （`thincoder-core/think-off.mjs`，经 `config.mjs` 转口）；本函数不重算模式。
+ * `response.toolCalls` 为空 ⇒ 入口报错并点名 `toolCalls`：工具轮消息必须带工具调用，不写成 `tool_calls: []`。
+ * 纯文本轮走同档的 `assistantTextMessage`，回声键的取值次序与边界与之逐条相同。
  *
  * 思考签名（PROVIDER.md §6.24）：`tool_calls[].extra_content` 在场才带（缺 ⇒ 键不存在——无签名上游键集逐字不变）。
  *
- * Callers (as-of 2026-10-10): thincoder-core/agent/turn-loop.mjs (main loop) · thincoder-core/advisor/loop.mjs
- * (review mirror) · bench/lib/client.mjs (bench client) — each passes its own spec face; VSC 转口
- * (`thincoder-vscode/src/specs.mjs` 的 `providerSpec` ∕ `assistantToolCallMessage` 再导出) 零调用点（父侧收口机械笔 · 可 revert）。
+ * 调用点：`thincoder-core/agent/turn-loop.mjs`（主循环）· `thincoder-core/advisor/loop.mjs`（评审镜像）·
+ * `bench/lib/client.mjs`（bench 客户端）· `prompt-fixture/runner.mjs`（夹具跑器）——各自解析自己的 spec 面、
+ * 各自算好自己的模式；服务端 live 工具轮 = `thincoder-server/src/agent/chat-compact.mjs` 的 `assistantTurnOf`
+ * （动载后调用）；VSC 转口 `thincoder-vscode/src/specs.mjs` 的 `providerSpec` ∕ `assistantEchoMessage` 再导出
+ * （本仓零调用点）。
  */
-export function assistantToolCallMessage(response, spec) {
+export function assistantEchoMessage(response, spec, thinkingMode, provider = null) {
+  if (response === undefined || response === null) throw new Error("assistantEchoMessage: response is required — 工具轮消息由调用方手里那次响应构造，本函数不替调用方补默认")
+  if (spec === undefined) throw new Error("assistantEchoMessage: spec is required — 传该族的规格（未声明的族传 null），本函数不替调用方补默认")
+  if (thinkingMode === undefined) throw new Error("assistantEchoMessage: thinkingMode is required — 传 isThinkingRequest(provider, spec) 的结果，本函数不替调用方补默认")
+  if (typeof thinkingMode !== "boolean") throw new Error(`assistantEchoMessage: thinkingMode must be a boolean — 收到 ${typeof thinkingMode}`)
+  const toolCalls = Array.isArray(response.toolCalls) ? response.toolCalls : []
+  if (toolCalls.length === 0) throw new Error("assistantEchoMessage: toolCalls is empty — 工具轮消息必须带工具调用；纯文本轮不经本函数构造，也不写 tool_calls: []")
   const msg = {
     role: "assistant",
     content: response.content || null,
-    tool_calls: response.toolCalls.map((tc) => ({
+    tool_calls: toolCalls.map((tc) => ({
       id: tc.id, type: "function",
       function: { name: tc.name, arguments: tc.arguments },
       ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
     })),
   }
   if (spec?.reasoningEcho === "required") {
-    msg.reasoning_content = typeof response.reasoning === "string" ? response.reasoning : ""
+    const echo = response.reasoning
+    if (typeof echo === "string" && echo !== "") {
+      msg.reasoning_content = echo
+    } else if (thinkingMode) {
+      // 思考模式下服务端没给回声：写空串 + 留痕，不抛错（#2645 降级、#2647 把省键改成空串）。
+      // 服务端拒的是缺键；空串是合法的「没有原文」编码（真机：补键 200、缺键 400）。
+      msg.reasoning_content = ""
+      logEvent("echo:missing", { provider: provider?.name ?? undefined, model: provider?.model ?? undefined, toolCount: toolCalls.length, thinkingMode })
+    }
+  }
+  return msg
+}
+
+/**
+ * assistantTextMessage(response, spec, thinkingMode, provider) — 纯文本轮的 assistant 消息（无工具调用）。
+ *
+ * 与 `assistantEchoMessage` 同住一个取值次序：有非空 `response.reasoning` 就逐字带上；`required` 族、
+ * `thinkingMode` 为真而无原文时写空串并留痕；其余情形不带该键。差别只有一条——不带 `tool_calls`。
+ * 机制正文 = `docs/core/design/AGENT-LOOP.md` §5.4（写面是回声键的源头）。
+ *
+ * 边界同档：`response` ∥ `spec` ∥ `thinkingMode` 缺一在入口点名报错；`spec` 传 `null` 是合法的「未声明族」。
+ */
+export function assistantTextMessage(response, spec, thinkingMode, provider = null) {
+  if (response === undefined || response === null) throw new Error("assistantTextMessage: response is required — 消息由调用方手里那次响应构造，本函数不替调用方补默认")
+  if (spec === undefined) throw new Error("assistantTextMessage: spec is required — 传该族的规格（未声明的族传 null），本函数不替调用方补默认")
+  if (thinkingMode === undefined) throw new Error("assistantTextMessage: thinkingMode is required — 传 isThinkingRequest(provider, spec) 的结果，本函数不替调用方补默认")
+  if (typeof thinkingMode !== "boolean") throw new Error(`assistantTextMessage: thinkingMode must be a boolean — 收到 ${typeof thinkingMode}`)
+  const msg = { role: "assistant", content: response.content || null }
+  if (spec?.reasoningEcho === "required") {
+    const echo = response.reasoning
+    if (typeof echo === "string" && echo !== "") {
+      msg.reasoning_content = echo
+    } else if (thinkingMode) {
+      msg.reasoning_content = ""
+      logEvent("echo:missing", { provider: provider?.name ?? undefined, model: provider?.model ?? undefined, toolCount: 0, thinkingMode })
+    }
   }
   return msg
 }

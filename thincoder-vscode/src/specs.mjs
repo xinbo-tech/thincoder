@@ -9,11 +9,11 @@
  *  - `ctxPercentForHistory`（M2 · 显示面消差批：同标签双口径消差——分子改核校准后的历史估算，
  *    与 CLI 状态行同源）。
  */
-import { specForModel as coreSpecForModel, providerSpec, assistantToolCallMessage } from "@thincoder/core/model-specs.mjs"
+import { specForModel as coreSpecForModel, providerSpec, assistantEchoMessage } from "@thincoder/core/model-specs.mjs"
 // M2 ∕ context-percent-parity：读数面 = 核 `contextReading`（整量、实测优先；仅 history 的转口一并保留）
 import { historyReading, contextReading } from "@thincoder/core/token-window.mjs"
 
-export { providerSpec, assistantToolCallMessage }
+export { providerSpec, assistantEchoMessage }
 
 /** 端差字段表（`reasoningEffortDefault`）：前缀匹配、最长优先；未命中且 ID 含 `vendor/` 命名空间
  *  时按末段重试（链式网关可叠多段）（与核 `lookupSpec` 命名空间剥离同法——聚合网关惯例 `vendor/model`）；仍未命中 → undefined

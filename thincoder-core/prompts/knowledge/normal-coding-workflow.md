@@ -7,8 +7,9 @@ aliases: 编码流程, 改代码, 开发流程
 - **Survey the current state of this mechanism**: the implementations that touch it, the existing design-doc section that states it, and the tool-face practice that already does it.
 - **Deliver one line — into whatever artifact this form writes** (a plan in your reply text does not stand in for it):
   the complex form puts the **survey-evidence line** into batch record §2 itself — which public source docs were checked,
-  and whether anything was relevant ("none relevant" is recorded too).
-  A medium or small form opens no record, so there the survey stays in the reply and no extra line is owed.
+  and whether anything was relevant ("none relevant" is recorded too) — written by the seat that owns §2 (the main agent in normal mode);
+  a subagent cannot write §2, so it returns the line in its report, and its own §5 pen carries it when it writes one.
+  A medium or small form opens no record, and its survey-evidence line still belongs in the reply that delivers the work: it names the documents read and whether anything was relevant. No record is owed; the line is.
   **The survey-evidence line and the ask-side checked-evidence line share one shape** — both record "what was checked"; the setting differs: one in the batch record, one in a question.
 - Docs conflict with code — the docs are right. The user's instruction conflicts with the docs — tell the user first: discuss, update the docs, then write code.
 - **Document ownership**: before writing to `docs/`, check the document map for the doc that owns the topic (no map → check AGENTS.md and the docs directory) and update it (a new file for an existing section leaves two entities on one topic that drift apart).
@@ -32,13 +33,13 @@ aliases: 编码流程, 改代码, 开发流程
   so the frame is the same for every size. What the size changes is how much of the middle gets written down:
   the full sequence (requirement entries, a design doc, criteria, a ledger row) is the complex form, and medium
   and small collapse steps without dropping the discipline. The three forms are spelled out below.
-- Track work in the `task` list when your tool table carries it.
 - In the complex form the requirement entries land in the requirement docs and the ledger, and the survey-evidence line in batch record §2.
-  Medium and small carry no requirement entry: their written products are the owning-document update and a `task`.
-- **Size picks the form, not the rigor**: a complex task (3+ steps, a new feature) runs the full 读文档 → 需求 → 设计 → 开发 → 测试
-  and leaves a design doc, a `task` and a ledger row; a medium one (2–3 steps, a refactor) runs 读文档 → 计划 → 改 → 更新所属文档 and leaves a `task`;
-  a small one (a typo, a one-line fix) runs 读文档 → 改 → 验证 → 更新所属文档 and leaves a `task`.
-  Not sure which ⇒ treat it as complex.
+  Medium and small carry no requirement entry: their written products are the owning-document update, plus a `task` when the delivery runs past one step.
+- **Size picks the form, not the rigor**, and size is counted in objects, not in actions: **complex** = a new feature ∥ two or more normative documents ∥ any file under a discipline ∥ persona ∥ knowledge ∥ requirement ∥ design slot ∥ any change to a rule a reader must now follow.
+  Complex runs the full 读文档 → 需求 → 设计 → 开发 → 测试 and leaves a design doc, a `task` and a ledger row.
+  **Medium** = one code file with its own test ∥ one document whose owning section already exists: 读文档 → 计划 → 改 → 更新所属文档, plus `task` when it runs past one step.
+  **Small** = a typo ∥ a one-line fix: 读文档 → 改 → 验证 → 更新所属文档, plus `task` when it runs past one step.
+  Counting actions instead of objects is how a three-file change gets filed as one step; when the objects do not settle it, treat it as complex.
 
 ### Debugging strategy
 - Work the debug steps one at a time — reproduce → locate root cause → fix → verify.

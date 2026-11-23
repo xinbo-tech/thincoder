@@ -58,7 +58,9 @@ const sseChunks = (reply) => {
       function: { name: "task", arguments: JSON.stringify({ items: [{ title: PENDING_TITLE, status: "pending" }] }) },
     }]
     return [
-      { choices: [{ delta: { tool_calls: toolCalls }, finish_reason: null }] },
+      // 思考族（本夹具的模型 = deepseek-flash）的工具轮带推理原文：真服务端在思考模式下一定给；
+      // 工具轮缺回声是缺陷（`docs/core/design/AGENT-LOOP.md` §5.4），夹具不模拟那一态。
+      { choices: [{ delta: { reasoning_content: "record the pending item through the task tool", tool_calls: toolCalls }, finish_reason: null }] },
       { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
     ]
   }

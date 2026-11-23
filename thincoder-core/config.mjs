@@ -38,8 +38,12 @@ export { DEFAULTS }
 // Model capability table + spec lookup live in model-specs.mjs (2026-08-31
 // extract — config.mjs had grown past the 300-line advisory). Re-exported here
 // so the 23 existing importers keep their import paths.
-import { specForModel, providerSpec, providerSpecResolution, specMatch, formatContextK, assistantToolCallMessage } from "./model-specs.mjs"
-export { specForModel, providerSpec, providerSpecResolution, specMatch, formatContextK, assistantToolCallMessage }
+import { specForModel, providerSpec, providerSpecResolution, specMatch, formatContextK, assistantEchoMessage, assistantTextMessage } from "./model-specs.mjs"
+export { specForModel, providerSpec, providerSpecResolution, specMatch, formatContextK, assistantEchoMessage, assistantTextMessage }
+// 有效思考模式的单点判定住 `think-off.mjs`（与 `thinkOffPath` 同档：off 形族与 off 路径本是一件事）。
+// 转口给核内五个构造点调用方——`isThinkingRequest` 只有一个所有者，本档不复制判据。
+import { isThinkingRequest } from "./think-off.mjs"
+export { isThinkingRequest }
 // 上下文解析链的取值校验单点（PROVIDER.md §6.15）：装载归一与读面共用一个谓词。
 import { positiveInt, warnContextOnce } from "./model-context.mjs"
 

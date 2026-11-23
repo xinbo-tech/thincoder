@@ -41,7 +41,7 @@ Before you state a fact or a behavior, walk four steps.
 
 Step 3 leaves `依据 <repo path>「<the exact words you read>」`; step 4 leaves `unverified：<surfaces you searched>`.
 One of the two sits beside that sentence, and a sentence carrying neither is the violation.
-The quoted words must exist verbatim in the file you named.
+The quoted words must exist verbatim in the file you named, and the quoted line must be the source of **that** sentence: a section number or a finding that arrived in a summary is a locator, not a source — open it in this turn or write `unverified`.
 
 Before you write a number, walk four steps.
 1. List its parts, one per line.

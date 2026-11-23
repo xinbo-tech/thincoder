@@ -314,7 +314,7 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
 
   // ── 端 adapter 键（写回调用方 opts——先例 = opts.agent ∕ opts.history 写回）──────────────
   // 槽绑定 = 核字段 `agent._slot`（`read_history` 解析读点）；会话头块（端名 · 模式 · 槽 · OS 与
-  // 工作目录 · 相位 · 大纲）由核 `pushSessionHeadBlock` 在 `prepareRun` 里统一写，端侧不再各写一行。
+  // 工作目录 · 执行器身份 · 网页搜索面 · 相位 · 大纲）由核 `pushSessionHeadBlock` 在 `prepareRun` 里统一写，端侧不再各写一行。
   agent._slot = bind?.slot ?? null
   // R5 重启闸（端独有——extension-host 重载语义）：判真 ⇒ 置核消费位 `agent._processRestartPending`
   // ——核 `prepareRun`（!resume 段）发句（一次性事件，走核 B 段待发队）。

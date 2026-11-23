@@ -201,7 +201,7 @@ test("CLI 56-1 压缩后带得回在飞工作状态：内容随首请求的 A �
 
   // 贴法（本批）：A 段其余九格并成一块，贴在本轮用户消息的副本上——不另占消息位；
   // `compaction-summary` 仍在对话之前（它仍是装配在这条前缀里的一格）。
-  const assembled = assembleRequestMessages(agent, { systemPrompt: "S" })
+  const assembled = assembleRequestMessages(agent, { systemPrompt: "S", toolsDeclared: false })
   const standalone = (m) => typeof m.content === "string" && m.content.startsWith(WORK_STATE_REINJECT_PREFIX)
   assert.ok(assembled.some((m) => m.role === "user" && String(m.content).includes(WORK_STATE_REINJECT_PREFIX)), "工作状态块的内容落在一条用户消息里（贴副本）")
   assert.equal(assembled.filter(standalone).length, 0, "A 段不另占消息位")

@@ -22,6 +22,9 @@ import { existsSync } from "node:fs"
 import { resolveCompactThreshold, resolveSessionWorkMode, setConfigWorkMode } from "./config.mjs"
 // 槽面判据单源（#841 KD-841-2：槽渠道 key 门 + 模型面序——PROVIDER.md §6.22）。
 import { hasKey, resolveChannelModel, resolveProviderPlan } from "./model-ref.mjs"
+// 旧线补来源（AGENT-LOOP.md §5.5.4 补行）：槽 `activeProvider` 是非空字符串且与运行态不同时，给无标记的 assistant 消息补会话级来源。
+import { fillOriginFromSlot } from "./origin-guard.mjs"
+
 import {
   slotPath, loadManifest, saveManifest, slotDigest, writeSessionFile, getSessionId,
   writeEndMarker, sessionEnd, ownerPid, ownerPids,
@@ -158,6 +161,7 @@ export function applySession(agent, data, opts = {}) {
   // D-CC19 恢复面回声归并（CONTEXT-COMPACTION §6.10 #8）：已落盘机读线原样装回会复活
   // D-CC18 病态形态（无 reasoning_content 的 assistant 紧邻 assistant ⇒ 首请求 400）——
   // 线定下后、装线前逐轮归并（调用与结果同轮，配对不跳轮界；干净输入返回同一引用——零拷贝零回归）。
+  // 空串 `reasoning_content` 是合法的「没有原文」编码（#2647）：装回线原样保留，不清账。
   const machineMerged = fallbackLine.map((turn) => ({ messages: mergeAdjacentAssistantEchoes(turn.messages) }))
   // 绑定态（opts.slot 在场）：人读线 = 记录存储尾窗（下方绑定块填充）——不复制全量 JSON 数组
   agent._fullHistory = opts.slot != null ? [] : [...full]
@@ -272,12 +276,25 @@ export function applySession(agent, data, opts = {}) {
     // §6.17.1 链二读面：估算校准样本随槽恢复——上行刚把 `provider` 按槽值落定，key 同源校验才有意义
     // （四条校验在 `restoreTokenSample`：形状 / est 版本 / key 同源 / 下界 1；不合格 ⇒ 未校准档）。
     restoreTokenSample(agent, data.estimateSample, agent.provider)
+    // 旧线补来源（AGENT-LOOP.md §5.5.4 补行 · 槽渠道解析之后、机读线装回之后）：槽 `activeProvider` 是非空字符串且与运行态
+    // `agent.provider.name` 不同时，给无标记的 assistant 消息补会话级来源；空串与缺键（无会话级证据）一律不补。补来源是尽力而为，
+    // 不承诺逐条正确；这只限制跨来源字段隔离，缺回声退轮不读来源，旧会话完整历史仍由 §5.5.5 承接。
+    agent.history = fillOriginFromSlot(agent.history, {
+      slotProvider: data.activeProvider ?? null,
+      runtimeProviderName: agent.provider?.name,
+    })
     return { switched, droppedDesignTokens: restored.droppedDesignTokens }
   }
   // ② 槽无 key ∥ 不在册 → D-S3 保留——静默保持现状（落 config 链：config 统一解析产物已是
   //    `agent.provider`；不报错不纠正——两方都无效由调用侧复验 validateProvider 弹重选）
   // §6.17.1 链二读面（B 支出口同 A 支）：样本照旧随槽恢复（provider = config 链产物，key 同源校验照做）
   restoreTokenSample(agent, data.estimateSample, agent.provider)
+  // 旧线补来源（B 支，判据同 A 支 · AGENT-LOOP.md §5.5.4 补行）：槽渠道没被采用（无 key / 不在册）时，槽 `activeProvider` 仍可能是写下这段历史的那个 provider；
+  // 只有它是非空字符串且与运行态 `agent.provider.name` 不同时才补，空串与缺键一律不补。
+  agent.history = fillOriginFromSlot(agent.history, {
+    slotProvider: data.activeProvider ?? null,
+    runtimeProviderName: agent.provider?.name,
+  })
   return { switched: false, droppedDesignTokens: restored.droppedDesignTokens }
 }
 
@@ -485,7 +502,7 @@ export function sessionReading(data, { providers, fallback, defaultModel } = {})
   const ch = normalizeContextHistory(data.contextHistory)
   const fallbackLine = ch.length > 0 ? ch : [{ messages: full.map(stripTruncatedToolArgs) }]
   // 与 `applySession` 同尺（SESSION §2 恢复权威顺序）：打开态读的就是装回的那条线；
-  // 读数在拍平视图上算（外层条数是轮数，不是消息数）。
+  // 读数在拍平视图上算（外层条数是轮数，不是消息数）；归并与空串清账同 `applySession` 一趟。
   const line = flattenHistory(fallbackLine.map((turn) => ({ messages: mergeAdjacentAssistantEchoes(turn.messages) })))
   const entry = data.activeProvider ? providers?.find((pr) => pr.name === data.activeProvider && hasKey(pr)) : null
   // #638：非串 ∕ 空串 `activeModel` 归一（与 applySession 模型合并支 ① 同判）——脏值不达 `historyPercent`；

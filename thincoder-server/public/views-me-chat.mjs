@@ -13,6 +13,7 @@ import { renderReasoning } from "/rc/flow/reasoning.mjs"
 import { finishToolCard, renderToolCard } from "/rc/flow/tool-card.mjs"
 import { appendToolOutput, attachCopyButtons, createStreamRenderer } from "/rc/flow/stream.mjs"
 import { createSearch } from "/rc/search.mjs"
+import { applyFrameFollow } from "/rc/subblocks/block.mjs"
 import { applyPin, createPinWatch, nearBottom } from "/rc/scroll.mjs"
 import { setStrings } from "/rc/i18n.mjs"
 import { showToast } from "/rc/toast.mjs"
@@ -122,11 +123,16 @@ export async function renderMeChat(ctx, mount) {
   document.addEventListener("scroll", onScroll, { passive: true }); detachScrollFace = () => { pinWatch.detach(); document.removeEventListener("scroll", onScroll) }
   const followPinned = () => applyPin(scrollEl, scrollEl[PIN_FLAG]) // 跟底写（旗标门——上滚阅读期间零写）
   const pinBottom = () => { scrollEl[PIN_FLAG] = true; applyPin(scrollEl, true) } // 显式回底（选中/重读）
-  /** 流式重渲器（核件单源）：`token()`/`reasoning()` 帧内现取指针（缺 ⇒ null）；`subScroll` 逐块跟滚；帧尾 = 旗标门跟底。 */
+  /** 流式重渲器（核件单源）：`token()`/`reasoning()` 帧内现取指针（缺 ⇒ null）；`subScroll` = 帧尾先画后钉
+   *  （核 `applyFrameFollow`——正文由块侧帧合并换新，钉底早于换文会钳在旧高度，单源 = docs/render-core/design/RENDER-CORE.md §3）；
+   *  帧尾 = 旗标门跟底。
+   *  **本端 `subScroll` 今日零触发**，接线为与另两端规则一致而保留：核 `createStreamRenderer` 的
+   *  `markSubScroll` 全仓唯一调用点住 VSC `webview/streaming.js`，且 `.advisor-content` 在本端只有 padding、
+   *  无高度上限 ⇒ 不成为滚动容器。本端活着的块跟滚点 = `views-me-chat-subs.mjs` 的「追加后」一点。 */
   const streamRenderer = createStreamRenderer({
     token: () => (liveBubble === null ? null : { el: liveBubble, raw: liveRaw }),
     reasoning: () => (liveReasoning === null ? null : { el: liveReasoning, raw: liveReasoningRaw }),
-    subScroll: (blocks) => { for (const block of blocks) subs.followBlock(block) },
+    subScroll: (blocks) => applyFrameFollow(blocks),
     frameEnd: () => followPinned(),
   })
   // ── 会话条读数与重渲（§2.2 差异②⑨）─────────────────────────────────────────

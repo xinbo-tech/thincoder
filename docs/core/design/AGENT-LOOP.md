@@ -92,7 +92,209 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 
 ### 5.4 reasoning echo
 
-assistantToolCallMessage 统一构造工具轮 assistant 消息。reasoningEcho=required 时恒带 reasoning_content，空推理为空串；其他族不带。
+**分工**：回声值的存在性归各 transport 自己的读者，键的写法归构造点；两层不各造一套「空」的表示。
+
+`result.reasoning` 只有两种值：`null` 表示服务端这一轮没给推理，非空字符串表示给出的原文。空串不再表示「没有推理」。四条读者同一口径：
+
+- `provider/sse.mjs` 的 SSE 累加分支与整块非 SSE 分支；
+- `provider/anthropic.mjs` 的 `thinking` delta；
+- `provider/google.mjs` 的 `thought` part；
+- `provider/responses.mjs` 的 `onReasoning` 回调。
+
+累加只在 delta 是非空字符串时发生：起算 `null`，首个非空 delta 直接成为值，其后拼接；空 delta 不改值。快照帧按空串基准算前缀差量，写入规则不变。续写与重试拼接两段结果时同一口径：两边都 `null` 才是 `null`，任一边有字符串就拼成一个字符串。
+
+混成一个值就是缺陷的来源。依据 `thincoder-core/provider/sse.mjs`「result.reasoning = delta.reasoning_content ?? delta.reasoning ?? ""」与同一文件里的「if (rDelta)」：以空串起算，没有 delta 的情形也留成空串，「没给」与「给了空」在类型上不可分，下游只能猜。
+
+只改 SSE 这一条读者不够：另三条 transport 的读者各自以空串起算（`provider/anthropic.mjs`「const result = { content: "", reasoning: "", toolCalls: [], usage: null, finishReason: null }」、`provider/google.mjs` 同形、`provider/responses.mjs`「onReasoning: (t) => { result.reasoning += t; onReasoning?.(t) }」），同一猜测在那三条路上照样成立。
+
+四条读者的起算与写入共用一个纯函数 `appendReasoning(current, add)`，住 `thincoder-core/provider/reasoning-echo.mjs`：空串入口与 `null` 起算只有这一处实现。
+
+构造点服务两种轮：`assistantEchoMessage(response, spec, thinkingMode, provider)` 出工具轮消息，`assistantTextMessage` 出纯文本轮消息（不写 `tool_calls`），两者同一取值次序。需求 `docs/core/requirements/AGENT-LOOP.md` §7 的必带面是「assistant 历史轮（工具轮与纯文本轮）」。
+
+取值次序固定，`thinkingMode` 只参与「没有原文」那一支：
+
+- `spec.reasoningEcho === "required"` 的族（deepseek / kimi / mimo）：握着非空原文就一律带上 `reasoning_content`，其值逐字等于原文，不因 `thinkingMode === false` 省键。
+ - `required` 族没有非空原文且 `thinkingMode === true`：写一个空串值的 `reasoning_content` 并写 `echo:missing` 留痕事件（provider、model、toolCount），不抛错。服务端在思考模式的后续轮不返回该字段是已记录行为（`loop.mjs` 注释）；服务端拒的是**缺键**，空串则是合法的「没有原文」编码。
+- `required` 族没有非空原文且 `thinkingMode === false`：不带该键、不抛错。这是需求 §7 的「非思考模式下服务端不返回该字段，此时不带它，不算缺陷」。
+- `optional` ∥ 未声明的族（含 `spec === null` 与 DEFAULT_SPEC）：不带该键。
+
+边界：`response`、`spec`、`thinkingMode` 三个参数缺一，在入口抛错并点名参数，不替调用方补默认；第三参必须是布尔值。`response.toolCalls` 为空同样在入口报错并点名 `toolCalls`——工具轮消息没有工具调用是调用方的错，不写成 `tool_calls: []`。带着工具调用时逐条转写，`extra_content` 在场才带。
+
+`thinkingMode` 由 `isThinkingRequest(provider, spec)` 单点判定，住 `thincoder-core/think-off.mjs`，并经 `config.mjs` 转口。它复用同档 `thinkOffPath`，不另写族别表。判定次序：
+
+- `thinkAlwaysOn === true` 或非空且非 `"none"` 的 `reasoningEffort` ⇒ `true`。
+- `reasoningEffort === "none"` ∥ `thinking.type === "disabled"` ⇒ `false`。
+- `thinking === null` 且 `thinkOffPath(spec)` 为真 ⇒ `false`。
+- 其余 ⇒ `true`。
+
+`provider` 与 `spec` 都必须显式传入，`null` 是合法实参，`undefined` 点名报错。
+
+这样保留「有关思考形但关不掉」的失败可见性。依据 `thincoder-core/think-off.mjs`「if (spec?.thinkAlwaysOn === true) return false」与「if (thinkOffShape(spec) === null) return (spec?.reasoningEffortEnum ?? []).includes("none")」：kimi 的 `thinking:null` 在枚举不含 `"none"` 时没有有效 off 路径，不能据此把缺原文判成合规。
+
+有原文时不按模式省键，因为关闭标记不保证服务端没有思考。依据 `thincoder-core/provider/core.mjs`「该标记在 `if (provider.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段」。若服务端仍给了原文，丢弃它会让带 `tools` 的下一轮缺少已有回声。
+
+五个调用点各自解析一次 spec、调用一次 `isThinkingRequest`，再把布尔值交给构造点：
+
+- `agent/turn-loop.mjs`：`agent.provider` 与 `specForModel(agent.provider.model)`。
+- `advisor/loop.mjs`：`provider` 与 `providerSpec(provider)`。
+- `bench/lib/client.mjs`：`providerEntry` 与已在手的 `spec`。
+- `prompt-fixture/runner.mjs`：`provider` 与已在手的 `spec`。
+- 服务端 `assistantTurnOf`：`chat.mjs` 传入的 `modelExit.provider` 与事先解出的 `assistantSpec`（可以是 `null`）。
+
+构造点不重算模式。官方口径是：请求带 `tools` 时，思考模式下此前各轮的推理都要原样回传；不完整回传就是 400。真机读数把「不完整」钉在**缺键**上：同一个 39 条失败请求体，只把缺失的键补成空串就从 400 变 200。所以手里没有原文时写空串，不省键——空串是合法的「没有原文」编码，占位文本才是伪造。
+
+续写尾部 `buildContinuationMessages(messages, result, spec)` 出的是纯文本 assistant 消息（带 `partial` ∥ `prefix` 标记，没有 `tool_calls`），按同一条取值的第一支办：`result.reasoning` 非空就逐字带上 `reasoning_content`，`null` 就不带该键。它是续写面（请求尚未结束，该消息只随本次续写发出、不进机读历史），与收尾面 `assistantTextMessage`（轮已结束、消息进机读历史）分开。
+
+纯文本轮同样带该键：需求 `docs/core/requirements/AGENT-LOOP.md` §7 的必带面是「assistant 历史轮（工具轮与纯文本轮）」。纯文本轮没有原文时写空串，不抛错。
+
+它只有一个调用点：`provider/core.mjs` 续写循环里 `messages: buildContinuationMessages(messages, result, spec)`；`result` 是本次请求各 transport 读者的产物，`spec` 是 `chat` 开头 `const spec = providerSpec(provider)` 那一次解析的结果。
+
+
+装回与注入得到的 assistant 消息不经构造点，也不在这里补值：它们不是本请求的响应，没有原文可取。装回线原样保留已有的（含空串）键；若请求副本里仍然是缺键，由 §5.5.5 的补键行兜底。
+
+服务端的 live 工具轮走同一个构造点：`thincoder-server/src/agent/chat-compact.mjs` 的 `assistantTurnOf`。它唯一的调用点在 `thincoder-server/src/agent/chat.mjs`：`turn` 来自本回合的「turn = await modelExit({」，即本次响应；「reasoning: turn?.reasoning,」把它交给构造点，「messages.push(assistantTurn.message)」再把产物推进本轮请求数组。
+
+依据 `thincoder-server/src/agent/chat.mjs`「reasoning: turn?.reasoning,」与「messages.push(assistantTurn.message)」。所以它是需求 `docs/core/requirements/AGENT-LOOP.md` §7 的「本轮请求里的轮消息」，不是历史面。
+
+它的 `spec` 可以是 `null`：`specOfRef` 在名字不可解或核件未装载时回 `null`（依据 `thincoder-server/src/agent/chat-compact.mjs`「缺核 ∥ 缺名 ⇒ `null`——回灌形回落自建，回合不阻断」）。`null` 等于未声明族，不带该键本就合规，这一档不抛错。
+
+`chat.mjs` 另把 `modelExit.provider ?? null` 显式传给 `assistantTurnOf` 的 `provider` 参数。缺这个实参时 `assistantTurnOf` 在入口点名报错，不补默认；显式 `null` 合法。`assistantTurnOf` 的核面增加 `isThinkingRequest`，用它和 `assistantSpec` 算出第三参；注入出口没有 `.provider` 时，这个 `null` 只表示没有 off 证据，不自行判成非思考。
+
+不合规的一档是：族已知 `required`、手里没有非空原文且 `thinkingMode === true`。这一档必须可读，不得静默漏键，也不得回落成一条无回声的自建消息。现行为 = 写空串并写 `echo:missing` 留痕事件、不抛错（本节开头的取值次序）；`assistantTurnOf` 因此不把它并进缺核那支 catch，照常出消息。
+
+`required` 族在 `thinkingMode === false` 且没有原文时不带键、不抛错；握着原文时仍逐字带上。构造点对缺原文不抛错（写空串 + `echo:missing` 留痕），`chat.mjs` 的「模型错误」终态只接模型返回的失败。
+
+缺核回落只覆盖另一件事：核件装载失败时出零回声自建形、回合不阻断。那一档是「核未装载」，与「思考模式下族已知 required 而原文缺失」不共用一条出口。
+
+`calls` 为空时它出的是一条纯文本 assistant 消息，不带 `tool_calls` 键，但同样带 `reasoning_content` 键：有原文写原文，无原文在 `thinkingMode` 为真时写空串（需求 `docs/core/requirements/AGENT-LOOP.md` §7）。
+
+写面（机读历史）是回声键的源头：`agent/turn-loop.mjs` 与 `agent/completion.mjs` 两处都在推入 assistant 消息时带上该键。`completion.mjs` 的七处收尾原先只写 `content`，服务端给的原文因此永久丢掉；改正后它们走同一取值次序：有原文写原文，无原文写空串。写面写对，请求副本就不必再替它补值。
+
+装线与请求副本只做兜底：历史里已经缺键的 assistant 轮（旧版本写下的）在请求副本里补空串，正文与工具轮都保留。`dropEmptyReasoningEcho` 退场——空串不是缺陷，删它正好造出缺键；`agent/turn-projection.mjs` 两处复制回到「是字符串就复制」（含空串）。
+
+服务端回放面按同一取值次序办：`thincoder-server/src/agent/chat-store.mjs` 的 `messageOfRow` 从 `data.reasoning` 重建 `reasoning_content`，现文写「...(typeof data.reasoning === "string" ? { reasoning_content: data.reasoning } : {}),」，`""` 照样回插——这是对的（缺键才是缺陷），不加非空约束。
+
+`context-echo.mjs` 那一族（`isAssistantEchoPair` · `contentTextOf` · `absorbEchoContent` · `mergeAdjacentAssistantEchoes`）答的是「两条相邻 assistant 轮到不到并成一条」，轮数组进、轮数组出；回声键的取值不由它答。
+
+采集面的其余部分不在本规则内：`provider/sse.mjs` 的 delta 方言合并与快照帧前缀补差各按自己的形走；`context-echo.mjs` ∥ `context-degrade.mjs` 的既有保护不受影响。
+
+线上形可以不等同构造产物：发送前的 `escapeMessages` 对 `reasoning_content` 也过 `sanitizeText`（依据 `thincoder-core/escape.mjs`「if (typeof next.reasoning_content === "string") {」），字面 hex 转义与孤立代理会被改写。本规则的判据是构造产物；线上形归净化面，两件事不在同一处判。
+
+### 5.5 跨 provider 历史来源
+
+一条会话线可以前后由不同 provider 产出。恢复时渠道取自槽的 `activeProvider`（依据 `thincoder-core/session-lifecycle.mjs`「slot: { provider: data.activeProvider ?? null, model: data.activeModel ?? null },」），槽里那个渠道不可运行就落到 `defaultModel` 链；用户也可以在会话内切换。于是线上早先那一段 assistant 消息是别的 provider 的产物。
+
+**规则**：每条 assistant 消息带产出它的 provider 名。请求装配的构造点隔离异 provider 回声；`required` 族、思考开且携带 tools 时，还要退掉完整历史里缺非空回声的 assistant 工具轮。当前族要什么回声从当下的 spec 读，不由消息自带。隔离只作用在发出去的副本上，历史本身一条不改。
+
+#### 5.5.1 为什么来源必须是每条消息的事实
+
+历史消息上没有来源字段。机读线一条消息只带 `role`、`content`、`reasoning_content`、`name`、`tool_call_id`、`tool_calls`、`ts`（依据 `thincoder-core/agent/turn-projection.mjs`「if (typeof m.tool_call_id === "string") copy.tool_call_id = m.tool_call_id」与同处逐字段的 `copy.name` ∥ `copy.reasoning_content` 白名单——没有 provider 键）。
+
+会话面只有一个 provider 值，而且它在每次保存时被覆盖成当下那个（依据 `thincoder-core/session.mjs`「activeProvider: agent.activeProvider ?? agent.provider?.name ?? "",」）。会话内换过 provider 之后，这个值说的是最后一个，不是线上每一条的来源。
+
+所以「一条线里前后两段来自不同 provider」这件事，只有一个能回答它的位置：消息出生的那一刻。那时 `agent.provider` 就是产出它的 provider。
+
+#### 5.5.2 三个候选各自的缺口
+
+- **恢复装线校验**：手上有槽的 `activeProvider`，只有会话级一个值。会话内切换后保存过，它等于当前 provider，整条线看起来同源（要防的那一半会漏）。它能做的是给没有标记的旧线补来源，做不了逐条判据。
+- **构造点归一**：`assistantEchoMessage` 只看见本轮那次响应（§5.4），历史线不在它的视野里；让它改历史会把它从「一轮一次」变成「一轮扫整条线」。
+- **续跑沿用原 provider**：provider 每次运行解析一次（`resolveProviderPlan`），续跑轮的 provider 是用户选定的那个。为一段旧历史把本轮 provider 换掉，等于替用户改模型。
+
+选取的形态 = 出生点打标记 ＋ 每个请求形的构造点隔离 ＋ 旧线在恢复时补来源 ＋ 完整历史缺键补空串。前三处处理来源事实，第四处只读当前请求的回声契约；判据实现同住 `thincoder-core/origin-guard.mjs`。
+
+#### 5.5.3 标记
+
+- `originProvider`：产出这条消息的 provider 名，字符串。
+- 只打在 `role === "assistant"` 的消息上：user 与 tool 消息不带 provider 私有回声，标记对它们没有判据可用。
+- 它是仅本地字段，与 `ts` 同级，出线前剥掉。
+- 只记名字，不记族：判据只问「是不是同一个 provider 产出」，当前族要什么回声从当下的 spec 读（§5.5.5）。记一份族值却没有读者，等于多一个要守着不外发的键。
+
+#### 5.5.4 写点与读点
+
+| 面 | 位置 | 做什么 |
+|---|---|---|
+| 写 | `thincoder-core/context-push.mjs` 的 `pushReal` | 真实消息入线的唯一入口；`role === "assistant"` 时按 `agent.provider.name` 打 `originProvider` |
+| 读（回合请求） | 同档 `assembleRequestMessages` | 回合请求的唯一构造点；第二参含必填布尔 `toolsDeclared`，缺省或非布尔在入口点名抛错。`agent/chat-call.mjs` 的 `callModelTurn` 按实际 `toolSchemas` 是否是非空数组计算它，首送与图片自愈重发都显式传入。压平之后、注入贴块之前调 `quarantineForeignOrigin(messages, { providerName: agent.provider?.name, spec, thinkingMode: isThinkingRequest(agent.provider ?? null, spec), toolsDeclared })`，其中 `spec = specForModel(agent.provider?.model)` 只解一次；按读数记日志（§5.5.6）。`null` 是 `isThinkingRequest` 的合法渠道实参，故写 `agent.provider ?? null` |
+| 读（压缩 ∥ 蒸馏请求） | `thincoder-core/compress-form.mjs` 的 `buildCompressMessages` | 压缩与蒸馏两种请求形的唯一构造点。`thinkingMode` 是第 8 个形参，`toolsDeclared` 是第 9 个形参，两者都只收布尔，缺一在入口点名抛错。`context.mjs` 按 `{ ...agent.provider, thinking: null }` 算思考模式，`explore-distill.mjs` 按 `{ ...provider, thinking: null }` 算；两处都按各自交给 `chat` 的 provider 与 `extras.tools` 实参计算，不拿未用于该请求的配置猜 |
+| 剥 | `thincoder-core/escape.mjs` 的 `stripLocalMessageFields` | 剥离表增 `originProvider`；多一枚未登记字段就是严格 provider 的 400 |
+| 存 | `thincoder-core/agent/turn-projection.mjs` 的 `retireTurnToolProcess` | 机读线在槽键 `contextHistory` 里原样往返（`context-push.mjs`「按原样装回，不筛不丢」）；`normalizeToolProcess` 只保 `turns[].toolProcess` 记录面的字段完备，不是隔离判据。换新对象时 `originProvider` 与 `reasoning_content` 同处保留（§5.5.5） |
+| 补 | `thincoder-core/session-lifecycle.mjs` 的 `applySession` | 槽渠道解析之后、机读线装回之后：槽 `activeProvider` 是**非空字符串**、且与运行态 `agent.provider.name` 不同，才给无标记的 assistant 消息补来源。空串与缺键都是「没有会话级证据」，一律不补 |
+
+启用 autoThink 且 `turn === 0` 时，`callModelTurn` 必须先完成分类与应用，再解 `spec`、计算 `thinkingMode` 并首次调用 `assembleRequestMessages`。这样分类造成的 off→on 与 on→off 都按最终 `agent.provider.reasoningEffort` 决定补键门；只调整这次调用次序，不改 `classifyAndApply` 的分类算法。
+
+`assembleRequestMessages` 是回合请求的唯一构造点，`buildCompressMessages` 是压缩与蒸馏请求形的唯一构造点。判据只读这两处，一形一处，没有第三条路把历史消息送进请求。压缩与蒸馏的中段不经过 `assembleRequestMessages`：只把隔离放在回合请求上，带异来源工具轮的会话在压缩那一轮会被再打死一次。`compress-form.mjs` 的「纯函数、零 import」改成「import 只到 `origin-guard.mjs` 这个叶子档」。
+
+`pushReal` 打标只读 `agent.provider?.name`：产出这条消息的 provider 就是这次运行解析出的那一个，与 `chat-call.mjs` 传给 `chat` 的是同一个对象。当前 provider 名不可得时（装配面在测试里被直接喂一个没有 provider 的最小 agent）不隔离、照常返回，见 §5.5.5 的对应行。
+
+#### 5.5.5 隔离规则
+
+`quarantineForeignOrigin(messages, { providerName, spec, thinkingMode, toolsDeclared })` 是纯函数：零 IO、不改入参消息对象。`thinkingMode` 或 `toolsDeclared` 缺省、不是布尔时，入口抛错并点名对应参数，不替调用方猜请求模式或声明面。
+
+返回 `{ messages, reading }`：没有改动时 `messages` 就是入参数组本身；有改动时只复制被改条目。返回消息保持原有相对次序；缺 `reasoning_content` 键的 assistant 补空串，异来源的 `required` 工具轮退掉工具调用，无正文、无非空回声又无工具调用的空 assistant 整条退出本次请求，除此之外不增删消息。
+
+| 情形 | 处置 |
+|---|---|
+| 无标记（旧线未补到来源） | 来源隔离不动它——来源未知不等于来源不同；仍受下方补键行约束 |
+| 当前 provider 名不可得 | 跨来源隔离不判——没有判据可比；仍受下方补键行约束 |
+| `originProvider` 等于当前 provider 名 | 来源隔离不动它；仍受下方补键行约束 |
+| 来源不同、当前族 `reasoningEcho === "required"`、且该消息带 `tool_calls` | 去掉整条 `tool_calls` 键：有正文则保留为纯文本 assistant，无正文且无回声则整条 assistant 退出本次请求；它原来的 `tool` 结果由发送层 `normalizeToolPairing` 的孤儿处置收拾 |
+| 来源不同、其余情形 | 删 `reasoning_content` 与 `tool_calls[].extra_content`，文本与工具调用保留 |
+| 任一条 assistant 消息无正文、无非空回声、无工具调用 | 整条退出本次请求副本：它带着 `content: null` 出网就是服务端会拒的请求形（`assistant must not be empty`）。这一行不看来源，也不看这条消息这一回有没有被改过；读数记 `droppedEmptyAssistant` |
+| 当前族 `reasoningEcho === "required"`、`thinkingMode` 与 `toolsDeclared` 都为真、assistant 消息缺 `reasoning_content` 键 | 补一个空串值，其余一律不动：正文保留、`tool_calls` 保留、工具结果照旧跟随。这一行不读来源，也不按用户消息划窗——完整请求历史里的同源、无标记、来源不同三种都走它 |
+
+行序三段：来源不同那两行先判，空轮退场第二，补键行排在最后。补键只补「键不是字符串」的那些——异源退轮后留下的正文轮正好靠它补上空串，已带空串的条目不动。空轮退场排在补键之前：要被丢掉的那一条不该先被记一次补键。
+
+补键不写占位文本：空串这个值只陈述「手里没有原文」，不是伪造的推理，也不是占位人话。服务端收的就是这个形——真机读数里同一具 39 条失败请求体，缺键 400、补空串 200。
+
+空轮退场的判据挂在消息本身：无正文、无非空回声、无工具调用。正文为空串、`null` 或压根没有这个键都算无正文；非空字符串与非空的内容数组都算有正文。判据不读来源，也不读这条消息这一回有没有被改过。
+
+另一种写法是把这一步并进「这一条被改过才换新对象」那条分支：关思考打开旧会话时补键行不触发（`enforceEchoKey` 为假），旧版本留下的一条 `content: null` assistant 在这一次请求里一处都不改，判据挂在改动上它就原样出网，服务端以 `assistant must not be empty` 打回。判据挂消息本身，这一档才关得住。
+
+缺键那一行不读来源，是因为它判的事实与来源无关：官方把这条要求按「请求是否携带 `tools`」划范围（依据 `https://api-docs.deepseek.com/zh-cn/guides/thinking_mode`「携带了tools 参数的请求，在后续所有请求中，必须完整回传 reasoning_content 给 API」；同页「若您的代码中未正确回传 reasoning_content，API 会返回 400 报错」）。
+
+补键覆盖判据数组里的完整历史，不按最后一条 `user` 消息划窗：旧会话恢复后历史深处的缺键轮同样会随请求出网。
+
+压缩 ∥ 蒸馏请求的判据数组是被摘要的中段（`history.slice(0, tailStart)`），尾部那条指令在判据之后才追加。中段完整历史都受同一规则；这两个请求带 `tools` 时与回合请求共用回声语义，不带 `tools` 时不补键。
+
+服务端在思考模式下不回 `reasoning_content` 是已记录行为（依据 `thincoder-core/model-specs.mjs`「服务端在思考模式的后续轮不返回 `reasoning_content` 是已记录行为」），所以补键走的是常态路径而不是例外路径。
+
+隔离表若只在来源不同时动手，最常见的那一支就留在外面，请求照发、照被 400 打回。来源判断决定前两行删不删私有字段，缺键判断不吃它。
+
+异源退轮之后紧跟的 `role: tool` 消息不另作处理：它们成了孤儿，由发送层的孤儿处置丢在请求之外（依据 `thincoder-core/provider/normalize.mjs`「Leftovers in toolById are orphans (owner assistant compacted away or never recorded) — dropped」）。
+
+两件事各自一处处置：异源回声靠退轮（它手里没有当前族要的原文），同源缺键靠补空串（它只是没写键）。不把两件事并成一条，是因为前者必须动 `tool_calls`，后者一个键就够。
+
+另两个候选各有一处硬伤。把工具结果并进 assistant 正文（A1）要现编一种拼接格式，并让模型以为这段结果是它自己说出来的。
+
+把 `role: tool` 改成 `role: user`（A3）要在历史里插进一条不存在的人话，而回合请求正用最后一条 user 消息给每轮块定位（依据 `thincoder-core/context-push.mjs`「const turnAt = line.findLastIndex((m) => m?.role === "user")」），这条伪 user 消息会把块贴到错的位置。
+
+代价写明：异源退轮的那一轮，工具结果在这一次请求里看不见了，要那份结果就重新调一次工具。补键那一支不丢上下文，只多一个空串值。
+
+补键只覆盖 `required`、思考开且实际携带工具声明的请求。`optional` ∥ 未声明族、关闭思考、无工具声明的请求都不满足这条外部契约，动它们只会白改历史。
+
+离开保留窗的那一轮换新对象时 `originProvider` 与 `reasoning_content` 同处保留：依据 `thincoder-core/agent/turn-projection.mjs`「const next = { role: "assistant", content: parts ?? text }」。留下回声却丢标记，这条消息就绕过了来源判据，而保留窗外的旧轮恰是最该被隔离的那一段。
+
+#### 5.5.6 读数与用户可见面
+
+`reading` 记 `strippedEcho`（删了几处私有字段）、`retiredToolRounds`（退了几条异来源工具轮）、`filledMissingEcho`（补了几条空串键）、`droppedEmptyAssistant`（丢了几条空 assistant）与 `origins`（出现过的来源 provider 名）。
+
+`filledMissingEcho` 是读数里唯一能把「补键」与「来源隔离」分开的一项：`llm:origin-quarantine` 事件带上它，事后才数得清补键在真机上落了几次。隔离读数非零时，读数所在的那个构造点自己记一条 `llm:origin-quarantine` 事件（`logEvent`，住 `thincoder-core/log.mjs`，fire-and-forget）。两个构造点的返回值都仍是消息数组；这两个判据由调用点显式传入，不由构造点猜测。
+
+事件落点：`llm:start` / `llm:done` / `llm:error` 住 `provider/core.mjs`，归 `chat()` 调用面（`docs/core/design/LOGGING.md` §2）。agent 面已有同面例外：`agent/image-heal.mjs` 的 `logEvent("llm:image-heal", …)`。本事件同面，名字留在 `llm:` 命名空间。
+
+切换 provider 本身不弹确认：同族切换必须零摩擦，压过「每次切换都确认一次」。这一条不需要新代码：现有行为就是不弹。
+
+被隔离的那一次运行在用户面上给**一行**说明，点名来源 provider 与当前 provider。
+
+> `open`：这一行说明的载体未定——候选 a = TUI 运行头一行，候选 b = 会话层 notice。它是用户面，不属本节覆盖面，另立批落。
+
+#### 5.5.7 边界
+
+- 不改 §5.4 的三参守卫：那一档是单 provider 内的正确机制，本节只在它的构造产物上加一个本地字段。
+- 不改 provider 解析与选路：跨来源不拦切换、不改模型。
+- 不带标记的旧消息只有会话级证据可用：槽 `activeProvider` 是空串或没有这个键时，补来源不发生。补来源是尽力而为，不承诺逐条正确；这只限制跨来源字段隔离，缺键补键行不读来源，旧会话完整历史仍在 §5.5.5 的判据射程内。
+- 覆盖面是核 agent 的机读线。服务端回放面（`thincoder-server/src/agent/chat-store.mjs` 的 `messageOfRow`）、VSC 端装线（`thincoder-vscode/src/extension/panel-session.mjs`）与 `thincoder-core/advisor/loop.mjs` 的回声线各是独立面，本节不覆盖；它们要同一判据时按本节语义各自落地。
+- 用户可见的那一行说明不属本节覆盖面：载体候选见 §5.5.6，另立批落。
 
 ## 6. 完成守卫
 

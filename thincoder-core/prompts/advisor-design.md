@@ -67,13 +67,12 @@ What §2 declares for this design — its acceptance lines, affected files and i
     **The answer takes one of three forms**: `existing: …` · `none found: …` · `existing but unusable: …`.
     **Unused existing piece**: an existing piece left unused with no reason it is unusable ⇒ 🔴.
     **A missing line** stays 🟡.
-11. **Integration-test design**: batch record §2 must carry the integration delta that starts from `test/RTM.md` — the RTM: one section per business story, one row per integration case.
+11. **Integration-test design**: batch record §2 must carry the integration delta that starts from the integration index — the RTM: one section per business story, one row per integration case.
     The section answers as a delta against it — the case this change rewrites, the case it deletes, the case it adds, each named by its own title;
     each named case carries the **interaction between components** it evaluates, the business-observable result it asserts, the requirement it serves,
     and this project's entry (where a user enters the business — a business-observable point).
     **An integration section that starts from a blank "which scenarios do we need" list, with no RTM read, ⇒ 🔴.**
     **A section answering with a tally of rows instead of their names ⇒ 🟡** — the tally is a reading and belongs to the batch record; a named case still resolves after rows move.
-    A case's number is fixed in the RTM before its case title is written — `test('CLI 1-1 …')`, the same number verbatim.
     **A record missing that delta ⇒ 🔴 (design incomplete)**; a change that alters no business-observable result an existing case asserts and adds no scenario the product really needs states so, with its reason, in that section.
     **Only one reason stands: this change alters no business-observable result an existing case asserts and adds no scenario the product really needs. Anything else — e.g. the 50–100 case window being full — is still 🔴.**
     **A case grows from exactly two entries**: a business scenario the product really needs, or a problem production really produced — crossing components is not an entry.

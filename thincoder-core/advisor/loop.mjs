@@ -9,7 +9,7 @@
  * 并按 0.75 一次性预算提示 + 结构化超时尾收尾；守卫与限额函数在 compaction.mjs。
  */
 import { chat } from "../provider/core.mjs"
-import { providerSpec, assistantToolCallMessage } from "../config.mjs"
+import { providerSpec, assistantEchoMessage, isThinkingRequest } from "../config.mjs"
 import { toOpenAISchema } from "../tools/index.mjs"
 import { truncateAdvisorResult } from "./truncate.mjs"
 import { batchTool } from "../agent-tools/batch.mjs"
@@ -235,7 +235,8 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
     // tool-call assistant history lacks it — the observed "reasoning stops
     // after the first tool call, returns only at the final answer" symptom.
     // Mirrors the main agent's push (agent.mjs).
-    messages.push(assistantToolCallMessage(response, providerSpec(provider)))
+    const echoSpec = providerSpec(provider)
+    messages.push(assistantEchoMessage(response, echoSpec, isThinkingRequest(provider, echoSpec), provider ?? null))
 
     // B1: the SAME LLM reply's multiple read-only
     // tool calls run in PARALLEL (Promise.all) — results are backfilled in

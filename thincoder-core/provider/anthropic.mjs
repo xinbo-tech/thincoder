@@ -11,6 +11,8 @@ import { requestWithRetry } from "./retry.mjs"
 import { effectiveFetchTimeoutMs, effectiveBodyIdleMs } from "./core.mjs"
 import { assertPromptFits } from "./errors.mjs"
 import { abortError } from "../abort-provenance.mjs"
+// 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）——四条 transport 同一口径。
+import { appendReasoning } from "./reasoning-echo.mjs"
 
 const ANTHROPIC_VERSION = "2023-06-01"
 
@@ -277,7 +279,7 @@ function finishAnthropic(result) {
  * Events: message_start, content_block_start, content_block_delta, content_block_stop, message_delta, message_stop
  */
 async function parseAnthropicStream(response, { onToken, onReasoning, signal }) {
-  const result = { content: "", reasoning: "", toolCalls: [], usage: null, finishReason: null }
+  const result = { content: "", reasoning: null, toolCalls: [], usage: null, finishReason: null }
   const decoder = new TextDecoder()
   let buffer = ""
   const toolBlocks = new Map()
@@ -304,7 +306,7 @@ async function parseAnthropicStream(response, { onToken, onReasoning, signal }) 
           result.content += delta.text
           onToken?.(delta.text)
         } else if (delta?.type === "thinking_delta" && delta.thinking) {
-          result.reasoning += delta.thinking
+          result.reasoning = appendReasoning(result.reasoning, delta.thinking)
           onReasoning?.(delta.thinking)
         } else if (delta?.type === "input_json_delta" && delta.partial_json) {
           const block = toolBlocks.get(json.index)

@@ -52,7 +52,7 @@ The scheduler queues file conflicts and `dependsOn` dependencies automatically.
 After dispatching a subagent, end the turn if its report is needed next; otherwise continue other work immediately.
 Do not hold later spawns until earlier ones finish, and do not poll progress.
 
-### Steering your own context
+### Steering your own context (a session whose tool table carries `context`)
 Use `context` to inspect usage, composition and distance from the compaction line.
 Start compaction yourself when direction changes or context becomes noisy, and state the focus needed for upcoming work.
 Compacted material remains retrievable through the receipt's anchor.

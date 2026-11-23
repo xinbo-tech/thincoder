@@ -4,8 +4,8 @@
  *
  * 本档写两类东西：
  *   - A 段格位：`time`（`pushTimeReminder`）· `peer`（`pushPeerReminder`）· `editor`（`pushInjections`）。
- *   - 会话头块：`pushSessionHeadBlock`——现读七项（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 ·
- *     项目相位 ∥ 报明行 · 依赖大纲）拼成一段文本，写进 `agent._sessionHead`（机制 = `CONTEXT-COMPACTION.md` §1.1「会话头块」）。
+ *   - 会话头块：`pushSessionHeadBlock`——现读八项（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 ·
+ *     网页搜索面 · 项目相位 ∥ 报明行 · 依赖大纲）拼成一段文本，写进 `agent._sessionHead`（机制 = `CONTEXT-COMPACTION.md`「会话头块」）。
  *     会话内恒定的东西住这里，不再每请求重拼。大纲正文由调用方构好传入（`sessionOutlineOf` 是那一处）。
  * 每轮只留真正每轮会变的三格（`time` ∥ `peer` ∥ `mode`）；`model` 与 `resumed` 不是每轮变化的事实，已随
  * env 身份行一并退场——`agent._sessionStart` 字段本身仍在（会话文件身份键、轨迹关联等直接读它）。
@@ -38,7 +38,11 @@ import { OUTLINE_INJECT_PREFIX } from "./helpers.mjs"
 import { resolveShellIdentity, shellVersionLine } from "../shell-identity.mjs"
 // 降级留痕（`sessionOutlineOf` 的 skip 行）——核日志单一通道，与 `compaction-work-state.mjs` 同一条。
 import { logEvent } from "../log.mjs"
-// A 段当前状态的唯一写入口与会话头块的唯一写入口都住装配档（CONTEXT-COMPACTION §1.1）：本档写 `time` ∥ `peer`
+// 网页搜索面那一行的工具侧判据：后端档位与 DeepSeek 资格都只认工具侧单点（`backendMode` ∥ `deepseekChannel`），
+// 键的解引用沿用 `tools/web.mjs` 的同一个读法（`resolveEnvRefs`）——判据只有一处，复制一份就会与真实行为漂移。
+import { backendMode, deepseekChannel } from "../tools/web-deepseek.mjs"
+import { resolveEnvRefs } from "../env-ref.mjs"
+// A 段当前状态的唯一写入口与会话头块的唯一写入口都住 `context-push.mjs`（`CONTEXT-COMPACTION.md`「注入的三段：按存活期分」∥「会话头块」）：本档写 `time` ∥ `peer`
 // ∥ `editor` 三格与 `_sessionHead` 一段，写即覆盖——不再扫 `agent.history` 摘旧行 / 按内容比同文。
 import { setInject, setSessionHead } from "../context-push.mjs"
 
@@ -198,15 +202,81 @@ export async function sessionOutlineOf(agent) {
   }
 }
 
+// 网页搜索面（`docs/core/design/CONTEXT-COMPACTION.md`「网页搜索面那一行」）：判据全取这一趟的活工具表与配置，
+// 不读盘、不探网、不改任何工具的可用性。名称判据是启发式，行文因此是提示、不是门。
+const MCP_SEARCH_NAME_RE = /search|web|reader|crawl/i
+
 /**
- * 会话头块的写入方单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：现读七项拼成一段文本，
+ * `websearch` 后端的第二档（Tavily）：键的读法与 `tools/web.mjs` 的 `fetchTavily` 同一个（`resolveEnvRefs(config?.websearch?.apiKey)`，
+ * 「未设 ∕ 空串 ⇒ 抛错」），而那里把这次读放在 `try` 之外、调用处也没有包 try——引用坏了，`websearch` 在走到
+ * Tavily ∥ Bing 之前就抛。此时写 `tavily` ∥ `bing scrape` 是与运行期相反的断言，这一档因此单独成 `config-error`；
+ * 缺失不是无痕，故留一条与 `session-head:outline-skip` 同形的日志。行本身照写、不向调用方抛错——注入失败不打断 run。
+ * @param {object} config `agent.config`（读 `websearch.apiKey`）
+ * @returns {string} `tavily` ∥ `bing scrape` ∥ `config-error`
+ */
+function websearchKeyFace(config) {
+  let apiKey
+  try {
+    apiKey = resolveEnvRefs(config?.websearch?.apiKey)
+  } catch (err) {
+    logEvent("session-head:web-search-skip", { reason: err?.message ?? String(err) })
+    return "config-error"
+  }
+  // 与 `fetchTavily` 的 `if (!apiKey) return null` 同一谓词：解析不出非空值 ⇒ 落到 Bing 抓取。
+  return apiKey ? "tavily" : "bing scrape"
+}
+
+/**
+ * 网页搜索面那一行（行构造器、单测入口；唯一副作用 = 坏键引用时经 `websearchKeyFace` 留一条
+ * `session-head:web-search-skip` 痕；行形与判据 = `docs/core/design/CONTEXT-COMPACTION.md`「网页搜索面那一行」）：
+ * `· Web search: MCP: <服务器名列表 | none matched by name (servers: …) | none> · websearch(<后端>) fetch(<后端>)`。
+ * 三段都取这一趟的事实：MCP 段数活工具表里带 `_mcpName` 的搜索类工具（内置 `websearch` 名字命中 `/web/` 却不带
+ * 该字段，只按名字判就把它报成一个 MCP 服务器；没有名字可写的条目不报）；两条内置腿先判在场（装配期按 `name`
+ * 剔除之后仍报它就是与运行期相反的断言），再按各自的 `backend` 与 DeepSeek 资格取后端词。
+ * MCP 段三态都写：工具名命中就问名字；挂着 MCP 工具而一条工具名都没命中，写
+ * `none matched by name (servers: …)` 并列出服务器名（名字判据是启发式，这一态不能写成事实）；一个 MCP 工具都没有
+ * 才写 `none`；工具不在写 `absent`。整行从不省略——省略只会被读成「不知道」。
+ * @param {{tools?: object[], config?: object}} p `tools` = 本趟活工具表（`agent.tools`）；`config` = `agent.config`
+ * @returns {string} 整行（以 `· Web search: ` 起首，不含换行）
+ */
+export function searchFaceLine({ tools, config } = {}) {
+  const list = Array.isArray(tools) ? tools : []
+  const seenServers = [] // 表里所有带名字的 MCP 服务器，按出现序
+  const matchedServers = [] // 其中至少一条工具名命中名字判据的
+  for (const tool of list) {
+    const server = tool?._mcpName
+    if (typeof server !== "string" || server.trim() === "") continue // 没有名字可写（内置工具不带这个字段）
+    if (!seenServers.includes(server)) seenServers.push(server)
+    if (typeof tool?.name !== "string" || !MCP_SEARCH_NAME_RE.test(tool.name)) continue
+    if (!matchedServers.includes(server)) matchedServers.push(server)
+  }
+  // DeepSeek 资格一次求出、两条腿共用（判据本体 = `tools/web-deepseek.mjs` 的 `deepseekChannel`，逐条已 try ⇒ 永不抛）。
+  const deepseek = deepseekChannel(config) !== null
+  const legFace = (name, fallback) => {
+    if (!list.some((tool) => tool?.name === name)) return "absent"
+    if (backendMode(config, name) !== "local" && deepseek) return "deepseek"
+    return fallback()
+  }
+  const mcp = matchedServers.length > 0
+    ? matchedServers.join(", ")
+    : seenServers.length > 0
+      ? `none matched by name (servers: ${seenServers.join(", ")})`
+      : "none"
+  const websearch = legFace("websearch", () => websearchKeyFace(config))
+  const fetch = legFace("fetch", () => "local")
+  return `· Web search: MCP: ${mcp} · websearch(${websearch}) fetch(${fetch})`
+}
+
+/**
+ * 会话头块的写入方单点（`CONTEXT-COMPACTION.md`「会话头块」）：现读八项拼成一段文本，
  * 交 `setSessionHead` 整段替换 `agent._sessionHead`（不进人读线、不进记录存储、不进会话存储）。
  * 项序固定，缺项整行不写、不补占位：
  *   ① 端名（`sessionEnd()`）· 工作模式（`resolveWorkMode`）· 槽（`agent._slot`；无绑定不写这一项）
  *   ② OS 与工作目录
  *   ③ 执行器身份（`shellVersionLine`——名字，探到版本时带版本；探测在本函数之外结算）
- *   ④ 项目相位 ∥ 报明行（`projectStateLine`）
- *   ⑤ 项目依赖大纲（`outline`；空串 ⇒ 整段不写）
+ *   ④ 网页搜索面（`searchFaceLine`——MCP 服务器名与两条内置腿的后端词；这一行从不缺）
+ *   ⑤ 项目相位 ∥ 报明行（`projectStateLine`）
+ *   ⑥ 项目依赖大纲（`outline`；空串 ⇒ 整段不写）
  * `outline` 必填、无默认：这一趟没有大纲就明确传空串，函数不替调用方补一个猜的值。
  * 每个 agent 各得一份（`prepareRun` 那一行不判 depth）：子代理的块没有大纲那两段，`outline` 传空串。
  * @param {object} agent 目标 agent（`agent.cwd` ∥ `agent._slot` ∥ `agent.manifest`）
@@ -224,6 +294,8 @@ export function pushSessionHeadBlock(agent, { outline } = {}) {
   lines.push(agent?.cwd ? `· OS: ${platform} · Working directory: ${agent.cwd}` : `· OS: ${platform}`)
   // 执行器身份：同步只读版本缓存（探测在 `prepareRun` 里、本函数之前已结算）。没探到就只有名字。
   lines.push(`· Shell: ${shellVersionLine(resolveShellIdentity(agent?.config?.shell ?? null))}`)
+  // 网页搜索面：与 OS ∥ Shell 同属环境事实，紧接执行器身份——模型据此决定要不要去联网核实。
+  lines.push(searchFaceLine({ tools: agent?.tools, config: agent?.config }))
   const projectState = projectStateLine(agent)
   if (projectState) lines.push(`· project state: ${projectState.slice(MANIFEST_LINE_PREFIX.length).replace(/\.?\]$/, "")}`)
   if (outline) lines.push("· project dependency outline:", `${OUTLINE_INJECT_PREFIX}\n${outline}`)

@@ -6,15 +6,15 @@
  * R2 换接（§3 行 4「拆」）：**迁移判据 / 键文法 / 终态补桩表**单源 = 核包 `subblocks/state.mjs`
  * + `subblocks/channel.mjs`（`subBlocksReduce` 三迁全族 · `ensureSubBlock` 内容出生闸 ·
  * `subBlocksFreezeAll` 会话退出兜底）；本档留端 = **DOM 效果执行**（按序逐条——核件头「执行序
- * 约定」：`key → DOM` 于该条执行时解析）+ 出生位 / 说明行 / 区 pin 与计数钮 / 块级跟滚调用点
- * （原语入核——KD-RC-8）/ 痕迹绑定 / 区复位 / 头词定时刷新。
+ * 约定」：`key → DOM` 于该条执行时解析）+ 出生位 / 说明行 / 区 pin 与计数钮 / 块级跟滚出生接线
+ * （原语入核——单源 = `docs/render-core/design/RENDER-CORE.md` §3「滚动与窗口」）/ 痕迹绑定 / 区复位 / 头词定时刷新。
  * 模型列表 = `S._subBlocks` 实时物化（值序 = 插入序；模型对象与块 `_subMeta` 同一引用——
  * 核原地改动即时可见）；`deps.connectedOf` / `regionOf` 必注入（DOM 事实在端）。
  *
  * 呈现委 `activity-view.js`（核叶 shim——`export *` 面 = `refreshBlock` / `noteChunk`；⏹ 控件
  * `updateStopButton` = 核件内部实现，不经 shim 导出）；消费面：
  * panels.js（applySubagentStatus/freezeLiveBlocks/refreshLiveHeaders）、chat.js（resetActivity）、
- * streaming.js（ensureBlock/noteChunk/resetActivity/maybeScrollBlock）。
+ * streaming.js（ensureBlock/noteChunk/resetActivity）。
  *
  * **#726（2026-10-01 · 跨端消化面恢复批）**：归档派生点增**留档记录出站**（`archiveBlock` 幂等守卫内
  * 恰一次）——快照 `{kind:"subagent", meta, rows}`（形 ∥ 判据单源 = `docs/core/design/SESSION.md`
@@ -28,7 +28,7 @@ import { traceSub, traceSubOnce, clearSubTraceChannel } from "./activity-diag.js
 import { noteActivityBirth, clearActivityNew } from "./activity-new.js"
 import { refreshBlock } from "./activity-view.js"
 import { subBlocksReduce, subBlocksFreezeAll, ensureSubBlock } from "../node_modules/@thincoder/render-core/subblocks/state.mjs"
-import { renderSubBlock, initBlockFollow, maybeScrollBlock } from "../node_modules/@thincoder/render-core/subblocks/block.mjs"
+import { renderSubBlock, initBlockFollow } from "../node_modules/@thincoder/render-core/subblocks/block.mjs"
 // 行派生叶件（`rowsOf` ∥ `rowLines` ∥ `boundRows`）——快照行的唯一派生点，本档不另写一份（D2）
 import { boundRows, rowsOf } from "./record-rows.js"
 
@@ -205,11 +205,9 @@ export function refreshLiveHeaders() {
   }
 }
 
-// ─── Block follow-scroll（块内容区下列——原语入核 2026-09-29 · KD-RC-8）───────
-// `initBlockFollow` / `maybeScrollBlock` 本体住核 `subblocks/block.mjs`（取件见档头 import）；本端留调用点
-// （`buildBlockEl` 出生点）与转口 `maybeScrollBlock`（`streaming.js` rAF 尾消费——零改）。
-
-export { maybeScrollBlock }
+// ─── Block follow-scroll（块内容区）─────────────────────────────────────
+// 本体住核 `subblocks/block.mjs`：`initBlockFollow` = 出生接线（`buildBlockEl` 调用点留本档）；
+// 帧尾复核 = 核 `applyFrameFollow`，由 `streaming.js` 的 rAF 尾直接取核件（本端零转口）。
 
 /** Full reset — 回合中止（abort 无挂起会话）/会话清（§14 C-7）：**只清区子树**（live +
  *  awaitingDigest）+ 清 map + 区子树内防御孤儿清——**流内归档块（会话历史）不动**；计数钮同清。 */

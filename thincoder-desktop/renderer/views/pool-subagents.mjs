@@ -13,12 +13,12 @@
  * **#518 块内容区跟滚（四点接线 · 核原语直消费）**：① 出生 ∕ 接管（`subElementOf` 尾 `initBlockFollow`）·
  * ② 内容增量（`replayRows` 追加后）· ③ 挂载补钉（`createSubBlock` `family.append` 后）· ④ 接管径补钉
  * （`updateSubBlock` `replaceWith` 后）——余三点 = `maybeScrollBlock` 应用（让位旗标为假 ⇒ 零写）。
- * **让位修复批（2026-09-29 · #603）**：应用点契约（追加后 ∕ 挂载后 ∕ 帧尾复核——单源 = 核档 KD-RC-8）之**帧尾
- * 复核**落本档新导出 `applySubBlockFollow`（族级逐块 `maybeScrollBlock`——任何位面被抹 ⇒ 下一帧自愈），
- * 调用点 = 主档 `mountPool` 尾（`syncSubBlocks` 之后）。
+ * **让位修复批（2026-09-29 · #603）**：应用点契约（追加后 ∕ 挂载后 ∕ 帧尾复核——单源 = `docs/render-core/design/RENDER-CORE.md`
+ * §3「滚动与窗口」）之**帧尾复核**落本档新导出 `applySubBlockFollow`（族级**先同步画出待绘正文、再逐块钉底**——核 `applyFrameFollow`；
+ * 任何位面被抹 ⇒ 下一帧自愈），调用点 = 主档 `mountPool` 尾（`syncSubBlocks` 之后）。
  * 零 `node:` / 零裸包（渲染面静态闭包判据）。
  */
-import { renderSubagentChunk, renderSubBlock, renderSubDesc, initBlockFollow, maybeScrollBlock } from "/rc/subblocks/block.mjs"
+import { renderSubagentChunk, renderSubBlock, renderSubDesc, initBlockFollow, maybeScrollBlock, applyFrameFollow } from "/rc/subblocks/block.mjs"
 import { refreshBlock } from "/rc/subblocks/activity-view.mjs"
 import { notePoolBirth } from "./activity-new.mjs"
 import { withThawedSubMeta } from "./chat-subagent.mjs"
@@ -120,11 +120,12 @@ export function syncSubBlocks(root, family, model) {
   }
 }
 
-/** 帧尾复核扫（让位修复批 · KD-RC-8 应用点清单「帧尾复核」——族级逐 `.sub-block` 应用核 `maybeScrollBlock`）：
- *  旗标真者复钉（任何位面被抹 ⇒ 下一帧自愈）；旗标假者零写（不夺阅读位）。**只扫池族**——归档流内块 = 冻结静态，
- *  不扫 ∕ 不写；族缺 ∕ 非元素 ⇒ 零动作（幂等）。 */
+/** 帧尾复核扫（族级先画后钉——应用点契约 = 追加后 ∕ 挂载后 ∕ 帧尾复核，单源 = `docs/render-core/design/RENDER-CORE.md`
+ *  §3「滚动与窗口」）：核 `applyFrameFollow` 先同步画出待绘正文、再逐块 `maybeScrollBlock`（正文经块侧帧合并
+ *  变高后仍贴底）。旗标真者复钉（任何位面被抹 ⇒ 下一帧自愈）；旗标假者零写（不夺阅读位）。**只扫池族**——
+ *  归档流内块 = 冻结静态，不扫 ∕ 不写；族缺 ∕ 非元素 ⇒ 零动作（幂等）。 */
 export function applySubBlockFollow(family) {
   if (!family || typeof family.querySelectorAll !== "function") return
-  for (const element of family.querySelectorAll(".sub-block")) maybeScrollBlock(element)
+  applyFrameFollow([...family.querySelectorAll(".sub-block")])
 }
 

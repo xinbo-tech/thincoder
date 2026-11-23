@@ -31,6 +31,11 @@ import { policyBudget } from "./config.mjs"
 // 覆盖条数（#2399）：按切点算——一层元素全在切点之前才算覆盖，一轮被切开不记（单源 = `turn-projection.mjs`）。
 // 保留窗起点（#2431）：`splitHistory` 的必填第四参——切点一处收紧，压缩与 prune 同源受益（§1.2）。
 import { coveredTurnCount, retentionWindowStart } from "./agent/turn-projection.mjs"
+// 压缩请求形的来源面（AGENT-LOOP.md §5.5.4 读（压缩 ∥ 蒸馏请求）行）：当前 provider 的 spec 由调用点解出——
+// `specForModel(agent.provider?.model)` 与本档其它 spec 读面同源，不另写族别表。
+import { specForModel } from "./model-specs.mjs"
+import { isThinkingRequest } from "./think-off.mjs"
+
 
 /**
  * 保留窗起点 → `splitHistory` 的第四参（拍平下标）。
@@ -46,13 +51,15 @@ export const SUMMARIZE_PROMPT = `The conversation above is our work log so far �
 Requirements:
 - Write in first person, present tense — these are "my" handover notes, continuing my own train of thought
 - Most important: preserve design decisions and their reasons — architecture choices, API contracts, naming conventions, trade-off rationale. These are the anchors the subsequent code must not deviate from
+- Preserve the user's explicit constraints as their own bullet, quoting the user's own words: forbidden scopes (what the user said not to do or not to touch), allowed scopes (what the user explicitly permitted), priority order (what the user said to do first), and deferred items (what the user said to postpone). Do not rewrite them as design decisions and do not fold them into unresolved issues
 - Distinguish COMPLETED vs IN-PROGRESS work: completed tasks get a ONE-LINE recap each (what was done, key outcome); spend the detail budget on unresolved issues, next steps, and the CURRENT task
 - The user's most recent request defines the current task — anchor on it. Earlier requests are likely already completed and only need the one-line recap; do NOT preserve them at full fidelity
+- My previous handover note is attached above as a message of its own. When it is attached, fold its facts into this new note and produce ONE merged summary covering everything compacted so far: no fact from it may be dropped, and the old note is not repeated beside the new one. The note is not one of those earlier requests — what is still live in it must survive, and "completed ⇒ one-line recap" applies only to work that is actually finished
 - Explicitly list FILES CHANGED: every modified file path plus a one-line "why" — so post-compaction work can re-locate what was edited and where
 - Explicitly list UNRESOLVED ISSUES / TODOs: anything still open plus the next steps — so post-compaction recovery knows where to resume
 - Drop: pleasantries, repetition, fine-grained tool output details
 - Honestly mark uncertain items: anything not actually verified must say "unverified"; do not present guesses as facts
-- Use bullet-point output. Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target. An oversized summary wastes window and dilutes the tail; the old unbounded-length guidance is deprecated. When over budget, trim in this order: completed recaps to one line; FILES CHANGED why-notes to bare paths; in-progress prose tightened. NEVER cut design anchors or UNRESOLVED ISSUES/TODOs — recovery depends on them.
+- Use bullet-point output. Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target. An oversized summary wastes window and dilutes the tail; the old unbounded-length guidance is deprecated. When over budget, trim in this order: completed recaps to one line; FILES CHANGED why-notes to bare paths; in-progress prose tightened. NEVER cut design anchors, UNRESOLVED ISSUES/TODOs, or user constraints — recovery depends on them.
 `
 
 // 压缩摘要的估算（可达性门的 `compactionSummary` 项 ∥ §4 减法链的末项）住 `token-window.mjs` 的
@@ -287,7 +294,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   const outline = await sessionOutlineOf(agent)
 
   // Compression request form v2/v3 (§6.14 / D-CC20): continuation — same system + same tools declaration (the turn's own
-  // array) + the middle's verbatim messages + one tail instruction. 首现即复用回合所建前缀 ⟺ 带 tools 声明（无 tool_choice）
+  // array) + the previous summary right after system (§6.2) + the middle's verbatim messages + one tail instruction. 首现即复用回合所建前缀 ⟺ 带 tools 声明（无 tool_choice）
   // 且 `reasoning_effort` 与回合侧同值——v2 探针复测：8 格 84–98%（读数详表见批次档 §5）；不带 tools / 带 tool_choice:"none" / effort 异值 ⇒ 首现 0%（自建项复跑例外）；无 extras.tools ⇒ 不发 tools。
   // ⚠️ **不带 `tool_choice`**（设计 §6.14 备选② · 预注册判定规则「S3 <0.9 且 S4 ≥0.9 ⇒ 采纳 v2 减 tool_choice」启用——实测该参数使服务端丢弃 tools 区 ⇒ 首现命中 0%）。
   // ⚠️ v3（父侧 2026-09-18 裁定）：**随带与回合请求同源的 `reasoning_effort`**——下行不再覆盖 `agent.provider.reasoningEffort`（回合调用 `chat(agent.provider, …)` 同字段；
@@ -299,9 +306,24 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   // the lifecycle is surfaced, never the summary body. N = the number of history messages being summarized.
   callbacks?.onCompressStart?.({ messages: middle.length })
   const startedAt = performance.now()
-  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（`SUMMARIZE_PROMPT` 文本零改，
-  // 焦点块只追加在指令末条；无 focus ⇒ 请求体逐字节同修前——compress-form.test.mjs 零回归）。
-  const messages = buildCompressMessages(flat, split.tailStart, extras?.systemPrompt, SUMMARIZE_PROMPT)
+  // F-CC2 焦点块（§6.16.2）：仅模型主动面携带——追加在**指令末条尾段**（焦点块不改写 `SUMMARIZE_PROMPT` 本身，
+  // 只追加在指令末条；无 focus ⇒ 末条就是 `SUMMARIZE_PROMPT` 原文）。
+  // 累积摘要（§6.2）：上一次摘要紧随 `system`、在被摘要的中段之前；首次压缩（尚无检查点）传 null，不插这一条。
+  // 检查点里可能是降级文本（`FALLBACK_COMPACTION_SUMMARY`）——照给、不分支（§6.2 D-3）：那句说的是「那段没有摘要」，
+  // 是这段历史的真话；丢掉就既无原文也无交代。
+  // 来源面（AGENT-LOOP.md §5.5.4 读（压缩 ∥ 蒸馏请求）行）：当前 provider 名与当下 spec 由本调用点显式传入，构造器不补默认。
+  const spec = specForModel(agent.provider?.model)
+  const messages = buildCompressMessages(
+    flat,
+    split.tailStart,
+    extras?.systemPrompt,
+    SUMMARIZE_PROMPT,
+    agent._compactCheckpoint?.compactionSummary ?? null,
+    agent.provider?.name,
+    spec,
+    isThinkingRequest({ ...agent.provider, thinking: null }, spec),
+    Array.isArray(extras?.tools) && extras.tools.length > 0,
+  )
   if (extras.focus) {
     const last = messages.at(-1)
     messages[messages.length - 1] = { ...last, content: last.content + focusBlock(String(extras.focus), anchorText(agent)) }

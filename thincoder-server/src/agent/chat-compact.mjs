@@ -1,6 +1,7 @@
 /**
  * chat-compact.mjs — 与核取核运行面（`agent/ADMIN-AGENT.md` §17.3 ∥ KD-SV-137；server-core-unification 批——台账 #1239）：
- * A1 工具轮回灌形（核 `model-specs.mjs` `assistantToolCallMessage`——回声族携 `reasoning_content`〔缺值 ⇒ `""`〕∥
+ * A1 工具轮回灌形（核 `model-specs.mjs` `assistantEchoMessage`——回声族携 `reasoning_content` **原文**：握着原文就逐字带上、
+ * 不问模式；没有原文且本轮是思考模式 ⇒ 抛错，由调用点按「模型错误」收场；没有原文且有效非思考模式 ⇒ 合规省键；
  * 非回声族零字段；`tool_calls[].extra_content` 在场才带；`chat.mjs` ∥ `run.mjs` 两 face 共用）∥ A2 历史修复（核
  * `agent/helpers.mjs` `repairHistory`——断链 pair 修复成对；**常态输入原样**）∥ A3 上下文压缩（核 `context.mjs`
  * `compressIfNeeded`——阈值触发 ⇒ 标记行落库适配；摘要失败当次即由核走确定性丢弃，见下「失败链」）。
@@ -25,7 +26,7 @@
 /** 压缩标记行判别值（`data.kind`——落库形单源；回放解析 = `chat-store.mjs` `compactionCoversOf`）。 */
 export const COMPACTION_KIND = "compaction"
 
-let coreSpecsCache = null // A1 懒载缓存（`assistantToolCallMessage` ∥ `specForModel`）
+let coreSpecsCache = null // A1 懒载缓存（`assistantEchoMessage` ∥ `specForModel`）
 let coreSpecsError = null // A1 装载失败缓存（零重试）
 let coreHelpersCache = null // A2 懒载缓存（`repairHistory`）
 let coreHelpersError = null
@@ -53,15 +54,22 @@ function assertCoreFace(mod, names, face) {
   if (missing.length > 0) throw new Error(`取核面形不符（${face}）：缺 ${missing.join(" ∥ ")}——按缺核处置`)
 }
 
-/** A1 核件装载（动载 + 缓存，失败缓存零重试；沿 `run.mjs` `loadCoreChat` 先例）：`assistantToolCallMessage` ∥ `specForModel`。 */
+/** A1 核件装载（动载 + 缓存，失败缓存零重试；沿 `run.mjs` `loadCoreChat` 先例）：`assistantEchoMessage` ∥ `specForModel`
+ *  ∥ `isThinkingRequest`（后者住 `think-off.mjs`——有效思考模式的单点所有者，本档不复制判据）。 */
 export async function loadCoreSpecs({ coreSpecs = null } = {}) {
-  if (coreSpecs !== null) return coreSpecs
+  // 注入口与动载面同一形状要求：缺一件就是缺核（回落自建形），不是「先过再用时炸」。
+  if (coreSpecs !== null) {
+    assertCoreFace(coreSpecs, ["assistantEchoMessage", "specForModel", "isThinkingRequest"], "model-specs(注入)")
+    return coreSpecs
+  }
   if (coreSpecsCache !== null) return coreSpecsCache
   if (coreSpecsError !== null) throw coreSpecsError
   try {
     const mod = await import("@thincoder/core/model-specs.mjs")
-    assertCoreFace(mod, ["assistantToolCallMessage", "specForModel"], "model-specs")
-    coreSpecsCache = Object.freeze({ assistantToolCallMessage: mod.assistantToolCallMessage, specForModel: mod.specForModel })
+    assertCoreFace(mod, ["assistantEchoMessage", "specForModel"], "model-specs")
+    const off = await import("@thincoder/core/think-off.mjs")
+    assertCoreFace(off, ["isThinkingRequest"], "think-off")
+    coreSpecsCache = Object.freeze({ assistantEchoMessage: mod.assistantEchoMessage, specForModel: mod.specForModel, isThinkingRequest: off.isThinkingRequest })
     return coreSpecsCache
   } catch (e) {
     coreSpecsError = e
@@ -151,13 +159,23 @@ export async function specOfRef({ db, ref, coreSpecs = null, log = null } = {}) 
 
 /**
  * A1 工具轮回灌形（§17.3——核件构造）：回声族（`reasoningEcho:"required"`——deepseek/kimi/mimo）携 `reasoning_content`
- * 〔缺值 ⇒ `""`〕∥ 非回声族零字段；`extra_content` 在场才带。`toolCalls` = `[{ id, name, arguments, extraContent? }]`
+ * **原文**（握着原文就逐字带上，不问模式；没有原文且思考模式才抛错——见下）∥ 非回声族零字段；`extra_content` 在场才带。`toolCalls` = `[{ id, name, arguments, extraContent? }]`
  * （`arguments` = 上文串——面侧截断/掩蔽口径自持；chat 面 2026-10-14 起传**掩蔽原文**〔`argsFullOf`——评审 #122 随正〕、run 面传原文）。
  * 出 = `{ message, data }`：`message` = 回灌消息（核件构造；缺核 ⇒ **自建形回落**——零回声零签名字段不添，
  * `content` 空文本归 `null` 与核件同式）；`data` = 落库附加形（`{ toolCalls: [{ id, name, args, extraContent? }], reasoning? }`——
- * 回放逐值重建面：`reasoning` 键在场 ⇔ 消息携 `reasoning_content`——`""` 亦在场）。
+ * 回放逐值重建面：`reasoning` 键在场 ⇔ 消息携 `reasoning_content` **且它是原文**——空串不写键）。
+ *
+ * `spec` = `chat.mjs` 事先解出的 `assistantSpec`，可为 `null`（名字不可解 ∥ 缺核 ⇒ 未声明族：不带该键、不抛错）。
+ * `provider` = `chat.mjs` 传的 `modelExit.provider ?? null`（本渠道描述子；`null` 只表示没有 off 证据，不判成非思考）。
+ * 第三参由 `isThinkingRequest(provider, spec)` 算出（核面同件，本函数不重算模式）。三支结果：
+ * ① `required` 族握着非空原文 ⇒ 逐字带上，不问模式；
+ * ② `required` 族没有非空原文且思考模式 ⇒ 构造点的报错**原样抛出**（不并进缺核回落），由调用点按既有「模型错误」
+ *    终态收场——省键静默会让下一次带 `tools` 的请求照旧 400（机制正文 = `docs/core/design/AGENT-LOOP.md` §5.4）；
+ * ③ `required` 族没有非空原文且有效非思考模式 ⇒ 不带该键、不抛错（需求 `docs/core/requirements/AGENT-LOOP.md` §7）。
  */
-export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = null, spec = null, coreSpecs = null, log = null } = {}) {
+export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = null, spec = null, provider, coreSpecs = null, log = null } = {}) {
+  // `provider` 无默认值：缺实参是调用方的错，不替它补默认（显式 `null` 合法——没有 off 证据的那一档）。
+  if (provider === undefined) throw new Error("assistantTurnOf: provider is required — 传本渠道的描述子（没有描述子时传 null），本函数不替调用方补默认")
   const calls = (Array.isArray(toolCalls) ? toolCalls : []).map((call) => ({
     id: call.id,
     name: call.name,
@@ -174,6 +192,10 @@ export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = n
       ...(call.extraContent ? { extra_content: call.extraContent } : {}),
     })),
   })
+  // 结构守卫：`calls` 为空 ⇒ 纯文本轮（不带 `tool_calls` 键、不构造回声、不抛错）。构造点对空 `toolCalls`
+  // 是入口报错（工具轮消息没有工具调用是调用方的错），两者兼容靠这一支——它在构造点之前的调用方侧分支，
+  // 不是对构造点行为的第二套判据。唯一调用点 `chat.mjs` 在 `toolCalls.length === 0` 处提前返回，本支不可达。
+  if (calls.length === 0) return { message: { role: "assistant", content: text || null }, data: { toolCalls: calls } }
   let specs = null
   try {
     specs = await loadCoreSpecs({ coreSpecs })
@@ -181,9 +203,11 @@ export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = n
     noteCoreFaceDegraded(log, "specs", e)
   }
   if (specs === null) return { message: selfBuilt(), data: { toolCalls: calls } } // 缺核 ⇒ 自建形（回合不阻断）
+  // 模式在构造点之外算一次（单点 = `isThinkingRequest`）：取核面缺这一件是装配错误，不是「核件运行期抛 ⇒ 自建形回落」那一档。
+  const thinkingMode = specs.isThinkingRequest(provider, spec)
   let message
   try {
-    message = specs.assistantToolCallMessage(
+    message = specs.assistantEchoMessage(
       {
         content: text,
         reasoning,
@@ -195,9 +219,10 @@ export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = n
         })),
       },
       spec,
+      thinkingMode,
     )
   } catch (e) {
-    noteCoreFaceDegraded(log, "specs", e) // 核件运行期抛 ⇒ 自建形回落（缺核降级同轨——回合不阻断）
+    noteCoreFaceDegraded(log, "specs", e) // 核件运行期抛（非回声族）⇒ 自建形回落（缺核降级同轨——回合不阻断）
     return { message: selfBuilt(), data: { toolCalls: calls } }
   }
   return {

@@ -139,6 +139,7 @@
 - **收窄许可句零容忍**：步骤只有两种出口——回源贴原文，或标 `unverified` 并写明查过哪些面。不写「不因任何条件收窄」这类否定句，也不列举它排除哪些条件：列举会把条件读成闭集，列外的条件又成了可以收窄的理由（同档 §8.4「枚举的条目会被读成闭集，规则只剩列出的那几类」）。
 - **读的面**：该档写正向一条——任务点过的面、预期本轮会不会用上某条事实，都不是免于回源的边界（本档 §2.3）。定位器的用处是从哪开始读，读到什么程度由断言本身需要什么决定；该档不留任何收窄读的面的许可句。
 - **引证形式**：该档开头的句子把两种来源并列——文件路径与读到的原文，或本轮命令与它的输出——并写明行号只用于编辑时定位、不作持久引用；原文与运行结果各有其位。判据 = 本档 §2.4「来源层级」与 §2.8 判据表。
+- **同源而非邻接**：`common.md` 那句要求引文既在被点名的文件里逐字存在，也必须正是那句断言的来源——从摘要 ∥ 子代理报告 ∥ 任务书里拿到的小节号或结论是定位器，不是来源；要么本轮打开它，要么标 `unverified`。判据 = 本档 §2.4「来源层级」。
 - **书面证据下限**：该档这三句连排——`Carry written evidence for design choices, acceptance calls, closeouts, dispatch task books and review findings.` 之后接这句清单的下限义，再接 `A claim later used in one of them must satisfy the requirement there.`；三句之间不夹限定句。这份清单是留档的下限，清单之外的断言照样要来源（本档 §2.5）；**不写**「这不是核实的上限」那半句：同题否定句只许出现在 `common.md` 的步骤里，主题面重述即撞 §9。该档也不写把这份清单读成核实上限的限定句——`Do not extend that written-evidence requirement beyond those five decision products.` 就是那一句，它不在该档。
 - **查一手来源的终点**：`thincoder-core/prompts/knowledge/tool-operations.md` 的 `### What counts as a source` 节把终点写成确认一手来源确实不存在，不按试过几次收束；同句「声明没有一手来源并标 `unverified`」是要求的动作，照旧在场。判据 = 本档 §2.6。
 - **五份自足基底**：`advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md` 各承载一句完整的步骤句。句子里不指回 `common.md`、不指回本档或任何节号（提示词面自足）。判据 = 本档 §2.9。

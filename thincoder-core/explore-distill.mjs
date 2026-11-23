@@ -13,6 +13,9 @@
 import { chat } from "./provider/index.mjs"
 import { buildCompressMessages } from "./compress-form.mjs"
 import { estimateTokens, rebaseMeasured } from "./token-window.mjs"
+// 压缩/蒸馏请求形的来源面（AGENT-LOOP.md §5.5.4）：当下 provider 名与 spec 由本调用点显式传给构造器。
+import { specForModel } from "./model-specs.mjs"
+import { isThinkingRequest } from "./think-off.mjs"
 // 拍平投影与位置换算（写面单点档）：本档只读投影、写回落在在途轮的内层。
 import { flattenHistory, flatIndexOf } from "./context-push.mjs"
 
@@ -92,13 +95,28 @@ async function distillExplorations(history, start, provider, signal, agent, dept
 
   let summary
   try {
+    const spec = specForModel(provider?.model)
+    const distillerProvider = { ...provider, thinking: null }
     // Silent by design (D11): thinking:null and no onToken/onReasoning — this internal
     // distillation must not stream to the frontend. signal propagates user cancellation.
     // 会话续写形态（§6.15 / D-CC21）：messages 由单源构造器 buildCompressMessages 产出（不设第二构造
     // 点）；tools 取与回合请求同一声明面（**不带** tool_choice——实测该参数使服务端丢弃 tools 区）；
     // 不覆盖 reasoningEffort ⇒ 与回合侧同源（v3 形态）。extras 缺省 ⇒ 退化面 1（无 system / 无 tools）。
-    const resp = await chat({ ...provider, thinking: null }, {
-      messages: buildCompressMessages(history, cut, extras?.systemPrompt, EXPLORE_SUMMARY_PROMPT),
+    // 不带上一次摘要（第五参传 `null`）：摘要累积的射程是压缩（需求 §4「压缩时把上一次摘要全文并入
+    // 摘要请求的输入」），蒸馏只共用前缀、声明与 reasoningEffort（需求 §7）——不在累积之列。
+    const resp = await chat(distillerProvider, {
+      // 来源面（AGENT-LOOP.md §5.5.4）：当前 provider 名与当下 spec 由本调用点显式传入，构造器不补默认。
+      messages: buildCompressMessages(
+        history,
+        cut,
+        extras?.systemPrompt,
+        EXPLORE_SUMMARY_PROMPT,
+        null,
+        provider?.name,
+        spec,
+        isThinkingRequest(distillerProvider, spec),
+        Array.isArray(extras?.tools) && extras.tools.length > 0,
+      ),
       tools: extras?.tools,
       signal,
       // TRACES.md §6.1 D-TR4：轨迹元数据增补——kind=distill（探索蒸馏面——agent 元数据透出；

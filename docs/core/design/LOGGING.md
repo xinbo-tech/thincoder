@@ -13,7 +13,7 @@ log.mjs 的 logEvent(kind, fields) 组装 ts/ev/seq 和白名单字段，追加�
 ## 2. 事件面
 
 - turn:start/end。
-- llm:start/done/error，统一在 chat() 覆盖各内部阶段。
+- llm:start/done/error，统一在 chat() 覆盖各内部阶段；agent 面另有 llm:image-heal 与 llm:origin-quarantine 两个同面事件（自愈、装配判定）。
 - tool:call/done/error，在 dispatch 实际执行点。
 - child:spawn/done/error 与 settle/cancel/stop。
 - susp/digest、unsettled、finish-missing 等异步诊断。

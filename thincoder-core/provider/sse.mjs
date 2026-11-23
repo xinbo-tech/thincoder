@@ -5,6 +5,8 @@
 import { abortError, timeoutError } from "../abort-provenance.mjs"
 import { terminateBody } from "../stream-destroy.mjs"
 import { DEFAULT_BODY_IDLE_MS } from "../config-defaults.mjs"
+// 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）：`null` = 这一轮没给。
+import { appendReasoning } from "./reasoning-echo.mjs"
 
 /**
  * Normalize provider cache fields into DeepSeek-style prompt_cache_hit/miss_tokens.
@@ -118,10 +120,12 @@ export async function readSSE(response, { onToken, onReasoning, rules, signal, f
       const parsed = JSON.parse(body)
       const choice = parsed.choices?.[0]
       if (choice) {
-        const result = { content: "", reasoning: "", toolCalls: [], droppedToolCalls: 0, usage: normalizeUsageCache(parsed.usage ?? null), finishReason: null }
+        const result = { content: "", reasoning: null, toolCalls: [], droppedToolCalls: 0, usage: normalizeUsageCache(parsed.usage ?? null), finishReason: null }
         const delta = choice.delta ?? choice.message ?? {}
         result.content = delta.content ?? ""
-        result.reasoning = delta.reasoning_content ?? delta.reasoning ?? ""
+        // 整块响应：非空字符串才是原文，其余（缺字段 ∥ 空串 ∥ 非串）一律 `null` = 没给。
+        const wholeReasoning = delta.reasoning_content ?? delta.reasoning
+        result.reasoning = typeof wholeReasoning === "string" && wholeReasoning !== "" ? wholeReasoning : null
         result.finishReason = choice.finish_reason ?? null
         mergeToolCalls(result, delta)
         if (result.content) onToken?.(result.content)
@@ -134,7 +138,7 @@ export async function readSSE(response, { onToken, onReasoning, rules, signal, f
     throw new Error(`API error: HTTP ${response.status} — unexpected non-SSE response: ${body.slice(0, 200)}`)
   }
 
-  const result = { content: "", reasoning: "", toolCalls: [], droppedToolCalls: 0, usage: null, finishReason: null }
+  const result = { content: "", reasoning: null, toolCalls: [], droppedToolCalls: 0, usage: null, finishReason: null }
   const decoder = new TextDecoder()
   let buffer = ""
   let hasChoices = false
@@ -163,9 +167,10 @@ export async function readSSE(response, { onToken, onReasoning, rules, signal, f
     // 路由器用 reasoning —— 两个都认（2026-08-31 会诊 #9）
     const rDelta = delta.reasoning_content ?? delta.reasoning
     if (rDelta) {
-      const add = snapshot ? snapshotSuffix(result.reasoning, rDelta) : rDelta
+      // 快照帧的前缀差量以空串为基准（`null` 没有 `startsWith` 语义）；写入走同一累加器。
+      const add = snapshot ? snapshotSuffix(result.reasoning ?? "", rDelta) : rDelta
       if (add) {
-        result.reasoning += add
+        result.reasoning = appendReasoning(result.reasoning, add)
         onReasoning?.(add)
       }
     }

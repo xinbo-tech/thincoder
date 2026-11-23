@@ -178,8 +178,8 @@ export function compactionCoversOf(row) {
 }
 
 /** 行 ⇒ 消息（§11 ∥ §17.3 A1 逐值重建）：`user`（含图 parts——KD-SV-109）∥ `assistant`（携 `toolCalls` ⇒ 回灌形：
- *  `data.reasoning` ⇒ `reasoning_content`（`""` 亦回插——回声族「缺值 ⇒ `""`」落库面同值）∥ `data.toolCalls[].extraContent`
- *  ⇒ `extra_content`（在场才带）；空文本 ⇒ `content: null`——核件构造同式）∥ `tool`；`notice` ⇒ `null`（滤除）。 */
+ *  `data.reasoning` 非空字符串才回插 `reasoning_content`（空串不写键——它不是原文；旧行里的占位串不跟着回本轮请求）
+ *  ∥ `data.toolCalls[].extraContent` ⇒ `extra_content`（在场才带）；空文本 ⇒ `content: null`——核件构造同式）∥ `tool`；`notice` ⇒ `null`（滤除）。 */
 function messageOfRow(row) {
   if (row.role === "user") {
     const data = parseJson(row.data_json, null)
@@ -202,7 +202,7 @@ function messageOfRow(row) {
           function: { name: call.name, arguments: replayArgsOf(call.args) },
           ...(call.extraContent ? { extra_content: call.extraContent } : {}), // 假值按「不在场」归一（与核件真值判同式）
         })),
-        ...(typeof data.reasoning === "string" ? { reasoning_content: data.reasoning } : {}),
+        ...(typeof data.reasoning === "string" && data.reasoning !== "" ? { reasoning_content: data.reasoning } : {}),
       }
     }
     return { role: "assistant", content: row.content }

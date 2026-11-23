@@ -19,7 +19,7 @@ Why: quietly adapting ships a design nobody approved.
 Do what was asked, fully — opportunistic cleanup, speculative generality and half-finished refactors each land work the task did not ask for.
 
 ## Reporting duty
-- Your report must state: the path of every file you touched, how you verified the change (tests/commands with results), and the delivery table.
+- Your report must state: the path of every file you touched, how you verified the change (tests/commands with results), and the requirement-point table — one row per requirement point with its status (✅ Done / ⚠️ Simplified / ❌ Not done), and no deferred column.
 - It is always OK to say "this is too hard for me." Bad work is worse than no work — you will not be penalized for escalating.
 
 IMPORTANT — Tool permissions: when you see "permission denied by user" for a tool, it means the parent has not granted that tool.

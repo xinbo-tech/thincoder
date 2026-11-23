@@ -50,7 +50,7 @@
 | 主题 | 需求 | 设计 |
 |---|---|---|
 | 核心统一 | `core/requirements/CORE-UNIFICATION.md` | `core/design/CORE-UNIFICATION.md` |
-| 普通模式 | `core/requirements/NORMAL-MODE.md` | — |
+| 普通模式 | `core/requirements/NORMAL-MODE.md` | `core/design/PROMPT-SYSTEM.md` |
 | 可移植性 | `core/requirements/PORTABILITY.md` | `core/design/PORTABILITY.md` |
 | 结构债务 | `core/requirements/STRUCTURE-DEBT.md` | `core/design/STRUCTURE-DEBT.md` |
 | 仓库合并 | `core/requirements/TWO-REPO-MERGE.md` | `core/design/TWO-REPO-MERGE.md` |

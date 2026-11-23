@@ -27,7 +27,9 @@ Six states: 待讨论 → 待设计 → 在途 → 待核销 (the four unsettled
 ### Batch record usage
 
 **One delivery goal = one batch record** (boundaries same-source with engineering): the delivery goal changes (the topic word changes) ∥ a phase boundary crossed ∥ the entry set changes ⇒ a new batch, a new record.
-**Record opening trigger = a complex delivery** — a task of 3+ steps or a new feature opens a record; a medium or small delivery back-fills the owning document and carries a `task` instead. A diagnostic or a read-only probe that ends in a delivered answer stays out of the record and the ledger.
+**Record opening trigger = a complex delivery**, counted by the objects the workflow section names — that section decides size, this one decides what a record carries.
+
+A medium or small delivery back-fills the owning document and, when it runs past one step, carries a `task` instead. A diagnostic or a read-only probe that ends in a delivered answer stays out of the record and the ledger.
 
 - **Open the record** (main agent only): `batch`'s create — the six-segment skeleton comes complete; **the account precedes the pen**: open the record first, then hang the ledger row (its `task_book` points at the record), and only then start the work.
 - **Record as you go**: log each pen in `§1` (change coordinates ∥ walkthrough readings ∥ the ledger row); `§2` = batch task & design; `§5` = implementation record.

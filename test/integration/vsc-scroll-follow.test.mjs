@@ -1,14 +1,15 @@
 /**
- * vsc-scroll-follow.test.mjs — 集成用例 `VSC 2-1`（RTM 故事「VSC 2 · 流式输出中视口贴底」，属册 `ends`）。
+ * vsc-scroll-follow.test.mjs — 集成用例 `VSC 2-1` ∥ `VSC 2-2`（RTM 故事「VSC 2 · 流式输出中视口贴底」，属册 `ends`）。
  *
- * 业务入口：VSC 聊天面板消息区，一次流式回合进行中——用户上滚动作为输入。
- * 断言（业务可观测结果 = 需求 `docs/vsc/requirements/WEBVIEW.md` F-W2 ∥ 设计 `docs/vsc/design/WEBVIEW.md` §5.5）：
- * **上滚一下**（不看已滚多远）⇒ 停跟，后续帧不再把视口拉回底部；解钉后 600ms 宽限窗（`PIN_GRACE_MS`）
- * 窗内不读几何（近底也不即时复钉）、窗内再上滚续期；窗过后近底 ⇒ 复钉、下一帧重新贴底，窗过后仍远离底 ⇒ 维持停跟。
+ * 业务入口：VSC 聊天面板消息区，一次流式回合进行中——用户上滚动 ∥ 拖条作为输入。
+ * 断言（业务可观测结果 = 需求 `docs/vsc/requirements/WEBVIEW.md` F-W2 ∥ 设计 `docs/vsc/design/WEBVIEW.md` §2「布局与滚动」）：
+ * **上滚一下**（不看已滚多远）⇒ 停跟，后续帧不再把视口拉回底部；非手势位移只在离底严格小于 100px 时才被帧拉回
+ * （99px 仍贴底 ∥ 300px 停跟）；解钉后 600ms 宽限窗（`PIN_GRACE_MS`）窗内不读几何（近底也不即时复钉）、
+ * 窗内再上滚续期；窗过后近底 ⇒ 复钉、下一帧重新贴底，窗过后仍远离底 ⇒ 维持停跟。
  *
  * 交互组件（跨组件，不是单件）：流式帧应用（核 `thincoder-render-core/flow/stream.mjs` 的 `frameEnd` 帧尾）
  * × pin 观察（核 `thincoder-render-core/scroll.mjs` 的 `createPinWatch` 在 `wheel` ∥ `scroll` 两个入口）
- * × 近底判据（核 `nearBottom` 的视口比例阈）× 宽限窗（核 `PIN_GRACE_MS` 定时器）；端侧装配 =
+ * × 近底判据（核 `nearBottom` 的固定 100px 阈）× 宽限窗（核 `PIN_GRACE_MS` 定时器）；端侧装配 =
  * `thincoder-vscode/webview/ui.js`（`initScrollFollow` 两处开 `unpinOnUpScroll` ∥ `maybeScrollDown`——
  * 与 `thincoder-vscode/webview/streaming.js` 的 `frameEnd` 同形）。
  *
@@ -97,10 +98,11 @@ function liveTurn() {
 test("VSC 2-1 上滚一下即解钉（不看已滚多远：300 ∥ 400 ∥ 500 同判），后续帧不再拉底", () => {
   for (const px of [300, 400, 500]) {
     const { host, ctx, turn } = liveTurn()
-    assert.equal(nearBottomThreshold(host.el.clientHeight), 400, "视口 800 的阈 = 半视口 400")
+    assert.equal(nearBottomThreshold(), 100, "阈恒 100px，与视口高无关")
+    assert.equal(nearBottomThreshold.length, 0, "形参已删（阈不读几何）")
 
     host.wheelUp(px) // 滚轮上滚：方向先到（不待几何）
-    assert.equal(ctx._pinBottom, false, `上滚 ${px}px ⇒ 解钉（旧实现：不足半视口仍贴底 = 用户报的症状）`)
+    assert.equal(ctx._pinBottom, false, `上滚 ${px}px ⇒ 解钉（手势上滚即解，不看距离）`)
 
     const before = host.top
     turn.frame()
@@ -128,7 +130,7 @@ test("VSC 2-1 上滚后滚回底部：窗内不即时复钉，窗到期近底复
   assert.equal(host.top, host.maxTop)
 })
 
-test("VSC 2-1 上滚超半视口后窗到期仍远离底 ⇒ 维持停跟（帧不再把视口拽回底部）", async () => {
+test("VSC 2-1 上滚远离底部后窗到期仍远离底 ⇒ 维持停跟（帧不再把视口拽回底部）", async () => {
   const { host, ctx, turn } = liveTurn()
 
   host.wheelUp(500)
@@ -142,4 +144,28 @@ test("VSC 2-1 上滚超半视口后窗到期仍远离底 ⇒ 维持停跟（帧�
   turn.frame()
   assert.equal(host.top, before, "零写视口")
   assert.equal(host.bottomGap, 700)
+})
+
+/** 非手势位移验阈（`VSC 2-2`）：`dragTo` 只产 `scroll`、不带方向 ⇒ 不触发上滚解钉与宽限窗，
+ *  旗标完全由几何判据决定——这正是阈值的直接后果（旧阈 = 视口一半 400px 会把 300px 也判近底）。 */
+test("VSC 2-2 离底 100px 起就停跟（非手势位移：99px 仍贴底 ∥ 300px 不再写视口）", () => {
+  const { host, ctx, turn } = liveTurn()
+
+  // 腿一：离底 99px（严格小于 100）⇒ 下一帧贴底
+  host.dragTo(host.maxTop - 99)
+  assert.equal(host.bottomGap, 99)
+  assert.equal(ctx._pinBottom, true, "99px 仍判近底 ⇒ 旗标不落")
+  turn.frame()
+  assert.equal(host.bottomGap, 0, "下一帧贴底（gap 0）")
+
+  // 腿二：离底 300px——落在 (100, 400) 区间：新阈下不近底，旧阈（视口 800 的一半 400px）下近底
+  host.dragTo(host.maxTop - 300)
+  assert.equal(host.bottomGap, 300)
+  assert.equal(ctx._pinBottom, false, "300px ⇒ 不判近底 ⇒ 解钉")
+
+  const before = host.top
+  turn.frame()
+  turn.frame()
+  assert.equal(host.top, before, "后续两帧零写视口（旧阈下这两帧会拉回底部）")
+  assert.equal(host.bottomGap, 300 + 400, "离底随内容增高变大（两帧各 200 字）")
 })

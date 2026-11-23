@@ -6,7 +6,7 @@
  * 无这两位 ⇒ 不落条目会静默失效。
  *
  * 计时口径（§1.3-3）：TTFT = 首个**非空** delta（onToken / onReasoning 先到者）− 调用发起——核的流读面
- * 只在非空 delta 时回调（`handleEvent`）。工具回合的 assistant 消息按 `assistantToolCallMessage`
+ * 只在非空 delta 时回调（`handleEvent`）。工具回合的 assistant 消息按 `assistantEchoMessage`
  * 构造（reasoning 回显策略随核规格）。失败调用亦落 `totalMs` = 发起 → 失败墙钟（成功 = 传输面实测；
  * `ttftMs` / `tokens` 照实缺记 `null`）——失败执行也是执行（KD-30）。失败路径的记录式与成功路径**同源单点**
  * （`toCallRecord` 单形状函数）；`throttled` 失败观测通道 = `markFailureObservation`（§2.9-4 / KD-47② / KD-48）。
@@ -15,7 +15,7 @@
  * （`bench/run.mjs` 内联夹具经此消费——不触网）。
  */
 
-import { assistantToolCallMessage, specForModel } from "../../thincoder-core/config.mjs"
+import { assistantEchoMessage, specForModel, isThinkingRequest } from "../../thincoder-core/config.mjs"
 import { chat } from "../../thincoder-core/provider/index.mjs"
 import { usageTokens } from "./metrics.mjs"
 import { executeToolCall } from "./tools.mjs"
@@ -174,7 +174,15 @@ export async function runCase({ caseObj, providerEntry, transport, signal, timeo
       turn.toolCalls = resp?.toolCalls ?? []
       turn.steps.push({ text: turn.text, reasoning: turn.reasoning, toolCalls: turn.toolCalls, call: rec })
       if (turn.toolCalls.length === 0) break
-      messages.push(assistantToolCallMessage(resp, spec))
+      // 构造点的回声缺陷按本函数既有契约收场（`error` 非 null = 基建/接口错误，该 run 判 error）：
+      // 抛在 try 之外的调用会逃出 `runCase`，把一次可读的失败变成整个 run 的异常。
+      try {
+        // 缺位口径与上一行 `specForModel(providerEntry?.model ?? "")` 一致：没有渠道描述子 ⇒ `null`（没有 off 证据）。
+        messages.push(assistantEchoMessage(resp, spec, isThinkingRequest(providerEntry ?? null, spec), providerEntry ?? null))
+      } catch (e) {
+        error = `${e?.name ?? "Error"}: ${e?.message ?? String(e)}`
+        break
+      }
       for (const tc of turn.toolCalls) {
         const ex = executeToolCall(tc)
         messages.push({ role: "tool", tool_call_id: tc.id, name: tc.name, content: ex.result })

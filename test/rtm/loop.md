@@ -122,8 +122,8 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 ## CLI 64. 会话头块随压缩刷新，每轮只剩三项
 
-> 目的：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 · 项目相位 ∥ 报明行 · 依赖大纲）不再每轮重发、也不各占一条消息——它们贴在线里某条用户消息的副本上，每轮只留真正会变的三格；压缩之后头块按当前值重写一次。
-> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「双线与安全点」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1「注入贴在哪一条消息上」∥「会话头块」；交互组件 = 核表注入（`thincoder-core/context-push.mjs` 的 `setSessionHead` ∥ `assembleRequestMessages`）⟷ run 起点与压缩后的重算（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock` ∥ `thincoder-core/context.mjs`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句 ∥ 跨过压缩线再发一句；两态（行序）= 64-1 正常 · 64-2 边界。
+> 目的：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 · 网页搜索面 · 项目相位 ∥ 报明行 · 依赖大纲）不再每轮重发、也不各占一条消息——它们贴在线里某条用户消息的副本上，每轮只留真正会变的三格；压缩之后头块按当前值重写一次。
+> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「双线与安全点」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md`「注入贴在哪一条消息上」∥「会话头块」；交互组件 = 核表注入（`thincoder-core/context-push.mjs` 的 `setSessionHead` ∥ `assembleRequestMessages`）⟷ run 起点与压缩后的重算（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock` ∥ `thincoder-core/context.mjs`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句 ∥ 跨过压缩线再发一句；两态（行序）= 64-1 正常 · 64-2 边界。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
@@ -171,7 +171,7 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 ## CLI 66. 会话头写执行器名与实测版本，探测失败只有名字
 
 > 目的：模型要看得出 bash 工具背后是哪个执行器、它是哪个版本——这两个事实只在会话头里写一次。版本由执行器自报，不从可执行文件名推断；探不到就只写名字，不回落成任何一个版本号，会话头也不写任何语法断言。
-> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md`「提醒不构成投递物」（轮首的环境基础信息一组；执行器身份是这一组里新增的一项）；设计回指 = `docs/core/design/BASH-EXECUTOR-FACE.md` §1「规则与理由」∥ §2「接口契约」，块形状 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1「会话头块」；交互组件 = 探测单源（`thincoder-core/shell-identity.mjs` 的 `probeShellVersion` ∥ `shellVersionLine`）⟷ run 起点等待（`thincoder-core/agent/setup.mjs` 的 `prepareRun`）⟷ 头块写入（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句；两态（行序）= 66-1 正常。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md`「提醒不构成投递物」（轮首的环境基础信息一组；执行器身份是这一组里新增的一项）；设计回指 = `docs/core/design/BASH-EXECUTOR-FACE.md` §1「规则与理由」∥ §2「接口契约」，块形状 = `docs/core/design/CONTEXT-COMPACTION.md`「会话头块」；交互组件 = 探测单源（`thincoder-core/shell-identity.mjs` 的 `probeShellVersion` ∥ `shellVersionLine`）⟷ run 起点等待（`thincoder-core/agent/setup.mjs` 的 `prepareRun`）⟷ 头块写入（`thincoder-core/agent/setup-reminders.mjs` 的 `pushSessionHeadBlock`）⟷ 真 CLI 请求体；进入口 = CLI 会话发一句；两态（行序）= 66-1 正常。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
@@ -197,3 +197,44 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit − threshold`；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold < limit` 恒成立；128K 处 `limit − threshold` = floor(0.25 × 65,536) = 16,384，272K 处 = 50,000（封顶）；同为 327,680 窗口时默认预留得 196,608（窗口六成那一支）、100,000 预留得 177,680（limit − 余量那一支）；三档 `window` 都是 1,048,576、`limit` 983,040、`threshold` 629,145 | 红侧读数 = 阈值算式退回「limit − 50,000、上限 262,144 且 tiny 压窗口」：128K 处得 15,536 而非 49,152，320K 处得 212,144 而非 196,608，tiny 档窗口得 262,144 而非 1,048,576 | `test/integration/context-window-derivation.test.mjs` |
+
+## CLI 70. 会话头三态不缺，persona 镜像八项同序
+
+> 目的：模型要看得出这个环境能不能联网核实——会话头里那一行报出 MCP 搜索服务器名与两条内置腿的后端，挂着 MCP 工具而工具名一条也没命中时写 `none matched by name (servers: …)` 并点名服务器，一个 MCP 工具都没有时才写 `MCP: none`，工具被剔出时照写 `absent`，整行从不省略（省略只会被读成「没配」或「不知道」）。会话头那八项同时也是两份 persona 的字段清单：读者照清单办，缺一项就漏掉会话头的一项——两档最终的 persona 各列八项、顺序与块一致。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md`「提醒不构成投递物」（搜索可用性是轮首环境基础信息里的一项；同处列举的那一组就是字段集的来源：会话归属、邻居实例、系统与工作目录、执行器身份、项目状态、当前时间、审批模式、搜索可用性）；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md`「会话头块」∥「网页搜索面那一行」（两份 persona 的字段清单逐项镜像八项、顺序与会话头块一致，各端按本面语气写）；交互组件 = 判据单源（`thincoder-core/agent/setup-reminders.mjs` 的 `searchFaceLine`，取值面 = `agent.tools` 与 `agent.config`）⟷ 头块写入（同档 `pushSessionHeadBlock`，run 起点与压缩后各一次）⟷ 真 CLI 请求体；70-3 的交互组件 = `thincoder-core/prompt-overlays.mjs` 的 `SCENARIO_SLOT_FILES` ∥ `assemblePrompt` ⟷ `prepareRun` ⟷ 真请求 `system`，业务可观察结果 = 两档最终 persona 的字段集与顺序一致；进入口 = CLI 会话发一句 ∥ 同测试档 `headAgent` 的 normal ∥ engineering 两档真实装配；三态（行序）= 70-1 正常 · 70-2 边界（挂着 MCP 工具而工具名无命中）· 70-3 正常（两档 persona 都镜像八项、同序）；覆盖说明 = `MCP: <服务器名列表>` 那一态与两条内置腿的 `absent` 那一态目前无集成用例。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 70-1 | 真 CLI 起会话（本机假 provider，零外网；隔离家目录的 config.json 只配一条 `fake-anthropic` 渠道、无 `websearch.apiKey`；`session/new` 不带 MCP 服务器、临时 cwd 无 `.mcp.json`）发一句，读这一发请求体里会话头块的那一行 | 头块里恰有一行以 `· Web search: ` 起头，位置在 `· Shell: ` 之后、`· project state:` 之前；值逐字等于 `MCP: none · websearch(bing scrape) fetch(local)`——本夹具配置派出：无合格 DeepSeek 通道、无 Tavily 键 ⇒ Bing 抓取；fetch 无通道 ⇒ 本地直取 | 红侧读数 = 那一行不拼进块（省略整行）：位置断言与逐字断言同时转红；或 MCP 段改成只按 `name` 命中判 ⇒ 内置 `websearch` 被报成服务器（`MCP: websearch`），逐字断言转红 | `test/integration/session-head-block.test.mjs` |
+| 70-2 | 真 CLI 起会话：临时 cwd 落一份项目级 `.mcp.json`（键 `kb`）指向一个只暴露 `lookup` 工具的极简 stdio 服务器（工具名不含 `/search\|web\|reader\|crawl/i`），`session/new` 仍不带 MCP 服务器；发一句后读这一发请求体里会话头块的那一行 | 头块里恰有一行以 `· Web search: ` 起头，值逐字等于 `MCP: none matched by name (servers: kb) · websearch(bing scrape) fetch(local)`——挂着 MCP 工具、名字判据一条没命中时点名服务器，而不是把它写成「没有搜索面」 | 反例读数 = MCP 段只分两态（命中 ∥ `none`）：同一夹具下那一行写成 `MCP: none`，逐字断言转红——启发式漏判被写成事实 | `test/integration/session-head-block.test.mjs` |
+| 70-3 | 同一夹具以 normal ∥ engineering 各起一次真 `createAgent` ∥ `runAgent`（本机假 Anthropic 端点，零外网），读各自首发请求的 `system`，切出该档 `System interface` 节 | 两档的 `system` 里 `System interface` 节都在场；节内八组字段锚按设计次序严格递增：`session head — <host>` → `mode: <mode>` → `slot: <N>` → `OS ∥ Working directory` → `Shell` → `Web search` → `project state` → `project dependency outline`；任一档缺一组或顺序错位即红；两档 `system` 逐字不同（读到的确是两份 persona，不是同一份读两次） | 红侧读数 = 盘上 `persona-normal.md` 缺 `Web search` 那一行时本用例点名「缺会话头第 6 项「网页搜索面」（锚 = Web search）」；把那一行挪到节末尾则点名「「项目状态」应排在「网页搜索面」之后」 | `test/integration/session-head-block.test.mjs` |
+
+## CLI 71. 思考族的工具轮之后，下一轮请求不再被 400 打回
+
+> 目的：思考族的模型做过一次工具调用之后，那一轮的推理原文必须原样回传给上游——空串、占位文本和省略这个键三种写法都会被判成「未完整回传」，会话当场断在下一轮。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md` §7「思考模式下，reasoningEcho=required 族的工具轮 assistant 消息必须带上服务端给出的 `reasoning_content` 原文」；设计回指 = `docs/core/design/AGENT-LOOP.md` §5.4「reasoning echo」；交互组件 = 采集层四条读者（`thincoder-core/provider/sse.mjs` 的 SSE 累加与整块非 SSE 两支、`thincoder-core/provider/anthropic.mjs`、`thincoder-core/provider/google.mjs`、`thincoder-core/provider/responses.mjs`，共用 `thincoder-core/provider/reasoning-echo.mjs` 的 `appendReasoning`）⟷ 构造点（`thincoder-core/model-specs.mjs` 的 `assistantEchoMessage`）⟷ 落线（`thincoder-core/agent/turn-loop.mjs` 的 `pushReal`）⟷ 发送前净化（`thincoder-core/escape.mjs` 的 `escapeMessages`）⟷ 本机假 OpenAI 兼容端点；进入口 = CLI 会话里让思考族模型先调一次工具、再收尾；两态（行序）= 71-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 71-1 | 真 `createAgent` + `runAgent`（模型声明为思考族 = `deepseek-flash`，探针工具注册在 `agent.tools` 上故请求体带真工具 schema），模型侧 = 本机假 OpenAI 兼容端点：第 1 轮回非空 `reasoning_content` delta + 一次工具调用，第 2 轮回纯正文；stub 按官方口径校验（带 `tools` 时任一工具轮 assistant 的 `reasoning_content` 不是非空原文 ⇒ 400「The reasoning_content in the thinking mode must be passed back」），逐请求读收到的线上请求体 | 两轮跑完，用户读到第二轮的答复（不是 400 文本）；stub 的拒绝记录为空；恰两次模型调用；第 1 轮请求体确实带 `tools`（前提不空）；第 2 轮请求体里那条工具轮 assistant 的 `reasoning_content` 逐字等于第 1 轮给出的原文 | 红侧读数 = 把 `assistantEchoMessage` 的取值退回写 `""`：同一用例以 400 收场，用户拿到的是一行 `LLM API error 400: …must be passed back…` | `test/integration/reasoning-echo-tool-round.test.mjs` |
+
+## CLI 72. 换 provider 继续同一会话，旧历史里的异 provider 工具轮退成纯文本轮
+
+> 目的：同一会话里换 provider 之后，旧历史里那些**别家产出的**工具轮在思考族 `required` 的请求里退成纯文本轮——上游不会因为「一条来自别家的工具轮没带它自己的原文」把这一轮打回（那正是 22 日 auto digest 续跑轮 6 次 400 的形状）。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md` §7（assistant 历史轮必须带键、服务端没给时写空串留痕、不抛错；跨 provider 混跑的真因不在回声层）；设计回指 = `docs/core/design/AGENT-LOOP.md` §5.5「跨 provider 历史来源」（写点与读点 = §5.5.4，隔离表 = §5.5.5）；交互组件 = 写点（`thincoder-core/context-push.mjs` 的 `pushReal` 打 `originProvider`）⟷ 读点（同档 `assembleRequestMessages` 与 `thincoder-core/compress-form.mjs` 的 `buildCompressMessages`，判据单源 = `thincoder-core/origin-guard.mjs`）⟷ 发送前剥标记（`thincoder-core/escape.mjs` 的 `escapeMessages`）⟷ 本机假 OpenAI 兼容端点；进入口 = 会话里先用 qwen 中转（`name: "qwen"`，模型属 deepseek 思考族）做一次探针工具调用，再把同一会话的 provider 换到 deepseek 直连发一句话；两态（行序）= 72-1 正常。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 72-1 | 真 `createAgent` + 两次 `runAgent`（同一 agent、同一段历史）：第 1 段 provider = qwen 中转（`name: "qwen"`、模型 `deepseek-flash`，回声 required），本机假端点第 1 轮给非空 `reasoning_content` 与一次探针工具调用、第 2 轮给正文「qwen answer」；第 2 段把 provider 换成 deepseek 直连（`name: "deepseek"`、模型 `deepseek-flash`）发「continue」。两个端点都按官方口径校验（带 `tools` 时任一条工具轮 assistant 的回声不是非空原文 ⇒ 400「The reasoning_content in the thinking mode must be passed back」），逐请求读收到的请求体 | 两段都跑完：用户先读到「qwen answer」、再读到「deepseek answer」；deepseek 端拒绝记录为空；第 2 段第 1 次请求体里没有任何 assistant tool round（qwen 那条工具轮已退成纯文本轮）、退轮留下的正文轮带着空串键（#2647：缺键才是 400，空串是合法占位）；该请求确实带真工具 schema；同一段历史在场（qwen 那段的用户消息与答复都在 messages 里） | 红侧读数（本批实测一次）：夹具首稿把中转模型写成未声明族（默认 spec、不带回声）时，同一端点对一条带 `tool_calls` 而无 `reasoning_content` 的 assistant 当场回 400「…must be passed back…」——正是本故事要防的形状；隔离读点落地后该读数消失 | `test/integration/provider-origin-guard.test.mjs` |
+
+## CLI 73. 思考模式下正文轮也带回声键：工具轮 + 无推理收尾轮之后，下一轮请求不被 400 打回
+
+> 目的：思考族的请求带 `tools` 时，上游要求历史里每条 assistant 都带回 `reasoning_content` 键——**缺键**就是那类 400，空串则是合法的「没有原文」占位。旧码的纯文本收尾只写 `content`，那条消息从此缺键，下一次以工具结果结尾的请求必被打回。
+> 节注：需求回指 = `docs/core/requirements/AGENT-LOOP.md` §7（assistant 历史轮必须带键：有原文写原文，无原文写空串）；设计回指 = `docs/core/design/AGENT-LOOP.md` §5.4（写面落键）与 §5.5.5（请求面补键兜底）；交互组件 = 写面 `thincoder-core/agent/completion.mjs` 的收尾入线 ∥ `thincoder-core/model-specs.mjs` 的两个构造点，读面 `thincoder-core/origin-guard.mjs`；本机假 OpenAI 兼容端点；进入口 = 会话里让模型先做一次探针工具调用、再用一个**不带推理**的纯正文轮收尾，然后用户发下一条消息。
+
+| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
+|---|---|---|---|---|
+| 73-1 | 真 `createAgent` + 两次 `runAgent`（同一 agent、模型 `deepseek-flash`）：假端点第 1 轮给非空 `reasoning_content` 与一次探针工具调用，第 2 轮给**不带推理**的纯正文「probe done」，第 3 轮起给正文答复。端点按官方口径校验：请求带 `tools` 时任一 assistant 缺 `reasoning_content` 键 ⇒ 400 | 两轮都跑完：用户先读到「probe done」、再读到「second answer」；端点拒绝记录为空；机读历史里那条正文轮带着键且值为空串；第 2 轮请求体里那条正文轮也带键（空串），请求体里每条 assistant 都带键 | 红侧读数（本批实测）：旧码只 push `content`，第 2 轮被端点以缺键 400 打回；真机同形——同一具 39 条失败请求体补空串即 200、缺键即 400 | `test/integration/deepseek-echo-full-history.test.mjs` |
+| 73-2 | 真 `applySession` 装回一段旧存档（正文轮与工具轮都不带键），再 `runAgent` 发下一句 | 这一轮跑完、用户读到答复；端点拒绝记录为空；请求体里每条 assistant 都带键 | 红侧：请求副本不补键时，恢复出的缺键轮会让端点回 400 | `test/integration/deepseek-echo-full-history.test.mjs` |
+| 73-3 | 被摘要中段含一条缺键正文轮时，走真实 `buildCompressMessages` 构造压缩请求并真实 `chat` 发出 | 端点拒绝记录为空；压缩请求体里每条 assistant 都带键 | 红侧：缺键时端点回 400 | `test/integration/deepseek-echo-full-history.test.mjs` |
+| 73-4 | 用蒸馏调用点的实参形状（`{ ...provider, thinking: null }` 算模式、`extras.tools` 定声明面）构造并发出同形请求 | 端点拒绝记录为空；同形请求体里每条 assistant 都带键 | 本用例只覆盖蒸馏的实参形状与请求面，不驱动 `summarizeRunExplorations` 的整条替换流程；后者属集成外的调用点接线，由代码阅读与真机 trace 复核覆盖 | `test/integration/deepseek-echo-full-history.test.mjs` |

@@ -74,7 +74,9 @@
 
 ### 会话头块
 
-会话头块装会话内恒定的七项：端名 · 工作模式 · 当前槽 · OS 与工作目录 · 执行器身份 · 项目相位 ∥ 报明行 · 项目依赖大纲。执行器身份（shell 名与探测到的版本，`docs/core/design/BASH-EXECUTOR-FACE.md` §2）是环境事实，只写名字与版本，不写语法提示。
+会话头块装会话内恒定的八项：端名 · 工作模式 · 当前槽 · OS 与工作目录 · 执行器身份 · 网页搜索面 · 项目相位 ∥ 报明行 · 项目依赖大纲。执行器身份（shell 名与探测到的版本，`docs/core/design/BASH-EXECUTOR-FACE.md` §2）是环境事实，只写名字与版本，不写语法提示。
+
+两份 persona 的会话头字段清单逐项镜像上述八项。清单顺序与会话头块一致。各端按本面语气写，不要求逐字相同。**为什么**：字段清单是读者的直接施工面，少一项就会漏掉会话头的一项。
 
 **块的形状**（首行定死；`role` 随宿主消息，块不自带角色、不带 `transient`）：
 
@@ -82,6 +84,7 @@
 [System reminder: session head — <端名> · mode: <工作模式> · slot: <槽值>
 · OS: <platform> · Working directory: <cwd>
 · Shell: <执行器名> <探测到的版本>
+· Web search: MCP: <服务器名列表 | none matched by name (servers: …) | none> · websearch(<deepseek | tavily | bing scrape | config-error | absent>) fetch(<deepseek | local | absent>)
 · project state: <相位> — <报明行>
 · project dependency outline:
 <OUTLINE_INJECT_PREFIX 起头的索引摘要>
@@ -89,7 +92,42 @@
 
 **首行是唯一的识别面**：用例按 `[System reminder: session head` 前缀数它，一次请求恰一处。
 
-其余各行按七项次序固定，缺项整行不写、不补占位：`tiny` 档与空摘要的会话没有大纲那两行；执行器版本探测不到时 `· Shell:` 行只写名字（不补占位版本号）。
+其余各行按八项次序固定，缺项整行不写、不补占位：`tiny` 档与空摘要的会话没有大纲那两行；执行器版本探测不到时 `· Shell:` 行只写名字（不补占位版本号）。`· Web search:` 一行从不缺——每一种态都写全（下「网页搜索面那一行」）。
+
+**网页搜索面那一行（`· Web search:`）**：省略这一行，模型只会把「没说」读成「没配」或「不知道」。工具表回答的是「有哪些工具」，这一行回答的是「本环境能不能联网核实」——后者才是决定去不去查的那一条。
+
+三段判据都取本次 run 的活工具表与配置，不读盘、不探网。**DeepSeek 合格**只写一次：`deepseekChannel(config) !== null`（`thincoder-core/tools/web-deepseek.mjs`，档内私有 ⇒ 本设计只给它加 `export`，判据体零改；逐条已 try ⇒ 永不抛）。两个工具各按自己的 `backend !== "local"` 取用。
+
+| 事实 | 取值处 | 行上的写法 |
+|---|---|---|
+| MCP 搜索面 | `agent.tools` 里 `name` 命中 `/search\|web\|reader\|crawl/i` 且 `_mcpName` 是非空字符串的工具，取其 `_mcpName` 去重、按出现序 | `MCP: glm-websearch, webReader` |
+| 挂着 MCP 工具、没有一条工具名命中 | 同上为空，且表里仍有 `_mcpName` 非空的工具 | `MCP: none matched by name (servers: kb, docs)` |
+| 一个 MCP 工具都没有 | 同上为空，且表里没有 `_mcpName` 非空的工具 | `MCP: none` |
+| `websearch` 在不在这一趟 | `agent.tools` 里有没有名为 `websearch` 的工具 | `websearch(absent)` |
+| `websearch` 后端 | 在场时：`backendMode` 不为 `local` 且 DeepSeek 合格 ⇒ `deepseek`；否则 `websearch.apiKey` 解析出非空值 ⇒ `tavily`；否则 ⇒ `bing scrape` | `websearch(deepseek)` |
+| `fetch` 在不在这一趟 | 同上，名为 `fetch` 的工具 | `fetch(absent)` |
+| `fetch` 后端 | 在场时：`backendMode` 不为 `local` 且 DeepSeek 合格 ⇒ `deepseek`；否则 ⇒ `local` | `fetch(deepseek)` |
+
+- **`_mcpName` 非空是 MCP 一段的门**：内置的 `websearch` 名字命中 `/web/` 却不带 `_mcpName`（该字段只在 `buildTools` 里赋值），只按名字判就会把内置工具报成一个 MCP 服务器。服务器条目没有名字时 `_mcpName` 为空，此行不报它——没有名字可写。
+- **内置两条腿也判在场**：装配期剔除按 `name` 过滤，剔掉之后仍报 `websearch(...)` 就是与运行期相反的断言。
+- **两侧的名称判据都是启发式，行文因此是提示、不是门**：名字里不含那四个词的搜索类 MCP 不会被报出。名字里带 `web` 的非联网工具会被报进来。把启发式的结论写成「没有搜索面」，模型据此不再去查，比不说更坏。
+- **报服务器名而不是逐个报工具名**：工具名本就以服务器名为前缀（依据 `thincoder-core/mcp.mjs`「  const prefix = config.name ? `${config.name}_` : "mcp_"」），而 `buildTools` 另把原样服务器名存进 `_mcpName`。
+
+`websearch(deepseek)` 说的是首腿，不是每次调用都走它：超过 128 字符的查询跳过 DeepSeek 腿（依据 `thincoder-core/tools/web.mjs`「      && typeof args.query === "string" && args.query.length <= 128) {」），直接落到 Tavily ∥ Bing。
+
+**Tavily 键读不出来时行照写，不猜后端。** `websearch.apiKey` 的解引用会抛（依据 `thincoder-core/env-ref.mjs`「 *  - 变量未设 ∕ 空串 ⇒ 抛错（点名变量；无「未设即缺省」回退——不静默字面透传）。」），而 `fetchTavily` 把这次读放在 `try` 之外。
+
+配着坏引用、又没有合格 DeepSeek 通道时，每个 `websearch` 调用都在走到 Tavily ∥ Bing 腿之前就抛错。此时写 `tavily` ∥ `bing scrape` 是与运行期相反的断言，正是这一行要消灭的那类假话。
+
+处置：该段改写 `websearch(config-error)`，行其余部分照旧，并留一条 `logEvent("session-head:web-search-skip", …)`——与同档 `session-head:outline-skip` 同一条纪律：缺失不是无痕。`fetch` 那一侧的两次取值都不抛，因此没有这一支。
+
+这一行不改变任何工具的可用性，也不参与任何调用门。它读不出结论时只改自己的写法，不向调用方抛错——注入失败不打断 run。
+
+**纯构造器 `searchFaceLine({ tools, config })`**（`thincoder-core/agent/setup-reminders.mjs` 同档导出）产出这一行，`pushSessionHeadBlock` 在 `· Shell:` 之后调它。新名，`none found:` 查过三处：
+
+- 同档的 `manifestStateLine` ∥ `manifestReportLine`——纯行构造器，但构造的是项目相位行。
+- `thincoder-core/tools/web-deepseek.mjs` 的 `backendMode` ∥ `deepseekChannel`——判定谓词，不出行文。
+- `thincoder-core/tools/web.mjs`——工具本体，无行构造面。
 
 **载体 = `agent._sessionHead` 上一个字符串，不落 `agent.history`。** 装配期由 `assembleRequestMessages` 把它贴到**第一条真实用户消息**的副本末尾再进请求；线上那条消息逐字不动。
 
@@ -115,9 +153,9 @@
 
 `setSessionHead` · `none found:` 查过同档 `pushReal`（要求外层已有轮元素，且双写人读线与记录存储——机制文本走它就成了「真实对话」）∥ `pushRecord`（只写人读线）∥ `setInject`（写 A 段格位，本块不落 A 段）∥ `retain`（C 段条目，拼在 `system` 之后，位置不对）∥ `beginTurn`（只起空轮元素、不写内容）。「存一段只供装配取用的文本」没有现成面。
 
-**幂等**：`content` 整段替换，不追加、不与旧值拼接——同一份七项重算两次的结果逐字相同，`_sessionHead` 上因此不会长成两份叠加。
+**幂等**：`content` 整段替换，不追加、不与旧值拼接——同一份八项重算两次的结果逐字相同，`_sessionHead` 上因此不会长成两份叠加。
 
-**写入方单点**：`agent/setup-reminders.mjs` 的 `pushSessionHeadBlock(agent, { outline })`——现读七项并调 `setSessionHead`。· `none found:` 查过同档 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`（四条都写 A 段格位）。依赖大纲由 `agent/setup.mjs` 的 `prepareRun` 构好传入（它要读库与源文件）。
+**写入方单点**：`agent/setup-reminders.mjs` 的 `pushSessionHeadBlock(agent, { outline })`——现读八项并调 `setSessionHead`。· `none found:` 查过同档 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`（四条都写 A 段格位）。依赖大纲由 `agent/setup.mjs` 的 `prepareRun` 构好传入（它要读库与源文件）。
 
 `outline` 是必填参数、无默认：调用方给出这一趟的大纲正文，这一趟没有就明确传空串，块据此省掉大纲那一段；函数不替调用方补一个猜的值。
 
@@ -317,6 +355,8 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 **需求落点**：本节承载需求 §4「摘要与双线」的「压缩摘要的装配位置：会话历史流的头部，`system` 与累积段之后、对话第一条消息之前」，与需求 §10「验收」的「压缩摘要的装配位置在累积段之后、对话第一条消息之前；累积段为空时它紧随 `system`。排在对话之后即为不满足」。
 
+本节说的是装配面（回合请求里的位置）。压缩调用面上的位置——上一次摘要紧跟 `system`、在被摘要的中段消息之前——归 §6.2「累积摘要」：两处位置分属两条请求，各由需求 §4 的一句话定死。
+
 ### 压缩的切点
 
 切点 = `{ turn, msg }`：第一条留下原文的消息——第 `turn` 个外层元素的前 `msg` 条随中段进摘要，`(turn, msg)` 起的消息原样留下；`turn` 之前的轮元素整条移出外层。
@@ -372,7 +412,7 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 这个键不进 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`。缺省即全保留，表里再留一个 2 就是第二个默认值，而「默认保留两轮」与「未配置 = 全部保留」方向相反——补一个回去，等于把这条键的缺省静默改成保留两轮。表里这个位置只留一条注释，内容就是这两句（缺省 = 全部保留；补一个默认值即推翻本键的缺省），与同表 `compactThreshold` 处那条「无默认值」注记同形；没有这条注记，后来的人会当成漏项补回去。
 
-三端写面与文案（同一个键、三份控件，文案同义）：
+`agent.keepToolTurns` 的三端写面与文案（三份控件，文案同义）：
 
 | 端 | 控件落点 | 文案 | 拒写面 |
 |---|---|---|---|
@@ -427,7 +467,7 @@ renderer 的 `namedOut` 只做既有 P14 归一（空 ∥ 非数 ⇒ 零发送�
 - `agent._usageAt` · `existing but unusable:` 同一字段位上是 `_usageAtLen`（`thincoder-core/agent.mjs` 的「_lastPromptTokens: null, _usageAtLen: null,」），它是拍平下标，线上长度一改就漂；嵌套线下换成 `{ turn, msg }`。
 - `appendHumanLine` · `none found:` 查过 `thincoder-core/context-push.mjs` 的 `pushReal`（人读线三段内联在函数体里，`pushRecord` 靠构造一个 `history: []` 的假载体去复用它们）∥ `thincoder-core/session-segments.mjs`（`slimForDisplay` 只换 content，不写线）——「打 `ts` ∥ 追加 `_fullHistory` ∥ 追加记录存储 ∥ 尾窗驱逐」没有单独的函数面，两个入口各写一份或借道假载体。
 - `agent._sessionHead` · `none found:` 查过 `thincoder-core/agent.mjs` 的构造字面量——`_inject` ∥ `_retained` ∥ `_pendingInject` 三处装的是要拼进请求的消息，`_compactCheckpoint` 是压缩产物，`_sessionStart` 是会话文件身份键，没有一处存「只供装配取用的环境文本」。它与 A 段各格同位不同寿：一格住 `_inject`、每请求拼；这一处是一个字符串，只在两次刷新之间变。
-- `pushSessionHeadBlock` · `none found:` 查过 `thincoder-core/agent/setup-reminders.mjs` 的 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`——四条都写 A 段格位；`setSessionHead` 只写字段、不读七项，拼内容是这一层的事。
+- `pushSessionHeadBlock` · `none found:` 查过 `thincoder-core/agent/setup-reminders.mjs` 的 `pushEnvStateReminder` ∥ `pushManifestStateReminder` ∥ `pushPeerReminder` ∥ `pushInjections`——四条都写 A 段格位；`setSessionHead` 只写字段、不读八项，拼内容是这一层的事。
 
 ### 连带面：靠线上消息维持的机制
 
@@ -817,7 +857,7 @@ explicit 档与 spec 档（anthropic 恒发 `max_tokens`）不取服务端默认
 
 手改配置与旧版本落盘的键绕过输入面，这一路是兜底：装载期把该键清出内存镜像、按缺省语义取值（自动派生），并告警一条点名键名与取值（一次进程内同一个键只响一条）。配置照常装载，进程照常启动。
 
-三端写面与文案（同一个键、三份控件，文案同义）：
+`agent.compactThreshold` 的三端写面与文案（三份控件，文案同义）：
 
 | 端 | 控件落点 | 文案 | 拒写面 |
 |---|---|---|---|
@@ -1229,11 +1269,11 @@ compress ∥ distill ∥ 续写等止血内部请求各自直调 `chat`，不进
 
 ## 6. 摘要与恢复
 
-SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束。摘要调用不接 onToken/onReasoning。
+SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束，约束与设计决策、未决点各自成条（§6.2）。摘要调用不接 onToken/onReasoning。
 
 长度目标是摘要指令里的一句话，不是一次硬切。
 
-`SUMMARIZE_PROMPT`（`thincoder-core/context.mjs`）要求「Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target」，并给出超预算时的收紧次序：已完成项压成一行、文件 why 注压成裸路径、进行中散文收紧；设计锚点与未决项不许砍。
+`SUMMARIZE_PROMPT`（`thincoder-core/context.mjs`）要求「Stay under ~1K tokens (≈1000 Chinese chars / 4000 ASCII chars) — a hard target」，并给出超预算时的收紧次序：已完成项压成一行、文件 why 注压成裸路径、进行中散文收紧；设计锚点、未决项与约束不许砍。
 
 同一目标在估算面单源承载 = `SUMMARY_TOKEN_ESTIMATE`（`token-window.mjs`），可达性门的 `post` 用它算压缩摘要成本。
 
@@ -1438,6 +1478,87 @@ Continue from where you left off; read the batch record before acting on these.]
 - 需求同节「摘要保留当前任务、设计决策、文件、未决点和约束，区分已完成与进行中」→ `SUMMARIZE_PROMPT` 的既有各条（§6）；指针那一半由本节这条机制载体承担。
 - 需求 §10「验收」的「压缩后回注块出现、二次压缩只留一份、台账读失败时压缩照常且该块不出现、台账库不存在时按空账处理并照出块」→ 本节「块的形状」「降级」「零条」的读数。
 
+### 6.2 累积摘要
+
+第二次及以后的压缩把上一次摘要全文并入摘要请求的输入，产出一份合并摘要；它代表截至本次压缩点被压掉的全部历史，不只是上一次压缩之后的区间（需求 §4「摘要累积」）。载荷 = `agent._compactCheckpoint.compactionSummary`——压缩摘要住那里，与 `agent._inject` 的 `compaction-summary` 格由同一次 `applyCompression` 写成（§1「压缩摘要的位置」）。
+
+**位置**：摘要请求的消息序 = `system` → 上一次摘要 → 被摘要的中段消息 → 摘要指令。上一次摘要排在 `system` 之后、中段第一条之前；需求定死，本设计不改判。
+
+**为什么单独一条消息，而不是并进中段第一条**（§1 留给设计的开放点）：
+
+- 中段按引用原样携带：依据 `thincoder-core/compress-form.mjs`「中段消息按引用原样携带（不拷贝 / 不截断）」。并进第一条就要改写那一条的内容，中段于是不再逐字等于回合请求里的那几条。
+- 中段第一条可能是 `tool` 结果，也可能是带 `tool_calls` 的 `assistant`。往 `tool` 结果里接用户文本会破坏配对；往 `assistant` 里接，则把「这一份是上一次摘要」和一条被引用的历史混成同一条消息。
+- 缓存前缀上两条路不同：独立一条时压缩请求 = `[system, 上一次摘要, 中段…, 指令]`；并入中段第一条时 `system` 之后第一条就是被改写的那一条，与回合请求当场分叉。命中段按「缓存影响」界定，故选逐字不动中段的那一条。
+- 角色 `user`：与装配面同一身份（§1「压缩摘要的位置」：压缩摘要是 `role: "user"`），摘要作者读到的第一段因此与它在回合请求里见到的同形。相邻 `user` 由 `thincoder-core/provider/anthropic.mjs` 的 R10 与 `thincoder-core/provider/google.mjs` 的同 role 合并接手，摘要请求走同一条发送面，不另立守护。
+
+**缓存影响**：位置定死之后，压缩请求的缓存前缀顺带接回回合请求的前缀——`system` 段与 tools 声明之外，上一次摘要也进命中段。边界由三条事实给出。
+
+**命中段边界**：改动前，第二次及以后的压缩请求 = `[system, 中段…, 指令]`，回合请求 = `[system, 上一次摘要, 对话…]`——依据 `thincoder-core/context-push.mjs`「压缩摘要：会话历史流的头部（`system` 与累积段之后、对话第一条消息之前）」，两者从 `system` 之后第一条就不同，命中段只有 `system` 段。
+
+改动后（`_retained` 为空）：压缩请求 = `[system, 上一次摘要, 中段…, 指令]`、回合请求 = `[system, 上一次摘要, 对话…]`，前缀一致到 `tailStart`。
+
+一处例外先断：中段里若含第一条真实用户消息，命中段在它之前停——那一条在回合请求里贴了会话头块（依据 `thincoder-core/context-push.mjs`「const headAt = line.findIndex(isSessionHeadAnchor)」，贴法见同处 `i === headAt ? agent?._sessionHead : ""`），压缩请求按 `flat` 原样带、不带这一块。
+
+中段消息上的 `transient: true` 不阻碍对齐：发送前剥掉本地字段——依据 `thincoder-core/provider/core.mjs`「local-only message fields (ts/transient) never reach the wire」。
+
+**`_retained` 非空时退化**：`retain` 的唯一调用点是 `thincoder-core/agent-tools/skill.mjs`「retain(ctx.agent, args.name,」（加载 skill 时）。
+
+装配时它排在 `system` 之后、上一次摘要之前——依据 `thincoder-core/context-push.mjs`「for (const entry of Array.isArray(agent?._retained) ? agent._retained : []) {」。压缩请求不带它 ⇒ 加载过 skill 的会话命中段退回 `system` 段。
+
+**`reasoning_effort` 同值前提**：压缩调用带 `thinking: null`——依据 `thincoder-core/context.mjs`「const summary = await chat({ ...agent.provider, thinking: null }, {」；回合侧开着思考时两边这一项异值。按 `thincoder-core/compress-form.mjs` 的注释「effort 异值 ⇒ 首现 0%（自建项复跑命中为例外）」，那时长前缀可能白费。行为不在本设计内改动，写成已声明的上界。
+
+这三条不改变位置的选择：位置由需求定死，缓存命中是它的顺带结果。
+
+**不带说明前缀**：这一格里放的就是摘要正文本身（§6.1「压缩摘要的文本 = 摘要正文本身」），摘要请求里也不补「以下是上一份摘要」。`SUMMARIZE_PROMPT` 已要求摘要写成第一人称交班笔记，摘要作者读到的第一段就是自己上一份笔记；再加一段框是把同一句说第二遍，还多一个要维护的常量。
+
+**降级文本照给、不分支**：上一次压缩走的是丢弃降级时，`compactionSummary` 里是 `FALLBACK_COMPACTION_SUMMARY`（§6.1）。它照样进摘要请求——那句说的是「被压掉的那段没有摘要」，是这段历史的真话；在累积里把它丢掉，那一整段就既无原文也无交代。不按「哪种文本算摘要」另立判据。
+
+**覆盖是无条件的**：`applyCompression` 不分支地写检查点，`compressFallback` 调它时传的就是降级文本。
+
+- 检查点写点：依据 `thincoder-core/context.mjs`「agent._compactCheckpoint = { compactionSummary, turnsCovered }」。
+- 降级调点：依据 `thincoder-core/context.mjs`「applyCompression(agent, split.headEnd, split.tailStart, FALLBACK_COMPACTION_SUMMARY, workState, outline)」。
+- 合起来：一次丢弃降级把上一份成功摘要覆盖成那句降级文本。
+
+**为什么不分支**：分支的做法是降级时不写检查点、保住上一份成功摘要。那样检查点说的就不是实况——旧摘要只代表它自己覆盖的那一段，降级丢掉的那一段没有摘要，读的人（下一次压缩的作者、装回的面）会把旧摘要当成「至今全部已摘要」。报实况比留一份读起来更完整、实际已经错的摘要更值。另一形是再存一个「上一份成功摘要」字段：那是给压缩摘要立第二事实源，而装配与装回都只读 `compactionSummary` 一处，没有读者要它。
+
+**代价**：上一份成功摘要的正文随覆盖消失，只在第一次压缩之前出现过的那批事实，从此在线上与检查点里都没有载体。下一次压缩读到的是降级文本，折不出那批事实——需求 §10「能回答只在第一次压缩前出现过的事实」在这一路失效。这是丢弃降级本来就先说过的损失（§6.1 的 `Re-verify any state you need with tools` 那句），覆盖只是不再假装它没发生。
+
+**一次只出一份**：合并成一份，不并列出「旧摘要 + 新摘要」两段。这是需求 §10「产出的合并摘要仍只有一份，且能回答只在第一次压缩前出现过的事实」的落点：上一次摘要已在输入里，作者只需把旧笔记里的事实折进新笔记。第二次及以后的压缩不带上一次摘要、或输出多份并列，都是不满足。
+
+**合并义务进 `SUMMARIZE_PROMPT`**：上一段那两件事（把旧笔记的事实折进新笔记、输出只有一份）都要落进提示词，不是只写在设计档里——设计档写构造与判据，模型读到的是 `thincoder-core/context.mjs` 的 `SUMMARIZE_PROMPT`。提示词因此补一条要求：上一次摘要已经作为输入给出，把它的内容折进这一份新笔记，产出一份合并摘要；其中的事实一条不省，输出不并列两份。
+
+**与既有第 4 条的关系**：提示词第 4 条管的是对话里更早的**请求**——已完成的可压成一行：
+
+```text
+- The user's most recent request defines the current task — anchor on it. Earlier requests are likely already completed and only need the one-line recap; do NOT preserve them at full fidelity
+```
+
+上一次摘要不是一条旧请求，它是被压掉那段历史的唯一代表。按第 4 条把它整体降成一句 recap，第一次压缩之前才有的事实就没人记得了。
+
+新增那条因此与第 4 条并立，并对它划界：旧请求可以压成一行，旧笔记里的活事实必须折进新笔记。「已完成压一行」仍适用，判断看事实是否还活着，不看它来自哪一段。
+
+**输出长度目标不随累积次数增长**：仍是同一个 ~1K token 硬目标（§6），`SUMMARY_TOKEN_ESTIMATE` ∥ `COMPACTION_SUMMARY_TOKEN_ESTIMATE` 取值不变。上一次摘要只增加**摘要调用这一次**的输入，不进压缩链的任何预算算式——`fixed` ∥ `tailBudgetTokens` ∥ `post` 的项与系数一行不动（需求 §4「压缩链的预算算式不因上一次摘要进入摘要输入而新增扣减项」）。它本身受同一目标约束，这一项的输入增量因此有界。
+
+**SUMMARIZE_PROMPT 的约束条**：既有各条之外补一条，落点是需求 §4「约束指用户明说的禁止范围、允许范围、优先顺序与暂缓项：按原话保留，不并入设计决策，也不并入未决点」。要求的语义四条：
+
+- 用户明说的**禁止范围**、**允许范围**、**优先顺序**、**暂缓项**，四类都留。
+- 按用户的原话保留（引原句），不改写成设计决策，也不折进未决项。
+- 与既有「preserve design decisions」那条并列成各自的一条，不并进去。
+- 进超预算时的「不许砍」名单（§6 那句收紧次序），与设计锚点、未决项同级。
+
+理由：需求 §10 的验收是「压缩后该语句仍可辨识，未被改写成设计决策或未决点」；收紧次序若允许先砍它，同一条验收就自相矛盾。
+
+**接口契约**：`buildCompressMessages(history, tailStart, systemPrompt, instruction, previousSummary, providerName, spec, thinkingMode, toolsDeclared)`（`thincoder-core/compress-form.mjs`）。
+
+- `previousSummary: string | null`，必填、无默认；`null` = 首次压缩，不插这一条；非字符串且非 `null` 即抛并点名该参数。默认值等于替调用方决定「这是第几次压缩」，而那正是调用点该写下来的东西。
+- `providerName` 与 `spec` 描述本次请求实际使用的 provider；`thinkingMode` 与 `toolsDeclared` 是必填布尔。后两者缺参或非布尔都在入口点名抛错，不由构造器猜请求模式或工具声明面。
+- 压缩调用点按 `{ ...agent.provider, thinking: null }` 与实际 `extras.tools` 计算本次请求判据；蒸馏调用点按 `{ ...provider, thinking: null }` 与自己的 `extras.tools` 计算。回声隔离规则见 `docs/core/design/AGENT-LOOP.md` §5.5.5「隔离规则」。
+- `previousSummary` 在两个调用点仍不同：压缩传 `agent._compactCheckpoint?.compactionSummary ?? null`，蒸馏传 `null`——摘要累积只属压缩，蒸馏只共用前缀、声明与 reasoningEffort。
+- 插入点：`system` 那条之后、`messages.push(...history.slice(0, tailStart))` 之前；`role: "user"`，`content` = 原文。
+- `system` 取该 agent 在 run 起点装配的那一份：`SCENARIO_SLOT_FILES`（`thincoder-core/prompt-overlays.mjs`）里 engineering ∥ normal ∥ eng-coder ∥ eng-designer ∥ explore ∥ coder ∥ plan ∥ tester ∥ consult 各一组槽位，文本各不相同。本设计不按角色分支：压缩请求与蒸馏请求都传各自 run 起点的那一份。
+
+**需求落点**：本节承载需求 §4「摘要累积」（累积、位置、只出一份）、同节「累积不改变这个长度目标」、同节「约束指用户明说的禁止范围…」，以及需求 §10 的「产出的合并摘要仍只有一份，且能回答只在第一次压缩前出现过的事实」与「摘要含用户明说的约束」。
+
 ## 7. context 工具
 
 准入 = depth-0。装配面是 `thincoder-core/agent/family-tools.mjs` 的 `depthOnly` 段（`const depthOnly = depth === 0 ? [...]`），其中同时挂着 `readHistoryTool` 与 `contextTool`；depth>0 的各角色段不挂这个工具（`agent-tools/context.mjs` 头注「**depth>0 不给**」）。
@@ -1529,6 +1650,10 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 也验证端侧读面：`/copy` 取到的是最后一条助手回复、状态行标题回退取到首条真实用户消息、`/distill` 抄本不含轮壳、`/new` 的判空按拍平条数、VSC 面板的载体别名在 `agent.history` 换数组后仍是同一个容器。
 
 还验证状态行读数：有真值时它等于 `contextUsage.total`（装配面全量，随 `_lastPromptTokens` 与 `_usageFixedBase` 每回合刷新），无真值时等于 `(fixed + history) × ratio`；两轮调用之间的对话增量与非对话增量各按估算补齐；打开态读数仍是仅 history 的估算。
+
+也验证累积摘要（§6.2）：同一会话压两次，第二次摘要请求的消息序是 `system` → 上一次摘要 → 被摘要的中段 → 摘要指令，上一次摘要全文在其中紧随 `system`、只出现一次；产出的合并摘要是**一份**，能答出只在第一次压缩前出现过的事实，篇幅仍受同一个 ~1K 目标约束。回归面：`thincoder-core/compress-form.mjs` 的 `previousSummary` 缺传即抛并点名该参数；`thincoder-core/explore-distill.mjs` 的蒸馏请求不带这一条。
+
+也验证约束条（§6.2）：给定一段含明确禁止语句的会话，压一次后该语句在 `agent._inject` 的 `compaction-summary` 格里仍可辨识，没有被写成设计决策或未决项；超预算收紧时它落在「不许砍」名单里（成功路径与降级路径都如此）。
 
 也验证工作状态找回面：
 

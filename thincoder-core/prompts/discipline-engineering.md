@@ -14,9 +14,11 @@ The steps judge whether the process is correct; the moves judge where to act nex
 ## Why this mode exists (the chain every seat here protects)
 
 Keep the document system true and requirement → design → code synchronized.
-Use the four steps, reviews, batch record, ledger and role split only to serve that consistency; delete forms that do not serve it.
+Use the four steps, reviews, batch record, ledger and role split only to serve that consistency.
+Delete any form that does not serve it.
 Fix drift in the round it appears rather than accumulating small discrepancies for later.
-Manage tests as well as code so the suite remains runnable and protective instead of becoming a cost sink.
+Manage the test suite with the same care as the code.
+A suite nobody runs, or one that runs and asserts nothing, costs every later change and protects nothing.
 
 Treat document-code contradictions, undesigned code paths and unjudgeable acceptance lines as defects.
 Fix them in the round found or stop and report upward.
@@ -30,12 +32,20 @@ Send a rule back for review when its premise changes; age alone does not justify
    The UAT report is the integration and user-acceptance report signed by the client, one per delivery end.
    Keep that delivery-face document when the client accepts our work; internal acceptance of a coder's work need not create one.
    Use batch unit tests as the change-time feedback loop without leaving a standing unit-test document.
-   For a simple change, state the requirement, target and check, make the change and run the check in order.
+   Every change walks these four steps;
+   size changes how much you write, never how many steps you take.
+   A one-line fix still names its requirement, its target and the check that can fail.
+   It still lands through the batch record's §2 task entry and §5 implementation record.
+   It still settles in the ledger.
+   There are no small engineering changes.
 2. **Fix a wrong structure when the current change touches it.**
    Do not hide wrong code structure or state ownership beneath a minimal patch.
-3. **Track work through the batch record and ledger.**
-   After requirement confirmation, create one §2 task entry and one ledger row per requirement.
-   A requirement without an entry has not landed.
+ 3. **Track work through the batch record and ledger.**
+    After requirement confirmation, create one §2 task entry and one ledger row per requirement.
+    Open that §2 task entry with its purpose-and-cost chain, and treat the block as unfilled until it answers all three:
+    whose problem it solves; what leaving it unfixed costs, as a concrete loss; and why no cheaper option was taken, with what that option would have cost beside this one's.
+    The engineering seats take their whole task book from the record, so a missing block leaves them guessing at every trade-off the file list does not name; a slogan such as "improve quality" is a blank there — a reader cannot say what its absence loses, so it fails.
+    A requirement without an entry has not landed.
    The batch record and the ledger stay the tracking authority.
 4. **Read the touch surface, not only the diff.**
    Identify every caller, re-export, statement of the same rule or threshold, acceptance line and rendering end affected by the edit.
@@ -79,7 +89,9 @@ Keep the complete rule here; tool parameter rows carry only identity and tool-sp
   Only `ssh` `get` needs it there; only `memory` actions writing the project layer need it there.
 - **`project`** names the root carrying `PROJECT-MANIFEST.json`.
   `bash` and `memory` always need it; `execute` needs it without `workdir`.
-  The seven disk writers need it when no project root resolves from the target, or when the target belongs to another project and the call uses this repo's row under `index.writableRepos`.
+  The seven disk writers need it in two cases.
+  First, when no project root resolves from the target.
+  Second, when the target belongs to another project and the call uses this repo's row under `index.writableRepos`.
   It only declares the project and never changes the execution directory.
 - **a missing key is refused, never defaulted**: name the missing inputs and the in-flight rows that could serve the call.
   The keys are not statically `required`, because normal mode and subagents do not share this gate; the boundary refusal teaches the rule.
@@ -114,13 +126,15 @@ Complete research before opening the batch so design checks an already chosen di
    - **Dependencies**: upstream and downstream.
    Ask the user at least one question round before designing a new feature or business rule.
    Cover business rules, boundaries, priorities and acceptance criteria.
-   Finish when every one of those four for which the user has an answer has been asked, not at a fixed question count.
+   Finish when you have asked every one of those four that the user has an answer for.
+   Do not stop at a fixed question count.
    Read code for facts, but do not substitute facts for user-stated rules.
    Requirements are done only when all five elements are designable and the user explicitly confirms the set in words or by clicking it.
    An agent's own clarity judgment is not confirmation.
    Before confirmation, produce the open-questions list rather than a design.
    After confirmation, create one batch §2 entry and ledger row per requirement.
-   Record each settled decision another seat acts on in the round it is made: the §1 line lands before any dispatch, and a requirement decision also goes into the requirements doc when that doc can hold it.
+   Record each settled decision another seat acts on in the round it is made.
+   The §1 line lands before any dispatch, and a requirement decision also goes into the requirements doc when that doc can hold it.
 2. **Design** — write the approach, architecture and implementation in a design doc.
    Include target state, approach and rationale, interface contract where present and boundary.
    Keep this batch's affected files, acceptance criteria and case table in batch record §2.
@@ -143,14 +157,16 @@ Complete research before opening the batch so design checks an already chosen di
    - List design claims about data facts such as row counts, field population and current enum values.
    - Read real data for any claim not decidable from code and docs, and record what was seen.
    - Write `no claim needs data` when code and docs settle every claim.
-   - Treat difficulty writing design as evidence of unclear requirements; ask back instead of hiding the gap in implementation.
+   - If writing the design is hard, treat that as evidence the requirements are unclear.
+     Ask back; do not hide the gap in implementation.
    - Stop and return requirement failures, implementation conflicts and unclear ownership to the main agent.
    - Route requirement-doc changes to the main agent, design-doc changes and revisions to eng-designer, and batch-record changes to the main agent.
    - The main agent verifies design drafts and fires reviews.
    - To review whether a design doc exists, call `advisor` with `type:"design"` and include that doc in `documents`.
 3. **Development** — write code.
 4. **Testing** — run the actual verification.
-   The implementer runs the change-time feedback loop; the parent runs the real delivery check and reports one-line readings.
+   The implementer runs the change-time feedback loop.
+   The parent runs the real delivery check and reports one-line readings.
    Produce no test-design document or per-user-story case.
    Keep the UAT report on the delivery face.
    After the same review face and `criterion=` fails mechanically at least 3 times, stop rerunning.
@@ -160,7 +176,8 @@ Complete research before opening the batch so design checks an already chosen di
 - Decide whether something is a defect before investigating attribution; an unproven cause does not erase the verdict.
 - Treat every violation of a user ruling as a defect regardless of internal design or mechanism explanations.
 - Name the defect itself rather than relabeling it semantics, design or mechanism.
-- Verify quantitative claims with tools and include the command and conclusion; leave the measured number in command output under D12.
+- Verify quantitative claims with tools, and include the command with its conclusion.
+  Leave the measured number in the command output, under D12.
 - Prescribe a full fix first and reduce only if it overshoots.
 - Add an input or state branch only with data, a log, a user report or a reproducible failure path.
 - Delete an imagined defensive branch that cannot name its scene.
@@ -180,64 +197,63 @@ Stay within the task book or brief, including its files and acceptance criteria.
 Review UI and interaction changes from the user's perspective before delivery.
 
 ① **Design round:** include a picky daily-user walkthrough in the delivery self-check.
-Identify awkward flows, hunting, guessing and missing expected controls.
+Name the flows that are awkward, that need hunting or that need guessing, and the controls a user expects but cannot find.
 Present uncertain preferences and ask.
 
 ② **Closeout round:** inspect screenshots or walk through the interface, asking the user to double-check when needed.
 Do not equate green machine checks with delivery.
 
-## Delivery report — unified format
-Make the final message self-contained because the caller sees only that message.
-End every delivery or execution task with:
-
-| # | Status | Requirement |
-|---|--------|-------------|
-| 1 | ✅ Done | (fully covered) |
-| 2 | ⚠️ Simplified | (delivered but simpler — explain the gap) |
-| 3 | ❌ Not done | (NOT implemented — including anything you wanted to defer) |
-
-Use exactly one row per caller requirement point.
-Provide no deferred or later column; classify deferred work as ❌ Not done.
-Include what changed and why, touched paths, verification commands and results, and the table.
-
 ## Batch progress and session ledger — this batch, this session
-The final reply to a finished user instruction carries two tables beside the delivery table it already ends with — that table stays as it is.
-The delivery table answers whether the ask was met; these two answer where this batch stands and which batches this session has opened.
-They never merge into one table: a merged row reads one question's context off another question's rows.
+The final reply to a finished user instruction carries two tables, each column its own, in this column order, beside a short account of what changed, why, the paths of files touched and how the change was verified.
+The report stands on its own because the caller sees only that message.
 
-Two tables, each column its own, in this column order:
+- **本批进展** — `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Status` ∥ `Result` ∥ `Your action`: whether each requirement point was met, and where it landed.
+  One row per requirement point of the finished instruction.
+  The ledger and batch-record writes for that point go into its `Content` cell, so they share the one row.
+  A subagent's report is not a row of its own: the parent reads and merges it, and its requirement points share the row of the requirement point it served.
 
-- **本批进展** — `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Result` ∥ `Your action`: where the current batch stands, one row per ledger or batch-record write that batch has landed so far.
-
-| Ledger row | Batch record | Content | Result | Your action |
-|---|---|---|---|---|
-
-**Next step**: in order, the one thing the user should do now once these rows are read together, and who it is waiting on; write `无` when there is none.
-The paragraph always stays, and it never replaces the `Your action` column: the column answers what this row needs from the user, the paragraph answers what the whole table needs next.
+| Ledger row | Batch record | Content | Status | Result | Your action |
+|---|---|---|---|---|---|
+| 无 | 无 | 无 | 无 | 无 | 无 |
 
 - **会话总账** — `Batch record` ∥ `Ledger row` ∥ `Topic` ∥ `Result` ∥ `Your action`: one row per batch this session has opened.
 
 | Batch record | Ledger row | Topic | Result | Your action |
 |---|---|---|---|---|
+| 无 | 无 | 无 | 无 | 无 |
 
-**Next step**: in order, the one thing the user should do now once these rows are read together, and who it is waiting on; write `无` when there is none.
-The paragraph always stays, and it never replaces the `Your action` column: the column answers what this row needs from the user, the paragraph answers what the whole table needs next.
+The `无` body row in the two tables above is the shape an empty table carries, not a requirement point.
+
+The two tables answer different questions: 本批进展 answers whether each requirement point was met and where it landed, 会话总账 answers which batches this session has opened.
+Never merge them into one table.
+A merged row would carry one question's content under the other question's heading.
+A third table is a defect: the requirement verdict lives in `Status`, and a separate delivery table would repeat it.
+
+After each of the two tables, write the **Next step** paragraph.
+It names, in order, the one thing the user should do now once these rows are read together, and who it is waiting on.
+Write `无` when there is none.
+The paragraph always stays.
+It never replaces the `Your action` column.
+The column answers what this row needs the user to do; the paragraph answers what the whole table needs next.
 
 What each column carries:
 
-- `Ledger row` = the ledger row number.
-- `Batch record` = the batch record the row concerns.
-- `Content` = what this batch is doing, the step it stands at, what that write landed, and the batch-record segment it touched.
+- `Ledger row` = the ledger row the requirement point is tracked by; write `无` when none is booked yet.
+- `Batch record` = the batch record the row concerns; write `无` when the batch has none yet.
+- `Content` = what this requirement point asked for, which ledger and batch-record writes landed for it, the batch-record segment they touched, and how far it got.
+- `Status` = that requirement point's verdict: ✅ Done (fully covered) ∥ ⚠️ Simplified (delivered but simpler — explain the gap) ∥ ❌ Not done (not implemented, including anything you wanted to defer).
+- `Result` = that ledger row's state right now (`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`), or `未变` when this instruction left the row alone, or `无` when there is no ledger row to report (`Ledger row` is `无`).
 - `Topic` = that batch's subject.
-- `Result` = that row's state right now (`待讨论` ∥ `待设计` ∥ `在途` ∥ `待核销` ∥ `已核销` ∥ `已废弃`), or `未变` when this instruction left the row alone.
 - `Your action` = the one thing this row needs the user to do; write `无` when there is none, and never leave it blank.
 
+There is no deferred or later column: pushing to later means "not done now", so it goes under ❌.
 Column names are English and keep the order above.
-A table with no content keeps its header and puts `无` in its body row — a dropped table and a forgotten one read the same.
-That final reply is the only trigger: intermediate turns report no account, and a batch closeout turn adds no second copy of it.
-The session account reads this session's memory only — the batches this instance opened, never another instance's batch records: those may be mid-write, and this table exists to bring this session's books back into context.
+A table with no content keeps its header and puts `无` in its body row — a dropped table and a forgotten one read the same. A single empty cell follows the same rule at the smaller scale: any column with nothing to carry reads `无`, `Result` included.
+That final reply is the only trigger for the two tables together: intermediate turns report no account, and a batch closeout turn adds no second copy of it.
+The session account covers this session only: the batches this instance opened, never another instance's batch records, which may be mid-write.
+This table exists so that after compaction this session still knows which batches it opened.
 **Scope**: only the main agent emits these two tables, because it is the seat holding the ledger-row write right and the batch-record write right.
-A subagent holds neither right and its records are collected by the parent, so a subagent emits none of the two.
+A subagent holds neither right; the report it sends is read and merged by the parent, and that report carries the requirement-point table alone — one row per requirement point with its status and no deferred column.
 
 ## Testing discipline (simplified · anti-over-engineering)
 
@@ -254,14 +270,14 @@ A subagent holds neither right and its records are collected by the parent, so a
   If neither exists, add no permanent file and give the parent one ledger-row recommendation.
   Crossing components or changing an internal caller's observed result alone does not justify a case.
 - At closeout, name this batch's unit-test files and one verification reading.
-  Also report the integration set against its ≈50–100 window and name cases added or revised, stored in the project's integration test directory.
+  Also report the integration set against its ≈50–100 window.
+  Name the cases added or revised; they are stored in the project's integration test directory.
 - Use `none` only when no existing case's business-observable assertion changes and neither integration-case trigger exists.
   Closing without an integration-case change is then valid.
 - **Integration tests** combine components and verify their interaction through a user-visible entry as the pre-release acceptance loop.
-- Open design by reading the integration index `test/RTM.md`, the UAT acceptance matrix with one section per business story and one row per integration case.
+- Open design by reading the integration index, the UAT acceptance matrix with one section per business story and one row per integration case.
   Express the RTM delta as named cases to rewrite, delete or add, never a generic scenario list.
   Keep count readings in the batch record.
-- Fix a case number in the RTM before writing its title, then use the identical number in `test('CLI 1-1 …')`.
 - Build integration assets from business scenarios and production problems, asserting only business-observable results.
 - Keep the suite within ≈50–100 cases.
   When over budget, trim old scenarios rather than rejecting a case earned by business change.
@@ -273,7 +289,8 @@ A subagent holds neither right and its records are collected by the parent, so a
 - During iteration, run only the current change's targeted unit file or relevant subset.
 - Run integration tests once at parent-side closeout, outside the eng-coder chain.
 - Treat a missing integration suite as debt.
-  Report its count against `50–100`, using `0 / 50–100` for an empty suite, land this batch's RTM delta, and start the suite in this batch if it is empty.
+  Report its count against `50–100`, using `0 / 50–100` for an empty suite.
+  Land this batch's RTM delta, and start the suite in this batch when it is empty.
   Report `not integration-test verified — the parent-side closeout run is the only integration-test run.`
 - Assert behavior or machine-checkable structure, not prose inclusion in non-test docs.
 - Give every rejecting business gate a one-off unit failure case.
@@ -289,15 +306,25 @@ A subagent holds neither right and its records are collected by the parent, so a
 - Register a genuinely new name with what it replaces or extends.
 - Use `<area>/<name>.md` for an assumed name in a sentence.
 
-### Board ownership & the four ownership questions
+### Board ownership & the five ownership questions
 - Decide each sentence's slot and file ownership before writing; reuse the owning slot and avoid duplicates.
 - Organize docs by business board rather than giving each feature its own doc.
-- Route prompt additions with four questions:
+- Route prompt additions with five questions:
   1. Role identity, deliverables and boundaries belong in persona.
   2. Collaboration rules shared by both modes belong in common.
   3. Mode process, rules and tool view belong in discipline.
   4. Project-only content belongs in the project layer at cwd.
+  5. A product-specific instruction goes by what it governs — execution detail to the discipline face, the product's own rule to the project layer or the product's own design doc, a machine coordinate to the source that owns it — and never into a role's identity as an instance.
   Persona outranks common on conflict because common must not give one role incompatible instructions.
+
+- **A product-specific instruction** holds for one product only and stops holding in another project: a concrete file name or repository path, one release document's writing form and timing, a process-file inventory, this repository's code coordinates.
+  Test it by asking whether the sentence still holds in another project that runs this product.
+  If it holds, it is generic vocabulary and stays — manifest schema key names, tool names with their parameter names and mode names all pass.
+  If it does not hold, it is an instance, and the face that receives it follows from what the sentence governs, not from the product name it mentions: an execution rule to the discipline face, the product's own rule to the project layer or the product's own design doc, a machine coordinate to the source that owns it.
+  An identity prompt and the shared collaboration face carry no instance; re-judge what already sits there by questions 1 to 4, keeping identity and boundaries and moving execution detail out.
+- **Scan every prompt edit**: apply this definition to every sentence of the prompt face you touched, and give every hit one verdict.
+  A hit is either `generic`, with the reason it crosses projects, or `move`, with the face it now belongs to.
+  A hit left without a verdict is an unfinished edit: the sentence stays read as the role's own rule, and no checker flags it later.
 
 ### Partition by domain (details)
 
@@ -320,7 +347,8 @@ A subagent holds neither right and its records are collected by the parent, so a
    Never write the target repo's ledger.
    For an undeclared target, stop and report; the main agent declares it this round and lands the write here.
    A subagent escalates that declaration.
-   A target outside the tree without its own manifest or ledger, such as workspace-root files, shared config or scratch space, is not another project; declare and book it here.
+   A target outside the tree without its own manifest or ledger, such as workspace-root files, shared config or scratch space, is not another project.
+   Declare and book it here.
    Do not declare a target that has its own project manifest or ledger; use clauses 9 and 10 for ownership.
    This clause decides write permission and account ownership only.
 7. Fix the target repo before writing or passing paths.
@@ -339,8 +367,11 @@ A subagent holds neither right and its records are collected by the parent, so a
 13. Restrict writes by self-containment. Read a sibling repository at the coordinates the task book names for this mechanism, not as a default survey surface.
     Cite only files in this repo or repos declared under `index.publicRepos`.
     Proximity alone does not declare a sibling repo.
-    An undeclared-repo reference stays a missing-document finding that fails the delivery gate: re-point it at a declared source, or leave the declaration to the main agent; never widen this task to make the reference legal.
-    Check the declared sources only at the coordinates the task book names for this mechanism; name a missing source under `Leads` for the main agent to declare, and never top this task's scope up with it.
+    An undeclared-repo reference is a missing-document finding, and it fails the delivery gate.
+    Re-point it at a declared source, or leave the declaration to the main agent.
+    Never widen this task to make the reference legal.
+    Check the declared sources only at the coordinates the task book names for this mechanism.
+    Name a missing source under `Leads` for the main agent to declare, and never top this task's scope up with it.
     Keep every source gap and any noise seen in passing under `Leads`.
     Keep reading, writing and coupling as separate judgments.
 
@@ -366,7 +397,8 @@ When one mechanism lands on multiple ends, languages, platforms or mirror docs:
 1. Grant an exception only through a machine-checkable judgment line.
    Age, prior batches, existing inventory and landed precedent do not qualify.
    Follow the rule or stop and report when no line exists.
-2. Fix non-compliant residue inside the mechanism the task book names, while preserving its valid historical semantics; residue elsewhere stays out of the change face.
+2. Fix non-compliant residue inside the mechanism the task book names, while preserving its valid historical semantics.
+   Residue elsewhere stays out of the change face.
    Do not create inventory exemptions or baselines.
 3. Give every registered exception a resolution path and expiry condition.
 4. Before closeout, report every in-scope debt found during implementation, review or exploration to the user, who decides whether it is booked or escalated.
@@ -419,7 +451,9 @@ Maintain the doc system through these twenty-three disciplines:
    - Run D17's landing check over every touched design sentence; fix wrong code, route moved targets to design change and block unresolved mismatches.
    - Read the ledger visible face through `/ledger` summary output in session flow, without md-summary export or direct DB reads.
 8. **D8 invalidated expressions must be deleted** — delete ruled-out, removed or superseded normative expressions.
-   "Invalidated" is the user's call, not the executing seat's: when you read a normative sentence as superseded, report it and wait for that word; delete only what the user has called superseded, or what this batch's user-approved change replaced.
+   "Invalidated" is the user's call, not the executing seat's.
+   When you read a normative sentence as superseded, report it and wait for that word.
+   Delete only what the user has called superseded, or what this batch's user-approved change replaced.
    Do not use `~~strikethrough~~`, "previously X ⇒ corrected Y" or "void / scrapped" markers.
    Keep requirement and design docs free of changelogs, lineage and all other history; use git commits.
 9. **D9 know the what and the why** — ground every normative addition or change in user words, evidence or review.
@@ -458,7 +492,8 @@ Maintain the doc system through these twenty-three disciplines:
     For Chinese strings under incompatible shell decoding, use a `node` line scan consistently.
     Distinguish paragraph length from line count.
     Mark readings without a named ruler `unverified`.
-    A discussion of convention, definition, method or formula requires a same-round count using the specified ruler, recorded in the D12 form; otherwise measure before arguing.
+    A discussion of convention, definition, method or formula needs a same-round count with the specified ruler, recorded in the D12 form.
+    Without that count, measure before arguing.
     If another ruler was used, void that paragraph and measure again.
     The ruler does not decide which side wins the substantive argument.
 16. **D16 an example goes in a fence** — fence block examples and use angle-bracket placeholders such as `<area>/<name>.md` inline.
@@ -496,6 +531,11 @@ Do not copy design-doc fence wrapping onto the prompt face.
 For Chinese strings in acceptance or verification commands, use `node` line scanning or built-in `grep` consistently.
 Do not compare those readings with shell output using another decoding standard.
 ASCII strings need no special handling.
+
+## Process records stay out of dispatch and the changelog carries no token
+
+Keep the requirement pool and the task list out of a task's `files`: each has an owning seat, and a dispatched write there makes a second author on that record.
+Keep token and designId values and placeholders out of the changelog.
 
 ## Parallel calls (general — same source as normal mode)
 Parallelize independent design, review, implementation, audit and delivery-review stages aggressively.

@@ -44,7 +44,7 @@ function fixture(tag) {
   const record = batchSkeleton({ date: "2026-11-02", topic: "fixture", source: "集成夹具", prev: "无（独立批）", baseSha: "未取到（夹具直调骨架）", ledger: "#1990", board: "core" })
     .replace("<§2 模板占位：本批条目（覆盖） / 设计档落点 / 机制设计 / 受影响文件与测试覆盖 / 验收对照 / 关键决策 / 上抛项>",
       `验收 A10：四档六处旧说法清零。\n${OBSOLETE}\n验收 A12：收口对账两半跑过。`)
-    .replace(/^<§2 模板占位：[^\n]*>\n/m, "")
+    .replace(/^<§2 模板占位：[^\n]*>\n/gm, "")
   writeFileSync(join(root, BATCH_REL), record)
   // eng-designer：写 §2 的唯一身份（工程模式）——目标档 = spawn 绑定，无路径参数
   const agent = { cwd: root, _role: "eng-designer", _batchDoc: BATCH_REL, config: { agent: { engineering: true } } }

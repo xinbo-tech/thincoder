@@ -54,7 +54,7 @@ export function backendMode(cfg, key) {
 }
 
 /** First qualifying channel in stored order → `{ apiKey }` | null. Never throws. */
-function deepseekChannel(cfg) {
+export function deepseekChannel(cfg) {
   const list = Array.isArray(cfg?.providersList) ? cfg.providersList
     : Array.isArray(cfg?.providers) ? cfg.providers : []
   for (const entry of list) {

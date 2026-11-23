@@ -101,7 +101,7 @@ export function coveredTurnCount(agent, cut) {
   return Math.min(covered, turns.length)
 }
 
-// ────────────────────────────── 槽键归一（写出与恢复共用） ──────────────────────────────
+// ────────── 槽键归一（写出与恢复共用） ──────────
 
 /** 槽里 `toolProcess` 的归一（白名单保留该键——§2：存下去的形状读不回来，等于没存）。盘上是用户数据，
  *  本函数不抛：只认消息面字段，坏项丢弃；全丢光 ⇒ `null`（= 键缺，与「已离开保留窗」同义）。 */
@@ -114,6 +114,7 @@ function normalizeToolProcess(value) {
     const copy = { role: m.role }
     if (typeof m.content === "string") copy.content = m.content
     else if (Array.isArray(m.content)) copy.content = m.content
+    // 空串是合法的「没有原文」编码（#2647）：是字符串就搬运，含空串。
     if (typeof m.reasoning_content === "string") copy.reasoning_content = m.reasoning_content
     if (typeof m.name === "string") copy.name = m.name
     if (typeof m.tool_call_id === "string") copy.tool_call_id = m.tool_call_id
@@ -231,6 +232,8 @@ export function registerCompletedTurn(agent, { finalResponse = null, status = "c
  * 混合消息（文本 + `tool_calls`）就地换成 `{ role, content }`，文本逐字不变（content 是多模态 part 数组时原样保留），
  * 思考模式族的 `reasoning_content` 随文本原样留下——它是 provider 要求回传的回声字段，丢掉会让这条
  * 「无回声的 assistant 紧邻另一条 assistant」的形在 DeepSeek 族思考模式被拒（`context-echo.mjs` D-CC18）。
+ * 来源标记 `originProvider` 与 `reasoning_content` 同处保留（`docs/core/design/AGENT-LOOP.md` §5.5.4 存行、§5.5.5）：换新对象时丢标记，
+ * 这条消息就绕过了来源判据，而保留窗外的旧轮恰是最该被隔离的那一段。
  * 线上唯一一处对象被替换的地方。
  * 半可定位：调用已不在内层而结果还在 ⇒ 结果照删；只有调用而结果不在 ⇒ 调用照删。
  * 内层没有调用组 ⇒ 不删、不改线、不留痕：没有可删的项就是没有可删的项（§1.1 ∥ 验收 9）。
@@ -268,6 +271,9 @@ function retireTurnToolProcess(agent, turn) {
     if (text.length > 0 || parts) {
       const next = { role: "assistant", content: parts ?? text }
       if (typeof m.reasoning_content === "string") next.reasoning_content = m.reasoning_content
+      // 来源标记与 `reasoning_content` 同处保留（AGENT-LOOP.md §5.5.4 存行、§5.5.5）：留下回声却丢标记，这条消息就绕过了来源判据，
+      // 而保留窗外的旧轮恰是最该被隔离的那一段。
+      if (typeof m.originProvider === "string" && m.originProvider) next.originProvider = m.originProvider
       messages[i] = next
       replacedFrom.push(m)
       replacedTo.push(next)

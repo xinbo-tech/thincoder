@@ -16,6 +16,8 @@ import { proxyFetch } from "../proxy.mjs"
 import { withUserAgent } from "../client-identity.mjs"
 import { requestWithRetry } from "./retry.mjs"
 import { rateGate, recordRate, estimateRequestTokens } from "./rate.mjs"
+// 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）——四条 transport 同一口径。
+import { appendReasoning } from "./reasoning-echo.mjs"
 import { buildBody, normalizeUsage } from "./responses-request.mjs"
 import { classifyResponsesErrorCode, assertPromptFits } from "./errors.mjs"
 // §2.2 发送面：只读 maxTokens（输出合同）——发送前净判共用同一个预算对象
@@ -49,7 +51,7 @@ function errFrameError(ev) {
  * { content, reasoning, toolCalls, usage, finishReason, interrupted? }
  */
 export async function parseStream(response, { onToken, onReasoning, signal }) {
-  const result = { content: "", reasoning: "", toolCalls: [], usage: null, finishReason: null }
+  const result = { content: "", reasoning: null, toolCalls: [], usage: null, finishReason: null }
   const slots = new Map() // call_id → { id, name, arguments }
   const itemToCall = new Map() // item_id → call_id（delta 事件用 item_id 定位）
   const order = [] // 槽顺序（output_index 稳定输出）
@@ -65,7 +67,7 @@ export async function parseStream(response, { onToken, onReasoning, signal }) {
   try {
     await readResponseStream(response, {
       onToken: (t) => { result.content += t; onToken?.(t) },
-    onReasoning: (t) => { result.reasoning += t; onReasoning?.(t) },
+    onReasoning: (t) => { result.reasoning = appendReasoning(result.reasoning, t); onReasoning?.(t) },
     onBuiltinWebSearch: (r) => { result.builtinToolResults.push(r) },
     onFunctionCall: (callId, name, itemId) => {
       if (!slots.has(callId)) {

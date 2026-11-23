@@ -13,7 +13,7 @@
  */
 
 import { chat } from "../thincoder-core/provider/index.mjs"
-import { assistantToolCallMessage, specForModel } from "../thincoder-core/config.mjs"
+import { assistantEchoMessage, specForModel, isThinkingRequest } from "../thincoder-core/config.mjs"
 import { DEFAULT_CALL_TIMEOUT_MS, DEFAULT_MAX_ROUNDS } from "./data.mjs"
 import { classify } from "./scenarios.mjs"
 import { createExecutor, schemasFor } from "./tools.mjs"
@@ -74,7 +74,8 @@ export async function runOnce({ copy, scenario, model, repeat = 1, provider = nu
         if (toolCalls.length === 0) break
 
         // Reasoning echo matters for providers that require it — use the product's own builder.
-        messages.push(assistantToolCallMessage(response, spec))
+        // 模式由同一次解析的 spec 与渠道描述子算出（dry run 的 `provider` 为 null —— 合法实参，不判成思考开关）。
+        messages.push(assistantEchoMessage(response, spec, isThinkingRequest(provider, spec), provider ?? null))
         for (const call of toolCalls) {
           toolSeq.push(call.name)
           const result = executor.run(call.name, parseToolArguments(call.arguments))

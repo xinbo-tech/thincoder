@@ -25,6 +25,33 @@ export function thinkOffPath(spec) {
   return true
 }
 
+/** 有效思考模式（判据本体 = `docs/core/design/AGENT-LOOP.md` §5.4 的判定次序）：
+ *  这一轮请求会不会真的带思考 —— 判据是「服务端的有效模式」，不是「UI 显成什么」。
+ *  输入 `provider` = 该渠道的描述子（`thinking` ∥ `reasoningEffort` 两键的实际值）、`spec` = 核规格（可为 `null`）。
+ *  次序（自上而下，先命中先返回）：
+ *   ① `thinkAlwaysOn === true` 或非空且非 `"none"` 的 `reasoningEffort` ⇒ `true`（显式要思考 / 服务端强制）；
+ *   ② `reasoningEffort === "none"` ∥ `thinking.type === "disabled"` ⇒ `false`（两枚显式 off 形）；
+ *   ③ `thinking === null` 且该族的 off 形本来就是 `null`（`spec.thinkApi === "effort"`）且 `thinkOffPath(spec)` 为真
+ *      ⇒ `false`——只有 effort 族有资格把 `null` 读成关闭：它的 off 形 = 置 `null` + 删 effort，且枚举含 `"none"`
+ *      时载荷层才补发 `reasoning_effort:"none"`（`provider/core.mjs` 的支），此时它才是有效关闭；
+ *   ④ 其余 ⇒ `true`：没有任何 off 证据就不按「已关思考」静默省键（kimi 式 `thinking:null` 而枚举无 `none`、
+ *      以及 type 族的 `thinking:null`——`null` 不是它的 off 形，载荷层的 `if (provider.thinking)` 会跳过它、
+ *      服务端默认照旧思考——两处都落这一支）。
+ *  边界：两个参数都必须显式传入；`null` 是合法实参（没有渠道 ∥ 未声明族），`undefined` 点名报错，不补默认。 */
+export function isThinkingRequest(provider, spec) {
+  if (provider === undefined) throw new Error("isThinkingRequest: provider is required — 传该渠道的描述子（没有渠道时传 null），本函数不替调用方补默认")
+  if (spec === undefined) throw new Error("isThinkingRequest: spec is required — 传该族的规格（未声明的族传 null），本函数不替调用方补默认")
+  const effort = provider?.reasoningEffort
+  if (spec?.thinkAlwaysOn === true) return true
+  if (typeof effort === "string" && effort.trim() !== "" && effort !== "none") return true
+  if (effort === "none") return false
+  if (provider?.thinking?.type === "disabled") return false
+  // `null` 只有 effort 族读得成关闭（它的 off 形就是 null + 删 effort）；type 族的 off 形是 {type:"disabled"}，
+  // 收到 null 只表示「没配」——载荷层 `if (provider.thinking)` 会跳过它、服务端照旧思考，不能据此判合规省键。
+  if (provider?.thinking === null && spec?.thinkApi === "effort" && thinkOffPath(spec)) return false
+  return true
+}
+
 /** advisor 推理档写面三态（**写语义单源** —— 由 VSC `settings-panel-write.mjs` 的 `applyAdvisorEffort` 上提；B10 S11：
  *  桌面主侧 ∕ VSC 写面两端同引，零副本）：`advisor` 对象原地作用于 `{ thinking, reasoningEffort }` 两键 ——
  *  ① `"none"`（关思考）⇒ `thinking = thinkOffShape(spec)`（族别 off 形）+ 删 `reasoningEffort`；

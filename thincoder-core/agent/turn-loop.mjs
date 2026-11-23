@@ -7,9 +7,14 @@
 import { resolve } from "node:path"
 import { pushReal, pushInject, pushRecord, flattenHistory, summarizeRunExplorations } from "../context.mjs"
 import { abortError, annotateAbort } from "../abort-provenance.mjs"
-import { specForModel, assistantToolCallMessage } from "../config.mjs"
+import { specForModel, assistantEchoMessage, assistantTextMessage, isThinkingRequest } from "../config.mjs"
 import { executeToolCalls } from "./dispatch.mjs"
 import { recordToolResults } from "./record-results.mjs"
+/** 正文收尾入线（#2647）：回声键在写历史那一刻落键——有原文写原文，无原文在思考模式下写空串。 */
+function pushAssistantText(agent, response) {
+  const spec = specForModel(agent.provider?.model)
+  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.provider ?? null, spec), agent.provider ?? null))
+}
 // 归属表（收口取材的判据一）：中断分支的记账点与常路同笔——两处 `_touchedFiles.push` 都写归属。
 import { recordAttribution } from "./batch-attribution.mjs"
 import { injectPostTurn } from "./post-turn.mjs"
@@ -201,7 +206,7 @@ export async function runTurnLoop(agent, {
     // message as a reminder, retry from the same context.
     if (response.ruleTriggered) {
       if (response.content) {
-        pushReal(agent, { role: "assistant", content: response.content })
+        pushAssistantText(agent, response)
       }
       const label = response.ruleName ? ` — stream rule "${response.ruleName}"` : ""
       pushInject(agent, {
@@ -219,7 +224,7 @@ export async function runTurnLoop(agent, {
     // message, then signal the outer loop to recreate the controller and resume.
     if (response.interrupted) {
       if (response.content) {
-        pushReal(agent, { role: "assistant", content: response.content })
+        pushAssistantText(agent, response)
       }
       pushInject(agent, {
         role: "user",
@@ -287,7 +292,9 @@ export async function runTurnLoop(agent, {
     // abort after chat completes, before committing history: don't commit a half-finished turn
     if (signal?.aborted) throw abortError(signal, "agent", "post-chat")
 
-    pushReal(agent, assistantToolCallMessage(response, specForModel(agent.provider.model)))
+    // 回声键的写法归构造点，模式归 `isThinkingRequest`（单源 = think-off.mjs）：调用点只把两者交给它。
+    const echoSpec = specForModel(agent.provider.model)
+    pushReal(agent, assistantEchoMessage(response, echoSpec, isThinkingRequest(agent.provider, echoSpec), agent.provider ?? null))
 
     const results = await executeToolCalls(agent, toolByName, response.toolCalls, callbacks, depth, signal)
 

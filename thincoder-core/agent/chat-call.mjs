@@ -17,16 +17,16 @@ export function streamOutputAllowed(depth, role, streamOutput = false) {
 export async function callModelTurn(agent, {
   systemPrompt, toolSchemas, streamOutput, callbacks, signal, streamRuleFired, autoTurn, depth, turn,
 }) {
-  // 请求消息的唯一构造点 = `assembleRequestMessages`（§1「装配线」）：system → C → 压缩摘要 → 对话（头块贴首条真实用户消息、A 其余 9 格并成一块贴最后一条用户消息）→ B。
-  // 本档不再自拼一份（首送与自愈重发共用同一形）。
-  const messages = assembleRequestMessages(agent, { systemPrompt })
-  let response
-
   // Auto-think: classify difficulty and set reasoning effort on turn 0; silent on failure.
+  // 分类与应用必须先于首次正式请求装配：assembleRequestMessages 要读分类后的 reasoningEffort。
   if (agent.config?.agent?.autoThink && turn === 0) {
     const { classifyAndApply } = await import("../auto-think.mjs")
     await classifyAndApply(agent, turn).catch(() => {})
   }
+  const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
+  // 首送与图片自愈重发共用同一请求构造形，工具声明判据也来自同一份 toolSchemas。
+  const messages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
+  let response
 
   // 发送选项（首送 ∥ §6.26 自愈重发共用——两送除 messages 外逐字同参）
   const sendOpts = {
@@ -77,7 +77,7 @@ export async function callModelTurn(agent, {
     if (!healed) throw e
     // 重建消息（§6.26 步 4——剥除后的机读线含自愈注记）：再发一次（非重试——同请求
     // 重发对图像拒绝恒无效）；再败 ⇒ 本行抛新错（不循环、不二次剥除，历史保持已剥除态）。
-    response = await chat(agent.provider, { messages: assembleRequestMessages(agent, { systemPrompt }), ...sendOpts })
+    response = await chat(agent.provider, { messages: assembleRequestMessages(agent, { systemPrompt, toolsDeclared }), ...sendOpts })
   }
   // §6.26 清零调用点（记账单源 = image-heal.mjs）：任一次成功调用清零（含自愈重发成功）
   clearImageFailStreak(agent)

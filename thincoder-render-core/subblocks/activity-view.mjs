@@ -6,9 +6,11 @@
  * 2s 同点 refreshLiveHeaders 刷新）；区显隐 = CSS `:empty`、区 pin = ui.js 滚动族
  * （maybeScrollActivity/initScrollFollow）——本叶零参与显隐/pin。
  * **#875（2026-10-04）**：折叠预览行数经 `configureActivityView({ tailLines })` 缝（缺省 3 ∥ 允许 0）。
- * 依赖：state.js + i18n.js——leaf——不依赖编排层 activity.js。
+ * 依赖：`i18n.mjs` + 核 `flow/block.mjs` 的同步尾帧（`flushAdvisorPaint`——摘要读的是渲染后的正文，
+ * 读前先让待绘行落地）；不依赖编排层 activity.js。
  */
 import { t } from "../i18n.mjs"
+import { flushAdvisorPaint } from "../flow/block.mjs"
 
 // Roles whose header carries the sync/async mode word (CLI SUBAGENT_ROLES +
 // advisor parity — consult/escalate 无模式词；模型段 = headerText 单点补携).
@@ -113,17 +115,50 @@ function stateWord(meta) {
   return meta.stateWord || W.thinking()
 }
 
-/** Last N non-empty content rows (dim folded-context lines). N = 缝值 `_tailLines`（缺省 3；0 ⇒ 零预览）。 */
+/** Last N non-empty content rows (dim folded-context lines). N = 缝值 `_tailLines`（缺省 3；0 ⇒ 零预览）。
+ *  先同步尾帧（正文行是帧合并重绘的——不落地就读到空容器），再按行取文。 */
 function tailLines(block, n) {
   const content = block.querySelector(".advisor-content")
   if (!content) return []
+  flushAdvisorPaint()
   const rows = [...content.children].filter((el) => el.textContent.trim())
   const out = []
   for (let i = rows.length - 1; i >= 0 && out.length < n; i--) {
-    const line = rows[i].textContent.replace(/\s+/g, " ").trim()
+    const line = tailRowText(rows[i]).replace(/\s+/g, " ").trim()
     if (line) out.push(line.length > 200 ? line.slice(0, 199) + "…" : line)
   }
   return out.reverse()
+}
+
+/** 块级元素名（正文渲染结果里这些元素之间要留一个分隔）。 */
+const BLOCK_TAGS = new Set([
+  "DIV", "P", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "TABLE",
+  "THEAD", "TBODY", "TFOOT", "TR", "TD", "TH", "BLOCKQUOTE", "PRE", "HR",
+])
+
+/** 渲染结果的纯文本：块级元素边界与 `<br>` 落一个空格，行内元素连写（`strong` ∕ `code` 内是正文的一部分）。 */
+function renderedText(node) {
+  let out = ""
+  for (const child of node.childNodes ?? []) {
+    if (child.nodeType === 3) { out += String(child.textContent ?? ""); continue }
+    if (child.nodeType !== 1) continue
+    const tag = String(child.tagName ?? "").toUpperCase()
+    if (tag === "BR") out += " "
+    else out += BLOCK_TAGS.has(tag) ? ` ${renderedText(child)} ` : renderedText(child)
+  }
+  return out
+}
+
+/** 行文（摘要面）：`text` 行读正文容器的渲染结果——摘要里不出现 Markdown 标记，块级元素之间不丢字；
+ *  `think` ∕ `tool` 行无正文容器，读行元素自身文本（原样）。行首子标在两形里都是行的一部分。 */
+function tailRowText(el) {
+  const body = el.querySelector(".advisor-md")
+  if (!body) return String(el.textContent ?? "")
+  let out = ""
+  for (const node of el.childNodes) {
+    out += node === body ? renderedText(body) : String(node.textContent ?? "")
+  }
+  return out
 }
 
 /** Rebuild the summary: identity header + (folded) tail-N dim lines（N = 缝值 `_tailLines`——缺省 3）。

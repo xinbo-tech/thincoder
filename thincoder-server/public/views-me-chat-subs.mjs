@@ -156,7 +156,5 @@ export function createSubAgentFace(ctx, deps = {}) {
       return { running, settled }
     },
     blockOf: (key) => dom.get(key) ?? null,
-    /** 块级跟滚（核 `maybeScrollBlock` 单源——流重渲器 `subScroll` 脏集回调；块离场 ⇒ 零动作）。 */
-    followBlock: (block) => { if (block !== null && block !== undefined && block.parentNode !== null) maybeScrollBlock(block) },
   }
 }

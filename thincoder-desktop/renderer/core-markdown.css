@@ -1,15 +1,18 @@
 /* core-markdown.css — 核 Markdown 产出 → 桌面变量映射（自 `core.css` 拆出——#510 留守拆档 · 2026-09-29：
    该档越 300 顾问线，在册预案「核类名映射按面拆第二档」落形）。覆盖面 = **面 1–17**（核 `md.mjs` 产出：正文 /
    段落留白 / 标题 / 列表 / 引用 / 行内码 / 代码块壳与体 / 语法高亮 / 表 / 链接 / 强调 / 图片 / 分隔线 / 任务清单）；
-   作用域容器 = 桌面两个文本面类（`.block-text` / `.reasoning-content`）；值面变量 = `renderer/theme.css` 主题表
-   （亮暗两套）；纯结构搬移（零语义改动）。
+   作用域容器 = 桌面文本面类（`.block-text` / `.reasoning-content` / 顾问正文容器 `.advisor-md`）；值面变量 =
+   `renderer/theme.css` 主题表（亮暗两套）；纯结构搬移（零语义改动）。
    **载入序**：本档先于 `core.css`（`renderer/index.html` 链序）——② 推理块内 Markdown 覆盖（面 20）与本档同选择器，
-   按同一层叠序后落者胜，故序与拆档前同一层叠序等价。面 N 编号单源 = 核档 `docs/render-core/design/RENDER-CORE.md` §5
-   「21 面映射表」行号（与 `core.css` 共用同一编号面）。 */
+   按同一层叠序后落者胜，故序与拆档前同一层叠序等价。
+   值面规则 owner = 需求 `docs/desktop/requirements/UI.md §1`「信息呈现」D21「Markdown、推理、工具与会话面视觉使用
+   render-core 当前值，保持桌面外壳布局。」与设计档 `docs/desktop/design/UI.md §3`「视觉与主题」「颜色和构件值优先
+   render-core；桌面 CSS 负责布局、状态栏、活动池和宿主差。」；本档注释内「面 N」是本档的本地编号，不声称存在外部表。 */
 
-/* ── ① 核 Markdown 产出（容器 = 文本面 `.block-text` / 推理内容区 `.reasoning-content`）── */
+/* ── ① 核 Markdown 产出（容器 = 文本面 `.block-text` / 推理内容区 `.reasoning-content` / 顾问正文 `.advisor-md`）── */
 
-/* 面 1 正文（字族 = 编辑器等宽栈；断词沿壳层 `.block` 的 `overflow-wrap: anywhere`，本档零重复落）。 */
+/* 面 1 正文（字族 = 编辑器等宽栈；断词沿壳层 `.block` 的 `overflow-wrap: anywhere`，本档零重复落）。
+   容器度量不扩到 `.advisor-md`：顾问正文的等宽字族、字号与行高来自 `.advisor-content`（核档 §4.5）。 */
 .block-text,
 .reasoning-content {
   font-family: var(--font);
@@ -23,39 +26,44 @@
    **`p:last-child` 单条**（逐字对齐 VSC `.content p:last-child`——非 p 尾件〔代码块 ∕ 表格〕底距两端同；
    收窄前该臂把非 p 尾件自携底距也归零 ⇒ 尾件底距小于 VSC）。 */
 .block-text p,
-.reasoning-content p {
+.reasoning-content p,
+.advisor-md p {
   margin: 0 0 6px;
 }
 .block-text p:last-child,
-.reasoning-content p:last-child {
+.reasoning-content p:last-child,
+.advisor-md p:last-child {
   margin-bottom: 0;
 }
 
 /* 面 3 标题 h1–h6 逐级（字号 / 边距 / 字重；h6 另带 `opacity: 0.8`）。 */
-.block-text h1, .reasoning-content h1 { font-size: 1.3em; margin: 12px 0 6px; font-weight: 700; }
-.block-text h2, .reasoning-content h2 { font-size: 1.15em; margin: 10px 0 4px; font-weight: 700; }
-.block-text h3, .reasoning-content h3 { font-size: 1.05em; margin: 8px 0 4px; font-weight: 600; }
-.block-text h4, .reasoning-content h4 { font-size: 1em; margin: 6px 0 2px; font-weight: 600; }
-.block-text h5, .reasoning-content h5 { font-size: 0.95em; margin: 5px 0 2px; font-weight: 600; }
-.block-text h6, .reasoning-content h6 { font-size: 0.9em; margin: 4px 0 2px; font-weight: 600; opacity: 0.8; }
+.block-text h1, .reasoning-content h1, .advisor-md h1 { font-size: 1.3em; margin: 12px 0 6px; font-weight: 700; }
+.block-text h2, .reasoning-content h2, .advisor-md h2 { font-size: 1.15em; margin: 10px 0 4px; font-weight: 700; }
+.block-text h3, .reasoning-content h3, .advisor-md h3 { font-size: 1.05em; margin: 8px 0 4px; font-weight: 600; }
+.block-text h4, .reasoning-content h4, .advisor-md h4 { font-size: 1em; margin: 6px 0 2px; font-weight: 600; }
+.block-text h5, .reasoning-content h5, .advisor-md h5 { font-size: 0.95em; margin: 5px 0 2px; font-weight: 600; }
+.block-text h6, .reasoning-content h6, .advisor-md h6 { font-size: 0.9em; margin: 4px 0 2px; font-weight: 600; opacity: 0.8; }
 
 /* 面 4 列表（含嵌套三条）。 */
 .block-text ul,
 .block-text ol,
 .reasoning-content ul,
-.reasoning-content ol {
+.reasoning-content ol,
+.advisor-md ul,
+.advisor-md ol {
   margin: 4px 0 6px;
   padding-left: 20px;
 }
-.block-text ol, .reasoning-content ol { list-style: decimal; padding-left: calc(5ch + 2px); /* #932：标记盒 =「<n>. 」含尾空格、右缘贴内容线 ⇒ 所需缩进 =（位数+2）ch——1–3 位（「999. 」= 5ch）；4 位不设防（用户 2026-10-05 裁）；calc 随 --fs 自适应 */ }
-.block-text li, .reasoning-content li { margin: 2px 0; line-height: var(--lh); }
-.block-text ul ul, .block-text ol ul, .reasoning-content ul ul, .reasoning-content ol ul { margin: 0 0 2px; }
-.block-text ul ol, .block-text ol ol, .reasoning-content ul ol, .reasoning-content ol ol { margin: 0 0 2px; }
-.block-text li > ul, .block-text li > ol, .reasoning-content li > ul, .reasoning-content li > ol { margin: 2px 0 0; }
+.block-text ol, .reasoning-content ol, .advisor-md ol { list-style: decimal; padding-left: calc(5ch + 2px); /* #932：标记盒 =「<n>. 」含尾空格、右缘贴内容线 ⇒ 所需缩进 =（位数+2）ch——1–3 位（「999. 」= 5ch）；4 位不设防（用户 2026-10-05 裁）；calc 随 --fs 自适应 */ }
+.block-text li, .reasoning-content li, .advisor-md li { margin: 2px 0; line-height: var(--lh); }
+.block-text ul ul, .block-text ol ul, .reasoning-content ul ul, .reasoning-content ol ul, .advisor-md ul ul, .advisor-md ol ul { margin: 0 0 2px; }
+.block-text ul ol, .block-text ol ol, .reasoning-content ul ol, .reasoning-content ol ol, .advisor-md ul ol, .advisor-md ol ol { margin: 0 0 2px; }
+.block-text li > ul, .block-text li > ol, .reasoning-content li > ul, .reasoning-content li > ol, .advisor-md li > ul, .advisor-md li > ol { margin: 2px 0 0; }
 
 /* 面 5 引用（`color` 撤 `--fg-muted` —— VSC `--textSecondary` 未定义 ⇒ 回退 `--fg`）。 */
 .block-text blockquote,
-.reasoning-content blockquote {
+.reasoning-content blockquote,
+.advisor-md blockquote {
   margin: 6px 0;
   padding: 6px 12px;
   border-left: 3px solid var(--line);
@@ -65,7 +73,8 @@
 
 /* 面 6 行内码。 */
 .block-text code,
-.reasoning-content code {
+.reasoning-content code,
+.advisor-md code {
   font-family: var(--mono);
   font-size: 0.9em;
   background: var(--hover-bg-strong);
@@ -97,10 +106,11 @@
   font-family: var(--mono);
 }
 
-/* 面 9 代码体（两容器内同形 —— 端差②：推理内代码块不复制 VSC 的灰底覆盖）；
+/* 面 9 代码体（各容器内同形 —— 端差②：推理内代码块不复制 VSC 的灰底覆盖）；
    选择器带容器前缀 = 层序高于行内码规则（面 6 / 面 20 同元素命中）。 */
 .block-text .code-block code,
-.reasoning-content .code-block code {
+.reasoning-content .code-block code,
+.advisor-md .code-block code {
   display: block;
   padding: 8px 10px;
   overflow-x: auto;
@@ -125,7 +135,8 @@
 
 /* 面 11 表格。 */
 .block-text table,
-.reasoning-content table {
+.reasoning-content table,
+.advisor-md table {
   border-collapse: collapse;
   margin: 8px 0;
   font-size: 0.9em;
@@ -136,43 +147,50 @@
 .block-text th,
 .block-text td,
 .reasoning-content th,
-.reasoning-content td {
+.reasoning-content td,
+.advisor-md th,
+.advisor-md td {
   border: 1px solid var(--line);
   padding: 6px 10px;
   text-align: left;
 }
 .block-text th,
-.reasoning-content th {
+.reasoning-content th,
+.advisor-md th {
   background: var(--hover-bg-strong);
   font-weight: 600;
 }
 
 /* 面 13 链接。 */
 .block-text a,
-.reasoning-content a {
+.reasoning-content a,
+.advisor-md a {
   color: var(--accent);
   text-decoration: none;
 }
 .block-text a:hover,
-.reasoning-content a:hover {
+.reasoning-content a:hover,
+.advisor-md a:hover {
   text-decoration: underline;
 }
 
 /* 面 14 行内强调（核 `md` 产 `<strong>` / `<em>` / `<s>`）。 */
-.block-text strong, .reasoning-content strong { font-weight: 700; }
-.block-text em, .reasoning-content em { font-style: italic; }
-.block-text s, .reasoning-content s { text-decoration: line-through; opacity: 0.7; }
+.block-text strong, .reasoning-content strong, .advisor-md strong { font-weight: 700; }
+.block-text em, .reasoning-content em, .advisor-md em { font-style: italic; }
+.block-text s, .reasoning-content s, .advisor-md s { text-decoration: line-through; opacity: 0.7; }
 
 /* 面 15 图片。 */
 .block-text img,
-.reasoning-content img {
+.reasoning-content img,
+.advisor-md img {
   max-width: 100%;
    border-radius: 0;
 }
 
 /* 面 16 分隔线。 */
 .block-text hr,
-.reasoning-content hr {
+.reasoning-content hr,
+.advisor-md hr {
   border: 0;
   border-top: 1px solid var(--line);
   margin: 10px 0;
@@ -180,12 +198,14 @@
 
 /* 面 17 任务清单勾选框（核 md `task-check` 类 —— `thincoder-render-core/md.mjs` 产出）：与文本基线对齐 + 只读呈现。 */
 .block-text input.task-check,
-.reasoning-content input.task-check {
+.reasoning-content input.task-check,
+.advisor-md input.task-check {
   margin-right: 6px;
   vertical-align: middle;
   pointer-events: none;
 }
 .block-text input.task-check[disabled],
-.reasoning-content input.task-check[disabled] {
+.reasoning-content input.task-check[disabled],
+.advisor-md input.task-check[disabled] {
   opacity: 0.85;
 }

@@ -309,18 +309,22 @@ main:has(.chat-thread) > section { display: flex; flex-direction: column; min-he
 .tk-keyword { color: var(--accent); }
 .tk-string { color: var(--ok); }
 .tk-number, .tk-type { color: var(--warn); } /* token 取色 = 既有色板（零新变量） */
-.bubble p, .bubble ul, .bubble ol, .bubble blockquote, .bubble table { margin: var(--sp-3) 0; }
-.bubble p:empty { display: none; } /* 核 md 块级置换残影（`<p>` 包 `<pre>` 被解析器隐式闭合——消空段隙） */
-.bubble h1, .bubble h2, .bubble h3, .bubble h4, .bubble h5, .bubble h6 { margin: var(--sp-4) 0 var(--sp-3); font-size: var(--fs); font-weight: 400; } /* 一字号零粗体（⑤——UA 标题字号/字重撤） */
-.bubble ul, .bubble ol { padding-left: var(--sp-7); }
-.bubble li { margin: var(--sp-1) 0; }
-.bubble th, .bubble td { white-space: normal; } /* 块内表格换行（全档 `th/td` 为数据页 `nowrap` 面——块内不携横滚壳，沿 VSC `.content th/td` 口径） */
-.bubble blockquote { padding: 0 var(--sp-4); border-left: var(--bw-strong) solid var(--border); color: var(--muted); }
-.bubble hr { border: none; border-top: var(--bw) solid var(--border); margin: var(--sp-5) 0; }
-.bubble a { color: var(--accent); }
-.bubble img { max-width: 100%; }
-.bubble :is(h1, h2, h3, h4, h5, h6, p, pre, ul, ol, table, blockquote):first-child { margin-top: 0; }
-.bubble :is(p, pre, ul, ol, table, blockquote):last-child { margin-bottom: 0; }
+.bubble p, .bubble ul, .bubble ol, .bubble blockquote, .bubble table,
+.advisor-md p, .advisor-md ul, .advisor-md ol, .advisor-md blockquote, .advisor-md table { margin: var(--sp-3) 0; }
+.bubble p:empty, .advisor-md p:empty { display: none; } /* 核 md 块级置换残影（`<p>` 包 `<pre>` 被解析器隐式闭合——消空段隙） */
+.bubble h1, .bubble h2, .bubble h3, .bubble h4, .bubble h5, .bubble h6,
+.advisor-md h1, .advisor-md h2, .advisor-md h3, .advisor-md h4, .advisor-md h5, .advisor-md h6 { margin: var(--sp-4) 0 var(--sp-3); font-size: var(--fs); font-weight: 400; } /* 一字号零粗体（⑤——UA 标题字号/字重撤） */
+.bubble ul, .bubble ol, .advisor-md ul, .advisor-md ol { padding-left: var(--sp-7); }
+.bubble li, .advisor-md li { margin: var(--sp-1) 0; }
+.bubble th, .bubble td, .advisor-md th, .advisor-md td { white-space: normal; } /* 块内表格换行（全档 `th/td` 为数据页 `nowrap` 面——块内不携横滚壳，沿 VSC `.content th/td` 口径） */
+.bubble blockquote, .advisor-md blockquote { padding: 0 var(--sp-4); border-left: var(--bw-strong) solid var(--border); color: var(--muted); }
+.bubble hr, .advisor-md hr { border: none; border-top: var(--bw) solid var(--border); margin: var(--sp-5) 0; }
+.bubble a, .advisor-md a { color: var(--accent); }
+.bubble img, .advisor-md img { max-width: 100%; }
+.bubble :is(h1, h2, h3, h4, h5, h6, p, pre, ul, ol, table, blockquote):first-child,
+.advisor-md :is(h1, h2, h3, h4, h5, h6, p, pre, ul, ol, table, blockquote):first-child { margin-top: 0; }
+.bubble :is(p, pre, ul, ol, table, blockquote):last-child,
+.advisor-md :is(p, pre, ul, ol, table, blockquote):last-child { margin-bottom: 0; }
 
 /* ── 项目与 Git 源族（views-projects.mjs ∥ views-admin-projects.mjs ∥ views-git-sources.mjs——team-projects-permissions 批；零新变量 ∥ 零新悬停规则）── */
 .sync-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); margin-right: var(--sp-2); vertical-align: middle; } /* 结果点（未同步 = 中性） */
@@ -437,6 +441,9 @@ dialog.modal.terminal-modal[open] { display: flex; flex-direction: column; } /* 
 .advisor-block { position: relative; margin: var(--sp-4) 0; border: var(--bw) solid var(--border); border-radius: var(--r-2); background: var(--panel); }
 .advisor-block > summary { padding: var(--sp-2) var(--sp-4); color: var(--accent); cursor: pointer; }
 .advisor-content { padding: var(--sp-3) var(--sp-4); }
+/* 正文容器 `.advisor-md`（核 `flow/block.mjs` `text` 行的 Markdown 落点；单源 = `docs/render-core/design/RENDER-CORE.md`
+   §4.5「正文 Markdown 渲染」）：构造规则与消息面 `.bubble` 同列——同一条选择器行里带 `.advisor-md`，
+   值只写一份，字号 ∕ 字重体系不另建；容器度量沿用本行 `.advisor-content`。 */
 .advisor-tool-line { color: var(--muted); font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sub-desc { padding: var(--sp-2) var(--sp-4); color: var(--muted); border-bottom: var(--bw) solid var(--border); }
 .sub-tail { padding: var(--sp-2) var(--sp-4); color: var(--muted); font-family: var(--mono); }

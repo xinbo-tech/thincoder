@@ -14,12 +14,12 @@ import { t } from "./i18n.js"
 import { newBlock, maybeScrollDown, maybeScrollActivity, escHtml } from "./ui.js"
 import { setLoading } from "./loading.js"
 import { renderStatusBar } from "./status-bar.js"
-import { ensureBlock, resetActivity, maybeScrollBlock } from "./activity.js"
+import { ensureBlock, resetActivity } from "./activity.js"
 import { traceSubOnce } from "./activity-diag.js"
 import { md } from "../node_modules/@thincoder/render-core/md.mjs"
 import { createStreamRenderer, attachCopyButtons } from "../node_modules/@thincoder/render-core/flow/stream.mjs"
 import { renderReasoning } from "../node_modules/@thincoder/render-core/flow/reasoning.mjs"
-import { renderSubagentChunk } from "../node_modules/@thincoder/render-core/subblocks/block.mjs"
+import { renderSubagentChunk, applyFrameFollow } from "../node_modules/@thincoder/render-core/subblocks/block.mjs"
 
 export { attachCopyButtons }
 
@@ -28,8 +28,10 @@ export { attachCopyButtons }
 const renderer = createStreamRenderer({
   reasoning: () => (ctx.currentReasoning ? { el: ctx.currentReasoning, raw: ctx.currentReasoningRaw } : null),
   token: () => (ctx.currentBubble ? { el: ctx.currentBubble, raw: ctx.currentRaw } : null),
-  // #875：块级跟滚随自动跟随门（循环前门——`maybeScrollBlock` 全数随门；false ⇒ 零写）。
-  subScroll: (blocks) => { if (ctx._autoFollow === false) return; for (const block of blocks) maybeScrollBlock(block) },
+  // #875：块级跟滚随自动跟随门（循环前门——子块跟滚全数随门；false ⇒ 零写）。
+  // 帧尾复核 = 核 `applyFrameFollow`（先同步画出待绘正文、再逐块钉底）：正文由块侧帧合并换新，
+  // 钉底早于换文会把视口钳在旧高度（#2631）——单源 = docs/render-core/design/RENDER-CORE.md §3。
+  subScroll: (blocks) => { if (ctx._autoFollow === false) return; applyFrameFollow(blocks) },
   frameEnd: () => { maybeScrollDown(ctx); maybeScrollActivity(ctx) },
 })
 

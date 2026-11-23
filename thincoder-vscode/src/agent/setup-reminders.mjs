@@ -6,8 +6,8 @@
  *   - 端独有保留：R5 重启检测闸（**extension-host 重载语义**——模块级 `restartDetectionDone`
  *     一次性闸；装配段判真时置 `agent._processRestartPending = true`，核 `prepareRun` 消费发句
  *     ——句文本随核零变；它是一次性事件，走核 B 段待发队）。
- * 退役面（随主循环归核）：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 项目相位 ∥
- * 报明行 · 依赖大纲）由核 `pushSessionHeadBlock` 统一写 `agent._sessionHead` 一段，端侧不再各发一行——
+ * 退役面（随主循环归核）：会话内恒定的那一组信息（端名 · 工作模式 · 槽 · OS 与工作目录 · 执行器身份 ·
+ * 网页搜索面 · 项目相位 ∥ 报明行 · 依赖大纲）由核 `pushSessionHeadBlock` 统一写 `agent._sessionHead` 一段，端侧不再各发一行——
  * 被它取代的 A 段三格与那条身份行的写入方已随核退场 · `pushTimeReminder`（核尾位推送）·
  * `pushPeerReminder`（核 `prepareRun` 序位）· `pushGitContext` ∕ `composeGitContext` ∕
  * `collectGitContext` 转口（核注入组）· AUTO ∕ ENG 提醒（核 `ensureAutoReminder` ∥ `injectTurnReminders`）。
