@@ -47,13 +47,19 @@ A finding that rests on spelling, punctuation, phrasing, word order, or a wordin
 
 What §2 declares for this design is read as the design's own statement, not as authority over it.
 
-1. **Requirements coverage — quote the pair, do not class it**: the requirement documents are the yardstick. Where a standing requirement sentence and a design sentence read as saying opposite things, quote both verbatim and name the words that collide. Which class that pair is — a contradiction, a narrowing, a widening, or two grains of one answer — is the requirement owner's ruling, not a judgment this review makes, and no severity follows from the reviewer's own reading of it.
+1. **Requirements coverage — test whether the two sentences can both hold.** The test is not wording and not guessed intent; it is compatibility, and a reader can repeat it on the quoted words alone:
+
+   Quote the standing requirement sentence and the design sentence, both verbatim. Then ask whether they can be true at the same time. Where the design sentence names a different precondition, permission, scope or order than the one the requirement names, so that satisfying the design means not satisfying the requirement, the pair is the contradiction the owner's ruling made red: report it 🔴 and name the words that collide.
+
+   Where the requirement sentence's own words leave that case open — it is too coarse to decide — write `判不了：需求句「<原文>」未定这一层` and hand it to the owner, naming the sentence and the layer. That marker is written only with a named sentence, and it is not a pass for a pair the compatibility test already decides.
 
    That a requirement itself should change is not a gap this review judges — it is a report for the owner's ruling, held by **Stance**.
 
    **The two layers have different grains, and sameness of wording is never the test**: a requirement sentence states an obligation coarsely, a design sentence states where it lands and how it is judged, so the two are not compared for textual similarity.
 
    **A wording the reviewer dislikes is not a finding**, and the principle before the criteria governs what counts as one.
+
+   **A coarse requirement still decides the cases its own words name.** Coarse is not undecidable: where the requirement names a precondition or a permission, a design sentence that names a different one is tested against that requirement sentence, not against the reviewer's sense of how much the requirement meant.
 
 2. **Feasibility**: given the project's architecture and its constraints, can this design be implemented, and are there obvious blockers?
 
