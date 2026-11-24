@@ -49,7 +49,7 @@ What §2 declares for this design is read as the design's own statement, not as 
 
 1. **Requirements coverage**: does the design do what the requirement documents say today? A gap is the design omitting or bending a requirement that stands. That a requirement itself should change is not a gap — it is a report for the user's ruling, held by **Stance**.
 
-   **A design that contradicts a standing requirement is the one 🔴 this document carries.** Name the requirement clause and the design line that contradicts it, both verbatim, and quote the words that collide. Bending, narrowing or widening a requirement the documents still state is that same contradiction — not a gap to be weighed, and not a 🟡.
+   **A design that contradicts a standing requirement is the one 🔴 this document carries.** Name the requirement clause and the design line that contradicts it, both verbatim, and quote the words that collide.
 
    A requirement document re-read this round and a design line that says the opposite is the whole of it: the reviewer does not weigh whether the requirement is convenient, and does not trade the contradiction against the design's merits. A requirement that looks wrong is reported for the ruling under Stance, and the design still may not contradict it while it stands.
 
