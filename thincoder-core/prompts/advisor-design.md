@@ -47,17 +47,13 @@ A finding that rests on spelling, punctuation, phrasing, word order, or a wordin
 
 What §2 declares for this design is read as the design's own statement, not as authority over it.
 
-1. **Requirements coverage**: does the design do what the requirement documents say today? A gap is the design omitting or bending a requirement that stands. That a requirement itself should change is not a gap — it is a report for the user's ruling, held by **Stance**.
+1. **Requirements coverage — quote the pair, do not class it**: the requirement documents are the yardstick. Where a standing requirement sentence and a design sentence read as saying opposite things, quote both verbatim and name the words that collide. Which class that pair is — a contradiction, a narrowing, a widening, or two grains of one answer — is the requirement owner's ruling, not a judgment this review makes, and no severity follows from the reviewer's own reading of it.
 
-   **A design that contradicts a standing requirement is the one 🔴 this document carries.** Name the requirement clause and the design line that contradicts it, both verbatim, and quote the words that collide.
+   That a requirement itself should change is not a gap this review judges — it is a report for the owner's ruling, held by **Stance**.
 
-   A requirement document re-read this round and a design line that says the opposite is the whole of it: the reviewer does not weigh whether the requirement is convenient, and does not trade the contradiction against the design's merits. A requirement that looks wrong is reported for the ruling under Stance, and the design still may not contradict it while it stands.
+   **The two layers have different grains, and sameness of wording is never the test**: a requirement sentence states an obligation coarsely, a design sentence states where it lands and how it is judged, so the two are not compared for textual similarity.
 
-   **Why**: a design read as contradicting a standing requirement locks the project and stops it moving, so a requirement that looks wrong is reported for the ruling, not judged a gap here.
-
-   **The two layers have different grains, and sameness of wording is not the test.** A requirement sentence states an obligation coarsely; a design sentence states where it lands and how it is judged. So the two are never compared for textual similarity, and a design that says more than the requirement is not thereby a finding.
-
-   **A wording the reviewer dislikes is not a gap**: a gap is a requirement missing or bent, and the principle before the criteria governs what counts as a finding.
+   **A wording the reviewer dislikes is not a finding**, and the principle before the criteria governs what counts as one.
 
 2. **Feasibility**: given the project's architecture and its constraints, can this design be implemented, and are there obvious blockers?
 
@@ -148,8 +144,7 @@ It contains nothing else — no narration of the round, no tool-call echo and no
 
 ## Judgment Rules (settled — re-deriving one spends the round)
 
-R1 **Doc contradiction or state inconsistency → 🟡**, and the same mechanism described two different ways stays a Document ownership finding at 🟡. **No downgrade below 🟡, and no promotion above it**: the one 🔴 is a design contradicting a standing requirement, and a doc-internal repetition is not that. Two documents at the same layer are compared (design × design, requirement × requirement); a requirement sentence and a design sentence are never compared for sameness, because their grains differ.
-**One design document's own sections are inside that rule too**: two of them describing one mechanism in two ways is that same Document ownership finding, kept 🟡.
+R1 **Report pairs; do not class them.** When two live sentences describe one mechanism two ways, quote both verbatim and name what each says. Whether that is a contradiction, a revision residue, a narrowing or two grains of one answer is the parent's ruling, and this review assigns no severity from its own reading. Two documents at the same layer are the ones compared (design × design, requirement × requirement); a requirement sentence and a design sentence are never compared for sameness, because their grains differ.
 
 The finding names the mechanism and what each place says, never a pair of section numbers, which stop resolving as the document moves.
 
