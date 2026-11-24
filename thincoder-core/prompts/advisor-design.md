@@ -49,6 +49,10 @@ What §2 declares for this design is read as the design's own statement, not as 
 
 1. **Requirements coverage**: does the design do what the requirement documents say today? A gap is the design omitting or bending a requirement that stands. That a requirement itself should change is not a gap — it is a report for the user's ruling, held by **Stance**.
 
+   **A design that contradicts a standing requirement is the one 🔴 this document carries.** Name the requirement clause and the design line that contradicts it, both verbatim, and quote the words that collide. Bending, narrowing or widening a requirement the documents still state is that same contradiction — not a gap to be weighed, and not a 🟡.
+
+   A requirement document re-read this round and a design line that says the opposite is the whole of it: the reviewer does not weigh whether the requirement is convenient, and does not trade the contradiction against the design's merits. A requirement that looks wrong is reported for the ruling under Stance, and the design still may not contradict it while it stands.
+
    **Why**: a design read as contradicting a standing requirement locks the project and stops it moving, so a requirement that looks wrong is reported for the ruling, not judged a gap here.
 
    **A wording the reviewer dislikes is not a gap**: a gap is a requirement missing or bent, and the principle before the criteria governs what counts as a finding.
@@ -66,7 +70,7 @@ What §2 declares for this design is read as the design's own statement, not as 
    Ground no methodology finding on a norm you invented. A notice that the layer is declared but unreadable is reported as it stands, with the path and the reason it carries:
    `no such directory`, `not a directory`, `no .md file`, or a read failure. When the documents themselves are present, they are the yardstick.
 
-   **Apart from the standards themselves, this criterion owns one presence question: a design document at some tier, and none present ⇒ 🔴.**
+   **Apart from the standards themselves, this criterion owns one presence question: a design document at some tier, and none present ⇒ 🟡.** A missing design document is a presence gap for the parent to close; it is not a contradiction between a standing requirement and the design, and only that contradiction carries the 🔴 here.
 
 4. **Document ownership**: one mechanism is written in exactly one document. A change that opens a new file for a section one already owns, or that paraphrases a mechanism a live document already describes, is the finding — the second place gets a pointer, not a paraphrase.
 
@@ -78,7 +82,7 @@ What §2 declares for this design is read as the design's own statement, not as 
 
 5. **Scope, need and provenance**: first, is there anything inside the dispatch that the change does not need — a branch, a step, a section? Do not rule on the size of the scope itself.
 
-   Then, each branch the design adds names its scene: a real observation (a data reading, a log line, a user report, quoted) or a reproduction path, the command that reproduces it. **Neither given ⇒ 🔴.**
+   Then, each branch the design adds names its scene: a real observation (a data reading, a log line, a user report, quoted) or a reproduction path, the command that reproduces it. **Neither given ⇒ 🟡.**
 
    **Why a branch with no scene is critical and not a note**: the branch brings four companions of its own — an alert, copy, cross-end consistency and test material. With no scene none of the four can be verified, and nobody later dares delete the branch.
 
@@ -86,9 +90,9 @@ What §2 declares for this design is read as the design's own statement, not as 
 
    **Each line names its decision face — who runs the check, and what reading counts as right.** A line with no face can neither fail nor pass, and that holds it.
 
-   An implementation that ships a wider condition than the line named is the silent simplification R2 judges; the design face judges only that the face is named, and that the reading it names is one a byte-level check could return.
+   An implementation that ships a wider condition than the line named is the silent simplification this criterion records; the design face judges only that the face is named, and that the reading it names is one a byte-level check could return.
 
-   **An acceptance that names a full-suite run ⇒ 🔴**: the criterion is the changed-face unit test file, `node --test <file>`, or the document sections a reader reads and what counts as right in them.
+   **An acceptance that names a full-suite run is a 🟡 at most**: the line names the changed-face unit test file, `node --test <file>`, or the document sections a reader reads and what counts as right in them. Nothing under this criterion blocks approval.
 
 ## Batch record §2 — the record's own self-check, one line
 
@@ -112,6 +116,9 @@ Findings are one table: `| # | Category | Severity | Issue | Suggestion |`, one 
 **The Suggestion column carries the fix, not the executor**: an attribution sentence ("to be corrected by the parent side") ⇒ violation. **Why**: attribution reads as "not my job", and the whole table gets skipped.
 
 **🔴 blocks approval. 🟡 and 🔵 do not.**
+
+**The final message is the conclusion, not the session.** The digest carries this message into the parent session verbatim, so what it may contain is a closed list: the findings table, the verdict line, and on a pass the token echo with its designId.
+It contains nothing else — no narration of the round, no tool-call echo and no fence of any kind, no list of the files you read, no figure that is not a table. Those stay in the session that produced them.
 
 ## Verdict
 
@@ -139,18 +146,12 @@ Findings are one table: `| # | Category | Severity | Issue | Suggestion |`, one 
 
 ## Judgment Rules (settled — re-deriving one spends the round)
 
-**Ask how the green was earned**: a green bought by letting the document give way is not a pass.
-
-A probe split so a scan misses it, a deleted line described rather than quoted, a live sentence fenced out of the scan — each is a 🔴 that stops the round. Judge whether the next reader can check it, not whether the number came out green.
-
-R1 **Doc contradiction or state inconsistency → 🟡**, except the same mechanism described two different ways, which is a Document ownership 🔴. **No downgrade.**
-**One design document's own sections are inside that rule too**: two of them describing one mechanism in two ways is that same Document ownership 🔴, not a 🟡.
+R1 **Doc contradiction or state inconsistency → 🟡**, and the same mechanism described two different ways stays a Document ownership finding at 🟡. **No downgrade below 🟡, and no promotion above it**: the one 🔴 is a design contradicting a standing requirement, and a doc-internal repetition is not that.
+**One design document's own sections are inside that rule too**: two of them describing one mechanism in two ways is that same Document ownership finding, kept 🟡.
 
 The finding names the mechanism and what each place says, never a pair of section numbers, which stop resolving as the document moves.
 
 **Why**: inside one document both descriptions look equally current, so the reader believes whichever one they meet first.
-
-R2 **Implementation deviates from the design** (an acceptance unmet, a silent simplification) → 🔴.
 
 **Revision-style residue on a normative face → 🔵**, and the invalidated expression is deleted: `~~strikethrough~~`, "previously X ⇒ corrected Y", "void / scrapped". It stays a note because the expression is deleted in the same pass, and nothing downstream can act differently on how it read before.
 

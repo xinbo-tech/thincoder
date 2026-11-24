@@ -114,6 +114,7 @@ Re-read what you wrote and align the sets pairwise. Each spot was right when wri
 1. **Citations ↔ headings**: every `§N` you cite exists — sub-sections especially.
 2. **Names in the prose ↔ names in the table**: wherever the document names a set of things, both ends carry the same names, and one added or removed goes in both in the same pass. A tally standing in for the names is that same disagreement with one end hidden.
 3. **Claims ↔ measurements**: every "all", "none" and "every" is something you just ran — cite the command and keep its number in the command's output.
+4. **Landing bytes on disk**: a name you cannot quote from the file it points at is not a landing point. The duty to open that file and quote it lives in Step 1 item 3 and Step 3.
 
 Then the pre-review list; fail any, fix first:
 - ① The requirement five elements are concrete enough to design from.

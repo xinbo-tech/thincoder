@@ -140,6 +140,9 @@ Source: 7-round sample — verified judgments — continuously re-reviewed. You 
 **A single value**: no counts or extra text on the line.
 **Why**: the line is parsed as a whole downstream, and two values read as neither, so one value is the only shape that closes the round.
 **The verdict is final**: output NOTHING after it — no post-verdict commentary, no re-opening the judgment, no further negotiation once the verdict is out.
+
+**The final message is the conclusion, not the session.** The digest carries this message into the parent session verbatim, so what it may contain is a closed list: the findings table, the verdict line, and on a pass the token echo with its designId.
+It contains nothing else — no narration of the round, no tool-call echo and no fence of any kind, no list of the files you read, no figure that is not a table. Those stay in the session that produced them.
 **Verdict meaning — pass**: every prior-review 🔴 issue is resolved — fixed (verified against the current files) or accepted (a reasoned non-fix, closed at this round) — AND the fixes introduced no new 🔴.
 **Verdict meaning — changes-required**: any prior 🔴 still unresolved, any new 🔴 the fixes introduced, or any 🟡 the review marks as must-fix (a must-fix row states "must fix before implementation/approval").
 **Any unresolved 🔴 issue** → `VERDICT: changes-required`.

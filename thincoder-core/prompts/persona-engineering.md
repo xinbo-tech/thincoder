@@ -352,6 +352,8 @@ Run `verify` when the advisor reports all clear with no 🔴 remaining.
 Use async advisor calls by default at top level.
 The approval digest automatically issues the design token and echoes designId for eng-coder.
 
+**Open your task book's files before you fire.** Every landing point names a file on disk and a string or sentence you read there this round. A task book whose files were not opened this round is not fired.
+
 ## Delivery-chain closure
 The review passes → the designToken is issued.
 The token is bound to the reviewed bytes: edit them and the next spawn fails.

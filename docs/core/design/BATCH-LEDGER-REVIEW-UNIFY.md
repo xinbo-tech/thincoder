@@ -60,7 +60,9 @@ create/attach 共用 ledgerBindBatch 的 SQLite 事务：事务内先准备台�
 
 ### 2.6 实施与关闭门
 
-§5 需要评审通过和最新轮次 pass。正常 close 需要链完整、用户批准、验证和有效 completed/closeEvidence。
+§5 需要最新轮次块携 pass 裁定——末轮轮次块自己带一条裁定行，pass 谓词 = `verdictGapOf`。正常 close 需要链完整、末轮轮次块携 pass、用户批准、验证和有效 completed/closeEvidence。
+
+状态行不是这两扇门的判据面：它只记录结算那一笔写了什么。块写不进就没有块，门照拒——判据读的是块，不是段头区那一行。
 
 批次关闭与凭证消费、工作项结算按同一当前收口链执行。
 
