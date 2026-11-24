@@ -117,7 +117,7 @@
 
 与本条同题的窄副本一律按同一条规则的自足陈述处置，随本条同轮同步：读者手里那一份就是他全部的依据，措辞与步骤不能比本条旧一轮。逐处：
 
-- `thincoder-core/prompts/persona-engineering.md` 的 `### Close states and claim basis` 节：承载一句步骤句——收口前先给判定来源，给不出就标 `unverified`。对象是收口、结论与读数，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或标 `unverified`。句子住在点名这个动作的那一节（`docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」），措辞随本条同轮同步。
+- `thincoder-core/prompts/persona-engineering.md` 的 `### Round close, commit discipline, and fix-round dispatch` 节：承载一句步骤句——收口前先给判定来源，给不出就标 `unverified`。对象是收口、结论与读数，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或标 `unverified`。句子住在点名这个动作的那一节（`docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」），措辞随本条同轮同步。
 - `thincoder-core/prompts/advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md`：这两族是自足基底，装配面不取 `common.md`（§5.2：consult 直出 `consult-base.md`，advisor 走自己的载入面），`common.md` 那条到不了它们手里，删掉即删掉这两类读者的全部核实职责。每份档各承载一句完整的步骤句：先写要断言的那句，本轮读来源，把读到的原文逐字贴在旁边；读不到就标 `unverified` 并写明查过哪些面。
 - `thincoder-core/prompts/persona-normal.md` 的 `## Confirmation and approval gate` 节：承载一句判据句——动文件前的那份复述要带 **Checked-evidence line**，没有证据行的复述算猜测、不算计划。对象是动文件前的复述，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或写 `checked, nothing relevant`。方法是同档 `## In-flight ask` 的 `One-sentence form` 行给出的两形（`<basis>` = the checked-evidence line ∥ `"checked, nothing relevant"`），这一句因此不重复步骤。登记，不改写成步骤。
 - `thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 1 — explore: read the mechanism's own surface first` 节：承载引导 A 的四步，对象是设计席写下的坐标、自称依据的那一行与每条新增分支，比「每条断言凭什么成立」窄一层，要求仍是同一条——本轮回源、贴来源，读不到就标 `unverified：<检索面>` 或当场删掉那条分支。按对象计它是窄对象副本，不是第二份声明；措辞与步骤随本条同轮同步。
@@ -128,7 +128,7 @@
 
 本档用中文写规则；英文字面只住提示词本体（`thincoder-core/prompts/**` 是运行期唯一副本，`docs/core/requirements/PHILOSOPHY.md` §5「从三观到提示词」）。
 
-落点是结构关系。新小节自成 `##` 小节，紧跟 `thincoder-core/prompts/common.md` 的 `{{knowledge:doc-lookup}}` 锚行之后、`## Who you are` 之前；`{{knowledge:evidence-discipline}}` 锚行紧接在新小节之后。
+落点是结构关系。新小节自成 `##` 小节，紧跟 `thincoder-core/prompts/common.md` 的 `{{knowledge:doc-lookup}}` 锚行之后、`## Principles where written rules are silent` 节之前；`{{knowledge:evidence-discipline}}` 锚行紧接在新小节之后。
 
 **为什么不能更靠前**：同档常驻指引 `## Knowledge topics` 必须排在第一个知识锚之前，锚跟着说明它的那一节（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」）。把新小节连锚放进该指引之前，第一个锚就落在读者还不知道锚是什么的地方；锚也不贴在别节规则段末（同节）。`common.md` 两种模式每个场景都装配它（§5.2）。
 

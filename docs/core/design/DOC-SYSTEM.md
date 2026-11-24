@@ -14,14 +14,15 @@
 
 `PROJECT-MANIFEST.json` 是文档根的机器声明。目录存在不等于进入检索域，进入检索域也不改变主题的语义归属。
 
-| 声明 | 当前根 | 消费含义 |
+| 声明 | 当前根 | 消费含义（承载什么 · 与相邻层分工） |
 |---|---|---|
-| `docRoot.requirements` | `docs/core/requirements` · `docs/cli/requirements` · `docs/vsc/requirements` · `docs/desktop/requirements` · `docs/server/requirements` · `docs/RELEASE.md` | 需求与发布要求的检索面 |
-| `docRoot.specs` | 未声明（`null`） | 本仓没有独立的工程规格层 |
-| `docRoot.design` | 六个板块的 `design/` 根 | 设计文档检索面 |
-| `docRoot.modules` | `docs/core/design/modules` | 模块级设计面 |
-| `docRoot.batches` | `docs/batches` | 批次过程记录面 |
-| `docRoot.standards` | `docs/core/standards` | 跨主题标准面 |
+| `docRoot.requirements` | `docs/core/requirements` · `docs/cli/requirements` · `docs/vsc/requirements` · `docs/desktop/requirements` · `docs/server/requirements` · `docs/RELEASE.md` | 需求层根：承载当前目标、功能点、边界、非功能要求与验收条件。不承载实现结构与执行步骤（归 `design`），也不承载批次过程（归 `batches`）与逐模块的规格正文（归 `specs`）。 |
+| `docRoot.specs` | `null`（本仓显式声明本层不存在） | 工程规格层根：承载跨模块的硬约定——接口契约、协议、数据格式与取值约束——每个模块一份规格，形态由各项目自己的规格档定义。与 `standards` 的分工：标准出跨主题的规则与门槛，规格出单个模块的取值、落点与验收，引用标准而不复制标准正文。与 `requirements` 的分工：需求出板块级的目标与验收条件，规格把它们落到单个模块的取值与落点。默认根嵌在 `requirements` 根之内，落此根下的档判 `specs` 而不是 `requirements`（默认值见 `docs/core/design/MANIFEST.md` §2.3）。 |
+| `docRoot.design` | 六个板块的 `design/` 根 | 设计层根：承载当前结构、接口、关键决策、持久理由与实现归属。不承载一次性执行清单与失效方案，那些归 `batches` 的过程记录。 |
+| `docRoot.modules` | `docs/core/design/modules` | 模块级设计面：逐模块的设计档，与代码树同一模块边界，写该模块的结构、接口、实现归属与持久理由。它通常住在 `design` 声明的根之内；判层按最长声明根前缀优先，所以模块档判 `modules` 而不是 `design`。 |
+| `docRoot.batches` | `docs/batches` | 批次过程记录面：一轮工作的设计任务、评审、实施与收口记录。它是可整份丢弃的过程记录，不承载需要长期独立存在的规则；那些归 `requirements`、`design` 与 `standards`。 |
+| `docRoot.standards` | `docs/core/standards` | 跨主题标准面：跨需求、设计、编码与评审共用的规则与门槛。不承载单一模块的实现细节与取值落点，那些归 `specs` 与 `modules`。 |
+| `docRoot.manuals` | `docs/manuals`（本仓 manifest 未写该键，按 `DEFAULT_MANIFEST` 缺键补默认） | 最终用户手册层根：承载产品的使用者操作说明与常见排障——命令面怎么用、界面怎么操作、卡住时怎么自查——读者是产品的使用者，不是维护本仓的人。与 `requirements`、`design` 的分工：那两层写给维护者，写系统要什么与怎么实现，同一主题的用法不进那两层。值形与默认根 `docs/manuals` 见 `docs/core/design/MANIFEST.md` §2.3；显式 `null` 是「本仓没有这层」，缺键则按默认根补出。键序放 `docRoot` 末位。 |
 
 `index.excludePaths` 控制索引排除，`index.docCheckExcludePaths` 控制机械检查排除，`index.publicRepos` 声明可检索和可引用的外部公共源。三者不互相替代。
 
@@ -30,11 +31,15 @@
 | 层 | 内容 | 不承载 |
 |---|---|---|
 | 需求 | 当前目标、功能点、边界、非功能要求和验收条件 | 实现步骤和批次过程 |
+| 规格 | 跨模块的硬约定：接口契约、协议、数据格式与取值约束；每个模块一份规格，形态由各项目自己的规格档定义 | 板块级需求条目与发布要求（归需求层）；跨主题共用的规则与门槛（归标准层） |
 | 设计 | 当前结构、接口、关键决策、持久理由和实现归属 | 一次性执行清单和失效方案 |
 | 标准 | 跨需求、设计、编码和评审共用的规则 | 单一模块的实现细节 |
+| 手册 | 最终用户的操作说明与常见排障：命令面怎么用、界面怎么操作、卡住时怎么自查 | 需求与设计正文（归需求层、设计层）；跨主题的规则与门槛（归标准层） |
 | 地图 | 当前文档的主题归属和入口 | 规则正文、库存计数和迁移史 |
 | 批次 | 一轮工作的设计任务、评审、实施和收口记录 | 需要长期独立存在的权威规则 |
 | RTM | 业务故事、集成用例和覆盖状态 | 未执行测试的通过声明 |
+
+**规格形态的项目实例引证**（不作层定义）：本仓的工程规格取六节形态——① 模块目标 ② 功能点 ③ 边界 ④ 验收 ⑤ 依赖 ⑥ 解析模型。层定义以本节层表的「规格」行为准；本仓这一形态只是一例，形态本身归各项目自己的规格档。
 
 ### 3.1 层标识
 
@@ -44,8 +49,13 @@
 
 - 归属判法 = 最长声明根前缀优先。`docRoot.modules` 通常住在 `docRoot.design` 的根之内，按声明序或最短前缀判会把模块档判成设计档。
 - 不落在任何声明根下的路径 = `unlayered`，是显式一档，不是空串。
-- 层键为 `null` 或缺失时该层不出标签，也不产出空的层名。
+- 层键为 `null` 时该层不出标签，也不产出空的层名。缺键补的值不是同一个东西，两态分开：
+  - 取目录默认的层：`manuals` 默认 `docs/manuals`，缺键由 `fillDefaults` 补成默认根，**照常出标签**。
+  - 默认 `null` 的层：`standards` 缺键补成 `null`，与显式 `null` 同归不出标签。
+
+  值形与默认值见 `docs/core/design/MANIFEST.md` §2.3。理据：`fillDefaults` 只把声明里**写了**的键覆盖到默认值上，缺键保持默认值；显式 `null` 是另一态，`isValidDocRootValue` 认它为合法哨兵。
 - 权威层 = `standards` ∪ `requirements` ∪ `design`。其余层不享受检索注入的保底名额。
+- 层键序取 `DEFAULT_MANIFEST.docRoot` 的键序，`manuals` 放末位（`standards` 之后）；`docLayers` 按这个键序出行，新键不挤在权威层之前。
 - 地图与 RTM 不是 `docRoot` 层：它们在仓内的位置不落入上述任何声明根，按路径归 `unlayered`。
 
 层的判定跟着**属辖声明**走：一份档先取它的属辖声明（沿祖先链最近的项目 manifest），再按该声明的 `docRoot` 折层。会话项目之外、落在某个声明公共源里的档，用那个仓自己的声明判层，不借会话项目的根。
@@ -91,6 +101,7 @@ thincoder/
 │   ├── README.md
 │   ├── RELEASE.md
 │   ├── TEST-ENV-ECS.md
+│   ├── manuals/
 │   ├── batches/
 │   ├── core/
 │   │   ├── requirements/
@@ -107,6 +118,8 @@ thincoder/
 │   └── integration/
 └── thincoder-core/prompts/
 ```
+
+`manuals/` 是 `docRoot.manuals` 的默认层根，由 `DEFAULT_MANIFEST.docRoot` 给出。层根在不在盘不判层：判层只看声明，目录里没有文档时它是一个空层。层内容按 §3 层表的「手册」行读。
 
 板块与代码面的对应：
 

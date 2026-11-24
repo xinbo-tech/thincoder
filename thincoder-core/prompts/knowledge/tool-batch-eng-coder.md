@@ -17,3 +17,9 @@ It reads the whole record, not only §5 — §1 carries the rulings and §2 the 
 `segment` names the section you write — `"§5"` is this face's pen. Everything else belongs to another author: §1 discussion, §2 design, §3 design review findings, §4 user approval and §6 verification are written by their own seats, and writing them is refused.
 
 The record is a process document, droppable whole once the round closes, so nothing normative may live only in it — a rule that must outlive the round belongs in the design document.
+
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — landing check and §5` | eng-coder：append / edit / status 三步，交付落 §5，写没落盘报「§5 not written」。 |

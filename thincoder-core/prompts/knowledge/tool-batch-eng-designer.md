@@ -17,4 +17,11 @@ It reads the whole record, not only §2 — §1 carries the rulings and §3 the 
 
 `segment` names the section you write — `"§2"` is this face's pen. Everything else belongs to another author: §1 discussion, §3 design review findings, §4 user approval, §5 implementation record and §6 verification are written by their own seats, and writing them is refused.
 
+
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — the loop` | eng-designer：append / edit / status 三步与拒因，§2 写面。 |
+
 The record is a process document, droppable whole once the round closes, so nothing normative may live only in it.

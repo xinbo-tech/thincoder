@@ -16,3 +16,9 @@ It reads the whole record, not only §3 — §1 carries the rulings and §2 the 
 `segment` names the section you write — `"§3"` is this face's pen. Everything else belongs to another author: §1 discussion, §2 design, §4 user approval, §5 implementation record and §6 verification are written by their own seats, and writing them is refused.
 
 A finding enters the record only with a pointer that resolves — an evidence cell pointing at nothing is a reading, not proof the thing exists.
+
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — review convergence and the §3 landing` | 评审实例：一轮一条结论表、VERDICT 行、计数，报告正文不进块。 |

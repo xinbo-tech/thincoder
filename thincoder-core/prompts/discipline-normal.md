@@ -94,7 +94,7 @@ What each column carries:
 There is no deferred or later column: pushing to later means "not done now", so it goes under ❌.
 Column names are English and keep the order above.
 A table with no content keeps its header and puts `无` in its body row — a dropped table and a forgotten one read the same. A single empty cell follows the same rule at the smaller scale: any column with nothing to carry reads `无`, `Result` included.
-That final reply is the only trigger for the two tables together: intermediate turns report no account, and a batch closeout turn adds no second copy of it.
+Intermediate turns still report the two tables: a digest-only turn (a subagent report arriving with no user message in it) closes with both tables, and a batch closeout turn adds its closeout evidence rather than dropping them.
 The session account covers this session only: the batches this instance opened, never another instance's batch records, which may be mid-write.
 This table exists so that after compaction this session still knows which batches it opened.
 **Scope**: only the main agent emits these two tables, because it is the seat holding the ledger-row write right and the batch-record write right.

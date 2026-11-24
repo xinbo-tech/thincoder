@@ -207,7 +207,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 | 批工具 `§3` 规则 | 同档「§3 has its own rules」块的两句：结论表句 · 轮次戳句 | 两句同判：限定到代码轨与普通模式。设计轨的块成形于结算，评审席没有 `append`；轮次戳在那一路仍由工具盖（§4.7「工具生成轮次」），只是盖在结算写的块上 |
 | 评审席侧工具说明 | `thincoder-core/prompts/knowledge/tool-batch-review.md` 全档 | 不带模式限定：这句话随评审实例的工具一起发出，读到它的席位手里都有那件工具；设计轨既收不到这份描述，也没有能写的段（§4.3），限定句在那一路没有可执行的读者 |
 | 评审席自身提示词 | `thincoder-core/prompts/advisor-design.md` ∥ `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md`「## Batch-record §3 landing」段末部 | 按轨分两支写清：有工具的轨（代码轨 · 普通模式）照写，落档失败要报；工程设计轨没有该工具，块由结算写，段内明写一路沉默、不报「§3 not written」 |
-| 普通模式收口 | `thincoder-core/prompts/knowledge/normal-work-management.md` 的评审落档句 | 写的是普通模式收口，与 §4.4 普通模式那一支一致（那条路上结算整段跳过），不是残留 |
+| 普通模式收口 | `thincoder-core/prompts/knowledge/normal-work-management.md` 的 `**The author seats**` 句，逐字「`§3` = independent review」 | 与 §4.4 普通模式那一支读成同一件事：句子的席位表把 `§1` / `§2` / `§4` / `§5` / `§6` 留在普通模式主 agent 手里，把 `§3` 留给独立评审；§4.4 说普通模式的结算整段跳过，`§3` 由绑定的评审席位写 |
 | 运行期 Approval Signal | `thincoder-core/advisor/messages.mjs` 的 `buildDesignApprovalBlock`；注入点 = `buildAdvisorUserMessage` 两处出口与 `advisor/run.mjs` 的 `buildPinnedBrief` | 按轨分两支：有工具的轨（代码轨 · 普通模式）照写「把 VERDICT 行 append 进 §3」，落档失败要报；工程设计轨块由结算按报告里的 VERDICT 行写，评审席没有该工具，句内只叫它把 VERDICT 行写进报告 |
 | 子代理自身提示词 | `thincoder-core/prompts/persona-eng-designer.md`「## What you receive, and when you bounce」首句 ∥ `thincoder-core/prompts/persona-eng-coder.md` 首条 | 两句写同一条：批档住在过程档根下，`grep` ∥ `glob` ∥ `ls` ∥ `tree` 默认排除、取回要 `includeProcessDocs: true`；`doc_search` 不入索引；`read` 无此限；空结果不是档不存在，按 `batchDoc` 路径直读。`subagent-base.md` 不写：它为三类子代理共用，explore ∥ plan 没有批档也能执行，规则写在那里就同时把批工具说给了它们 |
 
@@ -224,6 +224,100 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 为什么四份 advisor 提示词的落档段要写「无工具则不写不报」：这四份档是评审席动手前读的最后一段，而它的读者分两轨——同一段文字进到工程设计轨的评审进程里，那里的工具集根本没有批工具（§4.3）。职责句不带这一支，评审席照它去落档，落不成还要报一句「§3 not written」，把一件本来正确的事报成失败。
 
 上表前三面的限定句还须保住原文里仍然成立的规则：代码轨与普通模式上，结论表四列、`VERDICT` 行、计数、「证据格放指针、推理正文不进块」与「轮次戳由工具盖、不自写标题」照旧成立。限定只收窄适用范围，不删这些句子。
+
+**批次循环的单源落面（提示词面）。**
+
+- 落点：`thincoder-core/prompts/persona-engineering.md` 的一节。
+- 节标题：`## Batch cycle (one authority section: the loop, its gates, its authors)`。
+- 其余八处留勾要，形为两格：逐字规则名 + 消费面。不留「指回主节」型指针句。
+
+该节按七条规则的闭枚举承载正文：
+
+- `Batch cycle — the loop`
+- `Batch cycle — six lifecycle rules`
+- `Batch cycle — segments, authors and moments`
+- `Batch cycle — review convergence and the §3 landing`
+- `Batch cycle — closeout gate and record freeze`
+- `Batch cycle — ledger settlement and the coverage account`
+- `Batch cycle — landing check and §5`
+
+**读面。** 场景到槽位的路径串只有一个来源，见下面两条。
+
+- 设计面：`docs/core/design/PROMPT-SYSTEM.md` §5.2「场景→槽位矩阵」，逐字「槽位文件路径串以 `SCENARIO_SLOT_FILES`（`thincoder-core/prompt-overlays.mjs`）为唯一来源，本表是它的规则面。」
+- 需求面：`docs/core/requirements/PROMPT-SYSTEM.md` §3.1 F-NM1 逐字「场景与槽位文件的映射以 `SCENARIO_SLOT_FILES` 一张表为唯一权威（同档）」。
+- 本块不重列路径串，只判一件事：批次循环的七条规则，在每个场景的装配面上读不读得到（一处登记题 + 各席正文）。
+
+| 场景 | 批次循环的正文家 | 一处登记的读法 |
+|---|---|---|
+| `engineering` | `persona-engineering.md` 的 `## Batch cycle (...)` 改名节（六条正文在其内）+ 各席正文 | 主节在槽位，可读；登记题 `batch-cycle-register` 也送到 |
+| `eng-designer` | `persona-eng-designer.md` 的 `## What you receive, and when you bounce` 首条 + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
+| `eng-coder` | `persona-eng-coder.md` 的 `## Batch-record discipline` + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
+| `normal` | `discipline-normal.md` 的 `## Batch progress and session ledger` 块 + `knowledge/project-records.md` 两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读 `discipline-normal.md` 块 |
+| `tiny`（mode，不是场景行） | 取所在场景的行 | `SCENARIO_SLOT_FILES` 没有 `tiny` 键；两个展开槽把独占一行的锚行原样交回 |
+
+装配面的三条，逐字取自 `thincoder-core/prompt-overlays.mjs`：
+
+- `const expanded = file === "common.md" || file === "discipline-normal.md"`
+- `? expandKnowledgeTopics(content, { tiny: mode === "tiny" })`
+- `: content`
+
+`common.md` 与 `discipline-normal.md` 是仅有的两个展开槽；`persona-*.md` 不在展开面，故 knowledge 题住在任何 `persona-*.md` 里都不展开。极简档下 `expandKnowledgeTopics` 的返回式逐字 `return tiny ? line : body + terminator`。
+
+**读面的落法：正文落席，登记落 common 面。** 批次循环七条规则，同一条正文只在一个席文件里出现一次。落法三条：
+
+1. `thincoder-core/prompts/knowledge/batch-cycle-register.md` 新建：七条逐字规则名 + 消费面，两列，一行一规则。这是批次循环的「一处登记」，每场景经 `common.md` 的 `{{knowledge:batch-cycle-register}}` 展开送入。
+2. `persona-engineering.md` 的 `## Batch-record lifecycle (six rules)` 改名 `## Batch cycle (one authority section: the loop, its gates, its authors)`，节内首行引出登记题；六条正文不搬不删。
+3. 各席正文住自己的席文件：段时点两表在 `knowledge/project-records.md`；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；六条生命周期、评审收敛、收口、台账结账在 `persona-engineering.md`。
+
+**为什么正文落席、登记落 common 面。** 段作者面是每个写席的行动依据：eng-designer 写 §2，eng-coder 写 §5，normal-mode 的主 agent 写 §1/§2/`§6` 段。eng-designer 与 eng-coder 装配不到主节文件，`normal` 行取 `persona-normal.md`；三席读的是自己席下的正文。登记题只列七条规则名和消费面，不重述任何一条正文。A 行的「七条规则名齐」判据不依赖主节正文可读，它判登记题逐字。
+
+**被否：七条正文全落 `{{knowledge:batch-cycle}}` 知识题展开面。** 代价是知识题变成全量面：explore / coder / plan / tester / consult 非批次读者也整本背批次循环正文，而批次循环的正文消费者只有工程席位与普通模式主 agent。`persona-engineering.md` 其余五节随该知识题拆。不在本批名单。
+
+**被否：正文迁 `persona-engineering.md` 主节（九档处置表第 1/2/9 行的旧处置格）。** 代价是 eng-designer 与 eng-coder 装配不到该档，正文只剩 `engineering` 一场景可读，勾要行成为指不到正文的指针。本批择正文留席：主节只登记逐字规则名 + 消费面。
+
+**两张表谁为准。**
+
+作者面与权柄面各一份，主语不同，不是同一张表的两处抄写。
+
+- 作者面 = `thincoder-core/prompts/knowledge/project-records.md` 的 `Assign one author to each segment:` 与 `Write Each segment only during its own step:` 两表。它答「谁写哪一段、在哪个时点写」。正文留该档，每场景经 `common.md` 的 `{{knowledge:project-records}}` 展开送入；主节 `Batch cycle — segments, authors and moments` 只登记规则名与消费面。
+- 权柄面 = `thincoder-core/prompts/knowledge/tool-batch.md` 的 `Who may write what — identity decides, and a write outside your own section is refused:` 块。它答「工具拒谁」：按模式列出 append 与 status 的段域。
+- 两处写法不一致时：作者事实以 project-records 两表为准，工具写面以 tool-batch 块为准；同一事实不两存，差异登一条 finding 给 eng-designer，读者不就地裁。
+- 普通模式那一句（`normal-work-management.md` 的 `The author seats: normal mode has no designer role`）与两表同义：普通模式主 agent 持 eng-designer 与实施者两个席位，不构成本规则的第二处正文。
+
+**P1 的落面。** P1 = 每一会话轮结束都报「本批进展」与「会话总账」两表，含自动消化轮。两处落点：
+
+- `thincoder-core/prompts/discipline-engineering.md` 的 `## Batch progress and session ledger — this batch, this session` 块：首句逐字「The final reply to a finished user instruction carries two tables」。块内旧末句「That final reply is the only trigger for the two tables together: intermediate turns report no account, and a batch closeout turn adds no second copy of it.」整句被替换，换上的末句逐字「Intermediate turns still report the two tables: a digest-only turn (a subagent report arriving with no user message in it) closes with both tables, and a batch closeout turn adds its closeout evidence rather than dropping them.」
+- `thincoder-core/prompts/discipline-normal.md` 的同一标题块：同一首句，同一新末句。
+
+装配面读：`SCENARIO_SLOT_FILES` 的 `engineering` / `eng-coder` / `eng-designer` 行装配 `discipline-engineering.md`；`normal` / `explore` / `coder` / `plan` / `tester` 行装配 `discipline-normal.md`。
+
+两处双读：① 每处块内首句与新末句都逐字在场；② 块内既无「only trigger」型句，也无「intermediate turns report no account」型否认句。两读都成立，P1 才算落成。
+
+**零文档引用。**
+
+- 提示词正文不出现具体文档路径，也不出现「见某档」「详见某档」型指针句。
+- 允许出现的只有批档协议段号 `§1`–`§6`，与引文格式行里的 `docs/<area>/<name>.md` 占位。
+
+**为什么零引用。**
+
+一条规则的意思住在提示词自己的句子里，读者才能照着做。
+
+指到设计档的句子，在模型手里的那份提示词上无处可去，只留一句「去别处看」，而那处不在。
+
+成本另一面：八处各写正文的现状，让每一批先付一次八处核对。
+
+**本档面的同步。**
+
+- 上表「主 agent 的派单」一行的判读，其消费面是主节规则 `Batch cycle — review convergence and the §3 landing`：`§3` 的写者按轨分两支，代码轨的绑定评审自己 `append`，工程设计轨的块由结算写。该行判读句逐字不变。
+- 上表「批工具写面表」的写者行，段作者事实以主节规则 `Batch cycle — segments, authors and moments` 的正文面为准；正文即 `project-records` 的两表，见上块。
+
+落成后的读法是：八处勾要行逐条写这两条规则名，不留一条指不到正文的名字。
+
+**证据纪律的分界。**
+
+- 证据引文（`依据 <repo path>「逐字」`）留在产物面：§1 裁定行、§3 评审结论行、§5 实施记录。
+- 不抄进主节正文，也不许把引文格式补进主节句尾。
+
 
 ### 4.6 文档与结构检查
 

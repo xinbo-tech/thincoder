@@ -42,6 +42,13 @@ Write each segment only during its own step:
 | §5 | when implementation is delivered |
 | §6 | only at closeout; keep it empty before then |
 
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — segments, authors and moments` | 每场景展开面送到的写席：六段、六位作者、六个时点，答谁写哪一段、在哪个时点写。 |
+
+
 Write through the `batch` tool without a path parameter.
 The spawn binds the target record and your identity determines the segment.
 If a write fails, state "§× not written" plainly in your report.

@@ -361,10 +361,10 @@ test("CLI 50-9 台账节、并发节与批档节的义务各归其位", { timeou
 
   const ledger = sectionOf("### Debts, ledger upkeep, and the closeout sweep")
   const parallel = sectionOf("## Parallel dispatch & multi-task")
-  const batch = sectionOf("## Batch-record lifecycle (six rules)")
+  const batch = sectionOf("## Batch cycle (one authority section: the loop, its gates, its authors)")
   assert.ok(ledger, "台账节在 system 里")
   assert.ok(parallel, "并发节在 system 里")
-  assert.ok(batch, "批档节标题计数为六")
+  assert.ok(batch, "批档节标题逐字在场")
 
   const principle = "Book no ledger row on your own decision: report the debt and the user decides whether it is booked."
   const drain = "While subagents run, clear your own verification, closure, settlement and mechanical-correction queue in parallel."

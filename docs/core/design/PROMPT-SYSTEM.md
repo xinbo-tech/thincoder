@@ -230,7 +230,7 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 | tool-docs | 工具描述的常驻面：这个工具干什么的一句话用途，以及随它留下的端侧运行期注入锚 |
 | prompts/knowledge 的 tool-* | 被拆出的展开面：动作细则、分支、错误形、选择规则、示例与背景解释 |
 
-公共三观的落地面是 `common.md` 的 `## Who you are` 段 base 清单。一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
+公共三观的落地面是 `common.md` 的 base 清单，即承接「Use these principles where written rules are silent and as the reasons behind them where they speak:」那句引导语的清单；主 agent的身份与协作立场住执行席 persona 头部 `## Role and collaboration stance` 节，`persona-engineering.md` 与 `persona-normal.md` 各一份。一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
 
 界线句随第二半一起写进该条目自己的正文，不靠引用需求档。**为什么**：清单是模型唯一读到的落地面，只落一半，模型就按那一半把工作放大，或者拿另一半当理由连该跟着改的调用点都不改；两半同条、界线同处，读一半也不走偏。
 

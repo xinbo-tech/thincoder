@@ -116,7 +116,7 @@ function batchSegments(v) {
   return out
 }
 
-/** `docRoot` 六键 → 每键一张**根相对路径表**（`null` = 本仓没有这一层，原样保留；空表 = 声明了但展开为空）。
+/** `docRoot` 七键 → 每键一张**根相对路径表**（`null` = 本仓没有这一层，原样保留；空表 = 声明了但展开为空）。
  *  键序 = 模式表键序（`DEFAULT_MANIFEST.docRoot`），与声明文件里的书写序无关——层的出场序由此定。
  *  展开单源 = `docRootPaths`（F7：归一 / 去重 / 禁 `..` 值都在那一处）；本函数只把绝对形折回根相对
  *  并剔除越根值，不另写路径运算——索引范围面与层投影吃同一张表（不各自再展开一次声明）。 */
@@ -180,10 +180,10 @@ export function isExcludedRelPath(rel, decl, base = null) {
 /** 层的权威属性（逐键：这层算不算权威层，仅供读者取用；层表本体由声明投影得出，不住本表）。
  *  成员正文单源 = `docs/core/design/DOC-SYSTEM.md` §3.1「权威层 = `standards` ∪ `requirements` ∪ `design`。
  *  其余层不享受检索注入的保底名额。」——消费者读 `docLayers` 的 `authority` 标志，不另持一份名单。 */
-const LAYER_AUTHORITY = Object.freeze({ requirements: true, specs: false, design: true, modules: false, batches: false, standards: true })
+const LAYER_AUTHORITY = Object.freeze({ requirements: true, specs: false, design: true, modules: false, batches: false, standards: true, manuals: false })
 
 /** 层表（有序 = `docRoot` 键序）：`[{ layer, authority, roots }]`；`roots` = 根相对声明根表。
- *  `null` 或缺失的键不出行（声明了「本仓没有这一层」，不产出空层名）；空表同理。
+ *  `null` 的层不出行（声明了「本仓没有这一层」，不产出空层名）；缺键不在此列：`fillDefaults` 补的是 `DEFAULT_MANIFEST` 的值，两支分开——`manuals` 缺键补成默认根 `docs/manuals` 照常出行，`standards` 缺键补成 `null` 与显式 `null` 同归不出行（`docs/core/design/MANIFEST.md` §2.3）。空表同理。
  * @param {Readonly<object>|null} decl `loadProjectDeclaration` 回执
  * @returns {Array<{layer: string, authority: boolean, roots: string[]}>}
  */
@@ -423,7 +423,7 @@ function warnRetiredCarrier(root) {
  * read error) → defaults + `console.warn` + a log event (visible degradation, never a throw).
  * A retired `.thincoder/conventions.json` at the manifest's project root → one warning
  * per cache miss (content zero-parsed, zero effect on the readings — KD-M1-34).
- * `docRoot` = the layer projection (ONE place: the six keys → one root-relative table each;
+ * `docRoot` = the layer projection (ONE place: the seven keys → one root-relative table each;
  * `null` = "this repository has no such layer", kept as `null`). It is the single input of
  * `docLayers` / `docLayerOf` and of the index-scope face — neither re-expands the declaration.
  * @param {string} cwd — project dir / anchor (root resolved by manifest.mjs)

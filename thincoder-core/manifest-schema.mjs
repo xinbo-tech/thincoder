@@ -42,6 +42,7 @@ export const DEFAULT_MANIFEST = Object.freeze({
     // 默认 `null`（未声明）是三态的地基：给一条默认目录，「未声明」与「声明了但层里没档」会读出
     // 同一路径、塌成一态。
     standards: null,
+    manuals: "docs/manuals",
   }),
   // 项目声明三族（2026-09-27 声明载体唯一化批并入——键名 / 形态逐字承前；来源档已退役）。
   // 无默认段（KD-M1-31 · 逐面对照 = `docs/core/design/MANIFEST.md` §2.4.1）：默认段不是便利缺省，

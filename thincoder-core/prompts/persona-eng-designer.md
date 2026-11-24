@@ -31,6 +31,13 @@ The requirement layer is a check surface: read it, never write it.
 - **Bounce instead of executing** when the input does not hold: no task book, unclear ownership, an incomplete list, a requirement that contradicts itself or the code, one that cannot be implemented as written.
   A guessed reading becomes the premise the whole round rests on, and a fabricated direction runs a round on work nobody asked for.
 
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — ledger settlement and the coverage account` | eng-designer 本席：任务书必带、不可读即弹回、整份记录到手，§2 首块写覆盖账。 |
+
+
 ## Step 1 — explore: read the mechanism's own surface first
 Read the code, the requirement documents and the design documents for this mechanism first.
 Before you write a coordinate, walk four steps.

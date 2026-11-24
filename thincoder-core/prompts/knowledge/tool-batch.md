@@ -80,6 +80,13 @@ Target record:
 - On the code track and in normal mode, a design review's §3 append carries the round's conclusion table — one row per finding (`#` / severity / status / evidence) — plus the VERDICT line and the counts. An evidence cell holds a pointer: a section number, a symbol name, or the exact words — never a line number. The report's own paragraphs stay out of the record.
 - On the code track and in normal mode the tool stamps the append with a `### 轮次 N（评审子代理）` heading — N is tool-counted; do not write your own, it would be dropped. On the engineering-mode design track that stamp still heads the block, written by the settlement.
 
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — review convergence and the §3 landing` | depth-0 派单席与评审实例：create / attach / status 五臂、状态词表、写面白名单、§3 落档规则。 |
+
+
 Document-check gate — append and edit run it before the write in engineering mode only, any section, depth-0, sub-agent and design review alike; outside engineering mode the gate is `null` and the write is not checked.
 Closing a record and setting §1 to `已收口` run it in both modes.
 - It judges the same three things `doc_check` judges — a paragraph over 300 characters, a line number used as an anchor, a dangling pointer — and nothing else. The number lives in the tool: run the check, do not measure by hand.

@@ -71,11 +71,19 @@
 
 - `version: 1`
 - `phase: "initial-dev"`，合法值为 `initial-dev` / `production`
-- `docRoot`：requirements、specs、design、modules、batches、standards
+- `docRoot`：七个键各是一份文档层声明（非空字符串 ∥ 非空字符串数组 ∥ `null`），逐键一句及其默认目录：
+
+  - `requirements` — 默认 `docs/requirements`；需求层根。
+  - `specs` — 默认 `docs/requirements/specs`，即默认嵌在 `requirements` 根之内；工程规格层根，层内容按 `docs/core/design/DOC-SYSTEM.md` §3 层表的「规格」行读。
+  - `design` — 默认 `docs/design`；设计层根。
+  - `modules` — 默认 `docs/design/modules`，通常住在 `design` 根之内；模块级设计面根。
+  - `batches` — 默认 `docs/batches`；批次过程记录根，检索与浏览按过程层默认排除规则处理。
+  - `standards` — 默认 `null`（无默认目录）；标准层根，成员是根下全部 `.md`。
+  - `manuals` — 默认 `docs/manuals`；层内容正文按 `docs/core/design/DOC-SYSTEM.md` §3 层表的「手册」行读，本档不复制该行。本仓 manifest 未写该键，由 `fillDefaults` 补成默认根；显式 `null` 才是「本仓没有这层」。
 - `codePaths: []`
 - `index`：codeExtensions、docExtensions、excludePaths、docCheckExcludePaths、publicRepos、writableRepos
 
-`docRoot.standards` 默认 null，其余文档层具有各自默认目录。codePaths 没有默认代码段。
+`docRoot.standards` 默认 null，其余文档层具有各自默认目录。两条默认并置的理由：`standards` 取 `null`，为的是分辨「未声明」与「声明了但层里没档」；`manuals` 取目录默认，为的是没有写过该键的项目也得到一个可读的手册层，代价是与「声明了根但层里没档」读出同一路径。要声明「本仓没有这层」的项目写显式 `null`。codePaths 没有默认代码段。
 
 缺键由 `fillDefaults` 补齐。非法形态由 `validateManifest` 拒绝。未知键进入 `unknownKeys`，不作为合法声明继续消费。
 
@@ -190,13 +198,13 @@ value 先按 JSON 解析，失败后按字面字符串。`null` 是 docRoot 的�
 
 ### 2.13 层投影
 
-`docRoot` 的六个键既解析为目录，也解析为层。层投影与目录解析共用 `docRootPaths` 的同一套归一与去重，不另写路径运算。
+`docRoot` 的七个键既解析为目录，也解析为层。层投影与目录解析共用 `docRootPaths` 的同一套归一与去重，不另写路径运算。
 
 `loadProjectDeclaration` 的回执带 `docRoot` 一档：每个 `docRoot` 键一张根相对路径表，`null` 键原样保留为 `null`（声明了「本仓没有这一层」）。投影只在这里发生一次；层标识与索引范围面（`entryDocPaths` ∥ `declaredIndexScope`）共用这份表，不各自再展开一次声明。
 
 | 导出 | 契约 |
 |---|---|
-| `docLayers(decl)` | 有序层表 `[{ layer, authority, roots }]`；`null` 或缺失的层不出行 |
+| `docLayers(decl)` | 有序层表 `[{ layer, authority, roots }]`；不出行分两支，按 `fillDefaults` 补的是什么值分：层值 `null` 或空根表不出行——`standards` 默认 `null`，缺键经 `fillDefaults` 补成 `null`，与显式 `null` 同归不出行；`manuals` 缺键补成默认根 `docs/manuals`，照常出行。因此缺键不是「本仓没有这层」的同义词（§2.3）。 |
 | `docLayerOf(absPath, decl)` | `{ layer, authority }`；`decl` = `absPath` 的属辖声明（调用面经 `declarationForTarget` 取，按档记忆）；折根相对后按最长声明根前缀判层，出辖或未落入该声明的任何根 ⇒ `{ layer: "unlayered", authority: false }` |
 
 层键取 `docRoot` 的键名逐字。归属按最长声明根前缀判：`modules` 根嵌在 `design` 根之内时，模块档归 `modules`。

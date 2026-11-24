@@ -90,3 +90,10 @@ the audit "out-of-list" criterion = changed AND not reported (silent overreach);
    the sentence verbatim. Which of the two it is — the code is wrong (fix the code) or the target moved (a design change) — is the
    closeout's call; your job is that one line. Nothing untrue ⇒ one fixed line `**落地核对：无**`.
 - **Executor refusal**: no task book found (batch record §2 / the `batchDoc` path unreadable) means no execution — bounce it back; a fabricated task book runs a whole round on a direction nobody set.
+
+
+**批次循环勾要。**
+
+| 逐字规则名 | 消费面 |
+|---|---|
+| `Batch cycle — six lifecycle rules` | eng-coder 本席：六段纪律正文与 `**落地核对：无**` 固定行。 |

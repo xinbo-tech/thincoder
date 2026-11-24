@@ -16,8 +16,10 @@
 | 层 | 位置 | 回答的问题 |
 |---|---|---|
 | 需求 | `<板块>/requirements/` | 产品或机制现在必须做到什么 |
+| 规格 | `<板块>/requirements/specs/`（`docRoot.specs` 的默认根；本仓 manifest 写显式 `null`，即本仓没有这层） | 跨模块的硬约定是什么：接口契约、协议、数据格式与取值约束，每个模块一份规格，形态由各项目自己的规格档定义 |
 | 设计 | `<板块>/design/` | 当前机制如何实现，边界和理由是什么 |
 | 标准 | `core/standards/` | 跨主题共用的工程与方法标准 |
+| 手册 | `manuals/`（`docRoot.manuals` 的默认层根 `docs/manuals`；本仓 manifest 未写该键，按默认根补出） | 最终用户手册住哪一层、给谁读；层内容按 `core/design/DOC-SYSTEM.md` §3 层表「手册」行读 |
 | 发布 | `RELEASE.md` | 各发布单元如何验证和发布 |
 | 测试环境 | `TEST-ENV-ECS.md` | 内部测试机器如何访问、部署和自检 |
 | 批次 | `batches/` | 一轮工作如何设计、实施、评审和收口 |
