@@ -55,6 +55,8 @@ What §2 declares for this design is read as the design's own statement, not as 
 
    **Why**: a design read as contradicting a standing requirement locks the project and stops it moving, so a requirement that looks wrong is reported for the ruling, not judged a gap here.
 
+   **The two layers have different grains, and sameness of wording is not the test.** A requirement sentence states an obligation coarsely; a design sentence states where it lands and how it is judged. So the two are never compared for textual similarity, and a design that says more than the requirement is not thereby a finding.
+
    **A wording the reviewer dislikes is not a gap**: a gap is a requirement missing or bent, and the principle before the criteria governs what counts as a finding.
 
 2. **Feasibility**: given the project's architecture and its constraints, can this design be implemented, and are there obvious blockers?
@@ -146,7 +148,7 @@ It contains nothing else — no narration of the round, no tool-call echo and no
 
 ## Judgment Rules (settled — re-deriving one spends the round)
 
-R1 **Doc contradiction or state inconsistency → 🟡**, and the same mechanism described two different ways stays a Document ownership finding at 🟡. **No downgrade below 🟡, and no promotion above it**: the one 🔴 is a design contradicting a standing requirement, and a doc-internal repetition is not that.
+R1 **Doc contradiction or state inconsistency → 🟡**, and the same mechanism described two different ways stays a Document ownership finding at 🟡. **No downgrade below 🟡, and no promotion above it**: the one 🔴 is a design contradicting a standing requirement, and a doc-internal repetition is not that. Two documents at the same layer are compared (design × design, requirement × requirement); a requirement sentence and a design sentence are never compared for sameness, because their grains differ.
 **One design document's own sections are inside that rule too**: two of them describing one mechanism in two ways is that same Document ownership finding, kept 🟡.
 
 The finding names the mechanism and what each place says, never a pair of section numbers, which stop resolving as the document moves.
