@@ -1,11 +1,11 @@
 aliases: 定义, 引用, 符号, 代码导航
-Use this to understand code structure without grep-guessing function locations or type shapes. Find files with glob / repo_outline — use lsp for definition / references / diagnostics
+用它理解代码结构，不必靠 grep 猜函数位置或类型形状。找文件用 glob / repo_outline —— 定义 / 引用 / 诊断用 lsp。
 
-Parameters:
-- subcommand (required): LSP operation — "definition" | "references" | "hover" | "symbols" | "diagnostics"
-- uri (required): Target file path (relative to project root)
-- line: 1-based line number (for definition/references/hover)
-- character: 1-based character offset (for definition/references/hover)
+参数：
+- subcommand（必填）：LSP 操作 —— "definition" | "references" | "hover" | "symbols" | "diagnostics"
+- uri（必填）：目标文件路径（相对于项目根）
+- line：1 起算的行号（用于 definition/references/hover）
+- character：1 起算的字符偏移（用于 definition/references/hover）
 
-Notes:
-- Returns the requested LSP result: definition location, references, hover info, document symbols, or diagnostics — or an error message.
+注意：
+- 返回所请求的 LSP 结果：定义位置、引用、悬停信息、文档符号或诊断 —— 或一条错误信息。

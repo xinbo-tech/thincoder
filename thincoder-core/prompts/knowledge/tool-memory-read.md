@@ -1,20 +1,20 @@
 aliases: 记忆, 只读记忆, 检索记忆
-Two actions:
+两个动作：
 
-- `search` — find knowledge saved in previous sessions. Each result row carries `[layer]` plus the entry id, and the id's prefix is the layer.
-- `list` — inventory what memory holds, one row per entry: `[layer] id [type] title (date)`. A truncated list notes the full count.
+- `search` —— 找之前会话里存下的知识。每条结果行带 `[layer]` 加条目 id，id 的前缀就是层。
+- `list` —— 盘点记忆里有什么，一条条目一行：`[layer] id [type] title (date)`。被截断的清单会注明完整条数。
 
-Use it before re-exploring something the project may already know: a saved rule, a decision, a debugging pattern. Session message history is NOT in memory — that is `read_history`.
+在重新探索项目可能已经知道的东西之前用它：一条已存的规则、一个决策、一个调试模式。会话消息历史**不在**记忆里 —— 那是 `read_history`。
 
-Writing memory belongs to the role that owns writes. Those actions are not part of this tool face, and calling one directly is refused before anything is written.
+写入记忆归拥有写权的角色。那些动作不属于这个工具面，直接调用一个会在写入任何东西之前被拒绝。
 
-Layer = the memory tier: personal (private) / project (shared via this repo's .thincoder/memory/) / team (CLI only, git-synced). The `[layer]` tag, the id prefix and the `layer` parameter are the same concept.
+层 = 记忆的层级：personal（私有）/ project（经本仓库的 .thincoder/memory/ 共享）/ team（仅 CLI，由 git 同步）。`[layer]` 标签、id 前缀与 `layer` 参数是同一个概念。
 
-Both actions take `layer` optionally — omit it to read every layer.
+两个动作都可以给 `layer` —— 省略就读每一层。
 
-The other arguments:
+其余参数：
 
-- `type` — filters list by entry type: rule (coding standards) · knowledge (project facts) · decision (architecture decisions) · pattern (debugging/workflow patterns).
-- `keyword` — filters list by a substring of the title or content.
-- `query` — search's natural-language question.
-- `limit` — caps the rows (list 50 by default, search 5).
+- `type` —— 按条目类型过滤 list：rule（编码标准）· knowledge（项目事实）· decision（架构决策）· pattern（调试 / 工作流模式）。
+- `keyword` —— 按标题或内容的子串过滤 list。
+- `query` —— search 的自然语言问题。
+- `limit` —— 限制行数（list 默认 50，search 默认 5）。

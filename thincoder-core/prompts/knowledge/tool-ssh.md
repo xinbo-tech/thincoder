@@ -1,74 +1,74 @@
 aliases: 远程, 网络设备, 登录
-A session survives across tool calls. Password hosts get a credential window, or reuse a saved credential silently — the value never appears in tool args or results.
+会话跨工具调用存活。密码主机要么弹出一个凭据窗口，要么静默复用已存的凭据 —— 那个值绝不出现在工具参数或结果里。
 
-**Route to ssh instead of bash:**
-- a one-shot non-interactive command over ssh on a key / ssh-agent host → `bash` with `ssh host <command>` (cheaper, no session); a password host takes the session's long wait instead
-- an interactive shell that must survive several calls (network device CLI, interactive prompts) → ssh
-- one file to or from a host you already have a session on → `put` / `get` (they reuse the session's host and credential chain, which `bash scp` cannot reach)
-- a whole directory tree, a resumable transfer or a progress bar → not this tool (single file only)
-- port forwarding (`ssh -L` / `-R`) → `bash`
+**改用 ssh，而不是 bash：**
+- 在 key / ssh-agent 主机上跑一条一次性、非交互的 ssh 命令 → `bash` 里 `ssh host <command>`（更便宜，不起会话）；密码主机改为走会话的长等待
+- 必须活过几次调用的交互式 shell（网络设备 CLI、交互式提示）→ ssh
+- 一个文件往来于你已有会话的主机 → `put` / `get`（它们复用会话的主机与凭据链，`bash scp` 够不到）
+- 整棵目录树、可续传的传输或进度条 → 不是这个工具（只支持单个文件）
+- 端口转发（`ssh -L` / `-R`）→ `bash`
 
-**Long waits:**
-- Two triggers: the wait is expected to run past 30 seconds, or two consecutive reads of the same observation show no change.
-  Either one means change shape — never send the next identical read of that observation.
-- Key or ssh-agent host (a connect that showed no credential window and reused no saved credential): run the wait as a `bash` background task (`async`).
-  It returns an ack at once and opens a round with the result when the process exits.
-- Password host (a connect that showed the credential window, or one that reused a saved credential): keep the session and wait once — `send` with a large enough `timeoutMs`.
-  `timeoutMs` bounds that wait, so give the remote command a hard bound of its own that makes it return.
-- Never run `bash ssh` against a password host: that shell has no terminal, the password prompt has nowhere to answer, and the process hangs.
-- The auth face is known only after the first connect: reach an untouched host with the session `connect`, then split by auth face from its next wait on.
+**长等待：**
+- 两个触发器：预计这次等待会超过 30 秒，或对同一观察连续两次读取毫无变化。
+  任一条成立就意味着换形状 —— 绝不发出对该观察的下一次相同读取。
+- key 或 ssh-agent 主机（连接时没弹凭据窗口、也没复用已存凭据）：把等待作为 `bash` 后台任务跑（`async`）。
+  它立即返回一个确认，并在进程退出时开一轮带结果的对话。
+- 密码主机（连接时弹了凭据窗口，或复用了已存凭据）：留着会话，等一次 —— 用 `send` 配一个足够大的 `timeoutMs`。
+  `timeoutMs` 给那次等待封顶，所以给远端命令它自己的硬性时限，让它能返回。
+- 绝不对密码主机跑 `bash ssh`：那个 shell 没有终端，密码提示无处作答，进程会挂住。
+- 认证面只有在第一次连接之后才知道：对一个没碰过的主机用会话 `connect`，从它下一次等待起再按认证面分流。
 
-**Session reuse:**
-- `list` before `connect`: reuse the live session for that host through its `ssh#N`, and `connect` only when `list` shows no session for the host.
-- Never keep a second session on a host that already has one.
-- `close` when the task ends; do not leave it to the idle sweep.
-- When the session id is lost, take it back from `list` instead of reconnecting.
-- A `connect` refused because the pool is full names every live session: `close` one of those and continue.
-  A retry meets the same refusal and frees nothing.
-- When a long wait outlives the round, end the round with user-facing text that says what you are waiting for and what wakes you.
-  A long wait is no exception to that close.
-- A subagent has neither this tool nor the background channel: hand the long wait up to the parent instead of polling in its own layer.
+**会话复用：**
+- `connect` 之前先 `list`：用那个主机的活会话，经它的 `ssh#N` 复用；只在 `list` 显示该主机没有会话时才 `connect`。
+- 一个主机已经有一个会话时，绝不保留第二个。
+- 任务结束时 `close`；不要留给空闲清扫。
+- 会话 id 丢了时，从 `list` 取回来，而不是重连。
+- 因池满被拒绝的一次 `connect` 会指名每一个活会话：`close` 其中一个再继续。
+  重试会遇到同一个拒绝，什么也腾不出来。
+- 一次长等待活过了这一轮时，用面向用户的文字结束这一轮，说明你在等什么、什么会唤醒你。
+  长等待不是那条收尾的例外。
+- 子代理既没有这个工具也没有后台通道：把长等待上抛给父侧，而不是在它自己那一层轮询。
 
-Parameters:
-- action (required): connect | send | read | secret_input | close | list | credentials | forget | put | get
-- host: connect / forget — target host (IP or name)
-- user: connect — login user (optional: your local ssh config decides, else the user recorded for this host locally)
-- port: connect / forget — TCP port (optional, default 22)
-- label: connect — short human label for this session (optional); secret_input — label for the value being sent
-- promptPattern: connect — regex marking the shell prompt as ready (optional). Give it when the device's prompt does not look like a shell prompt, or every command waits out the full timeout. Left out, a line ending in `#` `>` `$` `%` counts as the prompt.
-- identityFile: connect — private-key path to offer as `-i` (`~` expands); remembered for this host and reused when omitted (optional)
-- id: send / read / secret_input / close / put / get — session id from connect (`ssh#N`)
-- data: send — text to type into the session (a trailing newline is passed as-is; otherwise Enter is sent as `\r`)
-- settle: send — wait for the ready verdict before returning (default true); false returns right after the bytes are written
-- timeoutMs: send / read — wait budget override (default 60000; the wait ends as soon as the device waits for input — a prompt, `--More--`, a y/n or password prompt); put / get — transfer budget override (default 600000; on expiry the process tree is killed)
-- maxChars: read — return-window override (default 8000): head 60% + a note + tail 40%, and the omitted middle stays in the session for the next read
-- localPath: put / get — local file path (`~` expands; a file, never a directory)
-- remotePath: put / get — path of that file on the session host (e.g. `/flash/img.bin`)
-- overwrite: get — replace an existing local file (default false: an existing target is refused, never overwritten silently). put follows scp's own semantics: a same-named remote file is replaced
-- protocol: put / get — `scp` (classic SCP protocol, the default, what network devices speak) | `sftp` (for hosts that only offer that). No automatic fallback between them
-- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`. `ledger` is needed on `get` only — `get` writes into the project, `put` writes the remote host.
+参数：
+- action（必填）：connect | send | read | secret_input | close | list | credentials | forget | put | get
+- host：connect / forget —— 目标主机（IP 或名字）
+- user：connect —— 登录用户（可选：由你本地的 ssh 配置决定，否则用本地为该主机记录的用户）
+- port：connect / forget —— TCP 端口（可选，默认 22）
+- label：connect —— 这个会话的简短人读标签（可选）；secret_input —— 正在发送的那个值的标签
+- promptPattern：connect —— 把 shell 提示判为就绪的正则（可选）。设备的提示不像 shell 提示、或每条命令都要等满超时才给它。不写时，以 `#` `>` `$` `%` 结尾的一行算作提示。
+- identityFile：connect —— 作为 `-i` 提供的私钥路径（`~` 会展开）；为该主机记住，省略时复用它（可选）
+- id：send / read / secret_input / close / put / get —— 来自 connect 的会话 id（`ssh#N`）
+- data：send —— 敲进会话的文本（末尾换行原样传入；否则按 `\r` 发出 Enter）
+- settle：send —— 返回之前等就绪裁决（默认 true）；false 则在字节写出之后立即返回
+- timeoutMs：send / read —— 覆盖等待预算（默认 60000；设备一旦等你输入，等待就结束 —— 一个提示、`--More--`、y/n 或密码提示）；put / get —— 覆盖传输预算（默认 600000；到期即杀掉进程树）
+- maxChars：read —— 覆盖返回窗口（默认 8000）：头部 60% + 一句说明 + 尾部 40%，被略去的中间留在会话里，供下一次读取
+- localPath：put / get —— 本地文件路径（`~` 会展开；只能是文件，绝不是目录）
+- remotePath：put / get —— 那个文件在会话主机上的路径（例如 `/flash/img.bin`）
+- overwrite：get —— 替换一个已存在的本地文件（默认 false：已存在的目标被拒绝，绝不静默覆盖）。put 遵循 scp 自己的语义：同名远端文件被替换
+- protocol：put / get —— `scp`（经典 SCP 协议，默认，网络设备说的就是它）| `sftp`（供只提供那种协议的主机）。两者之间没有自动回退
+- ledger：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。`ledger` 只在 `get` 上需要 —— `get` 写进项目，`put` 写远端主机。
 
-Output:
-- connect / send / read / secret_input / close / list / put / get start with the session status line: `[ssh (ssh#3) 10.0.0.5 — ready · idle 3s]`
-- connect returns the first screen; send returns the round's output plus the ready verdict (answer prompt such as `--More--` | prompt matched | timeout); read returns what arrived since the last read
-- put / get return the status line, then exactly one more line — `put <localPath> → <remotePath> · N bytes · exit 0` (mirrored for get). The file's content never enters context: the bytes travel over the disk only, never through a result, a log or a message. On failure you get an `Error:` line plus the tail of scp's stderr — its last 600 characters, absent when stderr is empty, and escaped for markup after the cut, so the tail you read can run past 600 characters. The exit code is named only when the failure matches no known class — an auth failure or another recognised class reports that class's message instead.
+输出：
+- connect / send / read / secret_input / close / list / put / get 都以会话状态行开头：`[ssh (ssh#3) 10.0.0.5 — ready · idle 3s]`
+- connect 返回第一屏；send 返回这一轮输出加就绪裁决（`--More--` 之类的应答提示 | 提示匹配 | 超时）；read 返回自上次读取以来到达的内容
+- put / get 返回状态行，然后恰好再一行 —— `put <localPath> → <remotePath> · N bytes · exit 0`（get 与之镜像）。文件内容永不进入上下文：字节只经由磁盘旅行，绝不经过结果、日志或消息。失败时你得到一行 `Error:` 加 scp stderr 的尾部 —— 它的最后 600 个字符，stderr 为空时缺席，且截取之后又做了标记转义，所以你读到的尾部可能超过 600 字符。退出码只在失败不匹配任何已知类别时才被指名 —— 认证失败或其他已识别的类别改报该类别的信息。
 
-Notes:
-- Key-first: keys, your ssh config and ssh-agent are always tried before any saved credential, so a connect succeeds without a window when a key works. To make a password host prompt-free, install a key once: `ssh-keygen -t ed25519` (if you have none), then `ssh-copy-id user@host`, then reconnect.
-- Credential discipline: the password is asked for in a window and reaches ssh only through its child-process environment — never echoed in a result, never stored in plaintext. Any captured output containing that value (or a value given to secret_input) is scrubbed from the returned text and the session log.
-- Saving a credential is opt-in and belongs to `connect`: the window carries a `save` checkbox (off by default). When checked and authentication succeeds, the password is stored encrypted under your OS user account in a per-user file outside the repository and reused silently — the next connect skips the window, and only after key authentication fails. Another process running as the same logged-in user could decrypt it. Saving is Windows-only for now; elsewhere the checkbox does not appear.
-- Fail-soft: an unreadable or undecryptable entry, a damaged store or a missing backend falls back to the credential window (the connection is not broken, and undecryptable entries are kept). If the server rejects a saved credential it is deleted and the window is shown. A failed save never affects the connection.
-- secret_input is for device prompts (enable password, sudo, key passphrases): it opens the same kind of window, writes the value plus Enter, and returns only the output — the value is never shown.
-- Sessions: at most 4 live at once (a connect beyond the cap is refused — close one first). A session idle for 600s with no send/read closes automatically. `close` ends it. Ctrl+I (interrupt) does not kill sessions; a user Stop does.
-- Output is a cleaned text stream: terminal escape sequences and CRLF noise are stripped. Each return is a window (8000 chars: head + a note + tail); the omitted middle stays in the session, so another read collects it and a large configuration comes back in full.
-- Not for full-screen terminal UIs (vim/top/screen): output is read as a text stream — paged output such as `--More--` is shown as-is, not driven for you.
-- Transfers are binary safe and single-file: no recursive directory sync, no resume, no progress bar, and the parameters take files only (a directory is not a valid `localPath` / `remotePath`).
-- `get` never overwrites silently and never creates directories: an existing local file is refused unless you pass `overwrite:true`, and the local parent directory must already exist.
-- `put` on a password host runs the same credential decision as connect: keys first, then the saved credential (no window), then the credential window. That window asks for user / password only and carries no save checkbox; a session built by typing a password without saving keeps no password, so the next transfer asks again.
-- A transfer killed at `timeoutMs`: a `get` removes the partial local file only when that transfer wrote it (an existing file scp never touched is kept, and the receipt says so); after a `put` the remote host may keep a partial file — resend the whole file with `overwrite:true`, or delete it on the host.
-- Ready means the device waits for you, not that output stopped: a prompt or an answer prompt (`--More--`, y/n, password) ends the wait, and a slow operation that goes quiet keeps waiting instead of returning half its output.
-- Host keys follow your local ssh config — the tool never rewrites known_hosts. A changed or untrusted key stops the connect with a readable error before any credential is asked for.
-- read / list / credentials are read-only (no approval prompt); connect / send / secret_input / close / forget / put / get pass the approval gate like any side-effecting tool, and secret_input shows a masked placeholder — the value itself is never in the approval text. A transfer's approval text names both ends (`localPath` → `remotePath`), never the file's content.
-- credentials lists saved entries (host / user / saved / last used — never a value); forget deletes the entry for a host (and optional port) and is idempotent — the next connect asks in the window again.
+注意：
+- key 优先：key、你的 ssh 配置与 ssh-agent 总是先于任何已存凭据被尝试，所以 key 能用时，连接无需窗口即可成功。要让密码主机免提示，装一次 key：`ssh-keygen -t ed25519`（如果你还没有），然后 `ssh-copy-id user@host`，再重连。
+- 凭据纪律：密码在窗口里询问，只经它的子进程环境到达 ssh —— 绝不在结果里回显，绝不明文存储。任何包含该值（或给过 secret_input 的值）的捕获输出，都会从返回文本与会话日志里擦掉。
+- 保存凭据是选择加入的，属于 `connect`：窗口带一个 `save` 复选框（默认关）。勾选且认证成功时，密码以加密形式存到你的操作系统用户账户下、仓库之外的一个按用户划分的文件里，并静默复用 —— 下一次连接跳过窗口，且只在 key 认证失败之后。以同一登录用户身份运行的另一个进程可能解密它。保存目前仅 Windows 可用；其他地方不出现该复选框。
+- 软失败：一条读不出或解不开的条目、一份损坏的存储或缺失的后端，都回落到凭据窗口（连接不被打断，解不开的条目被保留）。服务器拒绝一条已存凭据时，它被删除并显示窗口。保存失败绝不影响连接。
+- secret_input 用于设备提示（enable 密码、sudo、密钥口令）：它打开同一种窗口，写入值加 Enter，只返回输出 —— 值从不显示。
+- 会话：最多同时 4 个（超出上限的 connect 被拒绝 —— 先关一个）。空闲 600 秒且没有 send/read 的会话自动关闭。`close` 结束它。Ctrl+I（打断）不杀会话；用户 Stop 会。
+- 输出是清理过的文本流：终端转义序列与 CRLF 噪声被剥掉。每次返回是一个窗口（8000 字符：头部 + 一句说明 + 尾部）；被略去的中间留在会话里，所以再读一次就收齐它，一份大配置可以完整取回。
+- 不适用于全屏终端 UI（vim/top/screen）：输出按文本流读取 —— `--More--` 这类分页输出原样显示，不替你驱动。
+- 传输是二进制安全且单文件的：没有递归目录同步、没有续传、没有进度条，且这些参数只收文件（目录不是合法的 `localPath` / `remotePath`）。
+- `get` 绝不静默覆盖、也绝不建目录：已存在的本地文件被拒绝，除非你传 `overwrite:true`，且本地父目录必须已经存在。
+- 密码主机上的 `put` 与 connect 走同一套凭据决策：先 key，再已存凭据（无窗口），再凭据窗口。那个窗口只问 user / 密码，不带 save 复选框；一个靠输入密码而不保存建起的会话不留密码，所以下一次传输会再问。
+- 在 `timeoutMs` 被杀掉的一次传输：`get` 只在这次传输写过那个部分本地文件时才删它（scp 从未碰过的已存在文件被保留，回执会说明）；`put` 之后远端主机可能留下一个部分文件 —— 用 `overwrite:true` 重发整个文件，或在主机上删掉它。
+- 就绪意味着设备在等你，不是输出停了：一个提示或应答提示（`--More--`、y/n、密码）结束等待，而一个安静下来的慢操作会继续等，而不是只返回一半输出。
+- 主机 key 遵循你本地的 ssh 配置 —— 工具绝不改写 known_hosts。变更过或不受信任的 key 会在任何凭据被询问之前以一条可读的错误停住连接。
+- read / list / credentials 是只读的（无审批提示）；connect / send / secret_input / close / forget / put / get 与其他有副作用的工具一样过审批闸，secret_input 显示一个打码的占位符 —— 值本身绝不在审批文本里。一次传输的审批文本指名两端（`localPath` → `remotePath`），绝不指名文件内容。
+- credentials 列出已存的条目（host / user / saved / last used —— 绝不含值）；forget 删掉某个主机（以及可选端口）的条目，并且是幂等的 —— 下一次连接会在窗口里再问。
 
-Availability: where the end has no UI to collect a credential (headless / ACP), connecting to a password host fails with a readable error — use keys or an ssh-agent there.
+可用性：末端没有 UI 收集凭据的地方（无头 / ACP），连密码主机会以一条可读的错误失败 —— 在那里用 key 或 ssh-agent。

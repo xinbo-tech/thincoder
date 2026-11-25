@@ -1,18 +1,18 @@
 aliases: 抓取, 网页读取, 取页面
-Use it after websearch to read full pages. Internal, private and metadata addresses are refused before any request goes out.
+用在 websearch 之后，读完整页面。内部、私有与元数据地址在任何请求发出之前就被拒绝。
 
-Parameters:
-- url (required): http/https URL; any other scheme is refused.
-- proxy: http://host:port explicit proxy (optional) — use ONLY when passed; no proxy = direct. A proxy set in config.json is not applied here, and neither is a proxy environment variable: pick one per target (github/foreign sites usually need one, domestic sites do not).
+参数：
+- url（必填）：http/https URL；其他任何协议都被拒绝。
+- proxy：http://host:port 显式代理（可选）—— **仅**在你传它时使用；不传 = 直连。config.json 里设置的代理不在这里生效，代理环境变量也不生效：按目标各挑一个（github / 境外站点通常需要，境内站点不需要）。
 
-Notes:
-- With a DeepSeek provider configured, the page is fetched through DeepSeek's servers and comes back as Markdown (`[deepseek] title + content`); otherwise it is fetched locally and HTML is reduced to readable text (scripts, styles, navigation stripped).
-- Follows one redirect, http/https only; a redirect into an internal, private or metadata address is refused.
-- `FETCH_TIMEOUT` (15 seconds) is the deadline of each search leg and the connect deadline of every proxied request.
-  - The Tavily and engine legs abort on it; the DeepSeek leg aborts on its own 15 seconds.
-- The local `fetch` leg passes no signal of its own, so it has no request deadline of its own.
-  - Direct, it waits as long as the server takes.
-  - Through a proxy the CONNECT/TLS phase is capped at 15 seconds and the response-header phase at 60 (the `_headerTimeoutMs` default — raised from the shared 15 because a DeepSeek queue can exceed 15s TTFB).
-  - An `http://` target through a proxy keeps 15 seconds for its header phase.
-- Non-HTML responses come back as-is, truncated at 200000 chars.
-- `fetch.backend: "local"` disables the DeepSeek backend.
+注意：
+- 配置了 DeepSeek 提供方时，页面经 DeepSeek 的服务器抓取，以 Markdown 回来（`[deepseek] title + content`）；否则在本地抓取，HTML 被压成可读文本（脚本、样式、导航被剥掉）。
+- 最多跟随一次重定向，仅 http/https；重定向到内部、私有或元数据地址会被拒绝。
+- `FETCH_TIMEOUT`（15 秒）是每条搜索腿的期限，也是每个走代理请求的连接期限。
+  - Tavily 腿与引擎腿在它上面中止；DeepSeek 腿按它自己的 15 秒中止。
+- 本地的 `fetch` 腿不传自己的信号，所以它没有自己的请求期限。
+  - 直连时，服务器要多久它等多久。
+  - 走代理时，CONNECT/TLS 阶段上限 15 秒，响应头阶段上限 60 秒（`_headerTimeoutMs` 的默认值 —— 从共用的 15 秒抬高，因为 DeepSeek 的排队可能超过 15 秒 TTFB）。
+  - 一个 `http://` 目标经代理时，头部阶段仍是 15 秒。
+- 非 HTML 的响应原样返回，截到 200000 字符。
+- `fetch.backend: "local"` 关掉 DeepSeek 后端。

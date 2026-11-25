@@ -1,6 +1,6 @@
 aliases: 上下文, 窗口, 压缩, 裁剪
-- action='stats': current usage — total vs the compaction threshold, per-segment shares, and how much is prunable / reclaimable.
-- action='prune': drop the CONTENT of stale tool results (older than the protected tail) and replace it with a short stub — tool pairing stays intact and the tool can simply be re-run. The session record keeps only the front segment of a long tool result, so the dropped text is not retrievable from it.
-- action='compact': compact the earlier conversation now, with 'focus' — write what the UPCOMING work needs (1–3 sentences: goal, files, constraints that must survive); the summary is weighted toward that focus and the current task list + goal are attached automatically. It runs at the next safe point (before the next request — never mid-exchange); a summary failure, or a total still above the threshold afterwards, falls back to deterministic truncation right there — no second request, no retry budget. With no middle left to drop, the summary error is rethrown. A user abort is not a failure: it is rethrown as-is, with no fallback. The receipt tells you where the full record is, with the `read_history` call that retrieves it.
+- action='stats'：当前占用 —— 总量对压缩线、各段占比，以及有多少可裁剪 / 可回收。
+- action='prune'：丢掉陈旧工具结果的**内容**（比受保护的尾部更旧的），换成一个短桩 —— 工具配对保持完整，那个工具直接重跑即可。会话记录只保留长工具结果的前段，所以丢掉的文本从记录里也取不回来。
+- action='compact'：现在就压缩较早的对话，配 'focus' —— 写下**接下来**的活需要什么（1–3 句：目标、文件、必须活下来的约束）；摘要按那个 focus 加权，当前任务列表与目标会自动附上。它在下一个安全点运行（下一次请求之前 —— 绝不在一轮交换中间）；摘要失败、或之后总量仍高于压缩线，就地回退到确定性截断 —— 不重发请求，没有重试预算。中间已经没有可丢的部分时，摘要错误原样重抛。用户中止不算失败：它原样重抛，不走回退。回执告诉你完整记录在哪里，并给出取回它的那次 `read_history` 调用。
 
-Nothing here runs on its own — the automatic threshold compaction stays in place as a fallback; whether to compact is your call. Errors come back as 'Error: ...' and change nothing.
+这里什么都不自动跑 —— 自动的阈值压缩作为回退原地保留；要不要压缩由你决定。错误以 'Error: ...' 回来，且不改变任何东西。

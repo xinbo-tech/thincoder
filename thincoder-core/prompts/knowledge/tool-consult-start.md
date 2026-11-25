@@ -1,12 +1,12 @@
 aliases: 会诊, 咨询, 难题
-Use it for a hard problem you are stuck on: repeated failures, no headway. Call it directly when the user asks for 会诊 / consult - an explicit user request applies even when you are not stuck.
+用在你自己卡住、反复失败、毫无进展的难题上。用户要求「会诊 / consult」时直接调用它 —— 即使你没卡住，用户的明确请求也照样适用。
 
-The consultants are several configured models (up to 5, via `agent.consultModels`) that analyze the same problem independently and in parallel. With no pool configured the call fails explicitly.
+会诊者就是几个已配置的模型（最多 5 个，经 `agent.consultModels`），它们并行、各自独立地分析同一个问题。没有配置任何池时，调用会明确失败。
 
-It is non-blocking: the call returns immediately with a consult id, and the consultants keep running in the background across turns.
+它是非阻塞的：调用立即返回一个会诊 id，而会诊者跨轮次在后台继续跑。
 
-Once every model has replied (or failed), the full verdict text arrives on its own - at your next run start, or as a digest while the session idles. Judge and adopt each opinion with your own tools: opinions are suggestions, not gates.
+等每个模型都回复过（或失败过），完整的裁决文本会自己送达 —— 在你下一次运行开始时，或在会话空闲时以摘要形式。用你自己的工具去判断并采纳每一条意见：意见是建议，不是闸。
 
-To stop a session early (the user changed their mind, you want the tokens back) call consult_stop(id); a stopped session delivers no digest.
+要提前停掉一个会诊（用户改主意了、你想把 token 省回来），调用 consult_stop(id)；被停掉的会诊不送任何摘要。
 
-The `problem` brief should carry the symptom, what you already tried (the failure trail) and entry-point files. Do not paste raw error logs: the consultants pull the main session history themselves through their main_history tool.
+`problem` 简述应带上症状、你已经试过什么（失败轨迹）与入口文件。不要粘贴原始错误日志：会诊者会通过自己的 main_history 工具去拉主会话历史。

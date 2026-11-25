@@ -1,16 +1,16 @@
 aliases: 语法检查, 静态检查
-Parameters:
-- path: File to check (default: most recently modified file)
-- full: Run the full language-aware cascade instead of just node --check (default false)
+参数：
+- path：要检查的文件（默认：最近改动的文件）
+- full：跑完整的语言感知级联，而不是只跑 node --check（默认 false）
 
-Without `full` it runs `node --check` only, which covers the JS/TS family; any other file gets a hint to pass `full` instead.
+不带 `full` 时只跑 `node --check`，它覆盖 JS/TS 家族；其他任何文件会得到一句提示，让你改传 `full`。
 
-With `full` the cascade is picked by extension:
+带 `full` 时按扩展名挑级联：
 
-- TS: tsc --noEmit, run only where a TypeScript project config exists.
-- Python: ruff. Rust: cargo check, run only where a Cargo manifest is present.
-- Go: go vet. JS/JSX: still `node --check`.
+- TS：tsc --noEmit，只在存在 TypeScript 项目配置的地方跑。
+- Python：ruff。Rust：cargo check，只在存在 Cargo 清单的地方跑。
+- Go：go vet。JS/JSX：仍是 `node --check`。
 
-Use the fast default after every write or edit, and `full` before declaring a task complete.
+每次写入或编辑之后用快的默认档，宣布一个任务完成之前用 `full`。
 
-Returns `Syntax OK: <path>` / `Syntax error in <path>: <message>`, or the language checker's own line (`✓ <checker>: no issues` / `✗ <checker>: <failure text>`), or a `lint:` line saying that checker is not installed or that no linter exists for that extension.
+返回 `Syntax OK: <path>` / `Syntax error in <path>: <message>`，或语言检查器自己的一行（`✓ <checker>: no issues` / `✗ <checker>: <failure text>`），或一行 `lint:`，说明该检查器没装、或该扩展名没有检查器。

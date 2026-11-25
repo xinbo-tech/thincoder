@@ -1,46 +1,46 @@
 aliases: 台账, 待办, 项目记录
-## Ledger — the project's todo book
-Use the ledger as the project's only todo-tracking surface.
-It contains the requirement pool for user requirement points and tech todos for engineering debt, and persists across sessions.
-Store it by project root in the user data directory, outside the work tree; leave no ledger file in the project.
-An empty read means no ledger exists yet; the first write creates it.
-Use six states: 待讨论 → 待设计 → 在途 → 待核销 are unsettled; 已核销 and 已废弃 are archive states.
-Every role may read with `ledger` `action=query/count`.
-`cwd` defaults to the session project root; pass an absolute path for another project.
-Only the main agent writes ledger rows; subagent assemblies have no write command.
-Treat the ledger as a subagent's input, not its write surface; send new findings to the parent for booking.
-Fix, escalate or book every unresolved gap, difference or limitation instead of leaving it only in prose, comments or inline notes.
-Use an in-document "noted on the record" registration only for ruled items with judgment, reasons and a resolution window.
-Anchor entries to requirement-doc sections, batch-record sections or evidence lines.
+## 台账（ledger）—— 项目的待办簿
+把台账用作项目唯一的待办跟踪面。
+它装着用户需求点的需求池与工程债的技术待办，跨会话持续存在。
+按项目根存放在用户数据目录，在工作树之外；项目里不留台账文件。
+读到空，就是还没有台账；第一次写入会创建它。
+用六个状态：待讨论 → 待设计 → 在途 → 待核销 是未结状态；已核销 与 已废弃 是归档状态。
+任何角色都可以用 `ledger` `action=query/count` 读。
+`cwd` 默认会话项目根；另一个项目就传绝对路径。
+只有主 agent 写台账行；子代理装配没有写命令。
+把台账当作子代理的输入，不是它的写面；新的发现送上去给父侧记账。
+每个未解决的缺口、差异或限制，都要修、上报或记账，不要只留在正文、注释或行内注记里。
+只在已裁定的条目上使用文档内的「记录在案」登记，且要带判断、理由与解决窗口。
+条目锚在需求档小节、批档小节或证据（evidence）行上。
 
-## Batch record — the carrier of task flow
-Use one batch record to carry one implementation round from start through closeout.
-Take its path from `batchDoc`; resolve relative paths against session cwd first, then candidate project roots, or use an absolute path.
-Never guess or hard-code the batch-record location.
-Treat every batch record as disposable execution history that a maintainer may delete whole.
-Do not delete records automatically or after every round.
-Tend to one when keeping it costs more than its value, such as when repair costs more than dropping a polluted record.
-Keep every lasting mechanism, decision and criterion in requirement or design docs so deleting all batch records loses nothing.
-Only batch records cite spec docs, never the reverse.
-Use the same documentation system in all modes; engineering mode adds strong process constraints.
+## 批档 —— 任务流的载体
+用一份批档承载一轮实施，从开始到收口。
+它的路径从 `batchDoc` 取；相对路径先按会话 cwd 解析，再按候选项目根解析，或者直接用绝对路径。
+绝不猜测或硬编码批档的位置。
+把每一份批档当作一次性的执行历史，维护者可以整份删掉。
+不要自动删档，也不要每一轮之后都删。
+留它的成本高于价值时就处理它，例如修复一份被污染的批档比丢掉它更贵。
+每个持久的机制、决定与判据都留在需求档或设计档里，这样删光所有批档也不丢东西。
+只有批档引用规范档，绝不反过来。
+所有模式用同一套文档体系；工程模式加的是强流程约束。
 
-Assign one author to each segment:
-- §1 discussion: main agent.
-- §2 batch task and design: eng-designer in engineering mode; main agent in normal mode.
-- §3 design review findings: review subagent (advisor).
-- §4 user approval: main agent.
-- §5 implementation record: eng-coder in engineering mode; the implementer in normal mode, whether main agent or coder.
-- §6 verification and closeout: main agent, called the parent by subagents.
+每一段指派一位作者：
+- §1 讨论：主 agent。
+- §2 批次任务与设计：工程模式是 eng-designer；普通模式是主 agent。
+- §3 设计评审发现：评审子代理（advisor）。
+- §4 用户批准：主 agent。
+- §5 实施记录：工程模式是 eng-coder；普通模式是实施者，无论是主 agent 还是 coder。
+- §6 验证与收口：主 agent，子代理称其为父侧。
 
-Write each segment only during its own step:
-| Segment | Written |
+每一段只在自己的时点写：
+| 段 | 何时写 |
 |---|---|
-| §1 | while discussion runs; record a ruling in its turn |
-| §2 | at design time |
-| §3 | at the end of each review round |
-| §4 | when the user approves |
-| §5 | when implementation is delivered |
-| §6 | only at closeout; keep it empty before then |
+| §1 | 讨论进行中写；一条裁定在它那一轮里记下 |
+| §2 | 设计时 |
+| §3 | 每一轮评审结束时 |
+| §4 | 用户批准时 |
+| §5 | 实施交付时 |
+| §6 | 只在收口时；在那之前留空 |
 
 **批次循环勾要。**
 
@@ -49,32 +49,32 @@ Write each segment only during its own step:
 | `Batch cycle — segments, authors and moments` | 每场景展开面送到的写席：六段、六位作者、六个时点，答谁写哪一段、在哪个时点写。 |
 
 
-Write through the `batch` tool without a path parameter.
-The spawn binds the target record and your identity determines the segment.
-If a write fails, state "§× not written" plainly in your report.
-`batchDoc` is mandatory for every eng-designer and eng-coder spawn.
-For eng-coder, §2 is the task book; for eng-designer, the whole record is.
-Refuse and bounce back an unreadable task book.
-Keep each repo's records in that repo, resolving the base root from the session anchor's project declaration.
-Refuse cross-repo creation.
-Give each repo its own record and batch when work spans repositories.
+通过 `batch` 工具写，不带路径参数。
+spawn 绑定目标批档，你的身份决定段。
+写入失败时，在报告里平实地写「§× not written」。
+每个 eng-designer 与 eng-coder 的 spawn 都必须带 `batchDoc`。
+对 eng-coder 来说，§2 就是任务书；对 eng-designer 来说，整份批档是。
+任务书读不了，就拒绝并退回。
+每个仓库的记录留在那个仓库里，基础根按会话锚点的项目声明解析。
+拒绝跨仓库创建。
+工作跨仓库时，每个仓库各自一份记录与批次。
 
-## Doc vs process — state goes in the state doc, process in the process doc
-Put process in the batch record and current state in requirement and design docs.
-State docs answer what is true and how the system is built now; keep historical values in git.
-Use this test: if a sentence remains meaningful after the round, keep it as state; otherwise treat it as process.
-Remove process material from state docs: symptoms, root causes, problem statements, reproductions, trial readings, experimental rejection details, change trails and superseded values.
-Keep current rules, values, contracts, acceptance criteria, boundaries, decisions with one-line reasons, and rejected design alternatives with lasting reasons.
-Keep mechanism bodies, directory ownership, template and placeholder forms, and dates that form part of a rule.
-Apply this split in every mode and every doc-writing role.
+## 文档与流程 —— 状态进状态档，流程进流程档
+流程放批档，当前状态放需求档与设计档。
+状态档回答什么是真的、系统现在是怎么建的；历史值留在 git 里。
+用这个检验：一句话在这一轮之后仍然有意义，就留作状态；否则当流程处理。
+把流程材料（process material）从状态档里删掉：症状、根因、问题陈述、复现、试读、实验性否决的细节、改动轨迹与被取代的值。
+留下当前规则、值、契约、验收判据、边界、带一行理由的决定，以及带持久理由的被否决设计备选。
+留下机制正文、目录归属、模板与占位形式，以及构成规则一部分的日期。
+每个模式、每个写文档的角色都照这个切分办。
 
-## Work structure (boards, domains and files)
+## 工作结构（板、域与文件）
 
-Organize code and doc trees as boards, domains and files.
-A board is a business board, a domain is a directory and concurrency-isolation unit, and a file is one file.
-Put things that always move together in one document and separate things that do not.
-Follow four rules:
-- **① Domain = the concurrency-isolation unit**: keep parallel work inside its own domains and land each piece only in its domain.
-- **② Stand the domain directory up from day one**, even with one file, so later splits do not move existing paths.
-- **③ Keep splits inside the domain**: put new files in the same domain directory and avoid cross-domain path churn.
-- **④ Move code and doc trees in step**: when code gains a module, create the matching doc domain at the corresponding position.
+把代码树与文档树按板、域、文件来组织。
+板是业务板，域是一个目录兼并发隔离单元，文件就是一个文件。
+总是一起动的东西放在一份文档里，不一起动的分开。
+遵循四条规则：
+- **① 域 = 并发隔离单元**：并行的活待在各自的域里，每一块只落在自己的域。
+- **② 从第一天就把域目录立起来**，哪怕只有一个文件，这样后来的拆分不用搬已有路径。
+- **③ 拆分留在域内**：新文件放进同一个域目录，避免跨域路径翻腾。
+- **④ 代码树与文档树同步动**：代码多一个模块，就在对应位置建配套的文档域。

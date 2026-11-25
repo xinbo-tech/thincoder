@@ -48,7 +48,7 @@ after(() => {
 })
 
 const MODEL = "claude-fake-1"
-const PERSONA_EXPLORE = "Role: read-only scout"
+const PERSONA_EXPLORE = "## 角色：只读侦察兵"
 
 /** 夹具项目：manifest + 批档目录 + 一个真 git 仓（一条提交，供 `git log` 有真读数）。 */
 function makeProject(tag) {

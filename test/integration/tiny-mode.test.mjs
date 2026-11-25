@@ -96,12 +96,12 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   await runAgent(agent, QUERY, {}, {})
   const normal = endpoint.requests.at(-1).body
   const normalText = requestText(normal)
-  assert.ok(normal.system.includes("## Evidence discipline"), "normal uses the full master")
+  assert.ok(normal.system.includes("## 证据纪律"), "normal uses the full master")
   assert.ok(normal.system.includes("PROJECT-RULE-MARKER"), "project rules stay present")
   assert.ok(toolNames(normal).includes("knowledge"), "normal also provides the shared knowledge tool")
   assert.ok(!normal.system.includes("PURE_QUERY_ONLY_MARKER"), "normal never inlines pure-query topics")
-  assert.ok(normal.system.includes("## Knowledge topics"), "the full master carries the same knowledge query pointer")
-  assert.ok(normal.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "完整档该节首句写明锚的形态与读取动作（行内标记是正文，原样留着）")
+  assert.ok(normal.system.includes("## 知识主题"), "the full master carries the same knowledge query pointer")
+  assert.ok(normal.system.includes("## 知识主题\n`{{knowledge:<id>}}` 点名一个知识主题；用 `knowledge get <id>` 读它。"), "完整档该节首句写明锚的形态与读取动作（行内标记是正文，原样留着）")
   assert.ok(normalText.includes("Relevant documentation"), "normal really injects relevant docs")
   assert.ok(normalText.includes("Relevant memories"), "normal really injects relevant memories")
   assert.ok(normalText.includes("project dependency outline"), "normal really injects the project outline (会话头块里的那一段)")
@@ -113,13 +113,13 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   const tiny = endpoint.requests.at(-1).body
   const tinyText = requestText(tiny)
   assert.ok(tiny.system.includes("PROJECT-RULE-MARKER"), "tiny keeps project rules")
-  assert.ok(!tiny.system.includes("## Evidence discipline"), "tiny removes detailed topics")
+  assert.ok(!tiny.system.includes("## 证据纪律"), "tiny removes detailed topics")
   assert.ok(toolNames(tiny).includes("knowledge"), "tiny provides the same knowledge tool")
   assert.ok(!tiny.system.includes("PURE_QUERY_ONLY_MARKER"), "tiny never inlines pure-query topics")
-  assert.ok(tiny.system.includes("## Knowledge topics"), "tiny keeps the knowledge query pointer (requirements §9.2)")
-  assert.ok(tiny.system.includes("When the method or a tool convention is unclear, query before acting"), "the pointer tells the model when to query")
+  assert.ok(tiny.system.includes("## 知识主题"), "tiny keeps the knowledge query pointer (requirements §9.2)")
+  assert.ok(tiny.system.includes("方法或工具约定不清楚时，先查再动。"), "the pointer tells the model when to query")
   // 行内标记字面是正文：极简档照样装着锚的形态说明本身，装配不因为句子里的 `{{knowledge:<id>}}` 报错。
-  assert.ok(tiny.system.includes("## Knowledge topics\n`{{knowledge:<id>}}` names a knowledge topic; read it with `knowledge get <id>`."), "极简档该节首句就是锚的标记字面原样（不是残留占位符，也不展开）")
+  assert.ok(tiny.system.includes("## 知识主题\n`{{knowledge:<id>}}` 点名一个知识主题；用 `knowledge get <id>` 读它。"), "极简档该节首句就是锚的标记字面原样（不是残留占位符，也不展开）")
   // 判据不拿主题标题与整段正文当 needle（散文锚）；改判结构数据——母版里那些独占一行的知识锚，
   // 就是极简档的主题清单。取 `tiny.system` 里锚行的 id 集合，与母版（本场景槽文件原文）的锚 id
   // 集合比：某个主题若被误内联，它的锚行被正文替换，集合立刻少一个 id；整档退回完整装配时集合
@@ -191,7 +191,7 @@ test("CLI 50-2 main and child agents query knowledge through list/search/get wit
   const reply = await runAgent(agent, "Read the business-gates topic", {}, {})
   assert.match(reply, /doc-lookup/)
   assert.match(reply, /business-gates/)
-  assert.match(reply, /a business failure must fail/i)
+  assert.match(reply, /业务失败必须失败/)
   const first = endpoint.requests[0].body
   const last = endpoint.requests.at(-1).body
   assert.ok(toolNames(first).includes("knowledge"))
@@ -209,10 +209,10 @@ test("CLI 50-2 main and child agents query knowledge through list/search/get wit
     reportFormat: "Quote the topic heading.", async: false,
   }, "explore", false, [], [], null)
   const childReply = await runAgent(built.child, built.input, built.childOpts, { ...built.childRunOpts, depth: 1 })
-  assert.match(childReply, /Check the docs before you ask or answer/)
+  assert.match(childReply, /问或答之前先查文档/)
   const childBody = childEndpoint.requests[0].body
-  assert.ok(childBody.system.includes("Role: read-only scout"))
-  assert.ok(!childBody.system.includes("## Evidence discipline"))
+  assert.ok(childBody.system.includes("## 角色：只读侦察兵"))
+  assert.ok(!childBody.system.includes("## 证据纪律"))
   assert.ok(toolNames(childBody).includes("knowledge"), "tiny children receive knowledge too")
 })
 
@@ -342,7 +342,7 @@ test("CLI 50-9 台账节、并发节与批档节的义务各归其位", { timeou
   await runAgent(agent, "read the three sections once", {}, {})
   const system = endpoint.requests.at(-1).body.system
 
-  assert.ok(system.includes("[Engineering mode — engineering discipline is in force for this session.]"), "这一发是真的工程装配")
+  assert.ok(system.includes("[工程模式 —— 本会话按工程纪律执行。]"), "这一发是真的工程装配")
 
   // 取一节正文：标题行逐字相等，取到下一个同级或更高级标题为止。
   const sectionOf = (heading) => {
@@ -359,26 +359,26 @@ test("CLI 50-9 台账节、并发节与批档节的义务各归其位", { timeou
     return body.join("\n")
   }
 
-  const ledger = sectionOf("### Debts, ledger upkeep, and the closeout sweep")
-  const parallel = sectionOf("## Parallel dispatch & multi-task")
-  const batch = sectionOf("## Batch cycle (one authority section: the loop, its gates, its authors)")
+  const ledger = sectionOf("### 债、台账维护与收口清扫")
+  const parallel = sectionOf("## 并行派单与多任务")
+  const batch = sectionOf("## 批次循环（唯一的权威节：循环、它的闸、它的作者）")
   assert.ok(ledger, "台账节在 system 里")
   assert.ok(parallel, "并发节在 system 里")
   assert.ok(batch, "批档节标题逐字在场")
 
-  const principle = "Book no ledger row on your own decision: report the debt and the user decides whether it is booked."
-  const drain = "While subagents run, clear your own verification, closure, settlement and mechanical-correction queue in parallel."
-  const pen = "read at least two of that round's §1 pen lines"
+  const principle = "不要自己决定记台账：报出这笔债，记不记由用户定。"
+  const drain = "子代理在跑时，并行清掉你自己的验证、收尾、结算、机械修正队列。"
+  const pen = "至少读本轮 §1 的笔迹行两条"
 
   assert.ok(ledger.includes(principle), "记账由用户决定那一句落在台账节内")
   assert.equal(ledger.includes(drain), false, "并发调度句不在台账节")
   assert.equal(ledger.includes(pen), false, "笔迹抽样句不在台账节")
 
   assert.ok(parallel.includes(drain), "并发调度句落在并发节内")
-  assert.ok(parallel.includes("Wait only on real dependencies."), "等待句落在并发节内")
+  assert.ok(parallel.includes("只等真正的依赖。"), "等待句落在并发节内")
 
   assert.ok(batch.includes(pen), "笔迹抽样句落在批档节内")
-  assert.ok(batch.includes("check each answers its three questions: where the change lives, its name verbatim, and who consumes it."), "三问在句子里写全")
+  assert.ok(batch.includes("逐条核对它是否回答了三个问题：改动住在哪、它的名字（逐字）、谁消费它。"), "三问在句子里写全")
 
   assert.equal(count(system, principle), 1, "记账原则句全档只出现一次")
   assert.equal(count(system, drain), 1, "并发调度句全档只出现一次")

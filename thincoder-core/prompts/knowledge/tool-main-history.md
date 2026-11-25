@@ -1,2 +1,2 @@
 aliases: 历史, 会话历史, 之前做过什么
-What has been tried, the exact errors, recent context. Ground your analysis in the actual failure trail instead of guessing. Output is capped (~60k chars — older messages are trimmed with a note).
+试过什么、确切的错误、近期的上下文。让分析扎根在真实的失败轨迹上，而不是猜。输出有上限（约 60k 字符 —— 更旧的消息被裁掉，并附一句说明）。

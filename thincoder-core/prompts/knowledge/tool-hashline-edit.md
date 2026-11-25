@@ -1,16 +1,16 @@
 aliases: 按行哈希, 精确改行
-More reliable than `edit` when whitespace or encoding varies, because the addresses are SHA256 hashes of the line text after UTF-8 decoding and CRLF-to-LF normalization — the same rule `read` uses with `hashes=true` — not of the raw bytes on disk.
+当空白或编码有出入时，它比 `edit` 更可靠，因为地址是行文本按 UTF-8 解码、CRLF 归一成 LF 之后的 SHA256 哈希 —— 与 `read` 在 `hashes=true` 时用的同一条规则 —— 而不是盘上的原始字节。
 
-Parameters:
-- `path` (required): file path.
-- `old_hashes` (required): array of the line hashes to replace (12-char hex). Read the file with `hashes=true` first to get them; a single line takes `[hash]`, a contiguous block takes `[hash1, hash2, ...]` in order.
-- `new_content` (required): the replacement text (multi-line ok, `\n` separated).
-- `ledger`: the in-flight ledger row this call serves — `"#N"` or `"N"`.
-- `project`: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+参数：
+- `path`（必填）：文件路径。
+- `old_hashes`（必填）：要替换的那些行的哈希数组（12 位十六进制）。先用 `hashes=true` 读文件拿到它们；单行传 `[hash]`，连续一块按顺序传 `[hash1, hash2, ...]`。
+- `new_content`（必填）：替换文本（可以多行，用 `\n` 分隔）。
+- `ledger`：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。
+- `project`：存放 `PROJECT-MANIFEST.json` 的项目根（绝对路径或相对于 cwd）。
 
-Notes:
-- Hashes are position-independent: they identify lines by content, not by line number, so a line-number drift after an edit does not touch them.
-- When the hash sequence is not found, the error carries the current hashes of the file's first 50 lines (all of them when the file is shorter), each with its line number and the first 80 characters of that line.
-- Prefer this over `edit` when (1) the file may have mixed whitespace or encoding, or (2) you want to edit a block of lines in one call.
-- The replacement replaces exactly the lines the hashes identify - whatever is not in `new_content` is deleted. For a new line after a known line use `insert_after`; for a single simple string swap use `edit`.
-- Re-read the file after it changed: hashes taken before a write are stale.
+注意：
+- 哈希与位置无关：它们按内容识别行，不按行号，所以一次编辑之后行号漂了也碰不到它们。
+- 哈希序列找不到时，错误里带着该文件前 50 行的当前哈希（文件更短时就是全部），每行带行号与该行的前 80 个字符。
+- 以下情形优先用它而不是 `edit`：（1）文件可能混着不同空白或编码，或（2）你想一次编辑一整块行。
+- 替换恰好换掉哈希指认的那些行 —— 不在 `new_content` 里的一律删除。要在一行已知行之后加新行，用 `insert_after`；只做一处简单的字符串替换，用 `edit`。
+- 文件变了就重读：写入之前取的哈希已经过期。

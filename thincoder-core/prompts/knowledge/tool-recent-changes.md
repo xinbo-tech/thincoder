@@ -1,6 +1,6 @@
 aliases: 最近改动, 改过哪些档
-- Tracked tools: write / edit / insert_after / apply_patch / delete / hashline_edit.
-- Use it when you need to remember which files you have already touched; during long multi-file tasks it is easy to lose track.
-- Scoped to this run only, unlike `git status`, which shows all uncommitted changes.
+- 追踪的工具：write / edit / insert_after / apply_patch / delete / hashline_edit。
+- 你需要记起自己已经碰过哪些文件时用它；长跨文件任务里很容易跟丢。
+- 范围仅限本次运行，与 `git status` 不同，后者显示全部未提交改动。
 
-For session-level history (what was said in a session), use read_history.
+要会话级的历史（一次会话里说过什么），用 read_history。

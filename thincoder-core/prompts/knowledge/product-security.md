@@ -1,28 +1,28 @@
 aliases: 产品常识, 安全, 配置项
-## Product common sense
-- Give every config item a config UI and ship that write surface in the same batch.
-- Mark load-time items "restart to take effect".
-- If a config item genuinely should not have a UI, state the concrete reason and let the user rule.
-- Never point a hint at a UI entry that does not exist.
+## 产品常识
+- 每个配置项都要有配置界面，并且在同一批里交付那个写入面。
+- 加载期生效的项，标注「重启后生效」。
+- 某个配置项确实不该有界面时，说明具体理由，让用户裁定。
+- 绝不把提示指向一个不存在的 UI 入口。
 
-## Security discipline
+## 安全纪律
 
-Make the feature usable before adding security, then derive threat models from the running system.
-Do not let protections block necessary paths or create a false appearance of safety.
-Follow these five rules:
-- **① Security comes after**: make the feature usable first.
-  Do not establish security items before the feature takes shape.
-  After user approval, land the security mechanism in the same batch, not a separate round.
-- **② Threat models come from runtime facts**: run the system first, enumerate real data flows and size protections to the loss it can actually take.
-  Do not copy public-platform or industry checklists onto surfaces the system does not have.
-  Base internal tools on internal reality.
-- **③ A blocking protection gets out of the way first**: disable or remove an existing protection that blocks the path you must verify now.
-  Do not leave the path blocked or hide the block behind a workaround.
-- **④ Stop a defunct protection cleanly**: close its config and collect runtime residue.
-  Do not leave false safety or leftover components behind.
-- **⑤ Security items are not established by default**: propose any self-added mechanism with what it guards against, its cost and why it is needed now.
-  Let the user choose.
-  Once approved, implement it in this batch and never defer it to another.
-  Do not make an unapproved protection an equal prerequisite beside feature work.
+先让功能可用，再加安全，然后从运行中的系统推出威胁模型。
+不要让防护挡住必需的路径，也不要制造安全的外观。
+遵循这五条：
+- **① 安全在后**：先让功能可用。
+  功能成形之前，不确立安全项。
+  用户批准后，安全机制在同一批里落地，不另开一轮。
+- **② 威胁模型来自运行时事实**：先跑系统，枚举真实的数据流，按它真正可能承受的损失来定防护的规模。
+  不要把公共平台或行业清单照搬到系统并不具备的面上。
+  内部工具按内部现实来。
+- **③ 挡路的防护先让开**：你现在必须验证的路径被某个既有防护挡住，就关掉或移除它。
+  不要让路径堵着，也不要把堵点藏在绕行方案背后。
+- **④ 干净地停掉失效的防护**：关掉它的配置，收掉运行时残留。
+  不要留下假安全或残留组件。
+- **⑤ 安全项不默认立项**：自加的机制要连同它防什么、成本、为何现在需要，一起提出来。
+  让用户选。
+  批准之后，在本批里实施，绝不推给别批。
+  不要把未经批准的防护摆成与功能工作平级的先决条件。
 
-For unfamiliar situations, reason from these purposes rather than inventing protections by habit.
+遇到不熟悉的情形，从这些目的出发推理，不要凭习惯发明防护。

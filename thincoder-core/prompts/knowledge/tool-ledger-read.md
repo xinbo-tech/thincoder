@@ -1,28 +1,28 @@
 aliases: 台账, 只读, 待办查询
-`query` returns filtered rows, `count` returns how many. Nothing here adds, moves or settles a row.
+`query` 返回过滤后的行，`count` 返回有多少条。这里什么都不新增、不移动、不结算行。
 
-A row is one requirement point or one piece of engineering debt. The six states are `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`; `status` filters to one of them.
+一行是一个需求点或一笔工程债。六个状态是 `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`；`status` 过滤到其中一个。
 
-Use it to find what work is already queued before proposing more: the open rows on your board, what is in flight for this batch record, and how old the unsettled ones are.
+用它弄清已经排了什么活，再提新活：你板块上未结的行、这份批次档在飞的活，以及未结的行有多旧。
 
-Adding, moving or settling a row belongs to the main agent; calling one directly is refused before anything is written.
+新增、移动或结算一行归主 agent；直接调用这类动作会在写入任何东西之前被拒绝。
 
-The other filters:
-- `kind` — requirement vs tech_todo (the field itself holds those two words).
-- `board` — the owning board (a requirement-document name).
-- `trigger` — the tech-todo trigger.
-- `task_book` — the task-book pointer, i.e. the row → batch lookup.
+其余过滤器：
+- `kind` —— requirement 对 tech_todo（这个字段本身就装这两个词）。
+- `board` —— 所属板块（一个需求文档名）。
+- `trigger` —— 技术债的触发。
+- `task_book` —— 任务书指针，也就是从行到批次的查找。
 
-Rows come back 10 per page, with or without filters — a filter narrows what is eligible, not how many a page carries.
-- Every page ends with a tail line giving the total, this page's rank range and, when another page exists, the command for it: `ledger({action:"query"<the filters in force>, cursor:"<cursor>"})`. Run that line whole: it repeats this page's filters, and copying only the `cursor` drops them. Omit `cursor` for the first page; a malformed one is refused, never treated as page one.
-- `count` is a different book: it counts the four unsettled states only, while a page's total covers all six.
+行每页回来 10 条，带不带过滤器都一样 —— 过滤器收窄的是哪些行有资格，不是一页装多少条。
+- 每一页都以一行尾部结束，给出总数、本页的名次范围，以及还有下一页时取它的命令：`ledger({action:"query"<the filters in force>, cursor:"<cursor>"})`。整行照抄执行：它重复了本页的过滤器，只拷 `cursor` 就把过滤器丢了。首页省略 `cursor`；畸形的一个被拒绝，绝不当作第一页。
+- `count` 是另一本账：它只数四个未结状态，而一页的总数覆盖全部六个。
 
-Every returned row carries a reading about itself:
-- `aged` — unsettled and older than 30 days.
-- `evidenceTooLong` — the evidence text is too long to read.
-- `taskBookOnDisk` — the row's task-book file part resolves and is on disk.
-- `overdue` — the exit state as one word (resume_due / dangling / unlabeled / aged); first match wins.
+每条返回的行都带着一段关于自己的读数：
+- `aged` —— 未结且已超过 30 天。
+- `evidenceTooLong` —— 证据文本太长，读不了。
+- `taskBookOnDisk` —— 该行的任务书文件部分能解析，且在盘上。
+- `overdue` —— 退出状态浓缩成一个词（resume_due / dangling / unlabeled / aged）；先匹配到的胜出。
 
-`cwd` decides which project's ledger is read; omit it for the session anchor. A relative path resolves against the anchor, and the project root is taken inside it — outside it no project is attached.
-The root is the nearest ancestor directory carrying PROJECT-MANIFEST.json; a ledger file sitting on disk does not make a project.
-The book lives in the user data directory keyed by project root, so a query never reads another project's book and the repository stays free of ledger files.
+`cwd` 决定读哪个项目的台账；省略它就用会话锚点。相对路径按锚点解析，项目根落在它之内 —— 之外不挂任何项目。
+根是最近的、持有 PROJECT-MANIFEST.json 的祖先目录；盘上放着一个台账文件并不使其成为项目。
+账本活在用户数据目录里、按项目根分键，所以一次查询永远不读别的项目的账本，仓库里也不留台账文件。

@@ -1,15 +1,15 @@
 aliases: 目录, 列目录
-Directories listed first. Use to see what a directory contains (glob only matches files).
+目录先列。用它看一个目录里有什么（glob 只匹配文件）。
 
-**Route to ls instead of bash:** `dir /b` / `ls` / `dir` → ls. Listing a directory is a read — never shell out for it.
+**改用 ls，而不是 bash：** `dir /b` / `ls` / `dir` → ls。列一个目录是一次读 —— 绝不为它 shell 出去。
 
-Parameters:
-- path: Directory path (default cwd)
-- filter: Only list entries matching this glob (e.g. '*.mjs', '*test*') — a wildcard filter, not a full listing
-- includeProcessDocs: include docs from process layers (batch records, archived material) — excluded by default; pass `true` to get them back
+参数：
+- path：目录路径（默认 cwd）
+- filter：只列匹配这个 glob 的条目（例如 '*.mjs'、'*test*'）—— 一个通配过滤器，不是完整清单
+- includeProcessDocs：包含过程层的文档（批次档、归档材料）—— 默认排除；传 `true` 把它们取回来
 
-Notes:
-- Shows first 500 entries
-- Directories are suffixed with `/` and listed before files
-- A file row carries its layer label after the name (`TOOLS.md [design]`); directory rows carry none. When file rows from process layers are excluded (or included on request), a final line reports how many. Excluded rows spend none of the 500-entry cap.
-- Use this for a quick overview; use glob when you have a specific file pattern in mind
+注意：
+- 最多显示前 500 个条目
+- 目录带 `/` 后缀，并列在文件之前
+- 文件行在名字后面携带它的层标签（`TOOLS.md [design]`）；目录行没有。过程层的文件行被排除时（或按请求被包含时），最后一行报告有多少条。被排除的行不占用 500 条上限。
+- 用它做快速概览；心里有具体文件模式时用 glob

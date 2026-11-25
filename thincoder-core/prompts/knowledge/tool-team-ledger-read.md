@@ -1,11 +1,11 @@
 aliases: 团队台账, 只读, 团队待办
-It is a separate book from the local `ledger` — two independent accounts, no sync between them, and this one keeps no offline copy.
+它是与本地 `ledger` 分开的另一本账 —— 两个互相独立的户头，彼此不同步，这一本也不留离线副本。
 
-The actions this tool face carries: `query` (filtered entries) and `count` (how many). Both are read-only.
+这一工具面承载的动作：`query`（过滤后的条目）与 `count`（有多少条）。两个都是只读的。
 
-- The repo tag is derived for you from the current project root's git origin; with no git repo, or no `remote.origin.url`, the call fails explicitly and sends no request. You cannot pick or change the repo.
-- `query`: `scope` = `"repo"` (default — the current repo) or `"team"` (every repo in the team); filters `status` (one of the six states `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`) and `owner` (exact username). Each row carries `aged` when it sits in an unsettled state and is older than 30 days.
-- `count`: the same filters as `query`, and returns the total.
-- Login gate: not logged in ⇒ the call fails with a message saying so, and sends no request; 401 (token expired) ⇒ login expired, log in again; server unreachable ⇒ reported as such, with no offline fallback: a retry never serves an old value.
+- 仓库标签由当前项目根的 git origin 替你推导；没有 git 仓库、或没有 `remote.origin.url` 时，调用显式失败，不发任何请求。你既不能挑也不能改仓库。
+- `query`：`scope` = `"repo"`（默认 —— 当前仓库）或 `"team"`（团队里的每个仓库）；过滤器 `status`（六个状态之一 `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`）与 `owner`（精确用户名）。每一行处于未结状态且超过 30 天时携带 `aged`。
+- `count`：与 `query` 相同的过滤器，返回总数。
+- 登录闸：未登录 ⇒ 调用失败并说明这一点，且不发任何请求；401（token 过期）⇒ 登录已过期，请重新登录；服务器不可达 ⇒ 照实报出，没有离线回落：一次重试绝不供应旧值。
 
-Use it to see what the rest of the team already has queued on this repo before proposing the same work again. Adding, moving or settling an entry belongs to the main agent — those actions are not part of this tool face, and calling one directly is refused before any request goes out.
+用它看清团队其余成员已经在这个仓库上排了什么，再提同样的活。新增、移动或结算一条条目归主 agent —— 那些动作不属于这个工具面，直接调用一个会在任何请求发出之前被拒绝。

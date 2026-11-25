@@ -1,39 +1,39 @@
 aliases: 清单, 项目档案, 文档根
-Subagents carry a read-only variant (action `read`); init / write stay main-agent only.
+子代理带的是只读变体（动作 `read`）；init / write 仍仅限主 agent。
 
-Actions:
-- read — report the state with a stable anchor `state=ok|missing|invalid|workspace|no-project`. The ok state prints the manifest JSON plus missingKeys / errors rows (only when non-empty). It never throws — a missing manifest is reported, not refused.
-- init — create the default manifest where the project root resolves. Refused when one already exists — init never overwrites.
-- write <key> <value> — point-edit one node: read, set, write back through the writer gate. The result must validate (a fault is refused, disk byte-for-byte unchanged); a missing manifest is refused — run init first.
+动作：
+- read —— 用一个稳定的锚报告状态：`state=ok|missing|invalid|workspace|no-project`。ok 状态打印清单 JSON，另加 missingKeys / errors 行（仅在有内容时）。它从不抛出 —— 清单缺失是报出来，不是拒绝。
+- init —— 在项目根解析得出的地方创建默认清单。已存在时被拒绝 —— init 从不覆盖。
+- write <key> <value> —— 点编辑一个节点：读、设值、经写者闸写回。结果必须通过校验（一处故障即拒绝，盘上逐字节不变）；清单缺失被拒绝 —— 先跑 init。
 
-target — the project root or directory you mean; **required** — omitting it is refused. Relative paths resolve against the session anchor.
+target —— 你指的项目根或目录；**必填** —— 省略即被拒绝。相对路径按会话锚点解析。
 
-A workspace target (several projects below it) is reported by `read` and refused by `init` / `write` — name the project root you mean.
+工作区目标（其下有几个项目）由 `read` 报出，由 `init` / `write` 拒绝 —— 请指名你要的项目根。
 
-key — dot path into the manifest: version / phase / codePaths, or a sub-key of docRoot / index. Whole-object writes of those two families are refused, as is any key outside the set (spelling protection).
+key —— 进清单的点路径：version / phase / codePaths，或 docRoot / index 的子键。那两族的整对象写入被拒绝，集合之外的任何键也被拒绝（拼写保护）。
 
-value — JSON first (null / true / 5 / ["a","b"]), else a literal string (docs/design). "null" is the explicit "no such face" for docRoot.<key>: a legal value, not a deletion.
+value —— 先按 JSON 解析（null / true / 5 / ["a","b"]），否则按字面字符串（docs/design）。"null" 是 docRoot.<key> 显式的「没有这个面」：一个合法值，不是删除。
 
-Refusals throw `manifest <action>: refused — …`; a missing parameter throws `manifest <action>: <param> is required …`,
-and what follows takes that parameter's own form — a dash clause for `target`, a parenthetical for `key` and `value` —
-so match on `is required`, not on the punctuation after it.
-Both leave the disk unchanged; the written file reaches the project-state line next turn.
+拒绝会抛 `manifest <action>: refused — …`；缺参数会抛 `manifest <action>: <param> is required …`，
+后面的部分随参数各用各的形式 —— `target` 是一段破折号子句，`key` 与 `value` 是括号 ——
+所以匹配 `is required`，不要匹配它后面的标点。
+两种都不改动磁盘；写成的文件在下一轮到达项目状态行。
 
-read is read-only (no approval); init / write are side effects (approval gate).
+read 是只读的（无审批）；init / write 是副作用（审批闸）。
 
-Key catalog — the 16 writable nodes (3 whole keys + docRoot's 7 sub-keys + index's 6 sub-keys): what each is; when to change it; wrong ⇒ consequence.
-- `version` — schema version (a number); change on migration; wrong ⇒ validation refuses.
-- `phase` — `initial-dev` / `production`; change when the stage is crossed; wrong ⇒ validation refuses.
-- `codePaths` — path segment names (segment match at any depth; **no default segment** — the key is empty until the project declares one, so a project that never declares it has no code segment, and a `.md` under `src/` reads as a document); change when the layout moves; wrong ⇒ no segment is classified.
-- `docRoot.requirements` — the requirements-layer root (a string | a multi-root array | `null` = absent): the board's current goals, feature points, boundary, non-functional requirements and acceptance conditions. Implementation structure stays in `design`, the round record in `batches`. Change it when a requirements root moves; wrong ⇒ validation refuses, or checks and review roots point elsewhere.
-- `docRoot.specs` — the engineering-specification layer root: cross-module hard conventions (interface contracts, protocols, data formats, value constraints), one specification per module; each project's own specification documents define the form. The standards layer holds cross-topic rules and thresholds and a specification cites a standard instead of restating it; the requirements layer holds board-level goals and acceptance conditions and a specification lands them at one module's values and place. Change it when a specifications root moves; wrong ⇒ module documents read as `requirements` or `design`.
-- `docRoot.design` — the design-layer root (a string | a multi-root array | `null` = absent): the current structure, interfaces, key decisions, lasting reasons and implementation ownership. One-off execution lists and withdrawn options stay in the batch record. Change it when a design root moves; wrong ⇒ validation refuses, or reviews read the wrong directory.
-- `docRoot.modules` — the module-level design root (a string | a multi-root array | `null` = absent): one design document per module, at the same boundary as the code tree, holding that module's structure, interfaces, ownership and lasting reasons. It usually sits inside the `design` root and the longest declared root wins, so a module document reads `modules`, not `design`. Change it when a module face moves; wrong ⇒ module documents read as `design` instead of `modules`.
-- `docRoot.batches` — the batch process-record root (a string | a multi-root array | `null` = absent): one round's design task, review, implementation and closeout record, droppable whole — no rule that must outlive the round lives only there. Change it when the batch directory moves; wrong ⇒ checks and reviews read the wrong place.
-- `docRoot.standards` — the standards **layer**: one directory of `.md` files (a string | a multi-directory array | `null` = no such face; default `null` — no default directory, so no default name to guess); members = every `.md` file under it, subdirectories included, in layer-root-relative path order (case-insensitive; symbolic links not followed); change it when a standards document is added or the layer moves; wrong ⇒ the reviewer reports the declaration unreadable and names the path, splitting the cause (no such directory / not a directory / no .md file), never a silent skip. A file path is not accepted (one key, one meaning).
-- `docRoot.manuals` — the manual layer root for the product's end users: a string | a multi-root array | `null` = this layer is absent; default `docs/manuals`, so a manifest that never writes the key gets that root, while an explicit `null` says the project has no such layer. It holds the product's user-facing operating instructions and common troubleshooting: how the commands are used, how the interface is operated, and what to check when something is stuck. Requirements, design and standards text stay in their own layers. Change it when a manual root moves; wrong => the layer reads as `manuals` while reviews and the document check look at the wrong directory.
-- `index.codeExtensions` · `index.docExtensions` — extra code / doc extensions (unioned, add-only); change when a type is missing from the index; wrong ⇒ that type stays out.
-- `index.excludePaths` — project-root-relative prefixes for the index; change to keep a directory out; wrong ⇒ it is still indexed, or another is wrongly excluded.
-- `index.docCheckExcludePaths` — project-root-relative prefixes the document check leaves alone: a document under one is not judged and not counted, and a manifest that cannot be read excludes nothing, so every document is judged. Not interchangeable with `index.excludePaths`, which the index reads.
-- `index.publicRepos` — public-repo paths (resolvable from this repo root) = this repo's out-edge table: a repo listed here may be **searched and cited**. Change it when wiring one in or dropping one; not listed ⇒ that repo is outside this project's searchable corpus and is not a source this project can cite. Not interchangeable with `index.writableRepos` (reading ≠ writing).
-- `index.writableRepos` — external **directories** this repo may write into (directories, not repos — no `.git` / manifest is read; resolvable from this repo root) = this repo's write-rights table, one-way: the target gets no say, and git permissions are the real defence. A target inside the table ⇒ the write gate takes the ledger row number from **this** project's ledger and books the change here; outside it ⇒ the gate refuses and names this table. Change it only when you mean to spend **this repo's** account on an external directory — empty means the target can only be written under its own account. Not interchangeable with `index.publicRepos` (reading ≠ writing). Wrong ⇒ that directory's writes are still refused (the refusal names `writableRepos` and the target), or a directory you did not mean to open sits in the table.
+键目录 —— 16 个可写节点（3 个整键 + docRoot 的 7 个子键 + index 的 6 个子键）：各自是什么；何时改它；错了 ⇒ 什么后果。
+- `version` —— schema 版本（一个数字）；迁移时改；错了 ⇒ 校验拒绝。
+- `phase` —— `initial-dev` / `production`；跨过阶段时改；错了 ⇒ 校验拒绝。
+- `codePaths` —— 路径段名（任意深度按段匹配；**没有默认段** —— 项目声明之前这个键是空的，所以从未声明它的项目没有代码段，`src/` 下的一个 `.md` 会读成文档）；布局挪动时改；错了 ⇒ 没有任何段被归类。
+- `docRoot.requirements` —— 需求层根（字符串 | 多根数组 | `null` = 缺席）：板块的当前目标、功能点、边界、非功能需求与验收条件。实现结构留在 `design`，这一轮的记录留在 `batches`。需求根挪动时改它；错了 ⇒ 校验拒绝，或检查与评审的根指向别处。
+- `docRoot.specs` —— 工程规范层根：跨模块的硬约定（接口契约、协议、数据格式、取值约束），每个模块一份规范；各项目自己的规范文档定义其形式。标准层承载跨主题的规则与阈值，规范引用一条标准，而不是复述它；需求层承载板块级目标与验收条件，规范把它们落到某一个模块的取值与位置上。规范根挪动时改它；错了 ⇒ 模块文档读成 `requirements` 或 `design`。
+- `docRoot.design` —— 设计层根（字符串 | 多根数组 | `null` = 缺席）：当前的结构、接口、关键决策、留存下来的理由与实施归属。一次性的执行清单与被撤回的选项留在批次档里。设计根挪动时改它；错了 ⇒ 校验拒绝，或评审读了错的目录。
+- `docRoot.modules` —— 模块级设计根（字符串 | 多根数组 | `null` = 缺席）：每个模块一份设计文档，边界与代码树一致，承载该模块的结构、接口、归属与留存理由。它通常落在 `design` 根之内，最长的已声明根胜出，所以一份模块文档读成 `modules`，不是 `design`。模块面挪动时改它；错了 ⇒ 模块文档读成 `design` 而不是 `modules`。
+- `docRoot.batches` —— 批次过程记录根（字符串 | 多根数组 | `null` = 缺席）：一轮的设计任务、评审、实施与收口记录，可整份丢弃 —— 没有必须活过这一轮的规则只住在这里。批次目录挪动时改它；错了 ⇒ 检查与评审读了错的地方。
+- `docRoot.standards` —— 标准**层**：一个装着 `.md` 文件的目录（字符串 | 多目录数组 | `null` = 没有这个面；默认 `null` —— 没有默认目录，也就没有默认名字可猜）；成员 = 其下每一个 `.md` 文件，含子目录，按层根相对的路径顺序（不区分大小写；不跟随符号链接）；加入标准文档或该层挪动时改它；错了 ⇒ 评审报告该声明读不出来并指名路径，分列原因（没有这个目录 / 不是目录 / 没有 .md 文件），绝不静默跳过。不接受文件路径（一个键，一个含义）。
+- `docRoot.manuals` —— 面向产品最终用户的手册层根：字符串 | 多根数组 | `null` = 这一层缺席；默认 `docs/manuals`，所以从未写这个键的清单拿到那个根，而显式 `null` 表示项目没有这一层。它承载产品面向用户的操作说明与常见故障排除：命令怎么用、界面怎么操作、卡住时查什么。需求、设计与标准的文本留在各自的层里。手册根挪动时改它；错了 => 该层读成 `manuals`，而评审与文档检查看的是错的目录。
+- `index.codeExtensions` · `index.docExtensions` —— 额外的代码 / 文档扩展名（取并集，只增）；索引里缺某个类型时改它；错了 ⇒ 那个类型一直进不来。
+- `index.excludePaths` —— 用于索引的项目根相对前缀；要把一个目录挡在外面时改它；错了 ⇒ 它仍被索引，或另一个被错误地排除。
+- `index.docCheckExcludePaths` —— 文档检查不碰的项目根相对前缀：其下的文档不被判断、不被计数，而读不出来的清单什么都不排除，于是每一份文档都受判。不能与 `index.excludePaths` 互换，后者是索引读的。
+- `index.publicRepos` —— 公开仓库路径（可从本仓库根解析）= 本仓库的出边表：列在这里的仓库**可以搜索、可以引用**。接一个进来或撤掉一个时改它；没列出的 ⇒ 那个仓库在本项目可搜索语料之外，不是本项目能引用的来源。不能与 `index.writableRepos` 互换（读 ≠ 写）。
+- `index.writableRepos` —— 本仓库可以写入的外部**目录**（是目录，不是仓库 —— 不读 `.git` / 清单；可从本仓库根解析）= 本仓库的写权表，单向：目标没有发言权，git 权限才是真正的防线。目标在表内 ⇒ 写闸从**本**项目的台账取行号，并把改动记在这里；在表外 ⇒ 闸拒绝并指名这张表。只有当你打算把**本仓库的**账花在一个外部目录上时才改它 —— 空意味着目标只能在自己名下被写。不能与 `index.publicRepos` 互换（读 ≠ 写）。错了 ⇒ 那个目录的写入仍被拒绝（拒绝里指名 `writableRepos` 与目标），或一个你本不想打开的目录坐在表里。

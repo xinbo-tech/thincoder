@@ -1,84 +1,84 @@
 aliases: 批次档, 批次记录, 任务书
-Each section has one author: `append` adds text at its end, `edit` rewrites its lines in place,
-and `status` writes the status line — with one exception.
-An `append` or `edit` that leaves content in §2 or §5 sets that section's done word in the same write
-(`设计完成` / `实施完成`), so a writer who never calls `status` can still leave a completed section behind.
+每一节只有一位作者：`append` 在它的末尾加文本，`edit` 就地重写它的行，
+`status` 写状态行 —— 有一个例外。
+一次在 §2 或 §5 留下内容的 `append` 或 `edit`，会在同一次写入里设置该节的完成词
+（`设计完成` / `实施完成`），因此从不调用 `status` 的写者也能留下一个已完成的节。
 
-No write is silent. A pre-write refusal leaves the file byte-for-byte unchanged (`Nothing was written.`); a later failure rolls the record back, or names the rollback failure and points at `check`.
+没有静默的写入。写盘前的拒绝让文件逐字节保持不变（`Nothing was written.`）；之后的失败会回滚记录，或者指名回滚失败并指向 `check`。
 
-- create (depth-0 only): write a new six-section skeleton record — `path`, `topic` (the subject the header and file name share), `source` (REQUIRED, the origin line), plus optional `ledger` / `board` filling the `台账` header line, and `date` / `prev` for the date and predecessor pointer.
-  - `ledger:"#N"` takes over an existing row. Omitted, it opens a new row — but only when no unsettled row exists on the same board; otherwise refused with the candidate list, and you pass `newDebt:"<why this is new>"` or `ledger:"#<id>"`.
-  - Omitting both claims a **reserved** row for this path: register intent first with `ledger add` (`task_book` = `docs/batches/<x>.md（预定）`, marker at the tail); creating that path later takes it over — no second row, pointer becomes the plain form. Two reserved rows for one path are refused, each named.
-- attach (depth-0 only): hang a ledger row on an ALREADY EXISTING in-flight record — a reopened record taking on new work, where create cannot go (file exists) and a settled row has no way back.
-  - `title` is required and opens a new row (its own subject, never the batch's); or take over an unsettled one with `ledger:"#<id>"`. The number lands at the end of the header `台账` list; the parenthesis group (board · trigger) stays as is — changing it is a plain document write.
-  - Its ledger parameters are create's own: `ledger` / `newDebt` / `board`, same meaning and same-face rule. Replaying the same attach is zero-write once the number is in that list; a settled row is never reopened here.
-  - attach skips the dead-placeholder gate on purpose: a header still carrying `#<编号>` is already real on the ledger side, and attach is how that placeholder becomes a number.
-  - Refused, nothing written: the record is frozen (reopen first, or start a new batch), its §1 status line is unreadable, the header has no `台账` line, a new row without `title`, or a face with unsettled rows and no `newDebt` reason.
-- append: add `text` to the END of YOUR section — existing lines stay byte-for-byte.
-  A line that STARTS with the status-line form (`**状态行**：…`) is refused: no channel adds such a line here,
-  and this channel may only make such lines fewer, never more.
-  Quote it with a leading `> `, or write prose.
-- edit: replace one anchored range inside YOUR OWN section — `oldText` must match exactly once, byte for byte (line endings included). `newText` replaces it; empty deletes it. Limit 20000 characters per call — the same cap append enforces. Refused, nothing written: blank `oldText`, zero hits, two or more hits (matching lines named), an anchor crossing the section boundary, an anchor touching the section's FIRST `**状态行**：` line, or a replacement that introduces a status line or leaves more than before. Deleting a surplus status line is allowed — the repair path for a section that reads as unset.
-- status: update YOUR section's `**状态行**：` line. `value` carries exactly ONE legal keyword of your section's word list (the schema enumerates them) plus decoration only — symbols, a trailing ISO date, whitespace. Prose goes to `note`, landing as a parenthetical.
-  - A section's status reads only with exactly one status line in its header zone; two or more read as unset and `status` refuses, naming the repair order (edit the surplus away, then rewrite the remaining one; on §1 the main agent repairs it with a document write).
-  - Writing §1 `已收口` is a full closeout, not a status flip: it runs the same five arms `close` lists, in the same order and under the same skip rule; a refusal at any arm refuses this write too and writes nothing.
-    The chain arm's content rule: §2 / §3 / §4 / §6 must each carry content (§1 and §5 are exempt); the `不适用` declaration is retired, so any `> 不适用：§N` line in §1 is refused outright.
-    After the arms it behaves like `close` as well: `completed` and `closeEvidence` required, design tokens consumed, record frozen, ledger rows reanchored — it is the only `status` call accepting those two.
-  - Reopen a frozen record with §1 → `进行中` and `note` = the reason: the tool rewrites the status line and appends a `重开记录` line, touching nothing else.
-  - A reopen reverses a recorded decision, so it is all-or-nothing: if the ledger rows cannot return to 在途, the record rolls back to the frozen bytes and the call is refused with the reason named. A record reading as open while its rows stay 待核销 refuses every write and is never left standing silently.
-- close (depth-0 only): freeze the record — §1 → `已收口 <date>`; every further write is refused except the reopen conjunction. A close runs five arms in order, and a refusal at any arm writes nothing. Arms ① ② ⑤ run on the normal edge only — a repair close and a supersede skip them; arms ③ ④ run on every edge:
-    ① the chain gate — §2 / §3 / §4 / §6 each carry content (the missing ones are named);
-    ② §3's status word reads `评审通过`;
-    ③ the batch's unit-test files are off disk;
-    ④ the document-check gate is neither REFUSED nor ERROR;
-    ⑤ the tier arm — a code file over the closeout line in this batch's changed surface needs its split plan in §2's machine-readable table (a missing §2 block is not itself a refusal).
-  - **Repair close (`补关`)**: when this record's own rows are all archived (non-empty, every row `已核销` / `已废弃`) and the only reading against it is `open-but-settled`, the content gate and the §3 pass arm are skipped and the record freezes. Qualification is a reading, not a guess: with §1 reading 进行中, run `check` first — the qualifying reading is `open-but-settled` as the only inconsistency, exit line 直接收口（活已做完、档未冻结）. One `**补关记录**：<date> · 行集全归档（<N> 行）· §3/§4/§6 未补写 · 操作者 = 主 agent` line is appended to §1 and the receipt carries `[ledger repair]`. No row is rewritten and no section content is invented.
-  - Everything else still runs: the unit-test-file gate, the document-check gate, `completed`, `closeEvidence`, design-token consumption, the reanchor. A row set still holding in-flight work is not a repair case — the chain gate applies as usual. An all-archived batch reading as any other inconsistency (`header-row-missing` etc.) is refused with every reading listed and a pointer to `check`. A record whose §1 status line is unreadable cannot enter repair close — repair §1 first.
-  - `completed` is required: a number array of every completed 在途 row. Ids unique, belonging to this record, currently 在途. `[]` only when no 在途 row remains.
-  - `closeEvidence` is required: one line of what this batch actually did, landing in every settled row behind a `收口 <YYYY-MM-DD>：` prefix. Blank is refused before anything is written — the machine never writes this sentence, or the close-proof gate would be decoration.
-  - Closing settles in the same action: each listed 在途 row goes 在途 → 待核销 → 已核销 in one transaction, and this batch's existing 待核销 rows settle with them. Closing leaves zero 在途 and zero 待核销.
-  - A missing, duplicate, unknown, foreign or non-在途 id is refused before tokens, the record or the ledger are written. Return unfinished 在途 rows to 待讨论 first.
-  - Waiting rows still reanchor to `条件` with the resume sentence 「原批 <record> 已收口，须另起批次接手」. A non-empty resume_when is preserved and the sentence appended to evidence; inactive `认账不排期` rows stay untouched.
-  - Every settled row is named in a `[ledger reanchor]` line, and the two starts read differently: `#N 「title」在途 → 待核销 → 已核销` and `#N 「title」待核销 → 已核销` — the second is work already done and merely unbooked.
-  - The record is written first and the ledger second, so the irreversible side goes last. If the ledger write fails, the record rolls back to its pre-write bytes and the call is refused, so you can retry as it stands. If that rollback also fails, the refusal says so and points at `check`: inconsistent rows need repair, while a closed and fully settled batch must not be retried.
-- supersede (depth-0 only): freeze a record whose object is gone, that will never be implemented, and that can name its successor. The third closeout edge: `close` needs the whole chain and a repair close needs every row archived, so a dropped batch's finished rows would otherwise stay unsettled forever.
-  - `supersededBy` is required and is a fact only you can give. Machine-checked forms: a batch record path (on disk), a document plus a section (`docs/<area>/<name>.md §<N>`, the number hitting a heading line, neither side a digit or dot), or a commit (40 hex, reachable). A planned or never-done successor does not resolve and is refused; naming this record is refused too — keeping it alive is the reopen path.
-  - `closeEvidence` is required exactly as on close: one line of what this batch did before it was dropped. Blank (missing / empty / whitespace) is refused before anything is written; it lands in every settled row behind the `收口 <date>：` prefix.
-  - It neither fills §3 / §4 / §6 to make `close` pass (that is fabrication) nor leaves them blank: one `**取代记录**：<date> · 由 <successor> 取代 · 本批无实施记录（§5 未写）· §3/§4/§6 未补写 · 结算 <N> 行 · 改挂条件 <M> 行 · 操作者 = 主 agent` line is appended to §1, and the status line becomes `已收口 <date>（被取代）`.
-  - Rows go where they belong: this batch's `待核销` rows settle to `已核销` (evidence behind the `收口 <date>：` prefix), and each unnamed `在途` row returns to `待讨论` with trigger `条件` and the resume sentence — the work was not done, and the receipt says so instead of claiming it. `completed` is therefore optional: list a row only if this batch really finished it.
-  - Refused, nothing written: `supersededBy` missing or resolving back to this record, the record is not open, its ledger cannot be read (the all-archived case is unjudgeable without it), every row is already archived (use `close` — repair close covers it), §5 already carries content (that batch was implemented, so the "no implementation record" line would be a lie), or `closeEvidence` is blank.
-  - Everything else still runs: the unit-test-file gate, the document-check gate, `closeEvidence`, design-token consumption, record-first ledger-second with rollback. The receipt carries a `[ledger supersede]` line naming every settled and every returned row.
-  - The six inconsistencies it can name: `closed-but-open-rows` (frozen with 在途 rows, or 待讨论 / 待设计 rows whose trigger is neither 条件 nor 认账不排期) · `closed-but-settling` (frozen, rows still 待核销) · `open-but-unwritable` (open, no 在途 row left but 待核销 rows exist) · `open-but-settled` (not frozen — `open`, or an unreadable §1 line — with a non-empty row set entirely archived, expected after reopening a fully settled batch; a repair-close entry only when §1 reads 进行中) · `pointer-stale` (a row whose task_book does not resolve) · `header-row-missing` (a header 台账 number with no same-id items row).
-  - `header-row-missing` judges existence only: a row that still exists but was legitimately unbound does not count. Drop the missing number from the header with a document write; rerunning attach is the secondary path, subject to the same-face rule.
-  - A reserved pointer (`…md（预定）`) is not `pointer-stale`: its record does not exist yet, and that is its legal state.
-  - Every `status` and `close` receipt ends with one `[ledger consistency]` line: `一致（本批 N 行）`, or the inconsistent items with their way out. It reports; it never repairs and never blocks.
-- read (read-only; every seat that holds this tool, and it writes nothing): the six sections are readable whether or not you can write them — §1 carries the rulings, §3 the previous round, §5 the implementation record.
-  - No `segment` ⇒ the record's index: the header rows (编制 / 台账 / 批起 sha), one line per section carrying its status word and body line count (`无状态行` when the section has no readable status line), and a tail line with the absolute path and the shape of the next call.
-  - `segment` + `offset` ⇒ one window of that section's body: first line `§N · 行 a-b / 共 T`, then the body lines, then — while lines remain — the next `offset`.
-  - `offset` is required whenever `segment` is given, 1-based (the first body line is 1), and a window carries at most 200 lines.
-  - Refused, nothing written, the parameter named: `segment` without `offset`, a segment the record does not carry, and an `offset` that is not an integer ≥ 1 or runs past that section's body.
-  - A closed record reads the same as an open one — freezing is a write gate; the target is the same binding as `append` / `edit`, so sub-agents and reviews pass no `path`.
+- create（仅深度 0）：写一份新的六段骨架记录 —— `path`、`topic`（头部与文件名共用的主题）、`source`（必填，来源行），另可选 `ledger` / `board` 填 `台账` 标题行，以及 `date` / `prev` 填日期与前身指针。
+  - `ledger:"#N"` 接管一个已存在的行。省略时它开一个新行 —— 但只在同一板块上没有未结行时才允许；否则被拒绝并给出候选清单，你要传 `newDebt:"<why this is new>"` 或 `ledger:"#<id>"`。
+  - 两者都省略，则为这个路径认领一个**预定**行：先用 `ledger add` 登记意图（`task_book` = `docs/batches/<x>.md（预定）`，标记在尾部）；之后创建该路径即接管它 —— 不会出现第二行，指针变成普通形式。同一路径两条预定行会被拒绝，并逐条指名。
+- attach（仅深度 0）：把一条台账行挂到一个**已经存在**的在途记录上 —— 重开的记录接新活时用，那里 create 走不通（文件已存在），已结的行也没有回头路。
+  - `title` 必填，会开一个新行（用它自己的主题，绝不用批次的主题）；或者用 `ledger:"#<id>"` 接管一个未结行。编号落在头部 `台账` 列表末尾；括号组（板块 · 触发）保持原样 —— 改它属于一次普通的文档写入。
+  - 它的台账参数就是 create 的那几个：`ledger` / `newDebt` / `board`，含义与同面孔规则一致。编号一旦进入那个列表，重放同一次 attach 是零写入；已结的行绝不在这里重开。
+  - attach 有意跳过死占位闸：仍带着 `#<编号>` 的头部在台账侧已经是真实存在的，而 attach 正是让那个占位变成编号的途径。
+  - 拒绝，不写任何东西：记录已冻结（先重开，或另起一个新批次）、它的 §1 状态行读不出来、头部没有 `台账` 行、新行缺 `title`，或该面孔上有未结行却没有 `newDebt` 理由。
+- append：把 `text` 加到**你那一节**的末尾 —— 已有的行逐字节保持原样。
+  **以**状态行形式开头的行（`**状态行**：…`）会被拒绝：这里没有任何通道添加这种行，
+  而本通道只能让它更少，绝不能让它更多。
+  要用它，就加前导 `> ` 引用，或者写成叙述。
+- edit：替换**你自己那一节**内部一个带锚的范围 —— `oldText` 必须逐字节精确匹配一次（换行符也算）。`newText` 替换它；为空即删除。每次调用上限 20000 字符 —— 与 append 的上限相同。拒绝，不写任何东西：`oldText` 为空、零命中、两处及以上命中（会列出匹配的行）、锚跨越小节边界、锚碰到该节第一行 `**状态行**：`，或替换文本引入状态行、或让状态行比原先更多。删掉多余的状态行是允许的 —— 那是把读成未设置的节修回来的路径。
+- status：更新**你那一节**的 `**状态行**：` 行。`value` 只能携带你那一节词表里的**一个**合法关键字（schema 会枚举它们），外加纯装饰 —— 符号、末尾 ISO 日期、空白。叙述放进 `note`，以括号形式落盘。
+  - 一节的状态只有在头部区域恰好一行状态行时才读得出来；两行及以上会读成未设置，`status` 因此拒绝，并给出修复顺序（先把多余的那行 edit 掉，再重写剩下的那行；§1 上由主 agent 用一次文档写入修复）。
+  - 把 §1 写成 `已收口` 是一次完整收口，不是翻一下状态：它跑 `close` 列出的同样五臂，顺序相同、跳过规则相同；任一臂拒绝，这次写入也一起拒绝，且不写任何东西。
+    链闸的内容规则：§2 / §3 / §4 / §6 各自必须载有内容（§1 与 §5 豁免）；`不适用` 声明已退役，因此 §1 里任何 `> 不适用：§N` 行都被直接拒绝。
+    跑完各臂之后它的行为也同 `close`：`completed` 与 `closeEvidence` 必填，设计令牌被消费，记录被冻结，台账行被改挂 —— 它是唯一接受这两个参数的 `status` 调用。
+  - 用 §1 → `进行中` 且 `note` = 理由来重开一份冻结的记录：工具重写状态行并追加一行 `重开记录`，别的什么都不碰。
+  - 重开是在推翻一个已记录的决定，因此是全有或全无：如果台账行回不到 在途，记录回滚到冻结时的字节，调用被拒绝并指名理由。记录读作已开而它的行仍停在 待核销 时，拒绝每一次写入，并且绝不静默地放着不管。
+- close（仅深度 0）：冻结记录 —— §1 → `已收口 <date>`；此后除重开那一组合外，每一次写入都被拒绝。close 按顺序跑五臂，任一臂拒绝就什么都不写。臂 ① ② ⑤ 只在普通收口边上跑 —— 补关与取代会跳过它们；臂 ③ ④ 在每条边上都跑：
+    ① 链闸 —— §2 / §3 / §4 / §6 各自载有内容（缺的会被指名）；
+    ② §3 的状态词读作 `评审通过`；
+    ③ 本批的单元测试文件已离开磁盘；
+    ④ 文档检查闸既不是 REFUSED 也不是 ERROR；
+    ⑤ 档位臂 —— 本批改动面里超过收口线的代码文件，需要在 §2 的机器可读表里有它的分拆方案（缺 §2 这一块本身不算拒绝）。
+  - **`补关`**（repair close）：当这份记录自己的行全部归档（非空，每一行都是 `已核销` / `已废弃`）且对它的唯一不一致读数是 `open-but-settled` 时，跳过内容闸与 §3 通过臂，记录照常冻结。资格是一条读数，不是猜的：§1 读作 进行中 时，先跑 `check` —— 合格读数是 `open-but-settled` 作为唯一的不一致，退出行是 直接收口（活已做完、档未冻结）。在 §1 追加一行 `**补关记录**：<date> · 行集全归档（<N> 行）· §3/§4/§6 未补写 · 操作者 = 主 agent`，回执带 `[ledger repair]`。不重写任何行，也不编造任何小节内容。
+  - 其余步骤照跑：单元测试文件闸、文档检查闸、`completed`、`closeEvidence`、设计令牌消费、改挂。行集里仍有无结活的不是补关情形 —— 链闸照常生效。全部归档的批次若还读作出别的不一致（`header-row-missing` 等），被拒绝并列出每一条读数、指向 `check`。§1 状态行读不出来的记录进不了补关 —— 先修 §1。
+  - `completed` 必填：一个数字数组，列出每一个已完成的 在途 行。id 唯一、属于这份记录、当前是 在途。只有在一行 在途 都不剩时才允许 `[]`。
+  - `closeEvidence` 必填：一行，写本批实际做了什么，落在每一个被结的行里，前面加 `收口 <YYYY-MM-DD>：` 前缀。空白在写入之前即被拒绝 —— 机器永不代写这句话，否则收口证明闸就成了装饰。
+  - 收口在同一次动作里完成结算：列出的每条 在途 行在一个事务里走 在途 → 待核销 → 已核销，本批已有的 待核销 行随之一起结掉。收口之后留下零条 在途 与零条 待核销。
+  - id 缺失、重复、未知、属于别的记录或不在 在途，都在令牌、记录或台账被写之前拒绝。先把没做完的 在途 行退回 待讨论。
+  - 等待中的行仍改挂到 `条件`，附续起句「原批 <record> 已收口，须另起批次接手」。非空的 resume_when 保留，句子追加到 evidence；未激活的 `认账不排期` 行原样不动。
+  - 每条被结的行都在 `[ledger reanchor]` 行里被指名，两种起点读法不同：`#N 「title」在途 → 待核销 → 已核销` 与 `#N 「title」待核销 → 已核销` —— 后者是活已做完、只是没记账。
+  - 先写记录，后写台账，所以不可逆的那一侧放最后。台账写入失败时，记录回滚到写前字节，调用被拒绝，你可以照原样重试。回滚也失败时，拒绝里会说明并指向 `check`：不一致的行需要修，而一个已收口、已全部结清的批次绝不能重试。
+- supersede（仅深度 0）：冻结一份对象已消失、永远不会实施、且能指名其继任者的记录。这是收口的第三条边：`close` 需要整条链，补关需要每行都归档，所以一个被放弃的批次的已完成行否则会永远悬着。
+  - `supersededBy` 必填，而且只有你能给出这个事实。机器校验的形式：一个批次档路径（在盘上）、一份文档加一个小节（`docs/<area>/<name>.md §<N>`，编号要命中一个标题行，两侧都不是数字或点），或一个提交（40 位十六进制、可达）。一个计划中或从未做完的继任者解析不出来，被拒绝；指名这份记录本身也被拒绝 —— 让它活着才是重开路径。
+  - `closeEvidence` 必填，与 close 上完全一样：一行，写本批在被放弃之前做了什么。空白（缺失 / 空串 / 纯空白）在写入之前即被拒绝；它落在每一个被结的行里，前面加 `收口 <date>：` 前缀。
+  - 它既不填 §3 / §4 / §6 去让 `close` 通过（那是编造），也不把它们留白：在 §1 追加一行 `**取代记录**：<date> · 由 <successor> 取代 · 本批无实施记录（§5 未写）· §3/§4/§6 未补写 · 结算 <N> 行 · 改挂条件 <M> 行 · 操作者 = 主 agent`，状态行变成 `已收口 <date>（被取代）`。
+  - 行各归各位：本批的 `待核销` 行结为 `已核销`（证据带 `收口 <date>：` 前缀），每条未指名的 `在途` 行退回 `待讨论`，触发为 `条件` 并附续起句 —— 活没做完，回执就照实说，而不是宣称做完了。因此 `completed` 可选：只有本批真的做完了某行才列它。
+  - 拒绝，不写任何东西：`supersededBy` 缺失或解析回这份记录本身、记录不是打开的、它的台账读不出来（全部归档的情形没有台账就无法判断）、每一行都已归档（改用 `close` —— 补关覆盖它）、§5 已载有内容（那个批次实施过，所以「无实施记录」那行会是谎话），或 `closeEvidence` 是空白。
+  - 其余步骤照跑：单元测试文件闸、文档检查闸、`closeEvidence`、设计令牌消费、先记录后台账加回滚。回执带一行 `[ledger supersede]`，指名每一条被结的行与每一条被退回的行。
+  - 它能指名的六种不一致：`closed-but-open-rows`（已冻结却还有 在途 行，或有 待讨论 / 待设计 行而其触发既不是 条件 也不是 认账不排期）· `closed-but-settling`（已冻结，行仍是 待核销）· `open-but-unwritable`（已开，在途 行已不剩但存在 待核销 行）· `open-but-settled`（未冻结 —— `open`，或 §1 行读不出来 —— 而行集非空且全部归档，重开一个已全部结清的批次之后就是这种预期状态；只有 §1 读作 进行中 时才够得上补关入口）· `pointer-stale`（某一行的 task_book 解析不出来）· `header-row-missing`（头部 台账 编号没有同 id 的 items 行）。
+  - `header-row-missing` 只判断存在性：行还在、只是被合法地解绑了，不算。用一次文档写入把缺的编号从头部删掉；重跑 attach 是次要路径，受同面孔规则约束。
+  - 预定指针（`…md（预定）`）不算 `pointer-stale`：它的记录还不存在，那正是它的合法状态。
+  - 每一次 `status` 与 `close` 的回执都以一行 `[ledger consistency]` 结尾：`一致（本批 N 行）`，或不一致项及其出路。它只报告；从不修复，也从不阻塞。
+- read（只读；持有本工具的每个席位都有，它不写任何东西）：六节无论你能不能写都读得到 —— §1 载着裁决，§3 是上一轮，§5 是实施记录。
+  - 不给 `segment` ⇒ 记录的索引：头部行（编制 / 台账 / 批起 sha）、每节一行并带它的状态词与正文行数（该节没有可读状态行时是 `无状态行`），以及一行尾部，带绝对路径与下一次调用的形状。
+  - `segment` + `offset` ⇒ 该节正文的一个窗口：首行 `§N · 行 a-b / 共 T`，然后是正文行，然后 —— 若还有行 —— 下一个 `offset`。
+  - 给了 `segment` 就必须给 `offset`，1 起算（正文第一行是 1），一个窗口最多 200 行。
+  - 拒绝，不写任何东西并指名参数：有 `segment` 无 `offset`、记录里没有该小节，以及 `offset` 不是 ≥ 1 的整数或越过该节正文。
+  - 已收口的记录读起来与打开的一样 —— 冻结是写入闸；目标绑定与 `append` / `edit` 相同，所以子代理与评审不传 `path`。
 
-Who may write what — identity decides, and a write outside your own section is refused:
-- main agent (depth 0) — create / attach / close / supersede.
-- Append and status domains are mode-dependent: engineering — append §1/§4/§6, status §1; normal — append §1/§2/§4/§5/§6, status §1/§2/§5 (the main agent holds the designer and implementer seats there).
-- edit reads the same whitelist as append — one table, two actions. Depth-0 gains §2 and §5 on edit in normal mode.
-- eng-designer — §2; eng-coder — §5; a normal-mode coder bound via `batchDoc` — §5; design review (review binding) — §3 on the code track and in normal mode only. The engineering-mode design track has no §3 face: that record gets no `batch` tool, and the block — table, VERDICT line and counts included — is written by the design-review settlement, so a reviewer appends nothing and reports no missing entry.
+谁能写什么 —— 由身份决定，写到自己小节之外会被拒绝：
+- 主 agent（深度 0）—— create / attach / close / supersede。
+- append 与 status 的域随模式变化：工程模式 —— append §1/§4/§6，status §1；普通模式 —— append §1/§2/§4/§5/§6，status §1/§2/§5（那里主 agent 兼任设计席与实施席）。
+- edit 读的白名单与 append 相同 —— 一张表，两个动作。普通模式下深度 0 在 edit 上额外获得 §2 与 §5。
+- eng-designer —— §2；eng-coder —— §5；普通模式下经 `batchDoc` 绑定的 coder —— §5；设计评审（评审绑定）—— 仅代码轨与普通模式下的 §3。工程模式的设计轨没有 §3 写面：那份记录拿不到 `batch` 工具，块 —— 含表格、VERDICT 行与计数 —— 由设计评审的落档写入，因此评审者什么都不 append，也不报「缺条目」。
 
-Skeleton placeholders are dead literals in the header's structural lines — `#<编号>` / `<板块>`, and the older `<BATCH-ID>` / `<讨论来源>`. They block append / edit / status until filled:
-- create with ledger / board fills them at creation.
-- On an in-flight record still carrying them, attach fills the number.
-- Otherwise the main agent fills the header by file edit. Citing these literals in a section's prose is fine — only the header is checked.
-- `<§N 模板占位：…>` template lines are legal and never blocked.
+骨架占位是头部结构行里的死字面 —— `#<编号>` / `<板块>`，以及更早的 `<BATCH-ID>` / `<讨论来源>`。它们阻塞 append / edit / status，直到被填上：
+- 带 ledger / board 的 create 在创建时就填好它们。
+- 在仍带着它们的在途记录上，attach 填编号。
+- 否则由主 agent 用文件编辑填好头部。在某一节的叙述里引用这些字面没问题 —— 只检查头部。
+- `<§N 模板占位：…>` 是合法的模板行，永不被阻塞。
 
-Target record:
-- Sub-agents and design reviews have NO path parameter — the record arrives via the spawn binding or the review instance key, and passing `path` is refused.
-- Depth-0 MAY pass `path` on any action (a given value must be readable); omitting it picks the unique in-flight record (0 or ≥2 ⇒ refused — pass `path`).
+目标记录：
+- 子代理与设计评审**没有**路径参数 —— 记录经派生绑定或评审实例键送达，传 `path` 会被拒绝。
+- 深度 0 **可以**在任何动作上传 `path`（给的值必须可读）；省略它会选中唯一的在途记录（0 份或 ≥2 份 ⇒ 拒绝 —— 请传 `path`）。
 
-§3 has its own rules:
-- A §3 append carries exactly one verdict on its own line — `VERDICT: pass` or `VERDICT: changes-required`; the localized whole-line forms count too (`结论：通过` / `结论：不通过`, their 需修改 variants, optional trailing 。). No verdict line, or both at once, is refused with nothing written — no round number is consumed, so resend with the verdict added.
-- On the code track and in normal mode, a design review's §3 append carries the round's conclusion table — one row per finding (`#` / severity / status / evidence) — plus the VERDICT line and the counts. An evidence cell holds a pointer: a section number, a symbol name, or the exact words — never a line number. The report's own paragraphs stay out of the record.
-- On the code track and in normal mode the tool stamps the append with a `### 轮次 N（评审子代理）` heading — N is tool-counted; do not write your own, it would be dropped. On the engineering-mode design track that stamp still heads the block, written by the settlement.
+§3 有自己的规则：
+- 一次 §3 的 append 必须在自己的一行上带恰好一个结论 —— `VERDICT: pass` 或 `VERDICT: changes-required`；本地化的整行形式也算（`结论：通过` / `结论：不通过`，以及它们的 需修改 变体，尾部可选的 。）。没有结论行、或同时出现两条，都被拒绝且不写任何东西 —— 不消耗轮次号，所以补上结论重发即可。
+- 在代码轨与普通模式下，一次设计评审的 §3 append 带这一轮的结论表 —— 每条结论一行（`#` / 严重度 / 状态 / 证据）—— 加上 VERDICT 行与计数。证据格放一个指针：小节号、符号名，或原话 —— 绝不用行号。报告自身的段落留在记录之外。
+- 在代码轨与普通模式下，工具会给这次 append 盖上 `### 轮次 N（评审子代理）` 标题 —— N 由工具计数；不要自己写，写了会被丢弃。在工程模式的设计轨上，那个戳仍由落档写在这个块的头部。
 
 **批次循环勾要。**
 
@@ -87,15 +87,15 @@ Target record:
 | `Batch cycle — review convergence and the §3 landing` | depth-0 派单席与评审实例：create / attach / status 五臂、状态词表、写面白名单、§3 落档规则。 |
 
 
-Document-check gate — append and edit run it before the write in engineering mode only, any section, depth-0, sub-agent and design review alike; outside engineering mode the gate is `null` and the write is not checked.
-Closing a record and setting §1 to `已收口` run it in both modes.
-- It judges the same three things `doc_check` judges — a paragraph over 300 characters, a line number used as an anchor, a dangling pointer — and nothing else. The number lives in the tool: run the check, do not measure by hand.
-- Writing (`append` / `edit`) judges the whole of what is being written — the candidate text, or the record view after the edit — and a hit anywhere refuses. Closing (`close` / `status → 已收口`) judges only this batch's changed region: the lines a `git diff` of the record's start snapshot against the working tree yields. Inside the region all three criteria apply; outside it nothing comes out, because a closeout measures what this batch did, not the old debt a document carries.
-- A document with nothing to judge produces no line and is not counted in `范围 N 档` — this batch did not touch it, the region could not be derived, or the region came out empty. The closing arm runs `git add` by path (never `git add -A`, so another seat's half-finished file stays out), then takes the region, so a file this batch created has one too.
-- Which documents: `append` / `edit` judge the files this run already touched plus the record itself (before it lands, the candidate text stands in); `close` and `status → 已收口` judge those plus every document the batch committed, minus the record itself.
-- The record itself is exempt from the dangling criterion, whole: §1–§6 may name a file that is not on disk, because "this file does not exist" is a finding a record must be able to write down. The other two criteria apply to it as written.
-- A path this batch plans to create is exempt while the record is in flight — list it in the §2 machine-readable table under `**受影响文件（机读清单）**`. The exemption ends when the record closes.
-- A refusal throws with the gate named, the verdict line and every hit line; nothing is written. A pass receipt reads `[doc-check gate] DOC-CHECK GATE: PASS · 范围 N 档`, N being the documents actually judged; a document that could not be judged is named (`不在盘，未判` / `读不到，未判`), never counted as clean.
-- `ERROR` lets an append land but refuses a closeout — no `PASS` means not passed. With no `PROJECT-MANIFEST.json` the gate does not run.
+文档检查闸 —— 仅工程模式下，append 与 edit 在写盘前跑它，任何小节、深度 0、子代理与设计评审都一样；工程模式之外该闸为 `null`，写入不受检查。
+收口一份记录、把 §1 置为 `已收口`，在两种模式下都跑它。
+- 它判断的是 `doc_check` 判断的那三件事 —— 一段超过 300 字符、用行号做锚、悬空指针 —— 别的什么都不判。那个数字活在工具里：跑检查，不要用手量。
+- 写入（`append` / `edit`）判断正在写的东西整体 —— 候选文本，或编辑后的记录视图 —— 任何一处命中就拒绝。收口（`close` / `status → 已收口`）只判断本批的改动区间：记录起始快照对工作树的 `git diff` 所给出的那些行。区间内三条判据全适用；区间外什么都不出，因为收口衡量的是本批做了什么，不是一份文档背着的旧债。
+- 没有可判内容的文档不产生任何行，也不计入 `范围 N 档` —— 本批没碰它、区间推导不出来，或区间是空的。收口臂按路径跑 `git add`（绝不 `git add -A`，别处席位半写完的文件进不来），然后再取区间，所以本批新建的文件也有区间。
+- 判断哪些文档：`append` / `edit` 判断本次运行已经碰过的文件加上记录本身（在它落盘前，候选文本顶替）；`close` 与 `status → 已收口` 判断那些文件加上本批提交过的每一份文档，再减去记录本身。
+- 记录本身对悬空判据整份豁免：§1–§6 可以指名一个不在盘上的文件，因为「这个文件不存在」正是记录必须能写下的一条结论。另两条判据照它写的样子适用。
+- 本批计划创建的路径在记录在途期间豁免 —— 把它列进 §2 机器可读表的 `**受影响文件（机读清单）**` 之下。记录一收口，豁免即结束。
+- 拒绝会带着闸名、裁决行与每一条命中行抛出；什么都不写。通过的回执读作 `[doc-check gate] DOC-CHECK GATE: PASS · 范围 N 档`，N 是实际判过的文档数；判不了的文档会被指名（`不在盘，未判` / `读不到，未判`），绝不计作干净。
+- `ERROR` 允许 append 落盘，但拒绝收口 —— 没有 `PASS` 就是没通过。没有 `PROJECT-MANIFEST.json` 时该闸不跑。
 
-Failures are hard and visible (no silent fallback): if a write is refused or fails, say so in your report — "§N not written".
+失败是硬性的、可见的（没有静默回退）：一次写入被拒绝或失败，就在报告里说「§N not written」。

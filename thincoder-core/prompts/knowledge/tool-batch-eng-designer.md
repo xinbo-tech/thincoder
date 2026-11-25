@@ -1,21 +1,21 @@
 aliases: 批次档, 设计段, 工程设计
-Three write steps: `append` (add text to the END of §2), `edit` (replace one anchored range inside it), `status` (§2's status line).
+三个写入步骤：`append`（把文本加到 §2 的**末尾**）、`edit`（替换它内部一个带锚的范围）、`status`（§2 的状态行）。
 
-The record is the one bound to this spawn and its path arrives with the spawn, so there is no path parameter — one record serves one concurrent spawn, and yours is the in-flight one you were given.
+记录就是与本次派生绑定的那一份，它的路径随派生一起送到，因此没有路径参数 —— 一份记录服务一个并发派生，你的那份就是你拿到的在途记录。
 
-`read` is on this face too and writes nothing: with no `segment` it returns the record's section index, and with `segment` + `offset` one window of that section (1-based, at most 200 lines; the receipt names the next `offset`).
-It reads the whole record, not only §2 — §1 carries the rulings and §3 the previous round.
+`read` 也在这一面，且不写任何东西：不给 `segment` 时返回记录的小节索引，给 `segment` + `offset` 时返回该小节的一个窗口（1 起算，最多 200 行；回执会给出下一个 `offset`）。
+它读整份记录，不只是 §2 —— §1 载着裁决，§3 是上一轮。
 
-- `append` — `text` goes to the end of §2. Limit 20000 characters per call; longer is refused, so split it.
-  A line that STARTS with the status-line form (`**状态行**：…`) is refused: no channel adds such a line here,
-  and this channel may only make such lines fewer, never more.
-  Quote it with a leading `> `, or write prose.
-- `edit` — `oldText` must match exactly once, byte for byte, inside §2; `newText` replaces it (empty `newText` deletes it). Refused with nothing written: a blank `oldText`, zero hits, two or more hits (the matching lines are named), an anchor crossing the section boundary, an anchor touching the protected status line, and a replacement that would introduce a status line or leave more of them than before.
-- `status` — `value` carries exactly ONE legal keyword of §2's word list — `进行中` (in flight) or `设计完成` (that section's done word) — plus decoration
-  (surrounding symbols, a trailing ISO date, whitespace); prose goes to `note` and lands as a parenthetical.
-  Reading a status needs exactly one status line in the header zone — with two or more it reads as unset and `status` refuses, naming the repair order.
+- `append` —— `text` 落到 §2 末尾。每次调用上限 20000 字符；更长会被拒绝，请拆开。
+  **以**状态行形式开头的行（`**状态行**：…`）会被拒绝：这里没有任何通道添加这种行，
+  而本通道只能让它更少，绝不能让它更多。
+  要用它，就加前导 `> ` 引用，或者写成叙述。
+- `edit` —— `oldText` 必须在 §2 内逐字节精确匹配一次；`newText` 替换它（`newText` 为空即删除）。下列情形被拒绝且不写任何东西：`oldText` 为空、零命中、两处及以上命中（会列出匹配的行）、锚跨越小节边界、锚碰到受保护的状态行，以及替换文本会引入状态行或让状态行比原先更多。
+- `status` —— `value` 只能携带 §2 词表里**一个**合法关键字 —— `进行中`（在途）或 `设计完成`（该小节的完成词）—— 外加装饰
+  （外围符号、末尾 ISO 日期、空白）；叙述放进 `note`，以括号形式落盘。
+  读状态要求头部区域恰好只有一行状态行 —— 两行及以上会读成未设置，`status` 因此拒绝，并给出修复的顺序。
 
-`segment` names the section you write — `"§2"` is this face's pen. Everything else belongs to another author: §1 discussion, §3 design review findings, §4 user approval, §5 implementation record and §6 verification are written by their own seats, and writing them is refused.
+`segment` 指名你写的小节 —— `"§2"` 是这一面的笔。其余各段归别的作者：§1 讨论、§3 设计评审结论、§4 用户批准、§5 实施记录与 §6 核验由各自的席位写，写它们会被拒绝。
 
 
 **批次循环勾要。**
@@ -24,4 +24,4 @@ It reads the whole record, not only §2 — §1 carries the rulings and §3 the 
 |---|---|
 | `Batch cycle — the loop` | eng-designer：append / edit / status 三步与拒因，§2 写面。 |
 
-The record is a process document, droppable whole once the round closes, so nothing normative may live only in it.
+记录是过程文档，一轮收口后可以整份丢弃，因此任何规范性内容都不能只活在它里面。

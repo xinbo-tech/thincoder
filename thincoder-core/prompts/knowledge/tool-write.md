@@ -1,12 +1,12 @@
 aliases: 写文件, 新建文件
-Parameters:
-- path (required): File path (relative to cwd or absolute)
-- content (required): Full content to write
-- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
-- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+参数：
+- path（必填）：文件路径（相对于 cwd 或绝对路径）
+- content（必填）：要写入的完整内容
+- ledger：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。
+- project：存放 `PROJECT-MANIFEST.json` 的项目根（绝对路径或相对于 cwd）。
 
-Notes:
-- write replaces the WHOLE file: read it first and confirm you intend to rewrite it entirely. For a targeted change use edit / insert_after instead.
-- The content lands in one write with no temp file and no rename, so the two-phase stage-then-commit form is `apply_patch`'s, not this tool's.
-  The route is the host editor's own write when an editor is wired in, and an in-place `writeFile` otherwise; neither has a crash-safe swap behind it.
-- Returns `Wrote N chars to <path>` + git diff + syntax-check note.
+注意：
+- write 替换**整个**文件：先读它，确认你打算整份重写。要定点改动，改用 edit / insert_after。
+- 内容一次写入落地，没有临时文件也没有改名，所以两阶段「先暂存再提交」的形式是 `apply_patch` 的，不是这个工具的。
+  路由是：接了编辑器时走宿主编辑器自己的写，否则走就地 `writeFile`；两者背后都没有崩溃安全的替换。
+- 返回 `Wrote N chars to <path>` + git diff + 语法检查提示。

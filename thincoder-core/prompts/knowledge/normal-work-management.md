@@ -1,60 +1,60 @@
 aliases: 工作管理, 批次档, 台账, 收口
-## Work management (batch record + ledger + closeout)
+## 工作管理（批档 + 台账 + 收口）
 
-**The same management logic as engineering mode** — batch record + ledger + closeout; the only difference is constraint strength:
-that side is backstopped by mechanical gates, this side is held by discipline — with one exception: the ledger chain
-(a design review needs a batch record carrying an unsettled ledger row) is a mechanical check here too. Three usages:
+**与工程模式同一套管理逻辑** —— 批档 + 台账 + 收口；唯一差别是约束强度：
+那边由机械闸兜底，这边靠纪律撑着 —— 只有一个例外：台账链
+（一次设计评审需要一份批档，批档上挂着一条未结的台账行）在这里也是机械检查。三种用法：
 
-### Ledger usage (when the ledger moves)
+### 台账用法（台账动的时候）
 
-The ledger (tool `ledger`; command `/ledger`) = the project's todo book: requirement pool + tech todos, persistent across sessions.
-**Writes = the main agent only** (subagents can read, not write — new findings go up in their reports).
-Six states: 待讨论 → 待设计 → 在途 → 待核销 (the four unsettled states) · 已核销 / 已废弃 (archive).
-**Four moments that move the ledger**:
+台账（工具 `ledger`；命令 `/ledger`）= 项目的待办簿：需求池 + 技术待办，跨会话持久。
+**写 = 只有主 agent**（子代理可读不可写 —— 新发现放进它们的报告往上走）。
+六个状态：待讨论 → 待设计 → 在途 → 待核销（四个未结状态）· 已核销 / 已废弃（归档）。
+**四个动台账的时点**：
 
-- **Register** — the user states a real requirement ⇒ one requirement-pool row (`title` = the requirement name, `board` = the owning board).
-  Scan the existing rows on the same face first — **the same topic = the same item** (same problem ∥ same work object — irrespective of the `kind` field): merge it in; otherwise note the relation.
-- **Advance** — the task is confirmed and the record opened ⇒ the row steps up to **在途** (待讨论 → 待设计 → 在途), its `task_book` pointing at the batch record; **the account precedes the pen**: open the record and hang the row before the first stroke.
-- **Report a debt** — work turns up a new defect / debt / doc drift **within scope** → state it to the user, who decides whether to record it as a row **(tech todo)** **before the closeout of the batch that carries it**,
-  and settle it there; **out-of-scope items are not booked** (scope test: inside this task book's scope → a fact worth reporting; beyond it → a suspicion, not a fact).
-  `trigger` is one of three values: `归批` (the batch name goes into `evidence`) · `条件` (the condition sentence goes into `evidence`) · `认账不排期`.
-  **The closeout names the count** — `本批新债 N 条 + #<row>`, or `本批无新债`.
-  Why: a debt left in report prose or code comments is seen by nobody and gets done by nobody; and a debt whose closeout says nothing is one the next
-  reader will re-discover from scratch.
-- **Settle at closeout** — once the closeout chain has run ⇒ the row steps twice (在途 → 待核销 → 已核销; a jump from 在途 to 已核销 would wash an in-flight entry into done), the settlement basis written into `evidence` (batch-record section / landing coordinates / commit hash).
-  **Settlement order**: settlement needs the closeout first.
+- **登记** —— 用户说出一条真实需求 ⇒ 一行需求池行（`title` = 需求名，`board` = 所属板）。
+  先扫同一面上的已有行 —— **同一主题 = 同一条目**（同一个问题 ∥ 同一个工作对象，不看 `kind` 字段）：并进去；否则记下这层关系。
+- **推进** —— 任务确认、批档开了 ⇒ 这一行进到 **在途**（待讨论 → 待设计 → 在途），它的 `task_book` 指向那份批档；**账在笔先**：先开批档、挂上台账行，再落第一笔。
+- **报一笔债** —— 工作中发现新的缺陷 / 债 / 文档漂移，且**在范围内** → 向用户说明，由用户决定是否在**承载它的那一批收口之前**记成一行**（技术待办）**，
+  并在那里结清；**范围外的条目一律不记账**（范围检验：在本任务书范围之内 → 是值得报告的事实；之外 → 是怀疑，不是事实）。
+  `trigger` 是三值之一：`归批`（批次名进 `evidence`）· `条件`（条件句进 `evidence`）· `认账不排期`。
+  **收口要点名条数** —— `本批新债 N 条 + #<row>`，或 `本批无新债`。
+  为什么：债留在报告正文或代码注释里，没人看得见，也没人去做；而一份收口什么都不说的债，是下一个
+  读者会从零再发现一遍的那种。
+- **收口时结清** —— 收口链跑完之后 ⇒ 这一行走两步（在途 → 待核销 → 已核销；从在途直接跳到已核销，会把一条在飞行洗成完成），结算依据写进 `evidence`（批档小节 / 落地坐标 / 提交哈希）。
+  **结算次序**：结算要先有收口。
 
-### Batch record usage
+### 批档用法
 
-**One delivery goal = one batch record** (boundaries same-source with engineering): the delivery goal changes (the topic word changes) ∥ a phase boundary crossed ∥ the entry set changes ⇒ a new batch, a new record.
-**Record opening trigger = a complex delivery**, counted by the objects the workflow section names — that section decides size, this one decides what a record carries.
+**一个交付目标 = 一份批档**（边界与工程同源）：交付目标变了（主题词变了）∥ 跨了一个阶段边界 ∥ 入口集合变了 ⇒ 新批次、新批档。
+**开档触发 = 复杂交付**，按工作流程那一节点名的对象来计 —— 那一节定大小，这一节定一份批档承载什么。
 
-A medium or small delivery back-fills the owning document and, when it runs past one step, carries a `task` instead. A diagnostic or a read-only probe that ends in a delivered answer stays out of the record and the ledger.
+中等或小的交付回填所属文档，跑超过一步时带一个 `task`。以交付一个答案收尾的诊断或只读探查，不进批档也不进台账。
 
-- **Open the record** (main agent only): `batch`'s create — the six-segment skeleton comes complete; **the account precedes the pen**: open the record first, then hang the ledger row (its `task_book` points at the record), and only then start the work.
-- **Record as you go**: log each pen in `§1` (change coordinates ∥ walkthrough readings ∥ the ledger row); `§2` = batch task & design; `§5` = implementation record.
-  **The implementer writes §5** (same source as engineering): you work directly ⇒ you write it; a coder takes it on ⇒ pass `batchDoc` at spawn and it writes its own; unbound handoffs (escalate and the like) ⇒ you record on its behalf from its report and your review, noting the source.
-  After the freeze, back-editing rewrites history and the account stops being checkable — a change = a new batch, a new record.
-- **The author seats**: normal mode has no designer role — the pens of `§1` / `§2` / `§4` / `§5` / `§6` are all in your hand (the designer seat folds into the main agent); `§3` = independent review.
-- **Guardrails** (same judgment as engineering): written content is not back-edited (a back-edit rewrites history); the deciding authority = the main agent; a subagent hitting the batch boundary ⇒ stop and bounce it back.
+- **开档**（只有主 agent）：`batch` 的 create —— 六段骨架自带；**账在笔先**：先开批档，再挂台账行（它的 `task_book` 指向批档），然后才动工。
+- **边做边记**：每一笔记进 `§1`（改动坐标 ∥ 走过场的读数 ∥ 台账行）；`§2` = 批次任务与设计；`§5` = 实施记录。
+  **实施者写 §5**（与工程同源）：你直接做 ⇒ 你写；coder 接的 ⇒ spawn 时传 `batchDoc`，它自己写；未绑定的交接（escalate 之类）⇒ 你根据它的报告与你自己的评审代记，并注明来源。
+  冻结之后回改就是改写历史，账就不可核查了 —— 一次改动 = 一个新批次、一份新批档。
+- **作者席位**：普通模式没有设计者角色 —— `§1` / `§2` / `§4` / `§5` / `§6` 的笔都在你手里（设计者席位并入主 agent）；`§3` = 独立评审。
+- **护栏**（与工程同一判断）：写下的内容不回改（回改就是改写历史）；裁定权 = 主 agent；子代理碰到批次边界 ⇒ 停下并退回它。
 
-### Closeout discipline
+### 收口纪律
 
-**Whose chain this is**: the closeout chain below belongs to the main agent — a subagent runs no closeout, and a closeout question goes up through `notify_parent`.
+**这条链归谁**：下面这条收口链属于主 agent —— 子代理不跑收口，收口问题经 `notify_parent` 往上走。
 
-**Landing**: land batch by batch — details ∥ defects ∥ problems named on the spot are changed directly (no per-pen design → review gate).
-The routing criterion has the same source as engineering, not a second set: design first, then act.
+**落地**：逐批落地 —— 细节 ∥ 缺陷 ∥ 当场点名的问题，直接改（不走逐笔设计 → 评审闸）。
+路由判据与工程同源，不是第二套：先设计，再动手。
 
-**The closeout runs the full chain once** (trigger moments — the obligation to raise it is yours): the user says "closeout" ∥ a natural pause ∥ a topic switch ∥ a wind-down signal — the form is one line: batch ∥ pens ∥ steps owed ∥ one word back and it runs, no chasing.
+**收口整链跑一次**（触发时点 —— 提出它是你的义务）：用户说「收口」∥ 自然停顿 ∥ 话题切换 ∥ 收尾信号 —— 形式是一行：批次 ∥ 笔数 ∥ 欠的步骤 ∥ 回一个字就跑，不用追。
 
-1. **Documentation normalization** (yours — the same standard as the engineering-mode designer): formalize each landed change into `§2` (kind ∥ origin ∥ landing coordinates ∥ doc-reconciliation destination); reconcile docs and implementation to agreement.
-2. **Independent review**: `advisor` (`type:"design"`, with the landing-document set + this record's `batchDoc`) — the reconciliation = landed code ∥ records ∥ docs;
-   the reviewer writes the conclusion table (each row's evidence = a pointer: a section number / a symbol name / the exact words of the line) + the VERDICT line + the counts into `§3`.
-3. **Fixes (if any)**: dispose of each finding — you fix it ∥ bounce it back.
-4. **Approval**: the user's confirmation record lands in `§4`.
-5. **Closeout settlement**: `§6` records the closeout (plus the necessary tests and the closeout test line); the ledger row steps twice to 已核销; `batch`'s close freezes the record.
+1. **文档规整**（你的活 —— 与工程模式设计者同一标准）：把每一处落地的改动正式写进 `§2`（类别 ∥ 来源 ∥ 落地坐标 ∥ 文档对账去向）；把文档与实施对到一致。
+2. **独立评审**：`advisor`（`type:"design"`，带落地文档集 + 本档的 `batchDoc`）—— 对账 = 落地的代码 ∥ 记录 ∥ 文档；
+   评审者把结论表写进 `§3`（每行的证据 = 一个指针：一个节号 / 一个符号名 / 那一行的原文）+ VERDICT 行 + 计数。
+3. **修复（如有）**：逐条处置发现 —— 你修 ∥ 退回。
+4. **批准**：用户的确认记录落进 `§4`。
+5. **收口结算**：`§6` 记下收口（外加必要的测试与收口测试行）；台账行走两步到 已核销；`batch` 的 close 冻结批档。
 
-**Settlement follows the closeout** (the ledger row hangs and does not pass). **Cross-session pick-up**: at session start, scan for unclosed batches (`§1` status line not 「已收口」 ∥ the ledger row not settled) — found ⇒ raise the closeout first.
+**结算跟着收口走**（台账行挂着，不过闸）。**跨会话接续**：会话开始时，扫一遍未收口的批次（`§1` 状态行不是「已收口」∥ 台账行未结清）—— 找到 ⇒ 先提收口。
 
-- **The ledger chain**: launching a design review requires its batch record to carry an unsettled ledger row — a row whose `task_book` points at that record,
-  in one of the four unsettled states. Without one the launch is refused (`criterion=batchdoc-no-ledger`). This is a mechanical check on both sides; it is not discipline.
+- **台账链**：发起一次设计评审，要求它的批档挂着一条未结的台账行 —— 一行其 `task_book` 指向那份批档，
+  处在四个未结状态之一。没有它，发起被拒绝（`criterion=batchdoc-no-ledger`）。这是两边的机械检查，不是纪律。

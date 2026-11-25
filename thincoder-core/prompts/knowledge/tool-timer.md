@@ -1,23 +1,23 @@
 aliases: 定时器, 提醒, 计时
-Set it before you start analyzing code: when the timer fires, a system reminder is injected suggesting you run code or add debug logs — N seconds to reason, then the reminder to act.
+开始分析代码之前先设它：定时器一响，会注入一条系统提醒，建议你跑代码或加调试日志 —— N 秒用来推理，然后提醒你去动手。
 
-Four schedule forms, one per call (`seconds`, `at`, `every` and `daily` are mutually exclusive - passing more than one is a validation error):
+四种时间表形式，每次调用一种（`seconds`、`at`、`every` 与 `daily` 互斥 —— 传多个就是校验错误）：
 
-- `seconds` - a one-shot countdown, a finite positive number of seconds.
-- `at` - a local clock time such as `"2026-10-13T09:00"`, firing once at that moment; a time already past fires immediately.
-- `every` - a fixed interval in seconds (minimum 60): the first reminder comes N seconds after setting, then every N seconds, until cancelled.
-- `daily` - a local `"HH:MM"`, repeating every day at that time until cancelled; a time already past today fires tomorrow.
+- `seconds` —— 一次性倒计时，一个有限的正秒数。
+- `at` —— 一个本地钟点，例如 `"2026-10-13T09:00"`，到那一刻响一次；已经过去的时间立即响。
+- `every` —— 以秒为单位的固定间隔（最少 60）：第一次提醒在设下之后 N 秒到，然后每 N 秒一次，直到被取消。
+- `daily` —— 一个本地 `"HH:MM"`，每天那个时刻重复，直到被取消；今天已经过去的时间明天响。
 
-All times are local to the host.
+所有时间都是宿主的本地时间。
 
-- `cancel` takes the id from the set confirmation and stops that timer; `list` shows every pending timer with its next due time.
-- A repeating timer holds one pending slot for as long as it stands.
-- A pending timer survives across runs. At most 8 may be pending at once, and further timer calls are rejected until some expire.
+- `cancel` 取设置确认里的 id，停掉那个定时器；`list` 显示每个待响的定时器及其下次到期时间。
+- 一个重复定时器只要还在，就占着一个待响槽位。
+- 待响的定时器活过运行。同时至多 8 个待响，超出之后的定时器调用被拒绝，直到有些到期。
 
-Returns the set confirmation; the reminder itself fires at the deadline.
+返回设置确认；提醒本身在到期时响。
 
-Delivery: when the session is idle the reminder is delivered on the spot and starts a turn - on the CLI / VSC / desktop foregrounds, and in a suspension window.
+投递：会话空闲时提醒当场送达并开启一个轮次 —— 在 CLI / VSC / 桌面等前台，以及在挂起窗口里。
 
-Headless is structurally unsupported.
+无头模式在结构上不支持。
 
-A running session turn gets no delivery: an expired timer waits for the next delivery round.
+运行中的会话轮次收不到投递：到期的定时器等下一轮投递。

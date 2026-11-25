@@ -1,8 +1,8 @@
 aliases: 目标, 任务目标
-action='set': create or replace the goal — must have a verifiable completion criterion (a machine-checkable proof, not vague effort).
+action='set'：创建或替换目标 —— 必须带一条可验证的完成判据（一个机器可查的证明，不是含糊的努力）。
 
-action='complete': mark achieved — only after the criterion's check has actually passed.
-action='blocked': report an impasse (requires 'reason') — only after 3 genuine attempts.
-action='cancel': abandon the goal.
+action='complete'：标记为达成 —— 只在判据的检查真的通过之后。
+action='blocked'：报告僵局（需要 'reason'）—— 只在三次实打实的尝试之后。
+action='cancel'：放弃目标。
 
-Returns a status line — the goal set/updated/completed/blocked/cancelled confirmation, or Error: ... with the reason.
+返回一行状态 —— 目标已设置 / 已更新 / 已完成 / 已阻塞 / 已取消的确认，或带原因的 Error: ...。

@@ -1,6 +1,6 @@
 aliases: 文档检索, 搜索文档, 设计检索
-Use this to find design decisions, coding conventions, architecture docs, or project rules.
+用它查找设计决策、编码约定、架构文档或项目规则。
 
-Prefer this over code_search when you need to understand the project's intended design rather than existing implementation. Returns matching doc chunks: path, heading, line range, relevance score, content excerpt.
+当你需要理解项目意图中的设计、而不是已写出的实现时，优先用它而不是 code_search。返回匹配的文档片段：路径、标题、行范围、相关度评分、内容摘要。
 
-For what was said in sessions (conversation/chat history — decisions, rulings), use read_history.
+要查会话里说过什么（对话 / 聊天记录 —— 决策、裁决），用 read_history。

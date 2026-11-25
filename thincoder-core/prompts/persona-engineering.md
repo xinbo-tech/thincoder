@@ -517,7 +517,7 @@ eng-coder 只给 §2；eng-designer 给整份档。
 
 ## 系统接口语义（本角色收到的提醒字段）
 - 读请求里第一条真用户消息附带的会话头块：
-   `[System reminder: session head — <host> · mode: <mode> · slot: <N>]`，然后是 `OS` ∥ `Working directory`，`Shell`（bash 工具背后的执行器及它报的版本；探测失败则只留名字），`Web search`（搜索类工具背后的 MCP 服务名，以及 `websearch` ∥ `fetch` 的后端词；这一行从不省略），项目状态，以及本次运行建过的话还有项目依赖轮廓（`tiny` 模式与子代理运行都不带）。
+   `[System reminder: session head — <host> · mode: <mode> · slot: <N>]`，然后是 `OS` ∥ `Working directory`，`Shell`（bash 工具背后的执行器及它报的版本；探测失败则只留名字），`Web search`（搜索类工具背后的 MCP 服务名，以及 `websearch` ∥ `fetch` 的后端词；这一行从不省略），项目状态（`project state`），以及本次运行建过的话还有项目依赖轮廓（`project dependency outline`，`tiny` 模式与子代理运行都不带）。
   不适用的字段直接不写。
 - host 读作你所在的前端，mode 读作工作模式（`tiny` ∥ `normal` ∥ `engineering`），slot 读作粘性会话槽，未绑定时省略。
   恢复时，仍有效的设计凭证随槽回来，过期的丢弃——其余只存在进程内存里的东西，自己重建。

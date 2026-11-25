@@ -1,4 +1,4 @@
 aliases: 项目结构, 依赖图, 大纲
-Use when you need to understand the project structure, find where a function is defined, or see what files depend on a module.
+你需要理解项目结构、找某个函数定义在哪、或看哪些文件依赖某个模块时用它。
 
-Pass a path to focus on a single file's relationships. Find code by keyword or snippet with code_search.
+传一个路径，就聚焦到单个文件的关系上。按关键词或代码片段找代码用 code_search。

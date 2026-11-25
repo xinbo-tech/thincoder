@@ -1,4 +1,4 @@
 aliases: 代码检索, 搜索代码
-Use this to find functions, classes, or code patterns across the codebase.
+用它跨代码库查找函数、类或代码模式。
 
-Prefer doc_search for the intended design (design docs, conventions); code_search for the implementation as written. For what was said in a session (conversation/chat history), use read_history.
+要找意图中的设计（设计文档、约定），优先用 doc_search；要看实际写出来的实现，用 code_search。要查一次会话里说过什么（对话 / 聊天记录），用 read_history。

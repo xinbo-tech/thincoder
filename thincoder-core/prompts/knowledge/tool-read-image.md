@@ -1,11 +1,11 @@
 aliases: 图片, 看图, 截图
-Use this for screenshots, UI mockups, diagrams, or any visual content: the model only sees images through this tool, never by reading a file.
+截图、UI 稿、示意图或任何视觉内容都用它：模型只能通过这个工具看图像，绝不通过读文件看。
 
-Parameters:
-- path (required): Path to image file (relative to cwd or absolute).
+参数：
+- path（必填）：图像文件的路径（相对于 cwd 或绝对路径）。
 
-Notes:
-- Raster formats only: png, jpg, gif, webp. A file over 15MB is rejected.
-- svg is returned as text source instead, which works even with a text-only model.
-- bmp is rejected: convert it to PNG first.
-- Requires a model that accepts image input. Any other model gets an error; svg is the only exception.
+注意：
+- 仅栅格格式：png、jpg、gif、webp。超过 15MB 的文件被拒绝。
+- svg 改以文本源码返回，纯文本模型也能用。
+- bmp 被拒绝：先把它转成 PNG。
+- 需要接受图像输入的模型。其他任何模型都会得到错误；svg 是唯一的例外。

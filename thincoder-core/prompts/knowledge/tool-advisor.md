@@ -1,29 +1,29 @@
 aliases: 评审, 顾问, 设计评审, 代码评审
-`type` is REQUIRED — one of exactly two values, no default and no silent fallback.
+`type` 必填 —— 只能是两个值之一，没有默认值，也没有静默回退。
 
-- `type="design"` — design review: reviews design / requirement documents BEFORE implementation. Pass `documents=[...]` and `batchDoc` — the batch record this review belongs to. **`batchDoc` is required**: a design review without it is refused before launch.
-- `type="code"` — code review: reviews the code you changed AFTER implementation. Pass `paths=[...]` to scope files/directories; `documents=[...]` adds acceptance-criteria context.
+- `type="design"` —— 设计评审：在实施之前评审设计文档与需求文档。传 `documents=[...]` 与 `batchDoc` —— 本次评审所属的批次档。**`batchDoc` 必填**：缺了它的设计评审在发起前即被拒绝。
+- `type="code"` —— 代码评审：在实施之后评审你改动的代码。传 `paths=[...]` 划定文件或目录范围；`documents=[...]` 补充验收判据的上下文。
 
-`documents` — one rule: a relative path resolves against the session project root (e.g. `docs/<area>/<name>.md`); an absolute path is used as-is.
+`documents` —— 一条规则：相对路径按会话项目根解析（例如 `docs/<area>/<name>.md`）；绝对路径原样使用。
 
-The relative form needs the session anchor to be inside a project. When the anchor is a workspace root (several projects below it, no manifest of its own) there is no single project root to resolve against, and a relative path is refused with `no-project-root` — write the absolute path there.
+相对形式要求会话锚点位于某个项目之内。当锚点是工作区根（其下有几个项目、自身没有清单）时，没有唯一的项目根可供解析，相对路径会以 `no-project-root` 被拒绝 —— 那里请写绝对路径。
 
-Accepted = an existing `.md` file anywhere inside a project — a doc sitting at the repo root counts. Anything else is refused with the resolved path, the reason and the two expected forms.
+可接受 = 项目内任意位置一个已存在的 `.md` 文件 —— 放在仓库根的一份文档也算。其余一律拒绝，并给出解析后的路径、原因与两种可接受的形式。
 
-A call without a type (or with a conflicting `object.type`) is refused.
+不带 type 的调用（或 `object.type` 自相冲突的调用）被拒绝。
 
-Returns the verdict: all-clear (call `verify`) or a findings list to fix.
+返回裁决：全部通过（调用 `verify`），或一份待修的问题清单。
 
-The advisor is an independent read-only sub-agent (explores the codebase, reads files, traces callers via grep/lsp).
+advisor 是一个独立的只读子代理（探索代码库、读文件、用 grep/lsp 追调用方）。
 
-- Code review converges: round 1 full review → round 2 verifies the agent's fix claims → round 3+ re-checks only the fix claims.
-- Design review is a single pass against methodology and requirements.
-- Criteria come from `.thincoder/advisor.md` (if present) or sensible defaults.
-- After the review you MUST produce a response table (format = discipline rules); on all-clear, call `verify`.
+- 代码评审收敛：第 1 轮全量评审 → 第 2 轮核验 agent 的修复主张 → 第 3 轮起只复核修复主张。
+- 设计评审是对方法与需求的一次性通读。
+- 判据来自 `.thincoder/advisor.md`（若存在）或合理的默认值。
+- 评审之后你**必须**产出一张响应表（格式 = 纪律规则）；全部通过时调用 `verify`。
 
-`object={type,target,status,reason,exclude}` — optional; it declares what this review is about, and absent = no declaration (the review then judges whatever `documents` / `paths` name).
+`object={type,target,status,reason,exclude}` —— 可选；它声明这次评审针对什么，缺省 = 不作声明（此时评审判断的就是 `documents` / `paths` 指名的东西）。
 
-ASYNC (depth 0 only): pass `async: true` to run the review in the background — omitting it is refused (pass `async: false` for the blocking review). The ack returns immediately; the report arrives automatically in a digest turn.
+ASYNC（仅深度 0）：传 `async: true` 让评审在后台跑 —— 省略即被拒绝（阻塞式评审传 `async: false`）。确认立即返回；报告会在一个摘要轮里自动送达。
 
-- One shared pool: `agent.poolLimits.advisor`, default 4 — configurable via `/config` or the same key in the user config file. Pool-full and same-scope launches are refused stating the current limit; launch reviews one at a time.
-- Inside a child (depth>0) reviews are always synchronous (`async:true` rejected).
+- 一个共享池：`agent.poolLimits.advisor`，默认 4 —— 可通过 `/config` 或用户配置文件里的同名键调整。池满与同范围发起都会被拒绝，并说明当前上限；评审逐个发起。
+- 在子代理内（深度>0）评审永远是同步的（`async:true` 被拒绝）。

@@ -1,19 +1,19 @@
 aliases: 交付前校验, 验证门
-verify does NOT run any test or verification command for you, and does NOT require a test per change.
+verify **不**替你跑任何测试或核验命令，也**不**要求每个改动都配一个测试。
 
-You DECLARE your verification status through the `verification` argument, `{ status: 'passed' | 'failed' | 'skipped', command?, summary?, basis? }` - the declaration is self-reported evidence.
+你通过 `verification` 参数**声明**自己的核验状态：`{ status: 'passed' | 'failed' | 'skipped', command?, summary?, basis? }` —— 这份声明是自己报出的证据。
 
-The three outcomes and what each does to your completion:
-- `passed` → allowed.
-- `failed` → blocked.
-- `skipped` → allowed, but needs a `summary` giving the reason.
+三种结果与各自对你完成度的影响：
+- `passed` → 放行。
+- `failed` → 拦住。
+- `skipped` → 放行，但需要一段说明理由的 `summary`。
 
-`basis` (optional) is the "what it stands on" dimension of the declaration: a judgment source, the exact words you read at their path, or an explicit `unverified`. It is declaration-only - no format is enforced and nothing is machine-checked.
+`basis`（可选）是声明里「它站在什么之上」的那个维度：一个判断来源、你在它们路径上读到的原话，或一个显式的 `unverified`。它只是声明 —— 格式不强制，也没有任何东西被机器检查。
 
-A `passed` / `skipped` declaration with no `basis` gets one advisory hint line in the report: never blocking, never changing the outcome. A `failed` declaration gets no basis hint - it is already blocked.
+一次没有 `basis` 的 `passed` / `skipped` 声明，会在报告里得到一行提示：绝不阻塞，绝不改变结果。`failed` 声明得不到 basis 提示 —— 它已经被拦住了。
 
-Whether and how to verify is described in natural language in the project's AGENTS.md, and is decided and executed by you.
+要不要验、怎么验，写在项目 AGENTS.md 里的自然语言中，由你决定并执行。
 
-The report also carries the changed files (git diff), an advisory `node --check` hint on changed .js / .mjs files (not gating), the task list, and a self-review checklist.
+报告还带着改动过的文件（git diff）、对改动的 .js / .mjs 文件一句劝告性的 `node --check` 提示（不把关）、任务列表，以及一份自审清单。
 
-Call this BEFORE declaring a coding task complete - do not say "done" until verify passes.
+在宣布一个编码任务完成**之前**调用它 —— verify 通过之前不要说「做完了」。

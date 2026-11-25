@@ -1,10 +1,10 @@
 aliases: 跨实例消息, 发消息, 实例
-Parameters: sessionId (required, no default — an id from instance_list) · text (required, no default — the message body) · re (optional — the requestId this message answers, a non-empty string of at most 128 chars; omit it for a first message).
+参数：sessionId（必填，无默认 —— 来自 instance_list 的 id）· text（必填，无默认 —— 消息正文）· re（可选 —— 本条消息回复的 requestId，非空、至多 128 字符；首次发消息时省略）。
 
-Returns { requestId, target: { sessionId, end }, status: "delivered-to-inbox" }. requestId is the inbox message id — pass it as re when you answer back.
+返回 { requestId, target: { sessionId, end }, status: "delivered-to-inbox" }。requestId 是收件箱的消息 id —— 你回话时把它当 re 传。
 
-The target takes the message only when it has no turn in flight: during its turn the message waits in the inbox (never injected mid-turn) and starts a new normal user turn afterwards.
+目标只在自己没有轮次在飞时才收下消息：它的轮次进行中，消息就在收件箱里等（绝不中途注入），之后开启一个新的普通用户轮次。
 
-An unreachable target (no such session / exited / unverifiable / inbox not writable) fails the call with the target and the reason named — nothing is queued for later and nothing is dropped silently.
+目标不可达（没有该会话 / 已退出 / 无法验证 / 收件箱不可写）时调用失败，并指名目标与原因 —— 没有东西排队等以后，也没有东西被静默丢弃。
 
-Delivering does not make the target your subordinate: it may ignore the message or answer "I won't".
+投递成功不代表目标就成了你的下属：它可以不理这条消息，或回答「我不干」。

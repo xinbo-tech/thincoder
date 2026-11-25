@@ -1,13 +1,13 @@
 aliases: 进程, 只读进程
-Nothing here kills: no process tree and no background task is terminated.
+这里什么都不杀：不终止任何进程树，也不终止任何后台任务。
 
-The action this tool face carries: `list` (the default). It returns one line per process (name / PID, plus memory on Windows).
+这一工具面承载的动作：`list`（默认）。它每个进程返回一行（名称 / PID，Windows 上另加内存）。
 
-**Route to process instead of bash:**
-- `tasklist` (Windows) / `ps aux` (POSIX) → process
+**改用 process，而不是 bash：**
+- `tasklist`（Windows）/ `ps aux`（POSIX）→ process
 
-Parameters:
-- action (optional, default 'list'): list — show running processes
-- name: (list) substring filter (case-insensitive), e.g. "node", "python"
+参数：
+- action（可选，默认 'list'）：list —— 显示运行中的进程
+- name：（list）子串过滤（不区分大小写），例如 "node"、"python"
 
-Use it to check what a previous run left behind, or whether a server you started is still up. Terminating something (`kill`) is deliberately not part of this tool face: it is destructive and stays with the roles that own it — calling it directly is refused before any process is signalled.
+用它检查上一次运行留下了什么，或你起的服务器是否还活着。终止某样东西（`kill`）有意不属于这个工具面：它是破坏性的，留在拥有它的角色手里 —— 直接调用它，会在任何进程收到信号之前被拒绝。

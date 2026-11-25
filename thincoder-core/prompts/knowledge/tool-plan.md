@@ -1,5 +1,5 @@
 aliases: 计划模式, 只读计划
-In plan mode you are restricted to READ-ONLY tools: read files, search code, run read-only shell commands.
-Use plan mode before complex multi-step tasks — explore the codebase, design the architecture, present a plan to the user.
+计划模式里你只能用只读工具：读文件、搜代码、跑只读的 shell 命令。
+复杂的多步任务之前先用计划模式 —— 探索代码库、设计架构、把计划交给用户。
 
-Exit plan mode to present the plan for the user's approval; implement only after they approve.
+退出计划模式以把计划交给用户批准；他们批准之后才实施。

@@ -1,49 +1,49 @@
 aliases: 文档图, 锚点图, 引用关系
-The graph is stored as edges in the same SQLite file as the ledger (`doc_edges` beside `items`) — no second store to keep in step.
+图以边的形式存放在与台账同一个 SQLite 文件里（`doc_edges` 就在 `items` 旁边）—— 没有第二份存储需要跟着同步。
 
-Edges come from one `checkAnchors` pass over each document — the edges and the existence verdicts are taken from the same run, so an edge never disagrees with a pointer verdict.
+边来自对每份文档的一次 `checkAnchors` 遍 —— 边与存在性判决取自同一次运行，所以一条边绝不会与一个指针判决相矛盾。
 
-Four questions, one action each:
-- `scan` — collect the edges. It reads the repository's document layers (the `docRoot` keys the write gate uses: requirements, specs, design, modules, batches, standards — `standards` is a directory layer like the rest, its `.md` files, subdirectories included, being the standards), the RTM face (`test/RTM.md` and `test/rtm/*.md`), and the case files those RTM rows name (for `imports` edges). One explicit pass, no watcher, no background index.
-- `forward` — the edges leaving a node: `kind → dst`, each followed by its `evidence`.
-- `reverse` — the edges pointing at a node: the question plain text search cannot answer ("who cites this section?").
-- `chain` — a layered walk outward from a node, one layer per edge count.
+四个问题，各一个动作：
+- `scan` —— 收集边。它读仓库的文档层（写闸用的那些 `docRoot` 键：requirements、specs、design、modules、batches、standards —— `standards` 与其他一样是目录层，其下的 `.md` 文件、含子目录，就是标准），RTM 面（`test/RTM.md` 与 `test/rtm/*.md`），以及那些 RTM 行所指名的用例文件（用于 `imports` 边）。一次显式的遍，没有 watcher，没有后台索引。
+- `forward` —— 离开一个节点的边：`kind → dst`，每条后面跟着它的 `evidence`。
+- `reverse` —— 指向一个节点的边：纯文本搜索答不了的那个问题（「谁引用了这一节？」）。
+- `chain` —— 从一个节点向外分层走，每个边数一层。
 
-Parameters — none has a default, so a missing one is refused by name rather than answered with an empty result:
-- `target` (required, every action): the project root.
-- `node` (required for forward / reverse / chain): the identity form — `req:F16` · `doc:<path>` · `doc:<path>#<section>` · `case:CLI 41-1` · `symbol:editTool` · `ledger:#2236` · `board:core` · `session:<id>`.
-- `depth` (required for chain): how many edge steps to walk. Hops are counted in edges, not nodes.
-- `kind` (forward / reverse / chain, optional): a comma-separated subset of edge kinds — `cites`, `cites-req`, `mentions-case`, `case-file`, `cites-symbol`, `imports`. Edges are filtered before sorting and layering, so a narrowed run is a complete run, and it is how the edges a `chain` layer cut off are read back. Omit it to read every kind, ledger projections included; the receipt's first line always prints the set in force.
-- `scope` (`scan` only, optional): re-scan just these documents; every other document's edges stay untouched. The receipt's first field always says whether it scanned `全仓` or `范围 K 档`, so an absent scope is never a silent difference.
+参数 —— 都没有默认值，所以缺一个就按名字拒绝，而不是用空结果作答：
+- `target`（必填，每个动作）：项目根。
+- `node`（forward / reverse / chain 必填）：身份形式 —— `req:F16` · `doc:<path>` · `doc:<path>#<section>` · `case:CLI 41-1` · `symbol:editTool` · `ledger:#2236` · `board:core` · `session:<id>`。
+- `depth`（chain 必填）：要走多少个边步。跳按边数算，不按节点数算。
+- `kind`（forward / reverse / chain，可选）：边种类的逗号分隔子集 —— `cites`、`cites-req`、`mentions-case`、`case-file`、`cites-symbol`、`imports`。边在排序与分层之前就被过滤，所以收窄过的一次运行是一次完整的运行，`chain` 某一层被截掉的边也靠它读回来。省略它读每一种边，含台账投影；回执第一行永远打印生效的集合。
+- `scope`（仅 scan，可选）：只重扫这些文档；其余文档的边原样不动。回执的第一个字段永远说明它扫的是 `全仓` 还是 `范围 K 档`，所以省略 scope 永远不会成为一处无声的差别。
 
-Use it to answer relationship questions a full-text search cannot: what a section is cited by, what a requirement's chain down to code looks like, and which batch record or document is the last place a rule was mentioned.
+用它回答全文搜索答不了的关系型问题：一节被谁引用、一条需求往下到代码的链长什么样，以及某条规则最后一次被提到是在哪份批次档或文档里。
 
-Edge kinds and what produces each:
-- `cites` — a document path token, with or without a section indicator (`§5`), including `依据 <path>「<quotation>」` lines.
-- `cites-req` — a requirement number (`F16`, `AC-14`) written in a document.
-- `mentions-case` — a test-case number written with its family name (`CLI 41-1`).
-- `case-file` — an RTM row: the row's case number paired with the case file its last cell names.
-- `cites-symbol` — an identifier in backticks (`editTool`).
-- `imports` — a case file's `import … from "<relative path>"`, one edge per named import. The only case-to-code edge: a string inside an assertion is a runtime result, not a reference.
+边种类与各自是怎么产生的：
+- `cites` —— 一个文档路径 token，带不带小节指示（`§5`）都算，含 `依据 <path>「<quotation>」` 行。
+- `cites-req` —— 写在文档里的需求编号（`F16`、`AC-14`）。
+- `mentions-case` —— 带家族名写出的测试用例编号（`CLI 41-1`）。
+- `case-file` —— 一行 RTM：该行的用例编号配上它最后一个格指名的用例文件。
+- `cites-symbol` —— 反引号里的一个标识符（`editTool`）。
+- `imports` —— 一个用例文件的 `import … from "<relative path>"`，每个具名 import 一条边。唯一的用例到代码的边：断言里的字符串是运行时结果，不是引用。
 
-Each edge carries `evidence` in the fixed form `<referring file> @ <line> 「<the first 80 characters of that line>」` — cut from the start of the line, so a reader lands on the right line and sees which one it is.
+每条边带 `evidence`，形式固定为 `<referring file> @ <line> 「<the first 80 characters of that line>」` —— 从行首截取，让读者落到正确的那一行，也看得清是哪一行。
 
-Each edge also carries a state:
-- `ok` — the target was checked and is on disk (document targets only).
-- `目标不在盘` — checked, not on disk. The edge is kept rather than dropped: "this file is gone but three places still cite it" is what a reverse query is for. The `dst` is never replaced with a guess.
-- `判不了存在性` — not checked, or not checkable: requirement numbers, case numbers, symbols, boards and sessions are never claimed to exist, and a document in a declared sibling repository is not on this machine either.
+每条边还带一个状态：
+- `ok` —— 目标查过，在盘上（仅文档目标）。
+- `目标不在盘` —— 查过，不在盘上。边被保留而不是丢掉：「这个文件没了，但还有三处引用它」正是反向查询要回答的。`dst` 绝不被替换成一个猜测。
+- `判不了存在性` —— 没查，或查不了：需求编号、用例编号、符号、板块与会话从不断言存在，声明过的兄弟仓库里的文档也不在这台机器上。
 
-Reading the output:
-- Every line is text, one edge at a time, followed by its evidence — never a picture.
-- Document targets fold by document: `doc:P` and `doc:P#5` share their neighbours, and each edge still prints its real target, so "cited by section" and "cited as a whole file" stay distinguishable.
-- Ledger rows are projected in memory, never copied into the edge table: `ledger:#N --task_book--> doc:<path>`, plus `req_doc`, `board` and `executor`. A ledger row changes; a copy would go stale.
-- An empty answer and a degraded one read differently: "this node has no edges" is an empty answer; `本仓无需求层` on a `scan` receipt is a degradation reading, and it still reports which edge kinds the repository can produce.
-- A `chain` layer prints at most 200 edges (`LAYER_CAP`). A wider layer prints its first 200 in sort order, then one self-describing line: `本层并列 M 条，此处印前 200 条；收窄办法 = kind=<取值>（第 n 跳）` — `M` is the layer's true width, not the printed count. A layer whose excess edges are all ledger projections says so instead: `本层无可收窄的 kind（截断部分只有投影类边）`.
-- Re-run with the `kind` that line names to read what was cut off (per kind when one kind is still too wide). Depth truncation is a separate line, `已截断（depth = …）`, never merged with the width line. `forward` and `reverse` are not capped: for a single-node question the count itself is the answer.
+读输出：
+- 每行都是文本，一次一条边，后面跟着它的证据 —— 永远不是一张图。
+- 文档目标按文档折叠：`doc:P` 与 `doc:P#5` 共用邻居，但每条边仍打印它真实的目标，所以「被某一节引用」与「被整份文件引用」保持可区分。
+- 台账行在内存里投影，绝不拷进边表：`ledger:#N --task_book--> doc:<path>`，另有 `req_doc`、`board` 与 `executor`。台账行会变；副本会过期。
+- 空答案与降级答案读起来不一样：「这个节点没有边」是空答案；`scan` 回执上的 `本仓无需求层` 是一条降级读数，它仍报告这个仓库能产出哪些边种类。
+- 一个 `chain` 层最多打印 200 条边（`LAYER_CAP`）。更宽的一层按排序打印前 200 条，然后单独一行自我说明：`本层并列 M 条，此处印前 200 条；收窄办法 = kind=<取值>（第 n 跳）` —— `M` 是该层的真实宽度，不是打印出来的条数。一层超出部分全是台账投影时改说：`本层无可收窄的 kind（截断部分只有投影类边）`。
+- 用那一行指名的 `kind` 重跑，读出被截掉的部分（某一种边仍然太宽时就按每种分别跑）。深度截断是另一行，`已截断（depth = …）`，绝不与宽度那一行合并。`forward` 与 `reverse` 不设上限：对单节点的问题，条数本身就是答案。
 
-Business refusals — each names the parameter or the state it is about, and none answers with an empty graph:
-- `target` missing, or not on disk: refused by name, and no edge is written.
-- `node` missing (forward / reverse / chain), `depth` missing or not a positive integer (`chain`): refused by name.
-- `kind` outside the closed set: refused with the offending value named — never treated as an empty set, never answered with "this node has no edges".
-- the ledger database cannot be read: reported as a read failure.
-- the repository has never been scanned (no `doc_edges` table yet): reported as "not scanned yet — run `scan` first", never as an empty graph.
+业务拒绝 —— 每一条都指名它针对的参数或状态，没有一条用空图作答：
+- `target` 缺失，或不在盘上：按名字拒绝，且不写入任何边。
+- `node` 缺失（forward / reverse / chain）、`depth` 缺失或不是正整数（`chain`）：按名字拒绝。
+- `kind` 在封闭集合之外：拒绝并指名那个越界的值 —— 绝不当作空集，绝不用「这个节点没有边」作答。
+- 台账数据库读不出来：报为读失败。
+- 仓库从未被扫过（还没有 `doc_edges` 表）：报为「尚未扫描 —— 先跑 `scan`」，绝不当成空图。

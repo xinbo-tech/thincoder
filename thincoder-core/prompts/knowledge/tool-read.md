@@ -1,22 +1,22 @@
 aliases: 读文档, 读文件, 查看文件
-Use `offset` / `limit` to page through a large file.
+大文件用 `offset` / `limit` 分页翻。
 
-**Route to read instead of bash:** `cat file` / `type file` / `node -e "fs.readFileSync(...)"` → read. Reading a file is a read - never shell out for it.
+**改用 read，而不是 bash：** `cat file` / `type file` / `node -e "fs.readFileSync(...)"` → read。读一个文件是一次读 —— 绝不为它 shell 出去。
 
-**Routing:**
-- Don't know which file? → `repo_outline` / `code_search` / `glob` first.
-- Know the symbol but not the location? → `code_search` or `lsp definition`.
-- Know the file but not the lines? → `grep` to find line numbers, then read that range with `offset` / `limit`.
-- Reading an image? → `read_image` instead.
+**路由：**
+- 不知道是哪个文件？→ 先用 `repo_outline` / `code_search` / `glob`。
+- 知道符号但不知道位置？→ `code_search` 或 `lsp definition`。
+- 知道文件但不知道行号？→ 用 `grep` 找行号，再用 `offset` / `limit` 读那一段。
+- 要读的是图？→ 改用 `read_image`。
 
-Parameters:
-- `path` (required): file path, relative to cwd or absolute (alias: `filePath`).
-- `offset`: 1-based line number to start reading from.
-- `limit`: max lines to return (default 2000). A window over a file longer than that returns the head, a `…(truncated: K lines in middle, use offset to continue)` marker, and the file's real tail lines - the file end is never hidden.
-- `hashes`: include a content hash per line (`hashes: true`), for `hashline_edit`. Set it on the read you take before using `hashline_edit`.
+参数：
+- `path`（必填）：文件路径，相对于 cwd 或绝对路径（别名：`filePath`）。
+- `offset`：从第几行开始读，1 起算。
+- `limit`：最多返回几行（默认 2000）。对一个更长的文件开窗口时，返回文件头部、一条 `…(truncated: K lines in middle, use offset to continue)` 标记，以及文件真实的尾部行 —— 文件末尾永远不会被藏起来。
+- `hashes`：每行附带一个内容哈希（`hashes: true`），供 `hashline_edit` 用。在你打算用 `hashline_edit` 之前的那次 read 上打开它。
 
-Notes:
-- Always prefer this over `cat` or shell-based reading - it caps output and avoids large dumps.
-- Use `offset` for pagination when the file is large.
-- The first output line is the document's layer label, e.g. `[design]`: it names the doc layer this file belongs to under the project's doc-root declaration, and reads `[unlayered]` when the file sits under none of the declared roots. Read it as "which kind of document this is", never as file content.
-- When you plan to edit the file, take `hashes: true` in the same read: hash-based editing is immune to whitespace and encoding mismatches.
+注意：
+- 永远优先用它而不是 `cat` 或基于 shell 的读法 —— 它限制输出，避免大段倾倒。
+- 文件很大时用 `offset` 分页。
+- 输出的第一行是文档的层标签，例如 `[design]`：它指明这个文件按项目的文档根声明属于哪一层，文件不在任何已声明根之下时读作 `[unlayered]`。把它读成「这是哪一类文档」，绝不读成文件内容。
+- 你打算改这个文件时，在同一次 read 里带上 `hashes: true`：按哈希的编辑对空白与编码差异免疫。

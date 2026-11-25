@@ -1,22 +1,22 @@
 aliases: 历史, 批次窗口, 会话历史
-The window is fixed by the batch, not by you.
+窗口由批次固定，不由你定。
 
-This face cannot leave the batch: there is no `path`, no other session, no older batch.
+这一面离不开批次：没有 `path`，没有别的会话，没有更早的批次。
 
-Use it to answer "what did the parent decide before dispatching me, and what did it already rule out" — the part of the task that the task book did not carry.
+用它回答「父侧在派我之前定了什么、已经排除了什么」—— 任务书没带的那部分任务。
 
-When the answer is not in the window, say so in your report instead of guessing; the parent can carry the fact next round.
+答案不在窗口里时，在报告里说出来，而不是猜；父侧下一轮可以把这个事实带进来。
 
-It starts where the batch record was created (or where its first spawn bound it), and ends at the next batch's start — or now, if this is the latest batch.
+窗口从批次档被创建的地方开始（或它的第一次派生绑定它的地方），到下一个批次的起点结束 —— 若这是最新的一批，就到此刻。
 
-Messages with no timestamp never fall inside a window, so a fact that must not be missed belongs in the task book's `knownFacts`, not here.
+没有时间戳的消息永远不会落进任何窗口，所以一个不容错过的事实属于任务书的 `knownFacts`，不属于这里。
 
-Filters combine with AND, and every one of them narrows inside that window:
+过滤器按 AND 组合，每一个都在那个窗口之内收窄：
 
-- `role` — user / assistant / tool.
-- `keyword` — case-insensitive substring of the message text.
-- `tool` — tool messages by name, plus assistant messages that declared the call.
-- `since` / `until` — epoch ms, inclusive. The batch window still applies on top: the later start and the earlier end win.
-- `direction` — take the limit window from the oldest or newest end of the matched set.
+- `role` —— user / assistant / tool。
+- `keyword` —— 消息文本的不区分大小写子串。
+- `tool` —— 按名字匹配工具消息，外加声明了该次调用的 assistant 消息。
+- `since` / `until` —— epoch 毫秒，闭区间。批次窗口仍然叠加在上：更晚的起点与更早的终点胜出。
+- `direction` —— 从匹配集合最旧或最新的那一端取 limit 窗口。
 
-`limit` is REQUIRED and carries no default — say how many messages you need (1–50). The window is the caller's decision; nothing supplies it for you.
+`limit` 必填，没有默认值 —— 说清你要多少条消息（1–50）。窗口是调用方的决定；没有东西替你给。

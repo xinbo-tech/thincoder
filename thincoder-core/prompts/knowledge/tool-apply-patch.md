@@ -1,17 +1,17 @@
 aliases: 补丁, 多档修改, 批量写盘
-**Use it for whole-file and multi-file changes**: creating several new files at once (`--- /dev/null` header per file), whole-file replacement, and cross-file refactors — one unified-diff call covers the whole change.
-All-or-nothing: every hunk is checked before anything is written, one permission ask and one turn instead of N separate calls.
+**用它做整档改动与多档改动**：一次创建几个新文件（每个文件一个 `--- /dev/null` 头）、整档替换、跨文件重构 —— 一次 unified diff 调用覆盖整个改动。
+全有或全无：每个 hunk 都检查过才开始写盘，一次权限询问、一个轮次，而不是 N 次分别调用。
 
-Parameters:
-- patch (required): unified diff text. One `--- a/path` / `+++ b/path` header pair per file, then `@@ -old,count +new,count @@` hunks. `--- /dev/null` creates a new file. The `+++ b/path` pair may be omitted for existing files — a lone `--- a/path` (or `--- b/path`) header followed directly by hunks applies to that path; new files still need `--- /dev/null` + `+++ b/path`.
-- ledger: the in-flight ledger row this call serves — `"#N"` or `"N"`.
-- project: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+参数：
+- patch（必填）：unified diff 文本。每个文件一对 `--- a/path` / `+++ b/path` 头，随后是 `@@ -old,count +new,count @@` 形式的 hunk。`--- /dev/null` 创建新文件。对已存在的文件，`+++ b/path` 这一对可以省略 —— 单写一个 `--- a/path`（或 `--- b/path`）头、紧跟 hunk，就作用于该路径；新文件仍需 `--- /dev/null` + `+++ b/path`。
+- ledger：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。
+- project：存放 `PROJECT-MANIFEST.json` 的项目根（绝对路径或相对于 cwd）。
 
-Notes:
-- A hunk header `@@` without coordinates is accepted: that hunk is located by its context and removed (-) lines and applies only on a unique match.
-  A pure-addition hunk needs at least 2 context lines. A hunk that removes at least one line is anchored by those removed lines,
-  so it may carry no context at all — a context line is a courtesy there, not a requirement.
-- Hunks are located by context and removed lines, not line numbers, and the context must match the file EXACTLY: read the files first and build the patch from actual content. A context matching several locations is rejected — add surrounding lines.
-- For one file, `edit` is simpler; to rewrite a file whole, `write` is simpler. Deleting files is not supported — use `delete`.
-- Returns the applied-file summary (`Applied patch to N file(s)`, per-file change lines, syntax-check notes for changed .mjs files).
-- A failure in the write phase reports every file block in patch order (`modified` / `created` / `not committed`), the failed block as `<path> — failed: <reason>`, and a final line `apply_patch: <k>/<M> file(s) applied, <M−k> failed` plus the committed paths. Files already committed stay on disk and are never rolled back.
+注意：
+- 不带坐标的 hunk 头 `@@` 也接受：该 hunk 按它的上下文行与删除（-）行定位，并且只在唯一匹配处生效。
+  纯新增的 hunk 至少需要 2 行上下文。至少删掉一行的 hunk 由那些删除行锚定，
+  因此它可以完全不带上下文 —— 上下文行在那里是礼貌，不是要求。
+- hunk 按上下文与删除行定位，不按行号，且上下文必须与文件**完全一致**：先读文件，再按实际内容构造补丁。上下文能匹配多个位置的补丁被拒绝 —— 请加上周边行。
+- 只改一个文件时，`edit` 更简单；要整档重写，`write` 更简单。删除文件不支持 —— 用 `delete`。
+- 返回已应用文件的摘要（`Applied patch to N file(s)`、逐文件的改动行数、被改动 .mjs 文件的语法检查提示）。
+- 写盘阶段有失败时，按补丁顺序报告每个文件块（`modified` / `created` / `not committed`），失败块报成 `<path> — failed: <reason>`，最后一行是 `apply_patch: <k>/<M> file(s) applied, <M−k> failed` 加上已提交的路径。已经提交的文件留在盘上，永不回滚。

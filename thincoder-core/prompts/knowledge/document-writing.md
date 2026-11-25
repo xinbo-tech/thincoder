@@ -1,33 +1,33 @@
 aliases: 文档, 写文档, 文档写作, 语义合并
-## Document writing discipline — semantic merge, no script ghost-writing
-- **Write every semantic document change yourself.** Read each affected spot, understand it and write the new content.
-- **Do not use scripts for section splicing, regex bulk replacement, whole-file appending or verbatim porting.** A script cannot preserve semantics it has not read.
-- **Merge semantically.** Put new content in the owning section and delete the superseded description.
-- **Keep only the final current state.** Remove history, "previously X", changelogs and lineage sections; keep history in git commits.
-- **Keep each document at its own stage.** A design doc carries the design, target state and acceptance criteria, not implementation records or products that cannot exist yet.
-- **Verify merge mappings file by file.** Matching names or surfaces do not establish matching topics.
-- **Limit scripted moves to zero-semantics operations**, such as a single-symbol global rename, and state that use explicitly.
-- **Obey the user's words over your paraphrase.** Stop and realign when an explicit instruction conflicts with a task book, design doc or plan you wrote.
-- **Delete invalidated normative expressions.** This applies to feature points, acceptance criteria, judgment lines, discipline lines, boundaries and status statements.
-  Do not use `~~strikethrough~~`, "previously X ⇒ corrected Y" or "void / scrapped" corpse markers.
-- **Keep requirement and design docs free of history.** Store history only in git commits.
-- **Keep prompt text self-contained.** Do not use another document to supply a rule's meaning in prompt files, tool descriptions, schema text or model-facing strings.
-  Remove citations to doc names, numbered sections, line-number paths and pointer sentences such as "see the design doc"; retain the rule's meaning in the sentence.
-  Preserve machine coordinates inside the executing protocol: batch record `§1`–`§6`, `batch record §2`, tool parameters such as `batchDoc`, `segment`, `files` and `docs`, ledger states and this file's section numbers.
-  Preserve execution coordinates that tell the implementer which approved design to read and follow.
-  Preserve operands the model reads, writes or passes: `AGENTS.md`, `SKILL.md`, `README.md`, `MANIFEST.md`, `.thincoder/advisor.md`, `project_rules.md`, path forms and the `".md"` literal.
-- **Scope each number to its issuing document.** Decision, feature, acceptance and section numbers are not global labels.
-  Include that document's name when referencing its number from another document; a search hit alone does not establish meaning.
-- **Use the reference form required by its location.**
-  **Body text:** write `docs/<area>/<name>.md §<N>`「<section name>」, with nothing between the path and section number.
-  Include both the number and the section name.
-  Add the doc root to an assumed name so the body path resolves.
-  **Tool parameter:** use the `doc:` identity form for query arguments, tool output, ledger pointers and case assertions, never in body text.
-  **Evidence claim:** write the target path and quote the source unchanged.
-  Never use a line number for any of these forms.
-- **State the basis and reason before adding or changing normative text.** This covers prompts, docs, batch records and ledger evidence.
-  Name a checkable source: the user's words, evidence or review.
-  State the cause, lesson or precedent briefly.
-  Give each top-level entry one single-line `Why`; subitems and continuation lines inherit it.
-  When touching a rule that lacks its why, add the why in the same write without otherwise changing the entry.
-- Use `<area>/<name>.md` for an assumed name in a sentence.
+## 文档写作纪律 —— 语义合并，不用脚本代笔
+- **每一处语义性的文档改动，都由你自己写。** 读每个受影响的点，理解它，再写新内容。
+- **不用脚本做整节拼接、正则批量替换、整档追加或逐字搬运。** 脚本保不住它没读过的语义。
+- **语义合并。** 新内容放进拥有它的那一节，删掉被取代的描述。
+- **只留最终的当前状态。** 删掉历史、「之前是 X」、变更日志与沿革小节；历史存进 git 提交。
+- **每份文档停在自己的阶段。** 设计档承载设计与目标状态与验收判据，不承载实施记录，也不承载还不可能存在的产物。
+- **逐个文件核对合并映射。** 名字或表面相同，不成立为主题相同。
+- **脚本化搬动只限零语义操作**，例如单个符号的全局改名，并明说这次用法。
+- **遵循用户的话，不遵循你的转述。** 明确的指令与你写的任务书、设计档或计划冲突时，停下重新对齐。
+- **删掉失效的规范表述。** 这涵盖功能点、验收判据、判定行、纪律行、边界与状态陈述。
+  不用 `~~strikethrough~~`、「之前是 X ⇒ 改成 Y」或「作废 / 砍掉」这类尸体标记。
+- **需求档与设计档不留历史。** 历史只存 git 提交。
+- **提示词文本要自足。** 提示词文件、工具描述、schema 文本或面向模型的字符串里，不要用另一份文档来提供一条规则的含义。
+  删掉对文档名、编号小节、带行号的路径的引用，以及「见设计档」这类指针句；把规则的含义留在句子里。
+  执行协议内部的机器坐标要保留：批档 `§1`–`§6`、`batch record §2`、工具参数如 `batchDoc`、`segment`、`files` 与 `docs`、台账（ledger）状态，以及本档自己的节号。
+  保留告诉实施者该读、该遵循哪份已批准设计的执行坐标。
+  保留模型要读、要写、要传的操作数：`AGENTS.md`、`SKILL.md`、`README.md`、`MANIFEST.md`、`.thincoder/advisor.md`、`project_rules.md`、路径形式，以及 `".md"` 字面。
+- **每个编号都限定在它所属的文档内。** 决定号、功能号、验收号与节号都不是全局标签。
+  从另一份文档引用它的编号时，带上那份文档的名字；只凭一次搜索命中，确立不了含义。
+- **按所在位置要求的形式引用。**
+  **正文：** 写 `docs/<area>/<name>.md §<N>`「<section name>」，路径与节号之间不放任何东西。
+  编号与节名都要带上。
+  假定名要加文档根，好让正文路径能解析。
+  **工具参数：** 查询参数、工具输出、台账指针与用例断言用 `doc:` 标识形式，绝不用在正文里。
+  **证据声明：** 写目标路径，并原样引用来源。
+  这些形式都绝不用行号。
+- **加或改规范文本之前，先说明依据与理由。** 这涵盖提示词、文档、批档与台账证据。
+  点名一个可核查的来源：用户的话、证据（evidence）或评审。
+  简要说明原因、教训或先例。
+  每个顶层条目给一行 `Why`；子项与续行继承它。
+  碰到一条缺了 why 的规则，就在同一次写入里补上 why，其余不动那个条目。
+- 句子里用到假定名时，用 `<area>/<name>.md`。

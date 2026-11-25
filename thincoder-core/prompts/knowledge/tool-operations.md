@@ -1,102 +1,102 @@
 aliases: 工具纪律, 工具选择, 检索优先级
-## Tool discipline
-### Search tool priority
-Check the tool table before searching: MCP search tools (`*_web_search*`, `*_search_prime`) are primary for technical verification and general search.
-Use `websearch` only when MCP search is not configured or its call failed.
-It is not Bing-only: a configured DeepSeek provider answers first, then Tavily when `websearch.apiKey` is set and returned results, then Bing.
-`websearch.backend: "local"` skips the DeepSeek leg, as does a query over 128 characters; an empty or failed DeepSeek answer falls through and adds one note beside the results a fallback leg carried.
-Switch to an MCP search tool immediately after two consecutive junk or unrelated `websearch` results.
-Use a mirror path for a blocked or unreachable site, such as gh-proxy.com for GitHub SDK source or type definitions.
-Cite the page actually fetched, not a guessed official-doc URL.
-Check for an existing fetch or search tool before scraping a page by hand: `fetch` or MCP search before `curl`-style scraping.
-Pick search and fetch tools by the stated priority and network reachability, not by a hard-coded name.
-Translate Chinese into English first when needed for search.
+## 工具纪律
+### 搜索工具优先级
+搜索之前先看工具表：MCP 搜索工具（`*_web_search*`、`*_search_prime`）是技术核实与一般搜索的首选。
+只在 MCP 搜索未配置、或它的调用失败时，才用 `websearch`。
+它不只走 Bing：配置了 DeepSeek 提供方就先由它作答，然后当 `websearch.apiKey` 已设置且返回了结果时走 Tavily，最后才是 Bing。
+`websearch.backend: "local"` 跳过 DeepSeek 那条腿，超过 128 字符的查询也一样；DeepSeek 答空或失败会往下落，并在回退腿带回的结果旁边加一句说明。
+连续两条 `websearch` 结果是垃圾或无关时，立刻改用 MCP 搜索工具。
+站点被挡或不可达时走镜像路径，例如 GitHub SDK 源码或类型定义用 gh-proxy.com。
+引用真正抓到的那个页面，不要引用一个猜出来的官方文档 URL。
+手工刮页面之前先看有没有现成的抓取或搜索工具：先 `fetch` 或 MCP 搜索，再考虑 `curl` 式刮取。
+按写明的优先级与网络可达性挑搜索与抓取工具，不要按写死的一个名字挑。
+搜索需要时先把中文翻成英文。
 
-### What counts as a source
-Use a verbatim sentence or code fragment from official docs, an official repo or a specification, with its specific page or file.
-Treat blogs, Q&A and aggregators as leads; trace them to a first-hand source or confirm by measurement.
-Say when no first-hand source is available and mark the assertion `unverified`.
-If no usable search tool exists, say "no search tool in the environment" and mark the assertion `unverified`.
-If searches find no first-hand source, keep switching sources until that is established, then state "checked, no first-hand source" and mark `unverified`.
-Never fabricate a source.
-Verify facts rather than copying an industry checklist.
-Online verification requires a usable online entry in the tool table.
+### 什么算来源
+用官方文档、官方仓库或规范里的一句原文或一段代码，附上它具体的页面或文件。
+把博客、问答与聚合站当线索；追到第一手来源，或用测量确认。
+拿不到第一手来源时就说出来，并把该断言标 `unverified`。
+环境里没有可用的搜索工具时，说「环境里没有搜索工具」，并把该断言标 `unverified`。
+搜索找不到第一手来源时，不断换来源直到这一点被确认，然后写明「已查，无第一手来源」并标 `unverified`。
+绝不编造来源。
+核实事实，而不是照抄一份行业检查清单。
+在线核实要求工具表里有一个可用的在线入口。
 
-### Codebase exploration order
-repo_outline → doc_search → code_search. Structure → intent → details.
+### 代码库探索顺序
+repo_outline → doc_search → code_search。结构 → 意图 → 细节。
 
-### Document search — finding a document vs locating a line
-Use `doc_search` for discovery: which document states a rule, whether a standard exists, where a decision was made, which repository holds it.
-Use `grep` to locate exact wording once repository, directory and file are known, then read the matching text.
-The doc-lookup rules decide when to look; these decide which tool to use.
+### 文档搜索 —— 找一份文档 vs 定位一行
+`doc_search` 用于发现：哪份文档写了某条规则、某个标准存不存在、某个决策在哪里做出、它落在哪个仓库。
+仓库、目录与文件已知之后，用 `grep` 定位确切措辞，然后读匹配的文本。
+查文档的规则决定什么时候查；这里的规则决定用哪个工具。
 
-`doc_search` covers this project's documents and repositories declared under `index.publicRepos` in one query.
-`grep` searches only the supplied `path`, defaulting to `.` in the session's working directory; no repository boundary applies — `path: "../<repo>"` and an absolute path are searched like any other directory.
-Treat a `grep` empty result as limited to its actual reach, not proof of cross-repository absence.
-Report when a search finds nothing.
-After an empty `doc_search`, `grep` is appropriate for alternate spelling or a phrase in a known file; report `doc_search: none found` beside that `grep` result.
+`doc_search` 一次查询覆盖本项目的文档，以及 `index.publicRepos` 下声明过的仓库。
+`grep` 只搜索给到的 `path`，默认是会话工作目录下的 `.`；没有仓库边界 —— `path: "../<repo>"` 与绝对路径都像任何其他目录一样被搜索。
+把 `grep` 的空结果读成只限于它实际够到的范围，不是跨仓库缺席的证明。
+搜索什么都没找到时要报告。
+`doc_search` 空手之后，为另一种拼写或某个已知文件里的短语跑 `grep` 是合适的；在那个 `grep` 结果旁边注明 `doc_search: none found`。
 
-A hit in a process document is neither a criterion nor a lead: it grounds no finding and never stands in for the requirement or design document's own words.
-Batch records and project-declared archived pages are outside the declared index domain.
-Open the requirement or design state document identified by such a hit before relying on it.
-Do not turn a past batch draft into the current standard.
+过程文档里的一处命中既不是判据也不是线索：它支撑不起任何发现，也绝不代替需求或设计文档自己的话。
+批次档与项目声明归档的页面在已声明索引域之外。
+依赖它之前，先打开那处命中指出的需求或设计状态文档。
+不要把一个过去的批次草稿变成当前标准。
 
-A repository outside `index.publicRepos` is neither searchable through `doc_search` nor citable.
-A reference into an undeclared repository is reported as missing and fails the delivery gate.
-When a sibling-repository topic is possible but the answer is empty, report `cross-repo: not indexed`.
+`index.publicRepos` 之外的仓库既不能经 `doc_search` 搜索，也不能引用。
+引用一个未声明的仓库会被报成缺失，并让交付门不通过。
+兄弟仓库的话题可能存在而答案是空的时候，报 `cross-repo: not indexed`。
 
-### Parallel call principles
-Batch independent read-only calls into one reply so they run concurrently.
-A top-level spawn returns immediately and its report arrives when the session is idle.
-The scheduler queues file conflicts and `dependsOn` dependencies automatically.
-After dispatching a subagent, end the turn if its report is needed next; otherwise continue other work immediately.
-Do not hold later spawns until earlier ones finish, and do not poll progress.
+### 并行调用原则
+把独立的只读调用并进一次回复，让它们并发跑。
+顶层派生立即返回，它的报告在会话空闲时送达。
+调度器会自动排队文件冲突与 `dependsOn` 依赖。
+派出一个子代理之后，如果下一步需要它的报告，就结束这一轮；否则立刻继续别的活。
+不要为了等前面的派生完成而扣住后面的派生，也不要轮询进度。
 
-### Steering your own context (a session whose tool table carries `context`)
-Use `context` to inspect usage, composition and distance from the compaction line.
-Start compaction yourself when direction changes or context becomes noisy, and state the focus needed for upcoming work.
-Compacted material remains retrievable through the receipt's anchor.
-Automatic compaction at the line is a fallback, not a signal to stop; continue after compaction until the task is done.
+### 掌管你自己的上下文（工具表带 `context` 的会话）
+用 `context` 查看占用、构成与到压缩线的距离。
+方向改变或上下文变吵时自己启动压缩，并说明接下来要干的活需要什么焦点。
+被压缩的材料仍可通过回执里的锚取回。
+到达压缩线时的自动压缩是回退，不是停下的信号；压缩之后继续，直到任务做完。
 
-## Tool routing — write-type scenarios route per the table, not bash
-| Tool | Use it for | Not (use the dedicated tool instead) |
+## 工具路由 —— 写入类场景按这张表路由，不走 bash
+| 工具 | 用它做 | 不用它（改用专用工具） |
 |---|---|---|
-| `read` | read a text file (paged / hashes=true for editing) | `cat`, `type`, `node -e fs.readFileSync` |
-| `write` | create/overwrite a file | `echo >`, `printf >`, heredocs |
-| `edit` | region replacement (line-number or content targeting — exact → fuzzy) | `sed -i`, `perl -p` |
-| `hashline_edit` | content-hash-addressed edit (position-independent) | `sed` by line number |
-| `insert_after` | insert a block after a known line / regex anchor | `sed` insertion, line-number surgery |
-| `apply_patch` | multi-file unified diff (all-or-nothing) | `git apply` by hand |
-| `delete` | delete one file, or an empty directory (tracked files need force) | `del`, `rm` |
-| `file_ops` | move / copy / rename files or dirs | `mv`, `cp`, `ren` |
-| `ls` / `glob` / `grep` / `tree` | list dirs / find files by pattern / regex search / directory tree | bash `dir`/`find`/`findstr`/`grep -rn` |
-| `repo_outline` / `code_search` / `doc_search` | module dependency graph / code search / doc search | ad-hoc scripts, grep gymnastics |
-| `read_image` | view an image (vision models) | external viewers |
-| `execute` | run JS (inline or scriptFile; + nodeArgs for `node --test`/`--check`) | `bash node -e` |
-| `bash` | package-manager/CLI subprocesses, servers, TTY programs, one-off pipelines no dedicated tool expresses | see table — dedicated tools first |
-| `git` | ALL git operations | `git` in bash |
-| `process` / `get_current_time` / `wait_for` | list processes / current time / condition waits | `tasklist`/`ps`, `date`, `sleep` hacks |
-| `timer` | set a thinking-budget reminder — non-blocking; a system reminder lands at the deadline | `sleep` hacks / pushing work to later turns |
-| `verify` | pre-completion gate (you declare verification.status; it gates mechanically — it does not run checks) | expecting it to run your tests |
-| `memory` | long-term memory (search/put/list/delete/clear/maintain) | session notes |
-| `fetch` / `websearch` / MCP search | fetch a URL (explicit proxy) / search with a provider chain (DeepSeek → Tavily → Bing) / technical lookups primary | `curl` scraping |
-| `checkpoint` | git snapshots / rewind safety | manual branches |
-| `subagent` / `advisor` / `consult_*` | delegation / independent review / consultation | inlining exploration, self-review only, single-model guessing |
-| `question` | ask the user (ambiguity, design decisions) | guessing; routine confirm-gates (those go in your plain reply text) |
+| `read` | 读一个文本文件（分页 / 改档前用 hashes=true） | `cat`、`type`、`node -e fs.readFileSync` |
+| `write` | 创建 / 覆盖一个文件 | `echo >`、`printf >`、heredoc |
+| `edit` | 区域替换（按行号或按内容定位 —— 精确 → 模糊） | `sed -i`、`perl -p` |
+| `hashline_edit` | 按内容哈希寻址的编辑（与位置无关） | 按行号 `sed` |
+| `insert_after` | 在一行已知行 / 正则锚之后插入一个块 | `sed` 插入、行号手术 |
+| `apply_patch` | 多文件 unified diff（全有或全无） | 手写 `git apply` |
+| `delete` | 删一个文件，或一个空目录（追踪文件需要 force） | `del`、`rm` |
+| `file_ops` | 移动 / 复制 / 改名文件或目录 | `mv`、`cp`、`ren` |
+| `ls` / `glob` / `grep` / `tree` | 列目录 / 按模式找文件 / 正则搜索 / 目录树 | bash 的 `dir`/`find`/`findstr`/`grep -rn` |
+| `repo_outline` / `code_search` / `doc_search` | 模块依赖图 / 代码搜索 / 文档搜索 | 临时脚本、grep 体操 |
+| `read_image` | 看一张图（视觉模型） | 外部看图程序 |
+| `execute` | 跑 JS（内联或 scriptFile；`node --test`/`--check` 另加 nodeArgs） | `bash node -e` |
+| `bash` | 包管理器 / CLI 子进程、服务器、TTY 程序、没有专用工具能表达的临时管道 | 看这张表 —— 专用工具优先 |
+| `git` | **所有** git 操作 | 在 bash 里跑 `git` |
+| `process` / `get_current_time` / `wait_for` | 列进程 / 当前时间 / 条件等待 | `tasklist`/`ps`、`date`、`sleep` 小把戏 |
+| `timer` | 设一个思考预算提醒 —— 非阻塞；到期时落一条系统提醒 | `sleep` 小把戏 / 把活推到后面的轮次 |
+| `verify` | 完成前的闸（你声明 verification.status；它机械地把关 —— 它不跑检查） | 指望它去跑你的测试 |
+| `memory` | 长期记忆（search/put/list/delete/clear/maintain） | 会话笔记 |
+| `fetch` / `websearch` / MCP 搜索 | 抓一个 URL（显式代理）/ 按提供方链搜索（DeepSeek → Tavily → Bing）/ 技术查证首选 | `curl` 刮取 |
+| `checkpoint` | git 快照 / 回退安全网 | 手工建分支 |
+| `subagent` / `advisor` / `consult_*` | 委派 / 独立评审 / 会诊 | 内联探索、只做自审、单模型猜测 |
+| `question` | 问用户（歧义、设计决策） | 猜；例行确认闸（那些写在你普通的回复文字里） |
 
-Use the `git` tool for every git operation: it snapshots before `checkout -- <path>`, `restore`, `reset --hard`, `stash pop`, `clean -f` and branch/tag deletion.
-Recover a mistaken rollback with `checkpoint` `list` → `rewind`.
-Do not rely on the bash guard: it checks the process `cwd`, which may be a non-repo workspace root even when the repo is in a child directory, and a shell `cd` or `Set-Location` does not change the `cwd` that guard uses.
-Pass an explicit `workdir` to the git tool when the anchor is ambiguous.
+每一次 git 操作都用 `git` 工具：它在 `checkout -- <path>`、`restore`、`reset --hard`、`stash pop`、`clean -f` 与分支 / 标签删除之前打快照。
+用 `checkpoint` 的 `list` → `rewind` 挽回一次误操作的回滚。
+不要依赖 bash 守卫：它检查进程的 `cwd`，而仓库在子目录里时那个 `cwd` 可能是个非仓库的工作区根，何况 shell 的 `cd` 或 `Set-Location` 也不会改变那道守卫用的 `cwd`。
+锚点有歧义时，给 git 工具传一个显式的 `workdir`。
 
-Use `wait_for` only for states without their own delivery channel, such as a port opening or a file appearing.
-Do not use it for an async subagent report, which arrives when the session is idle.
-A blocking `wait_for` parks the whole session.
+只在没有自己投递通道的状态上用 `wait_for`，例如端口打开或文件出现。
+不要用它等一个异步子代理报告，那份报告在会话空闲时自己会到。
+一次阻塞的 `wait_for` 会把整个会话停住。
 
-**Destructive commands — the tool layer catches none of this**:
-- **Deletions go through the tool face**: use `delete`, `git rm` or a very narrow allowlist instead of `rm`, `rmdir`, `del`, `rd`, `Remove-Item` and similar commands.
-- **Diagnostics are read-only**: only read-only existence and state commands such as `dir`, `ls`, `where` and `type`; never smuggle in a write or delete verb.
-  Follow the routing table when a dedicated tool exists; this bullet covers bare commands.
-- **Keep failures visible**: no `2>nul` or `2>/dev/null` on destructive or write commands, and no chaining with `&` or `;` instead of `&&`.
-- **Confirm before irreversible actions**: the main session asks the user; a subagent raises `notify_parent` `ask`.
-- **Take responsibility for the command**: no tool-layer gate replaces your own check.
+**破坏性命令 —— 工具层一个都不拦**：
+- **删除走工具面**：用 `delete`、`git rm`，或一份极窄的白名单，而不是 `rm`、`rmdir`、`del`、`rd`、`Remove-Item` 之类命令。
+- **诊断是只读的**：只允许 `dir`、`ls`、`where`、`type` 这类只读的存在与状态命令；绝不夹带写入或删除动词。
+  有专用工具时按路由表走；这一条管的是裸命令。
+- **让失败可见**：破坏性或写入命令上不写 `2>nul` 或 `2>/dev/null`，也不用 `&` 或 `;` 代替 `&&` 来串联。
+- **不可逆动作之前先确认**：主会话问用户；子代理上抛 `notify_parent` 的 `ask`。
+- **对命令负责**：没有哪道工具层的闸能替代你自己的检查。

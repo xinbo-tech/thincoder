@@ -1,17 +1,17 @@
 aliases: 文件匹配, 找文件, 通配
-Returns matching paths (relative to the search path), sorted, capped at 1000. Use it to discover file structure; use `grep` to search file contents.
+返回匹配的路径（相对于搜索路径），已排序，上限 1000 条。用它发现文件结构；搜文件内容用 `grep`。
 
-Parameters:
-- `pattern` (required): glob pattern, relative to `path`. Supported:
-  - `**` (recursive), `**/`, `*` (within a segment), `?` (single char), `[..]` character classes, and `{a,b}` brace expansion - e.g. `**/*.{js,txt}` matches .js and .txt files at any depth.
-  - Exclusions: a space-separated `!` token - `**/*.js !test/**` matches .js files except those under test/.
-  - Several extension alternatives go in one `{a,b}` group (e.g. `**/*.{js,md}`); adjacent space-separated includes are not a supported form. A pattern containing a literal space is fine on its own - spaces separate patterns only when a `!` exclusion is present.
-- `path`: directory to search in (default cwd).
-- `includeProcessDocs`: include docs from process layers (batch records, archived material) - excluded by default; pass `true` to get them back.
+参数：
+- `pattern`（必填）：glob 模式，相对于 `path`。支持：
+  - `**`（递归）、`**/`、`*`（段内）、`?`（单个字符）、`[..]` 字符类，以及 `{a,b}` 花括号展开 —— 例如 `**/*.{js,txt}` 匹配任意深度的 .js 与 .txt 文件。
+  - 排除：一个空格分隔的 `!` token —— `**/*.js !test/**` 匹配 .js 文件，但排除 test/ 之下的。
+  - 多个扩展名备选放进一个 `{a,b}` 组（例如 `**/*.{js,md}`）；相邻的空格分隔包含式不是受支持的形式。一个含字面空格的花括号模式本身没问题 —— 只有在出现 `!` 排除时，空格才用来分隔模式。
+- `path`：在哪搜索的目录（默认 cwd）。
+- `includeProcessDocs`：包含过程层的文档（批次档、归档材料）—— 默认排除；传 `true` 把它们取回来。
 
-Notes:
-- Invalid glob syntax is an EXPLICIT error, never a silent no-match: unsupported extglob dialects (`?(x)` / `@(a|b)` / `+(x)`) and malformed braces (empty `{}`, unclosed `{`, nested `{a,{b,c}}`) return `glob error: ...` - use `{a,b}`, or a space-separated `!exclude`, instead.
-- Skips noise directories before matching — `node_modules`, `.git`, `dist`, `build`, `.turbo`, `coverage` are examples, not the list. The whole set is `SKIP_DIRS` in `thincoder-core/skip-dirs.mjs`, one list behind the index, the tree walk and both search tools.
-- Results are capped at 1000 matches.
-- Every row carries the layer label of its document, e.g. `[design] docs/core/design/TOOLS.md`; when rows from process layers are excluded (or included on request), a final line reports how many. Excluded rows spend none of the 1000-match cap.
-- Prefer a pattern with a literal anchor (an extension or a subdirectory) over a bare wildcard.
+注意：
+- 非法的 glob 语法是**显式**错误，绝不是静默的零匹配：不支持的 extglob 方言（`?(x)` / `@(a|b)` / `+(x)`）与畸形的花括号（空的 `{}`、未闭合的 `{`、嵌套的 `{a,{b,c}}`）返回 `glob error: ...` —— 改用 `{a,b}`，或空格分隔的 `!exclude`。
+- 匹配之前跳过噪声目录 —— `node_modules`、`.git`、`dist`、`build`、`.turbo`、`coverage` 是例子，不是全部清单。整套清单是 `thincoder-core/skip-dirs.mjs` 里的 `SKIP_DIRS`，索引、树遍历与两个搜索工具共用这一张表。
+- 结果上限 1000 条匹配。
+- 每一行携带它所属文档的层标签，例如 `[design] docs/core/design/TOOLS.md`；过程层的行被排除时（或按请求被包含时），最后一行报告有多少条。被排除的行不占用 1000 条上限。
+- 优先用带字面锚点的模式（一个扩展名或一个子目录），而不是裸通配符。

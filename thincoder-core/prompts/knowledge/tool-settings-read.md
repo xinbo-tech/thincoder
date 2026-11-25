@@ -1,12 +1,12 @@
 aliases: 配置, 只读配置
-Nothing here writes: no key is written or cleared.
+这里什么都不写：没有键被写入或清除。
 
-Two actions: `list` (all keys and values, flattened) and `get <key>` — dot paths into config.json, at any nesting.
+两个动作：`list`（所有键与值，摊平）与 `get <key>` —— 进 config.json 的点路径，任意层级都行。
 
-SENSITIVE keys are NEVER echoed in plaintext: list / get replies show `••••（masked）`.
+敏感键**绝不**明文回显：list / get 的回复显示 `••••（masked）`。
 
-A key counts as sensitive when a path segment looks like a credential (`apiKey`, `token`, `secret`, `password`, `authorization`, `cookie`, `credential` …), or when it sits under a `headers` / `env` segment.
+一个键算敏感，条件是某个路径段看起来像凭据（`apiKey`、`token`、`secret`、`password`、`authorization`、`cookie`、`credential` ……），或它位于某个 `headers` / `env` 段之下。
 
-Use it to answer "how is this session configured" with a reading instead of a guess — which provider and model, which limits, which switches are on.
+用它以一条读数回答「这个会话是怎么配置的」，而不是猜 —— 哪个提供方与模型、哪些上限、哪些开关是开的。
 
-Changing configuration belongs to the main agent. It is a side effect that persists to config.json and hot-applies to the live session, so it is not part of this tool face — calling it directly is refused before anything is written.
+改配置归主 agent。它是一个持久到 config.json 并热应用到活会话的副作用，所以不属于这个工具面 —— 直接调用它，会在写入任何东西之前被拒绝。

@@ -1,16 +1,16 @@
 aliases: 目录树, 结构
-Use it to see quickly which modules exist and where files live. Skips dotfiles, .git/node_modules/dist/build/obj and other build/vendor dirs, and binary files.
+用它快速看清有哪些模块、文件都住哪。它会跳过点文件、.git/node_modules/dist/build/obj 与其他构建 / 第三方目录，以及二进制文件。
 
-**Route to tree instead of bash:**
+**改用 tree，而不是 bash：**
 - `tree` / `find .` / `dir /s` → tree
 
-Parameters:
-- path: Root directory (default cwd)
-- depth: Tree depth (default 3, max 6)
-- includeProcessDocs: include docs from process layers (batch records, archived material) - excluded by default; pass `true` to get them back
+参数：
+- path：根目录（默认 cwd）
+- depth：树的深度（默认 3，最大 6）
+- includeProcessDocs：包含过程层的文档（批次档、归档材料）—— 默认排除；传 `true` 把它们取回来
 
-Notes:
-- Returns the tree as text: directories first (each ending with `/`), files after, both sorted, capped at 200 entries.
-- Tree-drawing uses `├──`/`└──`/`│`.
-- A file row carries its layer label after the name (`TOOLS.md [design]`); directory rows carry none and process-layer directories stay reachable. When file rows from process layers are excluded (or included on request), a final line reports how many; excluded rows spend none of the 200-entry cap.
-- Use depth for a shallow overview; use `ls` for one directory, `glob` for a specific file pattern.
+注意：
+- 以文本返回这棵树：目录在前（各以 `/` 结尾），文件在后，两者都排序，上限 200 个条目。
+- 画树用 `├──`/`└──`/`│`。
+- 文件行在名字后面携带它的层标签（`TOOLS.md [design]`）；目录行没有，过程层的目录仍然可达。过程层的文件行被排除时（或按请求被包含时），最后一行报告有多少条；被排除的行不占用 200 条上限。
+- 浅层概览用 depth；单个目录用 `ls`，具体文件模式用 `glob`。

@@ -30,7 +30,7 @@ import { fakeAnthropic } from "./fixtures/anthropic-endpoint.mjs"
 
 const MODEL = "claude-fake-1"
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
-const CONSULT_MARK = "independent expert consultants"
+const CONSULT_MARK = "你是若干独立专家顾问之一"
 /** 极简会话里的 consult 工具面自有一套（无 bash）；取它真带、且本批被拆过的那一档来比。 */
 const CONSULT_TOOL = "doc_check"
 /** 写门十一把入口工具（`thincoder-core/agent/write-gate-ledger.mjs` 的 `LEDGER_ENTRY_TOOLS`）与其 `required` 现文。 */
@@ -154,8 +154,8 @@ test("CLI 50-4 极简档看不到展开面、get 取回同一份正文、完整�
   // ── 判据 ③ 的结构面（文件本身）：锚处拼合，展开面逐字等于主题全文 ─────────────────
   // 展开面正文里带 `$\`` 一类的 `$` 序列：替接一律走函数形，否则 String.replace 会把它当替换模式展成原文（假的拼合）。
   assert.equal(fullBash, master.replace("{{knowledge:tool-bash}}", () => expandedBody), "完整档 = 母版在锚处填入展开面正文")
-  assert.ok(expandedBody.includes("Output format:"), "展开面正文带输出块（常驻面删掉的正是这一段）")
-  assert.ok(expandedBody.includes("There is NO TTY"), "展开面正文带 TTY 背景")
+  assert.ok(expandedBody.includes("输出格式："), "展开面正文带输出块（常驻面删掉的正是这一段）")
+  assert.ok(expandedBody.includes("这里**没有** TTY"), "展开面正文带 TTY 背景")
   assert.ok(!expandedBody.includes("{{knowledge:"), "展开面正文自身不含锚")
 
   // ── ① 完整会话（起始档）：描述由常驻面与展开面拼成 ────────────────────────────
@@ -177,8 +177,8 @@ test("CLI 50-4 极简档看不到展开面、get 取回同一份正文、完整�
   const tinyBody = tinyRun[0]
   assert.equal(descriptionOf(tinyBody, "bash"), tinyBash, "极简档 = 母版留锚、展开面正文不内联的目标文本")
   assert.ok(descriptionOf(tinyBody, "bash").includes("Execute a shell command and return stdout+stderr."), "常驻面（一句用途）仍在——不是把描述删空")
-  assert.ok(!descriptionOf(tinyBody, "bash").includes("Output format:"), "极简档里看不到展开面正文（输出块）")
-  assert.ok(!descriptionOf(tinyBody, "bash").includes("There is NO TTY"), "极简档里看不到展开面正文（TTY 背景）")
+  assert.ok(!descriptionOf(tinyBody, "bash").includes("输出格式："), "极简档里看不到展开面正文（输出块）")
+  assert.ok(!descriptionOf(tinyBody, "bash").includes("这里**没有** TTY"), "极简档里看不到展开面正文（TTY 背景）")
   assert.ok(descriptionOf(tinyBody, "bash").includes("{{knowledge:tool-bash}}"), "极简档把锚行原样留下——它是这一档唯一看得见的主题清单")
   assert.equal(toolsOf(tinyBody).length, fullToolCount, "切档不裁工具：两档工具数量相同")
   const keySets = (body) => toolsOf(body).map((tool) => `${tool.name}:${Object.keys(tool.input_schema?.properties ?? {}).sort().join(",")}`)
@@ -213,10 +213,10 @@ test("CLI 50-4 极简档看不到展开面、get 取回同一份正文、完整�
   const consultBody = await waitFor(() => consultEndpoint.requests.map((r) => r.body).find((body) => String(body?.system ?? "").includes(CONSULT_MARK)) ?? null)
   const consultDoc = descriptionOf(consultBody, CONSULT_TOOL)
   assert.equal(consultDoc, expandToolDescription(loadToolDoc(CONSULT_TOOL), "normal"), "极简会话里的 consult 取完整档，不随会话档位变化")
-  assert.ok(consultDoc.includes("A batch record is out of the judged set"), "consult 拿得到展开面")
+  assert.ok(consultDoc.includes("批次档在受判集合之外"), "consult 拿得到展开面")
   const parentDoc = descriptionOf(consultEndpoint.requests[0].body, CONSULT_TOOL)
   assert.equal(parentDoc, expandToolDescription(loadToolDoc(CONSULT_TOOL), "tiny"), "同一会话的主链仍是极简档——两处不同档才成立")
-  assert.ok(!parentDoc.includes("A batch record is out of the judged set"), "主链看不到展开面")
+  assert.ok(!parentDoc.includes("批次档在受判集合之外"), "主链看不到展开面")
   assert.ok(toolsOf(consultBody).length > 0, "consult 的工具面非空（只换描述档，不裁工具）")
 })
 

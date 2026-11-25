@@ -1,49 +1,49 @@
 aliases: 文档检查, 文档校验, 交付门
-`mode` decides what the call is for: the two modes judge **different ranges** and sit differently on the index.
+`mode` 决定这次调用是干什么的：两个模式判断的是**不同区间**，在索引上的行为也不同。
 
-- `report` is read-only: it writes no document, no index entry, asks for no approval, and is safe beside other calls. It judges each document **whole**.
-- `gate` is the delivery verdict: only **this batch's changed region** inside each named document, so a pre-existing dangling pointer outside the region is not reported. It writes no document either, but with a batch record bound it stages the documents it was given before judging (`git add` by path, never `git add -A`) — a document this batch created and never staged has no changed region otherwise. With no batch record bound, `gate` has no changed region to take: it judges nothing, and the index is untouched.
+- `report` 是只读的：它不写文档、不写索引条目、不请求任何批准，和其他调用并排跑也安全。它把每份文档**整份**判断。
+- `gate` 是交付裁决：只判断每份被指名文档里**本批的改动区间**，因此区间外原本就存在的悬空指针不会被报出来。它同样不写文档，但绑定了批次档时，它在判断之前先把这次给到的文档暂存起来（按路径 `git add`，绝不 `git add -A`）—— 本批创建却从未暂存过的文档否则没有改动区间。没有绑定批次档时，`gate` 没有改动区间可取：它什么都不判，索引也不碰。
 
-**In engineering mode with a batch record in flight, the delivery verdict runs `gate` only**; `report` is the out-of-batch diagnostic face.
-The default stays `report`, so a call that omits `mode` inside a batch judges whole documents — pass `mode:"gate"` there.
+**工程模式下有在途批次档时，交付裁决只跑 `gate`**；`report` 是批次之外的诊断面。
+默认仍是 `report`，所以在批次之内省略 `mode` 的调用判断整份文档 —— 那里请传 `mode:"gate"`。
 
-The documents are on disk, so this tool judges them at that moment. A batch record is a past round read back — this tool judges nothing in it; writing it is where it does get judged.
+文档都在盘上，因此本工具判断的是那一刻的它们。批次档是读回来的过去一轮 —— 本工具在它里面什么都不判；写它的那一刻才受这套判断。
 
-Parameters:
-- `target` (required): the base root. Relative `docs` entries resolve against it, and a document belonging to no project falls back to it. Each document is judged against its own project root — the nearest ancestor holding `PROJECT-MANIFEST.json`. A relative target matching several directories is refused as ambiguous; a workspace holding several projects is refused with the candidates named — pass the project root.
-- `mode`: `report` (default) — the diagnostic face, every named document judged whole; or `gate` — the delivery verdict, only this batch's changed region inside each named document judged.
-- `docs`: the documents to judge, relative to `target` or absolute. Required in `report` mode: a bare string, an empty list and a missing list are all refused, nothing is scanned unless you name it. In `gate` mode, omitting it means the Markdown documents this session wrote; a session that wrote no `.md` gets `ERROR（0 档受检——本轮没有碰过 .md）`.
+参数：
+- `target`（必填）：基准根。相对的 `docs` 条目按它解析，不属于任何项目的文档回落到它。每份文档按它自己的项目根判断 —— 最近的、持有 `PROJECT-MANIFEST.json` 的祖先目录。相对 target 匹配多个目录时以歧义拒绝；一个工作区里装着几个项目时，拒绝并列出候选 —— 请传项目根。
+- `mode`：`report`（默认）—— 诊断面，每份被指名的文档整份判断；或 `gate` —— 交付裁决，只判断每份被指名文档里本批的改动区间。
+- `docs`：要判断的文档，相对于 `target` 或绝对路径。`report` 模式必填：裸字符串、空列表与缺省列表都被拒绝，你不点名就不扫描任何东西。`gate` 模式下省略它，意思是本次会话写过的 Markdown 文档；一个没写过 `.md` 的会话得到 `ERROR（0 档受检——本轮没有碰过 .md）`。
 
-Misuse:
-- Do not wire `report` mode as a gate or a CI step — that is what `mode:"gate"` is for.
-- A line number is never a pointer: write the section name or a symbol name instead.
-- Never treat a finding as a reason to refuse an instruction: an explicit go-ahead is carried out, with the hits written into it.
+误用：
+- 不要把 `report` 模式当作闸或 CI 步骤 —— 那是 `mode:"gate"` 的用途。
+- 行号永远不是指针：改写小节名或符号名。
+- 绝不把一条发现当成拒绝指令的理由：明确的放行照做，把命中写进那次执行里。
 
-Use it when you write or revise a project's documents. It is not a reader: use `doc_search` / `read` to read documents and `grep` to search them.
+在你写或修订一个项目的文档时用它。它不是阅读器：读文档用 `doc_search` / `read`，搜文档用 `grep`。
 
-What it checks — three things, nothing else:
+它检查什么 —— 三件事，别的没有：
 
-- **A paragraph too long** — one paragraph over 300 characters. A paragraph is a run of adjacent non-blank body lines; headings, tables, lists, quote lines and code blocks break it and do not count into it. Whole table, list and code blocks are excluded, including list continuation lines, tables without outer pipes and code blocks indented by four spaces or a tab. A file under `thincoder-core/prompts/` is judged line by line instead, because there a newline is layout, not a paragraph break; headings, tables, lists, quote lines, fenced code blocks and indented code blocks remain excluded as whole blocks. 300 is a constant: no project setting changes it, and changing it is a code change — run `doc_check` for the verdict instead of measuring a paragraph yourself.
-- **A line number used as an anchor** — a file name followed by `:` and digits. A line inserted above shifts every number below it, so the pointer lands on something else.
-- **A dangling pointer** — a file name written in the text that cannot be found inside the repository. A name carrying a directory segment is looked up once at the project root: it passes when that path is on disk, or when any file in the repository ends with that whole token; it is reported only when neither holds. Several files of the same name all count as present — the check asks whether the thing is there, not whether it is unique. A bare name (no directory segment) has no place to look, so this check does not judge it; it can still be a hit for the line-number rule above.
+- **段落太长** —— 一段超过 300 字符。段落是一串相邻的非空正文行；标题、表格、列表、引用行与代码块都把它切断，也不计入段长。整张表格、整个列表与代码块都被排除，含列表续行、没有外侧竖线的表格，以及缩进四个空格或一个制表的代码块。`thincoder-core/prompts/` 下的文件改为逐行判断，因为那里换行是版式，不是段落分隔；标题、表格、列表、引用行、围栏代码块与缩进代码块仍按整块排除。300 是常量：没有任何项目设置能改它，改它就是改代码 —— 段落长度交给 `doc_check` 判决，不要自己量。
+- **用行号做锚** —— 一个文件名后面跟 `:` 和数字。上面插一行，下面每个数字都跟着挪，指针就落到别的东西上。
+- **悬空指针** —— 正文里写出的一个文件名，在仓库里找不到。带目录段的名字在项目根查一次：那个路径在盘上就过，或者仓库里有任何一个文件以这个完整 token 结尾也过；两者都不成立才报。同名的几个文件都算存在 —— 检查问的是那东西在不在，不是它唯不唯一。裸名字（没有目录段）没有地方可查，所以这条检查不判它；它仍可能命中上面的行号规则。
 
-Five cases are not reported at all — none of them is an error (the manifest-exclusion case is counted here; the design document files it under its own section):
+五种情形完全不报 —— 没有一种是错误（清单排除那一种算在这里；设计文档把它归在自己的小节下）：
 
-- **Outside this repository** — a name starting with `../`, a name starting with `/` (an absolute path), or a path whose first segment is a sibling directory that is itself a project. The check does not know what other repositories hold, so it says nothing: not a hit, not a count, not a warning. A wrong outside path stays invisible; the fix is to write the path in full, not to make the check guess.
-- **A runtime path** — a name whose first path segment is `.thincoder/`. The runtime state directory is not a document area, so a stale name pointing into it is silently skipped (`existence.mjs`, `existenceHits`).
-- **A file this batch intends to create** — a name listed in the §2 machine-readable list of an in-flight batch record. A design document must be able to name the file it is about to create, and that file cannot be on disk yet.
+- **在本仓库之外** —— 以 `../` 开头的名字、以 `/` 开头的名字（绝对路径），或首段是一个本身就是项目的兄弟目录的路径。检查不知道别的仓库里有什么，所以它什么都不说：不算命中，不计入范围计数，不给警告。写错的外部路径保持不可见；修法是写全那个路径，而不是让检查去猜。
+- **运行时路径** —— 首段是 `.thincoder/` 的名字。运行时状态目录不是文档区，所以指向它里面的陈旧名字被静默跳过（`existence.mjs`、`existenceHits`）。
+- **本批打算创建的文件** —— 列在某个在途批次档 §2 机器可读清单里的名字。设计文档必须能指名它即将创建的文件，而那个文件不可能已经在盘上。
 
-  - **How to get a path onto that list**: the record's §2 机读清单 is a block headed either by a bold line `**受影响文件（机读清单）**` or by a heading line of that same name (leading `#`s, bold marks and inline-code marks stripped, a trailing colon ignored), then a two-column table (header `| 档 | 分拆方案 |`, one row per path in the first column). The batch skeleton's §2 placeholder shows the exact form.
-  - Write the path the way the document will write it: root-relative with `/` separators. A leading `./` is ignored; case is ignored on Windows.
-  - The list is built once per project root from every record in the batch directory that is a batch record and is not closed (`doc-check/existence.mjs`, `plannedPathsOf`) — no registry to maintain, no comment syntax to get right.
-  - The exemption lasts exactly as long as that record: its §1 status line is not `已收口`.
-  - Once the record closes, the same path goes back to "not found ⇒ reported", so nothing needs cleaning up. A path that never gets created is reported the round the record closes — while someone can still act on it.
+  - **怎么把路径放进那张清单**：记录的 §2 机读清单是一个块，标题要么是一行加粗的 `**受影响文件（机读清单）**`，要么是同名的一行标题（前导 `#`、加粗标记与行内代码标记都剥掉，尾部冒号忽略），接着一张两列表（表头 `| 档 | 分拆方案 |`，第一个列一列一个路径）。批次骨架的 §2 占位展示了确切形式。
+  - 按文档会写它的方式写路径：根相对，用 `/` 分隔。前导 `./` 被忽略；Windows 上大小写被忽略。
+  - 清单每个项目根构建一次，取自批次目录里每一份是批次档、且未收口的记录（`doc-check/existence.mjs`、`plannedPathsOf`）—— 没有登记表要维护，没有注释语法要写对。
+  - 豁免的寿命恰好是那份记录的寿命：它的 §1 状态行不是 `已收口`。
+  - 记录一收口，同一个路径就回到「找不到 ⇒ 报出来」，所以没有东西需要清理。一个始终没被创建的路径，会在记录收口的那一轮被报出来 —— 那时还有人能对它动手。
 
-- **A batch record, whole** — a document under `docRoot.batches` is not judged at all, §1 through §6 alike, and is not counted as a judged document (`checkFiles` leaves it out). A batch record is an execution record that can be dropped whole, not a map. Two moments are kept apart: while an engineering-mode record is being written (`batch`'s `append` ∥ `edit`, and the gate before any `.md` lands), a paragraph over 300 characters and a line number used as an anchor are still refused, while a name that cannot be found is not; normal-mode content writes are not refused by this check. Once the round is over and the record is read back, that paragraph and that anchor measure the distance between the record and today's tree rather than a defect, so nothing in it is judged. A project that declares no batch face (`docRoot.batches` is `null`) has nothing to exempt.
+- **批次档，整份** —— `docRoot.batches` 下的文档完全不被判断，§1 到 §6 一样，也不计入受判文档（`checkFiles` 把它排除在外）。批次档是一份可以整份丢弃的执行记录，不是一张地图。两个时刻被分开：工程模式的记录正在被写时（`batch` 的 `append` ∥ `edit`，以及任何 `.md` 落盘前的闸），超过 300 字符的段落与用行号做锚仍被拒绝，而找不到的名字不拒；普通模式的内容写入不受这套检查拒绝。一轮结束、记录被读回时，那个段落与那个锚量的是记录与今天这棵树之间的距离，而不是缺陷，所以它里面什么都不判。没有声明批次面的项目（`docRoot.batches` 为 `null`）没有东西需要豁免。
 
-- **A document its project declares excluded** — a project may name path prefixes in `index.docCheckExcludePaths` of its manifest; a document under one of those prefixes is not judged at all, produces no line, and is not counted as a judged document (`checkFiles` leaves it out). An excluded document is out of the domain whether it is being written or read. A project that declares nothing, or whose manifest cannot be read, excludes nothing — every named document is judged.
+- **项目声明排除的文档** —— 项目可以在清单的 `index.docCheckExcludePaths` 里写路径前缀；这些前缀之下的文档完全不被判断，不产生任何行，也不计入受判文档（`checkFiles` 把它排除在外）。被排除的文档，无论写还是读，都在域外。什么都没声明的项目，或清单读不出来的项目，不排除任何东西 —— 每份被指名的文档都受判。
 
-Receipt — the first line is the machine verdict, then one plain sentence per hit:
+回执 —— 第一行是机器裁决，随后每条命中一句平白的陈述：
 
 ```text
 DOC-CHECK GATE: PASS
@@ -56,16 +56,16 @@ docs/x/y.md 第 3 段 412 字，超过 300
 docs/x/y.md 第 12 行的 foo.md:120 用行号做锚，行号会漂
 ```
 
-No hit ⇒ `PASS` and no hit line. Any hit ⇒ `REFUSED` first, then every hit on its own line — none dropped, no statistics line added.
-Besides the verdict and the hit lines, a document in the judged domain that could not be read gets its own `… 不在盘，未判` / `… 读不到，未判` line — not a hit. A document outside the judged domain gets no line at all.
+没有命中 ⇒ `PASS`，也没有命中行。任何命中 ⇒ 先 `REFUSED`，然后每条命中各占一行 —— 一条不丢，也不加统计行。
+除裁决与命中行之外，受判域里读不到的文档有自己的一行 `… 不在盘，未判` / `… 读不到，未判` —— 那不是命中。受判域之外的文档一行都不出。
 
-In `gate` mode the range is this batch's changed region, so a line outside it produces nothing at all: not a hit, not a name, not a note, and the document is not counted as judged either.
+`gate` 模式下区间是本批的改动区间，所以区间外的行什么都不产生：不是命中，不是名字，不是提示，那份文档也不计入受判。
 
-Before taking that region, `gate` stages the documents named in the call — `git add` by path, never `git add -A`, so another seat's half-finished file does not enter the index.
-An unstaged file does not show up in the diff, so staging is what gives a document this batch created a region at all; `report` never touches the index.
+取那个区间之前，`gate` 先把这次调用指名的文档暂存起来 —— 按路径 `git add`，绝不 `git add -A`，别处席位半写完的文件进不了索引。
+没暂存的文件不会出现在 diff 里，所以是暂存让本批创建的一份文档拥有了区间；`report` 从不碰索引。
 
-Nothing to judge and nothing judged read the same, on purpose.
+没有可判与判了零份读起来一样，这是有意的。
 
-A document in the judged domain that could not be read counts as neither a hit nor clean: a `PASS` over nothing judged would read as "all checked, all clean".
+受判域里读不到的文档，既不算命中也不算干净：一个什么都没判的 `PASS` 读起来会像「全查过，全干净」。
 
-A batch record is out of the judged set, so it gets no such line: a call naming only batch records prints `DOC-CHECK GATE: PASS` and nothing else — there was nothing else to judge, not that anything was verified.
+批次档在受判集合之外，所以它得不到这样的行：一次只点名批次档的调用打印 `DOC-CHECK GATE: PASS`，别的什么都没有 —— 那是没有别的东西可判，不是有什么被验证过了。

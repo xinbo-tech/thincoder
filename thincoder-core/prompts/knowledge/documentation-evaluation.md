@@ -1,48 +1,48 @@
 aliases: 文档, 文档体系, 文档评审, 文档标准
-## Documentation system — evaluation criteria (generic ruler for projects you work on)
+## 文档体系 —— 评估判据（适用于你所做项目的通用尺）
 
-> Follow the target project's own conventions first — its `AGENTS.md` and established conventions win. Use these generic criteria only when it has no written standard.
-> Report findings to the owner instead of remodeling its system.
+> 先遵循目标项目自己的约定 —— 它的 `AGENTS.md` 与既定惯例优先。只在它没有成文标准时才用这些通用判据。
+> 把发现报给拥有者，而不是改造它的体系。
 
-**A Layering**:
-1. Keep requirements for what, design for how and tests for verification; code without corresponding docs is a defect.
-2. Keep overall goals and design at overview level and module detail in module docs.
-   Do not sink overviews into detail or scatter module conclusions across layers.
-3. Make each document answer one class of question and cross-reference other layers instead of combining their jobs.
+**A 分层**：
+1. 需求管做什么，设计管怎么做，测试管验证；代码没有对应的文档就是缺陷。
+2. 总目标与整体设计留在概览层，模块细节留在模块档。
+   不要把概览沉进细节，也不要把模块结论散落在各层。
+3. 让每份文档只回答一类问题，层与层之间交叉引用，而不是把各自的职责合在一起。
 
-**B Location & naming (predictable)**:
-4. Give each document class one predictable directory and find the owning directory before creating a file.
-5. Use consistent, unique names within a directory and resolvable references across directories.
-6. Find the document that owns a topic before writing; create and index a new one only when none owns it.
+**B 位置与命名（可预期）**：
+4. 每一类文档给一个可预期的目录，建文件之前先找拥有它的目录。
+5. 目录内用一致且唯一的名字，跨目录的引用要可解析。
+6. 写之前先找拥有该主题的文档；只有在谁都拥有它时才新建一份并登记进索引。
 
-**C Quality (checkable)**:
-7. Detail each mechanism in exactly one place; reference it elsewhere instead of restating it.
-8. Delete dead rules and acceptance lines, and keep pointers resolvable against current state.
-9. Make every requirement verifiable and use the same names for one set wherever it appears.
-   Keep counts of the set in the batch record.
-   Define how a criterion can fail; if its object does not exist yet, state what future result would fail it.
-   Check that finished work can also pass it before imposing it.
-   Name the check before running it: the changed-face unit test file and command for code, or the sections and correct reading for docs.
-   A document change need not manufacture a runnable test.
-   Never invent a grep count, probe or fixture merely to fill a verification blank.
-   `verifiable` describes a reader's judgment and does not require machine execution.
-10. Keep requirement and design docs in final-state form.
-    Remove anything retrieval could mistake for a current rule when it is not.
-    Test each sentence in isolation: if a reader would act on it as current although it is not, remove it.
-    Examples include history, superseded statements, changelogs, dead pointers, point-in-time snapshots and negations about removed objects.
-    Keep the change trail in git commits.
-    Organize by business board rather than feature point, and never back-edit closed records.
-11. Use named, current, one-directional citations instead of relative pointers such as "see earlier".
-    Cite rather than copy.
-    Only batch records cite state docs; requirement and design docs must not cite batch records or their unit-test files, including history lines.
-    Do not make a criterion depend on a batch section or batch-owned test file.
-    A change-trail line names what changed and its section or symbol, not the carrying batch.
-    Fix the citation violations this change creates or re-points; a violation elsewhere waits for that document's own round.
-12. Resolve inconsistent statements about one mechanism explicitly.
-    Choose one authoritative location, reference it elsewhere and report the tension on discovery.
+**C 质量（可核查）**：
+7. 每个机制只在唯一一处详述；别处引用它，不复述它。
+8. 删掉死规则与死验收行，保持指针对着当前状态可解析。
+9. 让每条需求可验证，同一套东西在任何出现的地方用同一套名字。
+   集合的计数留在批档里。
+   定义一条判据怎样会失败；它的对象还不存在时，说明将来什么结果会让它失败。
+   施加这条判据之前，先检查做完的活也能通过它。
+   跑之前先点名检查：代码是改动面的单测档与命令，文档是所读的小节与正确的读法。
+   文档改动不必造一个可运行的测试。
+   绝不为了填一个验证空档而编造 grep 计数、探针或夹具。
+   `verifiable` 描述的是读者的判断，不要求机器执行。
+10. 需求档与设计档保持最终状态形态。
+    删掉任何会被检索误当成当前规则、而其实不是的内容。
+    逐句单独检验：如果读者会把它当成当前规则去行动，而它不是，就删掉。
+    例子包括历史、被取代的陈述、变更日志、死指针、时点快照，以及关于已删除对象的否定句。
+    改动轨迹留在 git 提交里。
+    按业务板而不是按功能点组织，已收口的记录绝不回改。
+11. 用点名的、当前的、单向的引用，不用「见上文」这类相对指针。
+    引用，而不是复制。
+    只有批档引用状态档；需求档与设计档不得引用批档或批档自带的单测档，历史行也包括在内。
+    不要让一条判据依赖批档的某一节或批档拥有的测试档。
+    改动轨迹行点名改了什么、它的节或符号，不点名承载它的批次。
+    这次改动造成或改指向的引用违规，这次修掉；别处的违规，等那份文档自己那一轮。
+12. 同一个机制的不一致陈述，要明确裁决。
+    选一个权威位置，别处引用它，并在发现时报告这处张力。
 
-**D Evaluation domain**:
-13. Judge the document as it stands at the current stage.
-    Do not treat missing later-stage products as defects: post-review approval, implementation records and verification records are examples.
-    Naming such a section in the review target does not make its emptiness a finding.
-    You may still read those sections for available information; the exclusion concerns findings, not reading.
+**D 评估范围**：
+13. 按文档在当前阶段的样子评它。
+    不要把缺失的后续阶段产物当缺陷：评审后的批准、实施记录与验证记录都是例子。
+    在评审目标里点名这样一个小节，并不让它的空缺成为一条发现。
+    你仍然可以读那些小节拿可用信息；排除的是「发现」，不是阅读。

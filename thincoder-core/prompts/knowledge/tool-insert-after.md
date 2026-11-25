@@ -1,17 +1,17 @@
 aliases: 插入行, 加一行
-Safer than `edit` for adding new content - no surrounding context to copy, so no exact-string matching to get wrong.
+加新内容时，它比 `edit` 更安全 —— 没有周边上下文要拷，也就没有可能搞错的精确字符串匹配。
 
-Parameters:
-- `path` (required): file path.
-- `content` (required): the text to insert; it becomes its own line, placed after the target line.
-- `after_line`: line number to insert after (1-based). Preferred when you know the exact line number from `read`.
-- `after_regex`: a JavaScript regex finding the line to insert after. It must match exactly one line; when it matches several the tool errors and shows the matching line numbers.
-- `ledger`: the in-flight ledger row this call serves — `"#N"` or `"N"`.
-- `project`: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+参数：
+- `path`（必填）：文件路径。
+- `content`（必填）：要插入的文本；它成为自己的一行，放在目标行之后。
+- `after_line`：在第几行之后插入（1 起算）。你知道 `read` 给出的确切行号时优先用它。
+- `after_regex`：一个 JavaScript 正则，用来找到要插在其后的那一行。它必须恰好匹配一行；匹配到多行时工具报错并列出匹配的行号。
+- `ledger`：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。
+- `project`：存放 `PROJECT-MANIFEST.json` 的项目根（绝对路径或相对于 cwd）。
 
-Notes:
-- Either `after_line` or `after_regex` is required; if both are given, `after_line` wins.
-- Use this instead of `edit` when you are adding a line - a checklist item, a doc heading, a line of prose, a function, an import, or a block - rather than fabricating surrounding context to anchor an exact-string match.
-- Returns a diff of the change.
-- **Read-before-insert guard**: `after_line` is judged against the last write to that file: a line above that write's write point is allowed, and a line at the write point itself is allowed only when that write was itself an insertion. Inside or below it the call is refused, naming the path and two ways on: re-read, or address the region without line numbers. The write point and the offset (`L<startLine>`, `±shift`) are named only when a write point was recorded and the drift can be measured; a file rewritten in full by a write since the last read, a file changed with no recorded write point to check against, and a file whose drift cannot be measured because a write in this session changed it after the recorded write point are each refused without those numbers, and the refusal says why they are unavailable.
-- Take line numbers from the most recent `read` of that file; re-read after the file changed.
+注意：
+- `after_line` 与 `after_regex` 必须给一个；两个都给时 `after_line` 胜出。
+- 你在加一行时用它而不是 `edit` —— 一条清单项、一个文档标题、一行叙述、一个函数、一条 import，或一个块 —— 而不是为了锚定一次精确字符串匹配去编造周边上下文。
+- 返回这次改动的 diff。
+- **先读后插守卫**：`after_line` 是对该文件的最后一次写入来判断的：那次写入的写入点之上的行允许，写入点那一行本身只在“那次写入本身就是一次插入”时才允许。在写入点之内或之下，调用被拒绝，指名路径并给两条出路：重读，或不用行号而按区域寻址。写入点与偏移（`L<startLine>`、`±shift`）只在记录过写入点、且漂移量可以量出来时才给出名字；用一次 write 整档重写过、自上次读取以来改过却没有记录过写入点、以及因为本次会话在记录的写入点之后又写过它而量不出漂移的文件，都拒绝且不给那些数字，拒绝里会说明它们为什么不可用。
+- 行号取该文件最近一次 `read` 的；文件变了就重读。

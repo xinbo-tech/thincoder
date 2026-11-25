@@ -1,6 +1,6 @@
 aliases: 技能, 能力
-Skills contain reusable instructions, workflows, or reference material.
-Use this when the user references a skill by name, or when a task matches a known skill's description.
+技能里装着可复用的指令、工作流或参考资料。
+用户按名字提到某个技能，或任务与某个已知技能的描述对得上时，用它。
 
-Call with action='list' to see available skills; call with action='load' and name=<skill> to activate one.
-Returns the skill list ('list'), the load confirmation ('load' — instructions arrive in the next message), or Error: ... with the available skills.
+用 action='list' 调用看可用技能；用 action='load' 加 name=<skill> 调用激活一个。
+返回技能清单（'list'）、加载确认（'load' —— 指令在下一条消息里到达），或带可用技能清单的 Error: ...。

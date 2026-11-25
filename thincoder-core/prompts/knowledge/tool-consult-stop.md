@@ -1,6 +1,6 @@
 aliases: 会诊, 停止会诊
-Use it when the user changed their mind, the problem resolved, or you want the tokens back. Aborts every consultant that is still running; a stopped session delivers NO digest (its already-collected partial replies are dropped).
+用在用户改了主意、问题已经解决，或你想把 token 省回来的时候。它中止每一个还在跑的会诊者；被停掉的会诊**不**送摘要（它已经收到的部分回复被丢弃）。
 
-Sessions that finished on their own are no longer cancellable — their verdict text is delivered automatically.
+自己跑完的会诊已不可取消 —— 它们的裁决文本会自动送达。
 
-Returns JSON {abandoned: <pending count>, cancelled: true} — or {error: "unknown consult id"} (already finished/cancelled).
+返回 JSON {abandoned: <待定条数>, cancelled: true} —— 或 {error: "unknown consult id"}（已结束 / 已取消）。

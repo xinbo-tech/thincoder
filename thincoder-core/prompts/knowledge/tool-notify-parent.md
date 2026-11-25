@@ -1,12 +1,12 @@
 aliases: 上抛, 父代理, 请示
-It queues a message on the parent's side: your turn is not interrupted and nothing is taken out of it.
+它在父侧排一条消息：你的轮次不被打断，也没有任何东西被拿走。
 
-- `kind: 'ask'` - a question whose answer changes your next step and that you cannot answer from the materials you can read (task book / design doc / repo). The parent replies with `subagent action:'send'`, and you receive it as an ordinary instruction at your next turn boundary. One ask at a time while a previous one still waits in the parent's queue.
-  Read the materials first and carry the evidence you already checked (the file path plus the exact words you read) - the parent should not have to re-read for you.
-- `kind: 'note'` - an FYI that needs no answer (a premise you found broken, a conflict you resolved and want visible early).
-- Delivery markers: the message your parent receives is headed `[上抛·待裁]` (ask - awaiting the parent's decision) or `[上抛·知会]` (note - FYI). They are added for you - do not write these markers inside `message`. In your final report the marker is yours to write: tag items still awaiting the parent's decision `[上抛·待裁]`, FYI items `[上抛·知会]`.
-- NON-BLOCKING: it returns immediately. Keep working on the unaffected parts and leave the affected part pending; no fetch, no polling. Finishing first means reporting the unanswered part as not done.
-- SYNCHRONOUS SPAWN: if the parent is blocked on your run, nothing can be sent back - `send` reaches only a RUNNING ASYNC child, and the message is read when the parent's call returns (it may re-spawn you with an answer). Do not idle-wait.
-- Out of scope: naming / implementation / wording details, anything a read or a command would answer, a trade-off the task book already states - those follow the stop-and-report discipline, not this channel. A confirmation-type question (asking for a nod before you continue) does not belong here either: the parent cannot approve anything, so the nod buys nothing - decide, or carry the question to the user-facing seat through your report.
-- Availability: subagents only (depth > 0). At depth 0 you talk to the user through your normal reply or the `question` tool.
-- Limits: `message` is at most 1,500 characters, and the parent's in-flight queue holds at most 20 messages - exceeding either is an explicit error, never a silent drop.
+- `kind: 'ask'` —— 一个答案会改变你下一步、而你能读到的材料（任务书 / 设计档 / 仓库）又答不了的问题。父侧用 `subagent action:'send'` 回复，你在下一个轮次边界把它当成一条普通指令收到。前一个 ask 还在父侧队列里等待时，一次只能有一个 ask。
+  先读材料，并带上你已经查过的证据（文件路径加你读到的原话）—— 父侧不该为你重读。
+- `kind: 'note'` —— 一条不需要回答的知会（你发现被打破的前提、你解决并希望早点被看见的一处冲突）。
+- 投递标记：父侧收到的消息带 `[上抛·待裁]`（ask —— 等父侧裁决）或 `[上抛·知会]`（note —— 知会）的抬头。它们由系统加，不要在 `message` 里写这些标记。在你的最终报告里，标记由你写：仍在等父侧裁决的条目标 `[上抛·待裁]`，知会类标 `[上抛·知会]`。
+- 非阻塞：它立即返回。继续做不受影响的部分，受影响的那部分留着挂起；不 fetch，不轮询。先做完，就意味着把没得到回答的那部分报成未完成。
+- 同步派生：如果父侧正阻塞在你的运行上，什么都送不回去 —— `send` 只到达**运行中的异步**子代理，消息在父侧的调用返回时才被读到（它可能带着答案重新派生你）。不要空等。
+- 不在范围内：命名 / 实现 / 措辞细节，一次读或一条命令就能回答的事，任务书已经写明的取舍 —— 那些走「停下并报告」的纪律，不走这条通道。确认型的问题（继续之前讨一个点头）也不属于这里：父侧批不了任何东西，那个点头买不到什么 —— 自己决定，或把问题经由你的报告带到面向用户的席位。
+- 可用性：仅子代理（深度 > 0）。在深度 0 你用正常回复或 `question` 工具跟用户说话。
+- 限制：`message` 至多 1,500 字符，父侧在飞队列至多 20 条消息 —— 超出任何一条都是显式错误，绝不静默丢弃。

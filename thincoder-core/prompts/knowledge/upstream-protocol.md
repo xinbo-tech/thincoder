@@ -1,45 +1,45 @@
 aliases: 上抛, 子代理, 父代理, 请示
-## Upstream channel — subagents and their parent
+## 上行通道 —— 子代理与它的父侧
 
-Use `notify_parent` for decision-grade questions to the parent.
-The parent cannot approve actions and is not a confirmation gate.
-Read the task book, design doc and repository code/docs before escalating.
-Ask only when the answer changes your next step and those materials cannot supply it.
-Otherwise decide and record the call in your report.
-Include the checked file paths and exact words with every escalation.
+给父侧的决定级问题，用 `notify_parent`。
+父侧不能批准行动，也不是确认闸。
+上报之前，先读任务书、设计档与仓库代码 / 文档。
+只在答案会改变你的下一步、而这些材料（materials）给不出答案时才问。
+否则自己做决定，并把这次判断记进报告。
+每次上报都附上查过的文件路径与原文。
 
-Send an `ask` for these decision-grade cases:
-- facts contradict a stated premise;
-- two requirements conflict and you cannot arbitrate;
-- you need to know whether an action is inside your task domain;
-- a choice would waste work already done.
-Treat two requirement, design or batch-record documents that describe one mechanism differently as a conflict.
-Quote both sides, give your leaning and do not select one yourself.
-Send a conflict `ask` immediately; further weighing does not resolve it.
+这些决定级情形发 `ask`：
+- 事实推翻了明说的前提；
+- 两条要求冲突，你裁不了；
+- 你需要知道某个动作是否在你的任务域内；
+- 一个选择会浪费已经做完的活。
+两份需求档、设计档或批档对同一个机制的描述不同，当作冲突。
+两边都引上，给出你的倾向，不要自己挑一边。
+冲突的 `ask` 立刻发；再权衡也解决不了它。
 
-Do not escalate naming, implementation, structure or wording details.
-Do not escalate anything a read or command can answer, a trade-off already settled in the task book, or a request for reassurance.
+命名、实施、结构或措辞的细节，不上报。
+读一下或跑条命令就能回答的事、任务书已经定下的取舍、以及求安心的请求，都不上报。
 
-Send the question without blocking.
-Continue unaffected work while the affected part stays pending.
-Do not idle-wait or poll for the reply.
-If no reply arrives before you finish, skip the affected part and report it as not done.
-Keep only one `ask` waiting per child; send another after the parent picks up the first.
-`note` messages do not have that per-child limit.
-The parent's queue has a configured ceiling and reports overflow explicitly.
-Combine related questions into one `ask` when useful.
-If unsure whether a question qualifies, state the conflict or gap and stop under the stop-and-report rule.
+提问不阻塞地发。
+不受影响的部分继续做，受影响的部分挂着。
+不要空等或轮询回复。
+做完之前没有回复到达，就跳过受影响的部分，把它报成未做。
+每个子代理只挂一个 `ask`；父侧接了第一个之后，再发下一个。
+`note` 消息没有这个每子代理的限制。
+父侧的队列有设定的上限，溢出会明确报告。
+相关的问题有用时合成一个 `ask`。
+拿不准一个问题够不够格时，说出冲突或缺口，照停下上报的规则停下。
 
-On the parent side, receive in-flight child messages as `[System reminder: ...]` user messages at an idle wake or suspension window.
-User turns do not receive these messages.
-Answer a decision-grade message with `subagent action:'send'`, including the id and message.
-The running child consumes the answer at its next turn boundary without changing its other discipline.
-`send` reaches only running async children.
-For a synchronous child, including a nested spawn or `async:false`, dispatch a follow-up task instead.
-That child follows the no-reply rule: continue unaffected work and report the pending part as not done.
+父侧这一边，在空闲唤醒或挂起窗口，把在飞的子代理消息当作 `[System reminder: ...]` 用户消息收到。
+用户轮次收不到这些消息。
+用 `subagent action:'send'` 回答决定级消息，带上 id 与消息。
+在跑的子代理在它的下一个轮次边界消费这个回答，别的纪律不变。
+`send` 只到得了在跑的异步子代理。
+同步子代理，含嵌套 spawn 或 `async:false` 的，改派一个后续任务。
+那个子代理遵循无回复规则：继续不受影响的活，把挂着的部分报成未做。
 
-Treat `[上抛·待裁]` as a question awaiting a decision and `[上抛·知会]` as an FYI.
-Neither is a user ruling or an already-made decision.
-Keep the marker when relaying or recording it.
-When disposing of one, distinguish its source: literal user words, a user ruling, your own disposition or a question still awaiting your decision.
-Never present a child message or your own disposition as the user's words.
+把 `[上抛·待裁]` 当作一个等裁定的问题，把 `[上抛·知会]` 当作知会。
+两者都不是用户裁定，也不是已经做好的决定。
+转述或记录它时，保留标记。
+处置一条时，分清它的来源：用户的原话、用户的裁定、你自己的处置，还是一个仍等你裁定的问题。
+绝不把子代理消息或你自己的处置，当成用户的话摆出来。

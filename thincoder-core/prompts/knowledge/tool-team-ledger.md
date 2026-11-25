@@ -1,15 +1,15 @@
 aliases: 团队台账, 团队待办
-It is a separate book from the local `ledger` - two independent accounts, no sync between them, and this one keeps no offline copy. `action` = query / count / add / update / close.
+它是与本地 `ledger` 分开的另一本账 —— 两个互相独立的户头，彼此不同步，这一本也不留离线副本。`action` = query / count / add / update / close。
 
-- `query` / `count` are read-only and open to every role; `add` / `update` / `close` write and reach the main agent only (a subagent gets the read-only two).
-- The repo tag is derived for you from the current project root's git origin; with no git repo, or no `remote.origin.url`, the call fails explicitly and sends no request. You cannot pick or change the repo.
-- `query`: `scope` = `"repo"` (default - the current repo) / `"team"` (every repo in the team); filters `status` (one of the six states `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`) and `owner` (exact username). Each row carries `aged` when it sits in an unsettled state and is older than 30 days.
-- `count`: the same filters as `query`, and returns the total.
-- `add`: `title` required (non-blank, ≤200), `detail` (≤4000), `owner` (default = yourself). A new entry always lands in `待讨论`.
-- `update`: `id` required; `title` / `detail` / `owner` / `status` are each optional, and an omitted one stays unchanged. The client checks nothing beyond `id` — an `update` that changes no field is still sent, and the server alone judges the result.
-  `status` is judged by the server, not by this client: the client sends the target state and an illegal edge comes back as a 400.
-  The local `ledger` tool's own table allows `待讨论→待设计` / `待讨论→在途` / `待设计→在途` / `在途→待核销` / `在途→待讨论` /
-  `待核销→已核销` / `待核销→在途` / `待核销→待讨论` / `待讨论→已废弃` / `待设计→已废弃` / `在途→已废弃` / `待核销→已废弃`,
-  and there `已核销` and `已废弃` are both final; this book's server table is not readable from here, so take that list as the client-side reference, not as a copy of the server's.
-- `close`: `id` + `status` (`已核销` / `已废弃`). `已核销` settles, and only from `待核销` - from any other state it is refused, and the way out is to `update` that entry to `待核销` first. `已废弃` withdraws an entry from any non-archived state.
-- Login gate: not logged in ⇒ the call fails with a message saying so, and sends no request; 401 (token expired) ⇒ login expired, log in again; server unreachable ⇒ reported as such, with no offline fallback: a retry never serves an old value.
+- `query` / `count` 是只读的，对所有角色开放；`add` / `update` / `close` 会写，只到主 agent（子代理拿到的是那两个只读的）。
+- 仓库标签由当前项目根的 git origin 替你推导；没有 git 仓库、或没有 `remote.origin.url` 时，调用显式失败，不发任何请求。你既不能挑也不能改仓库。
+- `query`：`scope` = `"repo"`（默认 —— 当前仓库）/ `"team"`（团队里的每个仓库）；过滤器 `status`（六个状态之一 `待讨论` / `待设计` / `在途` / `待核销` / `已核销` / `已废弃`）与 `owner`（精确用户名）。每一行处于未结状态且超过 30 天时携带 `aged`。
+- `count`：与 `query` 相同的过滤器，返回总数。
+- `add`：`title` 必填（非空白，≤200），`detail`（≤4000），`owner`（默认 = 你自己）。新条目总是落进 `待讨论`。
+- `update`：`id` 必填；`title` / `detail` / `owner` / `status` 各自可选，省略的保持原样。客户端除 `id` 之外什么都不查 —— 一个没改任何字段的 `update` 照样发出，结果只由服务器判定。
+  `status` 由服务器判定，不由这个客户端：客户端发出目标状态，非法的边以 400 回来。
+  本地 `ledger` 工具自己的表允许 `待讨论→待设计` / `待讨论→在途` / `待设计→在途` / `在途→待核销` / `在途→待讨论` /
+  `待核销→已核销` / `待核销→在途` / `待核销→待讨论` / `待讨论→已废弃` / `待设计→已废弃` / `在途→已废弃` / `待核销→已废弃`，
+  那里 `已核销` 与 `已废弃` 都是终态；这本账的服务器表从这里读不到，所以把那张清单当客户端侧的参照，不是服务器表的副本。
+- `close`：`id` + `status`（`已核销` / `已废弃`）。`已核销` 结算，且只能从 `待核销` 发起 —— 从其他任何状态都被拒绝，出路是先把那条 `update` 到 `待核销`。`已废弃` 从任何非归档状态撤回一条条目。
+- 登录闸：未登录 ⇒ 调用失败并说明这一点，且不发任何请求；401（token 过期）⇒ 登录已过期，请重新登录；服务器不可达 ⇒ 照实报出，没有离线回落：一次重试绝不供应旧值。

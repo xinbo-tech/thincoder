@@ -1,8 +1,8 @@
 aliases: 批次循环登记, 循环登记, batch cycle register
-## Batch cycle register — the seven rule names, and who consumes each
+## 批次循环登记 —— 七条规则名，以及各自的消费方
 
-The batch cycle's seven rules are named once, verbatim, in this table. Each row names the seats that read the rule and what they do with it.
-Rule bodies live in the seat file that consumes them. Neither this register nor the main section restates a body.
+批次循环的七条规则，只在这张表里逐字点名一次。每一行点名读这条规则的席位，以及它拿这条规则做什么。
+规则正文住在消费它的席位档里。本登记与主节都不复述任何一条的正文。
 
 | 逐字规则名 | 消费面 |
 |---|---|

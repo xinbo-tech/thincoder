@@ -1,30 +1,30 @@
 aliases: 业务门, 业务规则, 业务失败
-## Business gates — a business failure must fail
+## 业务门 —— 业务失败必须失败
 
-Reject every business operation whose stated precondition is not satisfied.
-A business gate is a business precondition, such as an existing record, an allowed state transition, sufficient permission, balanced amounts or a complete relation.
-Raise or reject with a readable reason that names the gate and the offending input.
-Never turn a failed gate into success with a default, an auto-created parent, a caught exception, an unreadable-row empty list or a neutral message replacing refusal.
+每个所说前置条件不成立的业务操作，都要拒绝。
+业务门（business gate）是一条业务前置条件，例如记录已存在、状态迁移被允许、权限足够、金额平衡，或关系完整。
+用可读的理由抛出或拒绝，理由要点名这道门与被冒犯的输入。
+绝不把失败的门变成成功 —— 不用默认值、不自动建父记录、不吞异常、不把读不到的行变成空列表、不用中性消息代替拒绝。
 
-Allow a fallback only for a systemic, recoverable condition that produces the identical business result.
-Legitimate examples include:
-- retrying a failed read and reporting failure if the retry also fails;
-- filling a cache from its source after a miss;
-- showing a layout placeholder while data loads;
-- rendering `order.submit` when that translation key is missing.
+只允许一种回退：系统性的、可恢复的状况，并且产生完全相同的业务结果。
+正当的例子：
+- 读失败后重试，重试也失败就报失败；
+- 缓存未命中后从来源填充；
+- 数据加载时先显示布局占位；
+- 翻译键缺失时渲染 `order.submit`。
 
-Never use these business fallbacks:
-- defaulting an absent amount to 0;
-- auto-creating a missing parent so a child insert succeeds;
-- catching a validation error so processing continues;
-- returning `[]` when rows could not be read;
-- reporting "processed" when the rule requires rejection.
+绝不使用这些业务回退：
+- 把缺失的金额默认成 0；
+- 自动建出缺失的父记录，好让子记录插入成功；
+- 捕获校验错误，让处理继续；
+- 读不到行时返回 `[]`；
+- 规则要求拒绝时，报「已处理」。
 
-Ask before retaining any fallback: "If I delete this fallback, would a business error surface?"
-Delete the fallback and expose the error when the answer is yes.
-When the answer is no, record the recoverable condition and why the business result is unchanged in this change's batch-record line or the design doc.
+保留任何回退之前先问：「删掉这个回退，会不会有一个业务错误浮出来？」
+答案是会，就删掉回退、让错误暴露。
+答案是不会，就把可恢复的状况、以及业务结果为何不变，记进本批的批档行或设计档。
 
-Never let a default, auto-create, retry or degradation change a business rule's decision.
-Record any genuine business exception with the rule, the approving user or business owner and its expiry.
-Code must not grant itself tolerance.
-Use a workable default only to steer how work proceeds within confirmed scope, never to invent a business outcome.
+绝不让默认值、自动创建、重试或降级改变业务规则的判定。
+任何真实的业务例外，都连同规则、批准的用户或业务负责人、以及它的到期一起记录。
+代码不得给自己授予容忍。
+可用默认值只用来在已确认范围内把握做事的方式，绝不用来臆造业务结果。

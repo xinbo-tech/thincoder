@@ -1,16 +1,16 @@
 aliases: 提问, 询问用户
-Use when the task is ambiguous, you need a design decision, or you are stuck and need human judgment.
+任务有歧义、你需要一个设计决策，或你卡住需要人的判断时用它。
 
-Parameters:
-- `question` (required): the question to ask the user.
-- `options`: an array of single-choice options for the user to pick from (optional). They MUST be plain strings, e.g. `["A", "B", "C"]` - never objects.
+参数：
+- `question`（必填）：要问用户的问题。
+- `options`：供用户挑选的单选题选项数组（可选）。它们**必须**是普通字符串，例如 `["A", "B", "C"]` —— 绝不要对象。
 
-Notes:
-- The agent loop pauses until the user answers, and their reply arrives as the next user message: the chosen option or free text. The loop resumes when it arrives.
-- Use it sparingly - prefer making a reasonable decision when one exists.
-- Ask ONE question per call - never bundle several sub-questions into one question string; ask the next one after the answer arrives.
-- Keep the question text short, one or two sentences. Background, context and analysis belong in your normal reply text, NOT in the question.
-- Routine confirmations (confirm gates) belong in your plain reply text, where the user answers in their next message. Use this tool ONLY when you need the user's decision or input to proceed.
-- Ask here when no default can carry the work forward (new scope, a ruling on a criterion) - this call blocks. When a reasonable default exists, ask in your ordinary reply text and keep working; a reply that arrives while you work steers the work from there.
-  Read the materials first and carry the evidence you already checked (the file path plus the exact words you read) - the user should not have to re-read for you.
-- After an answer about a design convention, a tool preference or a recurring pattern, save it with the `memory` tool (action: put) - the user should not have to repeat the same preference in a later session.
+注意：
+- agent 循环暂停到用户回答为止，他们的回复作为下一条用户消息到达：选中的选项或自由文本。它一到，循环就恢复。
+- 少用它 —— 存在一个合理决定时，优先自己做决定。
+- 一次调用只问**一个**问题 —— 绝不把几个子问题捆进一个 question 字符串；答案到了再问下一个。
+- 问题文本保持简短，一两句。背景、上下文与分析属于你正常的回复文字，**不**属于 question。
+- 例行确认（确认闸）属于你普通的回复文字，用户在下一条消息里回答。**只在**你需要用户的决定或输入才能继续时，才用这个工具。
+- 在没有任何默认值能把活推下去时才在这里问（新的范围、一条判据上的裁决）—— 这次调用会阻塞。存在合理默认值时，在普通回复文字里问，并继续干活；你在干活时到达的回复，从那一点起引导工作。
+  先读材料，并带上你已经查过的证据（文件路径加你读到的原话）—— 用户不该为你重读。
+- 一次关于设计约定、工具偏好或反复出现的模式的回答之后，用 `memory` 工具把它存下来（action: put）—— 用户不该在之后的会话里重复同一个偏好。

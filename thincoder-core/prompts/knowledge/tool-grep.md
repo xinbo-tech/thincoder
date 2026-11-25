@@ -1,21 +1,21 @@
 aliases: 搜索内容, 正则, 查找文本
-**Route to grep instead of bash:** `findstr /c:"pat" file` / `grep -rn pat .` → grep. Searching file contents is a read - never shell out for it.
+**改用 grep，而不是 bash：** `findstr /c:"pat" file` / `grep -rn pat .` → grep。搜文件内容是一次读 —— 绝不为它 shell 出去。
 
-Parameters:
-- `pattern` (required): a JavaScript regular expression, or a literal string when `literal: true`.
-- `path`: directory or file to search (default cwd).
-- `glob`: only search files matching this glob - supports `**`, `*`, `?`, `[..]`, `{a,b}` braces and space-separated exclusion (`"**/*.js !test/**"` = .js files outside test/); e.g. `'*.mjs'`.
-- `ignoreCase`: case-insensitive match (default false).
-- `literal`: literal string match, no regex interpretation (default false; use it for strings carrying `.` or `\`).
-- `before`: lines of context to show before each match (like `grep -B`). Default 0.
-- `after`: lines of context to show after each match (like `grep -A`). Default 0.
-- `includeProcessDocs`: include docs from process layers (batch records, archived material) - excluded by default; pass `true` to get them back.
+参数：
+- `pattern`（必填）：一个 JavaScript 正则；`literal: true` 时按字面字符串。
+- `path`：要搜索的目录或文件（默认 cwd）。
+- `glob`：只搜索匹配这个 glob 的文件 —— 支持 `**`、`*`、`?`、`[..]`、`{a,b}` 花括号与空格分隔的排除（`"**/*.js !test/**"` = test/ 之外的 .js 文件）；例如 `'*.mjs'`。
+- `ignoreCase`：不区分大小写（默认 false）。
+- `literal`：按字面字符串匹配，不做正则解释（默认 false；字符串里带 `.` 或 `\` 时用它）。
+- `before`：每条命中之前显示几行上下文（类似 `grep -B`）。默认 0。
+- `after`：每条命中之后显示几行上下文（类似 `grep -A`）。默认 0。
+- `includeProcessDocs`：包含过程层的文档（批次档、归档材料）—— 默认排除；传 `true` 把它们取回来。
 
-Notes:
-- Skips noise directories before matching — `node_modules`, `.git`, `dist`, `build`, `.turbo`, `coverage` are examples, not the list. The whole set is `SKIP_DIRS` in `thincoder-core/skip-dirs.mjs`, one list behind the index, the tree walk and both search tools.
-- Results are capped at 200 matches.
-- Every document row carries its layer label at line start, e.g. `[design] path:line: text`; a row from a process layer keeps the `[process doc: not a design basis]` prefix and then its layer.
-- When the output would contain rows from process layers, a final line reports how many were excluded, or how many were included on request. Excluded rows spend none of the 200-match cap.
-- Unreadable files are skipped silently, and so is anything over 10 MB. A binary file is not detected as one: it is read as UTF-8 and searched, so a match inside it can come back garbled.
-- Use this to find usages, definitions and patterns; use `glob` to find files by name.
-- With `before` / `after`: a matching line uses the `:` separator and a context line uses `-` (as in ripgrep), and overlapping context ranges in one file are merged and de-duplicated - you see each context line once.
+注意：
+- 匹配之前跳过噪声目录 —— `node_modules`、`.git`、`dist`、`build`、`.turbo`、`coverage` 是例子，不是全部清单。整套清单是 `thincoder-core/skip-dirs.mjs` 里的 `SKIP_DIRS`，索引、树遍历与两个搜索工具共用这一张表。
+- 结果上限 200 条匹配。
+- 每条文档行在行首携带它的层标签，例如 `[design] path:line: text`；来自过程层的行保留 `[process doc: not a design basis]` 前缀，然后是它的层。
+- 输出里将要出现过程层的行时，最后一行报告被排除了多少条，或按请求包含了多少条。被排除的行不占用 200 条上限。
+- 读不了的文件被静默跳过，超过 10 MB 的也一样。二进制文件不会被识别成二进制：它按 UTF-8 读入并搜索，所以它内部的命中可能以乱码回来。
+- 用它找用法、定义与模式；按文件名找文件用 `glob`。
+- 配 `before` / `after` 时：命中行用 `:` 分隔符，上下文行用 `-`（与 ripgrep 一致），同一文件里重叠的上下文区间会被合并去重 —— 每条上下文行你只看到一次。

@@ -1,21 +1,21 @@
 aliases: 删除, 删档
-Use it when the agent created a temporary or junk file or empty directory that should be cleaned up, or when the user explicitly asks to delete something.
+用在 agent 造出了该清理的临时文件或垃圾文件、空目录，或用户明确要求删掉某样东西的时候。
 
-Refuses to delete git-tracked files as a safety measure — a tracked file needs `force: true` plus the user's separate confirmation.
-`git rm` is not a way to delete one: it runs `git rm --cached`, so the file is only untracked and stays on disk.
-Never remove a file through `bash`: that tool's own doc says NEVER use bash to write or modify files.
+作为安全措施，它拒绝删除 git 追踪的文件 —— 追踪中的文件需要 `force: true` 加上用户另行确认。
+`git rm` 不是删它的办法：它跑的是 `git rm --cached`，文件只被取消追踪，仍留在盘上。
+绝不用 `bash` 删文件：那个工具自己的文档写着绝不要用 bash 写入或修改文件。
 
-**Route to delete instead of bash:** `del file` / `rm file` → delete (single files); an empty directory → delete (empty directories only). A non-empty directory has no delete path - stop and report to the user instead of hand-rolling a recursive shell delete.
+**改用 delete，而不是 bash：** `del file` / `rm file` → delete（单个文件）；一个空目录 → delete（仅空目录）。非空目录没有删除路径 —— 停下并报告用户，而不是手搓一个递归的 shell 删除。
 
-Parameters:
-- `path` (required): file or empty-directory path, relative to cwd or absolute.
-- `force`: allow deleting git-tracked files (default false).
-- `ledger`: the in-flight ledger row this call serves — `"#N"` or `"N"`.
-- `project`: the project root holding `PROJECT-MANIFEST.json` (absolute or cwd-relative).
+参数：
+- `path`（必填）：文件或空目录路径，相对于 cwd 或绝对路径。
+- `force`：允许删除 git 追踪的文件（默认 false）。
+- `ledger`：这次调用所服务的在途台账行 —— `"#N"` 或 `"N"`。
+- `project`：存放 `PROJECT-MANIFEST.json` 的项目根（绝对路径或相对于 cwd）。
 
-Notes:
-- Untracked or non-git files are deleted immediately.
-- Tracked files require `force: true`, and the user must confirm separately.
-- Directories: empty ones only - a non-empty directory is refused, and nothing recursive is ever removed. Delete nested empty trees bottom-up.
-- Symbolic links are removed as links: the link itself is deleted, never followed, and its target is untouched.
-- Returns `Deleted <path>`, or `Error: ...` on failure / on a tracked-file or non-empty-directory refusal.
+注意：
+- 未追踪或非 git 的文件立即删除。
+- 追踪中的文件需要 `force: true`，且用户必须另行确认。
+- 目录：仅空目录 —— 非空目录被拒绝，任何递归内容都绝不会被删。嵌套的空目录树要自底向上删。
+- 符号链接按链接删除：删的是链接本身，绝不跟随，其目标原样不动。
+- 返回 `Deleted <path>`；失败时、或因追踪文件 / 非空目录被拒绝时返回 `Error: ...`。

@@ -376,7 +376,7 @@ const PERSONA_HEAD_FIELDS = [
  *  两份 persona 各按本面语气写，逐字相同不是本判据（`CONTEXT-COMPACTION.md`「会话头块」）。 */
 function systemInterfaceSection(system, label) {
   const lines = String(system ?? "").split("\n")
-  const start = lines.findIndex((line) => line.startsWith("## System interface"))
+  const start = lines.findIndex((line) => line.startsWith("## 系统接口"))
   assert.ok(start >= 0, `${label} 档的最终 persona 里没有 System interface 节：${String(system ?? "").slice(0, 200)}`)
   const tail = lines.slice(start + 1)
   const next = tail.findIndex((line) => line.startsWith("## "))

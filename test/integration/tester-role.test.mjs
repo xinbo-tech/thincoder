@@ -69,7 +69,7 @@ mkdirSync(SCRATCH, { recursive: true })
 delete process.env.NODE_TEST_CONTEXT
 
 /** 子代理块的人格标记（`persona-tester.md` 首行标题）——用来在请求体里认出 tester 那几发请求。 */
-const TESTER_PERSONA_MARK = "Role: readings source"
+const TESTER_PERSONA_MARK = "## 角色：读数来源"
 /** 夹具里的必败用例名（断言要落在跑者吐出的名字上，不是落在我自己写的一句话上）。 */
 const FAIL_CASE = "TT-30-1 failing assertion"
 /** 夹具模型（两端装配都对它取 spec——非多模态，故两端都不会多出 `read_image`）。 */

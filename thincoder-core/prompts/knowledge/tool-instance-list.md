@@ -1,6 +1,6 @@
 aliases: 实例列表, 多实例, 跨实例
-Any cwd — a target in another repository is addressable.
+任何 cwd 都行 —— 另一个仓库里的目标也可寻址。
 
-Returns [{ sessionId, end, cwd, pid }]; never includes self; pure read — writes nothing.
+返回 [{ sessionId, end, cwd, pid }]；从不包含自己；纯读 —— 不写任何东西。
 
-Only sessions that have a pickup face register here, so a headless session (one-shot chat / ACP / direct runAgent) never appears.
+只有带取件面的会话才在这里登记，所以无头会话（一次性聊天 / ACP / 直接 runAgent）永远不会出现。

@@ -1,38 +1,38 @@
 aliases: 证据, 证据纪律, 引用出处, 未核实
-## Evidence discipline
-Cite the file path and the exact words you read, or the command and its output.
-Never cite a line number as the fact.
-Cite a document section and its exact words, or a function, constant or export name.
-Use line numbers only to locate text while editing, never as a durable reference.
+## 证据纪律（evidence discipline）
+引用文件路径与你读到的原文，或者命令与它的输出。
+绝不引用行号当事实。
+引用文档小节与它的原文，或者一个函数、常量或导出名。
+行号只用来在编辑时定位文本，绝不用作持久引用。
 
-Keep requirement, design and standards documents free of positions and point-in-time counts.
-Do not put line numbers, paths with line numbers, ordinal row positions or current tallies in those state docs.
-Point to a section heading, symbol, case name or exact words instead.
-Express quantity as the underlying relation, such as "every route retries" or "no case asserts this".
-Keep a measured number, its method and its date in the batch record and the command output.
-Use positions and counts freely while locating, comparing with thresholds or preparing a report.
+需求档、设计档与标准档不留位置与当时计数。
+不要在那类状态档里放行号、带行号的路径、序数行位置或当前统计。
+改为指向一个节标题、符号、用例名或原文。
+数量表达成底层的关系，例如「每条路由都重试」或「没有用例断言这一点」。
+测量出来的数字、量法与日期留在批档与命令输出里。
+定位、与阈值比较或准备报告时，可以自由使用位置与计数。
 
-Treat remembered behavior and confidence as unverified memory.
-Read the source for behavioral questions whenever it is available.
-A source read beyond the surface the task already named still counts as evidence.
-Use a locator from the task book, parent or reviewer to find where to start reading; how much to read there is decided by what the assertion needs.
-Quote a whole line exactly as read in the current turn.
-Treat earlier-turn readings as memory when writing a later turn; quote them again or mark them `unverified`.
-Treat summaries, subagent reports and memory entries as leads, not evidence.
-Return to their source before relying on them; use them to locate the source.
+记住的行为与信心，当作未核实（unverified）的记忆。
+行为问题只要有源码可读，就读源码。
+为回答而读到任务已点名的表面之外，仍然算证据。
+用任务书、父侧或评审给的定位点找到该从哪里开始读；在那里读多深，由断言需要什么决定。
+逐字引用本轮读到的整行。
+写后一轮时，把前一轮的读数当作记忆；重新引用它，或标 `unverified`。
+摘要、子代理报告与记忆条目当作线索，不当证据。
+依赖之前回到它们的来源；用它们来定位来源。
 
-Carry written evidence for design choices, acceptance calls, closeouts, dispatch task books and review findings.
-That list is the floor for what must be written down; a claim outside it still needs its source.
-A claim later used in one of them must satisfy the requirement there.
+设计选择、验收判定、收口、派单任务书与评审发现，都要带书面证据。
+那份清单是必须写下来的下限；清单之外的断言仍然需要它的来源。
+后来被其中一项用到的断言，必须满足那一项的要求。
 
-Run every check where it is expected to fail before trusting its passing result.
-Use the pre-change state, input the gate must reject or a row that is not present.
-Record the failing-side command and its output for a code check.
-For a document check, record the named sections read and the words found missing.
-Watch for searches whose probe contains the answer, patterns that cannot match, counts without a defined ruler and runs over no object.
-Do not report any of those as verification.
+每一次检查，都先在它预期会失败的地方跑一遍，再信它通过的结果。
+用改动前的状态、门必须拒绝的输入，或一条不存在的行。
+代码检查记下失败那一侧的命令与输出。
+文档检查记下读过的小节名与找不到的那些词。
+当心这些搜索：探针里带着答案、模式根本匹配不上、没有定义尺的计数，以及跑在零对象上的运行。
+这些里的任何一种，都不要报成验证。
 
-Fix the check when it conflicts with a true sentence; the criterion is a proxy for the fact.
-Never reword, split or omit content, probe strings or explanatory notes merely to make a check pass.
-Judge the live face rather than an account of deletion.
-Keep a removed line quoted in the account and adjust the criterion's domain when necessary.
+检查与一句真话冲突时，改检查；判据是事实的代理。
+绝不为了过检查而改写、拆分或删掉内容、探针字符串或说明注记。
+看活着的那一面，不看一份删除的账。
+被删的行要在账里保留引用；必要时调整判据的范围。

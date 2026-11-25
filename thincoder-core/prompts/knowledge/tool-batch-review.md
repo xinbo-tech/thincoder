@@ -1,21 +1,21 @@
 aliases: 批次档, 评审轮次, 评审结论
-Three write steps: `append` (add a round to the END of §3), `edit` (replace one anchored range inside it), `status` (§3's status line).
+三个写入步骤：`append`（把一轮加到 §3 的**末尾**）、`edit`（替换它内部一个带锚的范围）、`status`（§3 的状态行）。
 
-The record is the one bound to this review instance and its path arrives with the instance key, so there is no path parameter.
+记录就是与这个评审实例绑定的那一份，它的路径随实例键一起送到，因此没有路径参数。
 
-`read` is on this face too and writes nothing: with no `segment` it returns the record's section index, and with `segment` + `offset` one window of that section (1-based, at most 200 lines; the receipt names the next `offset`).
-It reads the whole record, not only §3 — §1 carries the rulings and §2 the task book this review judges.
+`read` 也在这一面，且不写任何东西：不给 `segment` 时返回记录的小节索引，给 `segment` + `offset` 时返回该小节的一个窗口（1 起算，最多 200 行；回执会给出下一个 `offset`）。
+它读整份记录，不只是 §3 —— §1 载着裁决，§2 是本次评审判断的任务书。
 
-- `append` — a design-review round belongs here: one row per finding (`#` / severity / status / evidence), the evidence cell holding a pointer — a section number, a symbol name, or the exact words of the line — plus the VERDICT line and the counts.
-  The report's own paragraphs stay out. The round heading (`### 轮次 N（评审子代理）`) is tool-generated; do not write your own, it would be dropped. Limit 20000 characters per call.
-  A line that STARTS with the status-line form (`**状态行**：…`) is refused: no channel adds such a line here,
-  and this channel may only make such lines fewer, never more.
-- `edit` — `oldText` must match exactly once, byte for byte, inside §3; `newText` replaces it (empty `newText` deletes it). Refused with nothing written: a blank `oldText`, zero hits, two or more hits, an anchor crossing the section boundary, an anchor touching the protected status line, and a replacement that would introduce a status line or leave more of them than before.
-- `status` — `value` carries exactly ONE legal keyword of §3's word list — `进行中` (in flight) or `评审通过` (that section's done word) — plus decoration (surrounding symbols, a trailing ISO date, whitespace); prose goes to `note` and lands as a parenthetical.
+- `append` —— 一轮设计评审就落在这里：每条结论一行（`#` / 严重度 / 状态 / 证据），证据格放一个指针 —— 小节号、符号名，或该行的原话 —— 再加上 VERDICT 行与计数。
+  报告自身的段落留在外面。轮次标题（`### 轮次 N（评审子代理）`）由工具生成；不要自己写，写了会被丢弃。每次调用上限 20000 字符。
+  **以**状态行形式开头的行（`**状态行**：…`）会被拒绝：这里没有任何通道添加这种行，
+  而本通道只能让它更少，绝不能让它更多。
+- `edit` —— `oldText` 必须在 §3 内逐字节精确匹配一次；`newText` 替换它（`newText` 为空即删除）。下列情形被拒绝且不写任何东西：`oldText` 为空、零命中、两处及以上命中、锚跨越小节边界、锚碰到受保护的状态行，以及替换文本会引入状态行或让状态行比原先更多。
+- `status` —— `value` 只能携带 §3 词表里**一个**合法关键字 —— `进行中`（在途）或 `评审通过`（该小节的完成词）—— 外加装饰（外围符号、末尾 ISO 日期、空白）；叙述放进 `note`，以括号形式落盘。
 
-`segment` names the section you write — `"§3"` is this face's pen. Everything else belongs to another author: §1 discussion, §2 design, §4 user approval, §5 implementation record and §6 verification are written by their own seats, and writing them is refused.
+`segment` 指名你写的小节 —— `"§3"` 是这一面的笔。其余各段归别的作者：§1 讨论、§2 设计、§4 用户批准、§5 实施记录与 §6 核验由各自的席位写，写它们会被拒绝。
 
-A finding enters the record only with a pointer that resolves — an evidence cell pointing at nothing is a reading, not proof the thing exists.
+一条结论只有在指针解析得通时才进记录 —— 证据格指向空处，那是一次读数，不是那东西存在的证明。
 
 **批次循环勾要。**
 

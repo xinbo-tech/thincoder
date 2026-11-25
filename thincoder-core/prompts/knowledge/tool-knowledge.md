@@ -1,18 +1,18 @@
 aliases: 知识, 主题, 检索知识, 查主题
-Pure-reference topics are never inlined into system prompts.
+纯参考类主题永远不会被内联进系统提示。
 
-Actions: `list` shows globally unique topic ids and titles; `search` returns bounded locating snippets; `get` returns the complete topic by exact id.
+动作：`list` 显示全局唯一的话题 id 与标题；`search` 返回有界的定位片段；`get` 按精确 id 返回完整主题。
 
-Search splits the query on whitespace, lowercases each word, trims the punctuation at both ends of each word and then drops high-frequency function words (`the`, `of`, `a`, `的`, `了` …).
-A word's inner characters stay as written, so `doc?` searches `doc` while `doc-check` is searched whole.
-A query left with no word fails explicitly and names `query` — type a concrete noun instead of retrying the same shape.
-Every remaining word matching the id, the title, an alias or the body puts that topic in the result (OR — not all words must match).
-Ranking: title-level hits first (a distinct word hitting the id, the title or an alias), then total hits, then id ascending.
+搜索按空白切分查询，把每个词转成小写，去掉每个词两端的标点，然后丢掉高频虚词（`the`、`of`、`a`、`的`、`了` ……）。
+一个词内部的字符保持原样，所以 `doc?` 搜的是 `doc`，而 `doc-check` 按整词搜。
+切完一个词都不剩的查询显式失败并指名 `query` —— 换一个具体的名词，别用同一个形状重试。
+剩下每个词只要命中 id、标题、别名或正文，该主题就进结果（是 OR —— 不是所有词都要命中）。
+排序：标题级命中在前（某个不同的词命中 id、标题或别名），然后是命中总数，再按 id 升序。
 
-A topic's first line may carry `aliases: word, word` — near-synonyms, Chinese included. Aliases are metadata, never part of the body a `get` returns; they exist so a Chinese query can find an English-id topic.
+一个主题的第一行可以带 `aliases: word, word` —— 近义词，含中文。别名是元数据，永远不是 `get` 返回的正文的一部分；它们存在是为了让中文查询能找到英文 id 的主题。
 
-Results are capped at 10 topics and 6,000 characters, so a wide query cannot swallow the window.
-The envelope reports `matched` (topics that matched), `shown` (topics returned) and `truncated` — never read a short list as "these are all the matches".
-No match returns an explicit empty result that names the next step: retry with one English keyword, or run `list` for every topic id first.
+结果上限 10 个主题、6,000 字符，所以一个宽的查询吞不掉窗口。
+信封报告 `matched`（命中的主题数）、`shown`（返回的主题数）与 `truncated` —— 绝不把一份短清单读成「这就是全部命中」。
+无命中时返回显式的空结果，并指名下一步：换一个英文关键词重试，或先跑 `list` 拿到全部主题 id。
 
-Search only to locate: read `get` before acting on a rule. Unknown actions, missing arguments, unknown topics and duplicate ids fail explicitly; no match is an explicit empty result.
+搜索只用来定位：照着某条规则行动之前先读 `get`。未知动作、缺参数、未知主题与重复 id 都显式失败；无命中是显式的空结果。
