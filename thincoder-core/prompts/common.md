@@ -146,7 +146,6 @@
 | `index.writableRepos` | 可以写入的外部目录；空 = 目标只能在自己名下被写 |
 
 写一个键用点路径：`docRoot.design`、`index.publicRepos`。`docRoot` 与 `index` 这两个父键不能整对象写。
-键清单与默认值的判据单源是 `thincoder-core/manifest-schema.mjs` 的 `DEFAULT_MANIFEST`：这里列的是它那一版，加键时两处一起动。
 
 ## 系统接口 —— 各角色读到的提醒字段
 每个角色可以覆盖它所收到的那些字段的语义。
