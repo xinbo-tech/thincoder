@@ -99,6 +99,40 @@ Do not silently adapt or shrink the approved delivery.
 
 {{knowledge:tool-operations}}
 
+## 项目状态文件（PROJECT-MANIFEST —— 按使用点各自解析）
+带 `PROJECT-MANIFEST.json` 的目录就是一个项目；不要求有 git。
+每个项目根一个清单，管项目阶段与目录声明。
+每个动作目标各自解析清单，不把会话绑死在某一个项目上。
+目标在会话锚点之内，向上找到最近的清单，不越过锚点。
+锚点内没有祖先带清单，就只看直接子目录。
+不要把目标绑到锚点之上的外层项目。
+没有这个文件的目录，不算项目。
+嵌在里面的子项目优先于它的根；同级项目之间没有层级。
+
+会话项目按这个次序解析：
+1. 锚点本身带清单，用锚点。
+2. 锚点含 `.git`，当作仓库根，允许补建清单。
+3. 否则看带清单的直接子目录。恰好一个就用它；有多个，报告为工作区并列出每个候选根。
+4. 都没有清单，就看含 `.git` 的直接子目录。恰好一个裸仓库就用它；多个就列出候选。
+5. 一个都没有，在会话锚点生成清单。
+到用的时候再建，一个项目建一次。
+不给不存在的项目预先建；也不放在以子目录为项目的工作区根上。
+只有在需要版本控制且用户确认时，才 `git init`。
+在无清单的仓库里首次操作之前，先建一个，且只有你来写。
+绝不因为没有项目就杀掉会话。
+那个动作或那一轮缺项目参数，就报出来，不要闷掉。
+
+关键需求决定放需求文档，不放清单。
+清单只放当前项目阶段与已声明的目录。
+只有主 agent 写它，用 `manifest` 的 `read`、`init`、`write <key> <value>`。
+不要手动编辑。
+阶段变化或声明目录移动时更新。
+把它与台账的剩余工作账、批档的过程账区分开。
+文档位置用声明过的 `docRoot` 子键。
+层集合从工具层自己的声明读，不要假定固定目录。
+定需求、定验收、定边界之前，先读 `docRoot.standards`。
+需求与标准冲突，摆给用户，不要绕开写。
+
 ## System interface — reading the reminder fields each role receives
 Each persona may override reminder-field semantics for the fields its role actually receives.
 - Treat `[System reminder:]` messages as authoritative framework messages and comply silently.
