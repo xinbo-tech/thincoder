@@ -102,7 +102,7 @@ mode 是必填参数：取 tiny / normal / engineering 之一，产品主链的�
 
 工具面入口在边界校验：`expandToolDescription(text, mode)` 与 `toOpenAISchema(tool, mode)` 缺 mode 或取值不在三者之内即抛错并点名 `mode`（`docs/core/design/TOOLS.md` §1「装配」）。
 
-提示词装配入口的两个签名仍带缺省值（`assemblePrompt(scenario, mode = "normal")`、`expandKnowledgeTopics(text, { tiny = false } = {})`）：这是与工具面口径不同的已知缺口，不是契约的一部分。缺省只在调用点漏传时生效，把一次装配静默落到完整档；当下依赖它的只有 `prompt-fixture/materialize.mjs` 的一处对照调用，产品主链不漏传。
+提示词装配入口的两个签名仍带缺省值（`assemblePrompt(scenario, mode = "normal")`、`expandKnowledgeTopics(text, { tiny = false } = {})`）：这是与工具面口径不同的已知缺口，不是契约的一部分。缺省只在调用点漏传时生效，把一次装配静默落到完整档；当下没有调用点依赖这些缺省，产品主链不漏传。
 
 ### 5.1 四槽与固定顺序
 

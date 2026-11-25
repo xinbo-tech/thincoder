@@ -26,7 +26,6 @@ cd thincoder-vscode && npm test
 # Verification by face — run the one that matches what you changed
 node --test test/integration/<case>.test.mjs                    # code face — one integration case
 node scripts/prompt-refs-check.mjs                              # prompt ∥ doc face — document references (baseline is already red: keep the hit count from rising)
-node prompt-fixture/run.mjs --dry-run --copies baseline,demo    # prompt face — assembly ∥ fixture, zero network
 # doc face: doc_check(mode:"gate", docs=[...]) through the tool, per-batch changed region
 ```
 

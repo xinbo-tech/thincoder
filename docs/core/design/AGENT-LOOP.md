@@ -133,12 +133,11 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 
 有原文时不按模式省键，因为关闭标记不保证服务端没有思考。依据 `thincoder-core/provider/core.mjs`「该标记在 `if (provider.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段」。若服务端仍给了原文，丢弃它会让带 `tools` 的下一轮缺少已有回声。
 
-五个调用点各自解析一次 spec、调用一次 `isThinkingRequest`，再把布尔值交给构造点：
+四个调用点各自解析一次 spec、调用一次 `isThinkingRequest`，再把布尔值交给构造点：
 
 - `agent/turn-loop.mjs`：`agent.provider` 与 `specForModel(agent.provider.model)`。
 - `advisor/loop.mjs`：`provider` 与 `providerSpec(provider)`。
 - `bench/lib/client.mjs`：`providerEntry` 与已在手的 `spec`。
-- `prompt-fixture/runner.mjs`：`provider` 与已在手的 `spec`。
 - 服务端 `assistantTurnOf`：`chat.mjs` 传入的 `modelExit.provider` 与事先解出的 `assistantSpec`（可以是 `null`）。
 
 构造点不重算模式。官方口径是：请求带 `tools` 时，思考模式下此前各轮的推理都要原样回传；不完整回传就是 400。真机读数把「不完整」钉在**缺键**上：同一个 39 条失败请求体，只把缺失的键补成空串就从 400 变 200。所以手里没有原文时写空串，不省键——空串是合法的「没有原文」编码，占位文本才是伪造。

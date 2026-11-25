@@ -98,7 +98,6 @@
 | 主题 | 需求 | 设计 |
 |---|---|---|
 | 提示词系统 | `core/requirements/PROMPT-SYSTEM.md` | `core/design/PROMPT-SYSTEM.md` |
-| 提示词夹具 | — | `core/design/PROMPT-FIXTURE.md` |
 | agent 主循环 | `core/requirements/AGENT-LOOP.md` | `core/design/AGENT-LOOP.md` |
 | 异步代理池 | — | `core/design/AGENT-LOOP-ASYNC-POOL.md` |
 | 子代理 | — | `core/design/AGENT-LOOP-SUBAGENT.md` |

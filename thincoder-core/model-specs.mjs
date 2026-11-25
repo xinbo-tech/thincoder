@@ -444,7 +444,7 @@ export function providerSpec(provider) {
  * 思考签名（PROVIDER.md §6.24）：`tool_calls[].extra_content` 在场才带（缺 ⇒ 键不存在——无签名上游键集逐字不变）。
  *
  * 调用点：`thincoder-core/agent/turn-loop.mjs`（主循环）· `thincoder-core/advisor/loop.mjs`（评审镜像）·
- * `bench/lib/client.mjs`（bench 客户端）· `prompt-fixture/runner.mjs`（夹具跑器）——各自解析自己的 spec 面、
+ * `bench/lib/client.mjs`（bench 客户端）——各自解析自己的 spec 面、
  * 各自算好自己的模式；服务端 live 工具轮 = `thincoder-server/src/agent/chat-compact.mjs` 的 `assistantTurnOf`
  * （动载后调用）；VSC 转口 `thincoder-vscode/src/specs.mjs` 的 `providerSpec` ∕ `assistantEchoMessage` 再导出
  * （本仓零调用点）。

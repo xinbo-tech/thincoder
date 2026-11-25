@@ -27,11 +27,10 @@ mode 是必填参数：缺它或取值不在 tiny / normal / engineering 之内�
 | `thincoder-server/src/agent/chat-env-tools.mjs` 的 `createEnvTools` | `ENV_TOOL_NAMES.map((name) => core.toOpenAISchema(toolOf[name], "normal"))` | `normal` | 环境工具面不经极简装配，可见文本与改造前一致 |
 | `bench/check/toolcall.check.mjs` | `builtinTools.map((tool) => toOpenAISchema(tool, "normal"))` ∥ `toOpenAISchema(readImageTool, "normal")` | `normal` | 对照面 = 产品面实面逐字，对照文本 = 改造前全文 = 完整档装配 |
 | `bench/toolcall/variants.mjs` | `builtinTools.map((tool) => toOpenAISchema(tool, "normal"))` ∥ `tools.push(toOpenAISchema(readImageTool, "normal"))` | `normal` | 同上 |
-| `prompt-fixture/tools.mjs` | `.map((name) => toOpenAISchema(DECLARED_TOOLS[name], "normal"))` | `normal` | 同上 |
 
 consult 子代理与主链共用 prepareRun（`thincoder-core/agent-tools/consult.mjs` 以 `role: "consult"` 建子代理，再由 `thincoder-core/agent/run-start.mjs` 进同一条装配链），所以它的工具描述档位在 prepareRun 里按 `agent._role === "consult"` 取完整档，与系统提示词用的会话 mode 分开取——否则极简会话内的 consult 被极简档改写，就与 `requirements/PROMPT-SYSTEM.md` §9.1 当场矛盾。
 
-分档装配只覆盖主链工具面：consult 虽在主链装配，取的是完整档、不随会话档位变化；advisor、server 环境工具面、bench 与 prompt-fixture 的对照面同样不随会话档位变化。
+分档装配只覆盖主链工具面：consult 虽在主链装配，取的是完整档、不随会话档位变化；advisor、server 环境工具面、bench 的对照面同样不随会话档位变化。
 
 角色与模式收窄在 `thincoder-core/agent/family-tools.mjs` 组合。`tester` 的工具表 = 只读集 ∪ `{execute, bash}` 减 `{verify, advisor}`，表内无写工具（该档注释「tester's tool table (read-only set ∪ execute/bash − {verify, advisor}) holds no write tool」）。
 
