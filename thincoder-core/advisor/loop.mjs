@@ -27,6 +27,7 @@ import { docCheckTool } from "../agent-tools/doc-check.mjs"
 import { docGraphReadTool } from "../agent-tools/doc-graph.mjs"
 import {
   shouldBudgetNudge, budgetNudgeText, timeoutTail, renderTimeline, compactContextIfNeeded,
+  stripProcessNarration,
   MAX_ADVISOR_TURNS, advisorContextBudget, TOOL_TIMEOUT_MS, REVIEW_TIMEOUT_MS, MAX_RESULT_CHARS,
   ADVISOR_THINKING_PLACEHOLDER,
 } from "./compaction.mjs"
@@ -221,12 +222,18 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
       return renderTimeline(timeline, timeoutTail(timeoutMs, turns, toolCallCount, reviewTextProduced))
     }
 
-    // No tool calls — this is the final review text. The final answer was
-    // already streamed into the timeline via onText; fall back to
-    // response.content only if nothing was recorded.
+    // No tool calls — this is the final review text. The report is this round's
+    // own output, shaped through the same report-defining strip; the timeline
+    // (every earlier round's exploration) is only the fallback when this round
+    // produced no text (`ADVISOR-CONVERGENCE.md` §4.4).
     if (!response.toolCalls?.length) {
-      if (!response.content?.trim()) return renderTimeline(timeline) || "Advisor: empty response — review was inconclusive"
-      return renderTimeline(timeline) || response.content.trim()
+      const conclusion = stripProcessNarration(response.content?.trim() || "")
+      // A rescued partial stream (network error after the first bytes, no signal
+      // abort) is an exception path, not this round's conclusion: its report
+      // stays the timeline and the partial text only backs it up. Same value as
+      // before this change (batch §1 criterion C).
+      const report = response.partial ? renderTimeline(timeline) || conclusion : conclusion || renderTimeline(timeline)
+      return report || "Advisor: empty response — review was inconclusive"
     }
 
     // Push assistant message with tool calls. reasoning_content ECHO is
