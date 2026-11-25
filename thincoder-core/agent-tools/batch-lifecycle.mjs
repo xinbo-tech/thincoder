@@ -20,7 +20,7 @@
  * eng-coder → §5 · coder → §5【普通模式分支增表】· 主 agent → 工程 §1 ∥ 普通 §1/§2/§5【取段——§4.16】）。
  *
  * 四道门（2026-10-27 · 设计档 §2.6）：写锁 = `agent/write-gate.mjs`（不在本档）；§5 写入门 =
- * `batch.mjs` append 面；**收口门** = `batch-closeout.mjs`（链门 + §3 状态词臂 + 单测档门 + 机检门）；
+ * `batch.mjs` append 面；**收口门** = `batch-closeout.mjs`（链门 + 末轮块裁定门 + 单测档门 + 机检门）；
  * 核销工作证据门 = `ledger-close-proof.mjs`（只判应用本笔后的 evidence 非空白）。
  *
  * 收口重锚（§6.2 · C · AC-M2-30）：收口有两条通路——`close` ∥ `status` 写 §1「已收口」——两路都冻结档、
@@ -31,7 +31,7 @@
  * 回滚本身也失败时出第二条串（点名半状态与 `batch({action:"check"})`）。
  *
  * **全归档补关**（§4.18-C · `docs/core/design/LEDGER.md` §11.2）：两路在链门前读 `batchLedgerConsistency`——
- * 行集非空、每行均已归档、且 `halfStates` 恰为唯一 `open-but-settled` ⇒ 补关（只跳过链内容门与 §3 pass 臂，
+ * 行集非空、每行均已归档、且 `halfStates` 恰为唯一 `open-but-settled` ⇒ 补关（只跳过 ① 链门、② 末轮块裁定臂与 ⑤ 档位臂，③④ 照跑，
  * 不补写 §3/§4/§6）；补关成功在 §1 段尾追加一行 `**补关记录**`、回执另出 `[ledger repair]`，台账行零改写。
  *
  * 重开回收（§2.13 · E13）：`status` 写 §1 `进行中` 而前态 `closed` ⇒ 重开；写盘后同调 `reclaimOnReopen`
@@ -237,7 +237,7 @@ function STATUS_LINE_AMBIGUOUS_ERROR(seg, count) {
  * **收口第二通路**：值余核 = §1「已收口」时本 action 同样收口（收口门 + 单测档门 + 机检门 + 冻结与
  * close 同序）⇒ 状态行写盘后同调 `reanchorOnClose`，回执携同一 `[ledger reanchor]` 段；`completed` 与
  * `closeEvidence` 与 `close` 同两条必填，台账失败同样回滚档并抛拒。与 close 同门同分派：全归档批走补关
- * （§4.18-C，只绕开内容门与 §3 pass 臂，§1 段尾落一行 `**补关记录**`）。
+ * （§4.18-C，只跳过 ① 链门、② 末轮块裁定臂与 ⑤ 档位臂，③④ 照跑，§1 段尾落一行 `**补关记录**`）。
  * **重开径**（§4.18-B · §2.13）：前态 closed ∧ 值 = 进行中 ∧ note 非空 ⇒ 重开；写盘后同调
  * `reclaimOnReopen`（`待核销 → 在途`），回执携 `[ledger reopen]` 段；回收失败 ⇒ 档回滚到冻结态并抛拒。
  * **其余一切用法零台账写**；本 action 的回执末尾恒带一行 `[ledger consistency]`。
@@ -319,7 +319,7 @@ export async function statusBatchRecord({ args, ctx, review, reviewTrack, pickTa
     // 回执附带当前授权行（§4.24）：重开径不改授权行（它只改写状态行 + 追记行）⇒ 读写前全文同值。
     return `batch: §1 reopened — status line → 「进行中（重开 ${todayLocal()}）」 + reopen record appended to §1 (reason lands verbatim in the record line). Append/status are writable again (BR-64); the closeout chain gate still applies at the next close.${goAheadReceiptLine(src)}${reopenReceiptLine(reclaim)}${consistencyReceiptLine(await consistencyOf(abs, ctx?.agent?.cwd))}`
   }
-  // 收口门（§2.6——链门 + §3 状态词臂 + 单测档门 + 机检门）：本笔把 §1 写成「已收口」⇒ 四道同判。
+  // 收口门（§2.6——链门 + 末轮块裁定门 + 单测档门 + 机检门）：本笔把 §1 写成「已收口」⇒ 四道同判。
   // 段号守卫只写这一次（`STATUS_WORDS[1].closed` 只属 §1 项，`assertStatusValue` 亦拒他段该值）。
   const closingValue = seg === 1 && stripDecorations(value) === STATUS_WORDS[1].closed
   if (!closingValue && args?.completed !== undefined) {
@@ -362,7 +362,7 @@ export async function statusBatchRecord({ args, ctx, review, reviewTrack, pickTa
  * close——收口冻结（§4.13，仅 depth-0）。§1 状态行 →「已收口 <YYYY-MM-DD>」；此后该档 append/status 全拒
  * （冻结判据唯一真值 = §1 行——§4.9 零语义变；唯一例外 = 重开合取 §4.18-B）。对已收口档再 close ⇒ 拒。
  * 不代写 §6 内容、不替代台账核销事务。
- * 前提规则（#422 + §4.18-A + §2.6 四道门）：① 收口门（链门 ∧ §3 状态词臂；§6 唯一缺段时拒串 = 旧 §6 串
+ * 前提规则（#422 + §4.18-A + §2.6 四道门）：① 收口门（链门 ∧ 末轮块裁定臂；§6 唯一缺段时拒串 = 旧 §6 串
  * 逐字零回归）；② 本批批内单测档门；③ 文档机检门；④ 无状态行档 ⇒ 自建机读位（「有行但不可解析」仍
  * fail-closed）。**全归档补关**（§4.18-C）只绕开 ① 的两臂，②③ 与完成清单预检、凭证消费、重锚全保留。
  * @returns {Promise<string>} 成功消息
@@ -376,8 +376,8 @@ export async function closeBatchRecord({ args, ctx, review, pickTarget, onWritte
   if (readBatchStatusLine(src) !== "open" && sectionHasStatusLine(src, 1)) assertGateOpen(src)
   // 收口分流（§4.18-C）：链门之前读一致性——全归档批走补关，其余走完整链门。
   const repair = await repairDecisionOf(abs, ctx?.agent?.cwd)
-  // 收口门（§2.6）：链门 → §3 状态词臂 → 单测档门 → 机检门（位次 = 既有拒因之后、写盘之前）；
-  // 补关分派 ⇒ 只跳过前两臂（repair.repair）。
+  // 收口门（§2.6）：链门 → 末轮块裁定门 → 单测档门 → 机检门（位次 = 既有拒因之后、写盘之前）；
+  // 补关分派 ⇒ 只跳过 ① 链门、② 末轮块裁定臂与 ⑤ 档位臂（③④ 照跑）。
   const gate = assertCloseoutGates({ abs, cwd: ctx?.agent?.cwd, agent: ctx?.agent ?? {}, src, action: "close", mode: repair.repair ? "repair" : "normal" })
   // 完成清单预检位于既有收口门之后、凭证消费与批档写盘之前；拒绝时令牌、档、账均不变。
   // `closeEvidence` 与 `completed` 同一格（收口即结算：证据由本笔给，机器不代写——代写一句就把核销门

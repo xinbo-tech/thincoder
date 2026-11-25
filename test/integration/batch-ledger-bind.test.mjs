@@ -64,7 +64,11 @@ function fillChain(root, rel) {
     const m = /^## §(\d)/.exec(line)
     if (!m) { out.push(line); continue }
     out.push(line, "", `集成夹具内容（§${m[1]}）。`, "")
-    if (m[1] === "3") out.push("**状态行**：评审通过", "")
+    if (m[1] === "3") {
+      out.push("**状态行**：评审通过", "")
+      // ② 末轮块裁定臂读的就是下面这一块（`lastRoundBlock` + `verdictGapOf`）：块携 pass 行 ⇒ 13-4 的收口放行。
+      out.push("### 轮次 1（评审子代理）", "", "**结算**：已签发（pass）· 2026-11-24", "", "本轮无结论表", "", "VERDICT: pass", "", "计数：🔴 0 · 🟡 0 · 🔵 0 · 未标 0", "")
+    }
   }
   writeFileSync(abs, out.join("\n"))
 }

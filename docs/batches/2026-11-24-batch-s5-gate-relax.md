@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-11-24 · 来源 = 用户 2026-11-24 23:56 逐字：「§5 append refused 这个其实应该放开。」；方案 B：删掉「§3 状态门控 §5」整条依赖，连 close 链的 §3 词未验证臂一并放。。
 > 台账 = #11（core · 归批）。前情 = docs/batches/2026-11-24-prompt-self-check-disk-anchor.md（在途）。
 ## §1 讨论（主 agent）
-**状态行**：进行中
+**状态行**：已收口 2026-11-25
 - **自动推进**：已授权 · 2026-11-25 01:22 用户逐字「继续」 · 范围 = 台账未结行 #10 与 #11 两批跑完（与 00:52 那一次同范围） · 两批的下一发开
 - **已定决定**：先跑 #10 与 #11 两行至收口，#7 的处置押后 · 依据：「把10/11先跑完吧。」 · 时间：2026-11-25 00:52
 - **已定决定**：本批落点归属与 #8 的台账处置，按本档 §2「上抛项」第 1 条 2026-11-24 23:58 裁 — #11 落 `batch-closeout.mjs` 的 `assertCloseoutGates` 状态词臂与 `assertSectionFiveGate` 一处；#8 记为被本批取代，其台账行归已废弃、不重开 · 依据：「我已按受让程序把 #8 记为被 #11 取代，其台账行归已废弃，不重开。」 · 时间：2026-11-25 00:53
@@ -107,6 +107,51 @@
   - **本轮不做：** 不落 code 一字节（六处夹具块、三档注释字面、两处真代码判据归 eng-coder 轮）；不重发设计评审（复评是 main agent 下一发）；不签 token；不写 §5；不动三份设计档字节（已同形）。
 **风险与读数错记：**#53 交回时首扫报「changed-surface 0」我原样采信；#54 复核为 `CLI 7-32 ∥ 7-34` 两案号（`recordSrc()` 65–68、`close()` 140–146 实调 154/163）。此处订正为两案号，并留「机读清单以十四行块为准」。
 
+- **fix 轮 #56 交回与主 agent读窗核（真钟 2026-11-25 01:49 `get_current_time` 直读）**：eng-designer #56 交 §2。主 agent读 §2 四处，核到：
+  - **#54 #1 落（机读清单唯一）：** 第 296 行为唯一一块，十四行；第 182–194 的七行块已整块删除，第 257 行自记「§2 今只存一块机读清单」。**成立。**
+  - **#54 #2 落（三例负形改从记录副本造）：** 第 199 行逐字「其中 `CLI 7-11` 后半与 `CLI 14-2` 的负形**从自己那份记录副本里删块造出**，不靠夹具缺口（逐例臂面见「#56 逐例臂面」节」；第 380 行起给出逐例「改前臂 + 拒文」表。**成立，并收掉了 #53 那张「靠夹具缺口」的表。**
+  - **#54 #3 落（D14 去重）：** 8–9 与 24–25 两行只在主表 148–160 列一次，补表段与 317 的「此前只列」句已删。**成立。**
+- **设计可实施判：** 本批判据仍为「收口/§5 对状态词零判据，凭据改成末轮块裁定行」两条臂；三份设计档字节零改；六处夹具构造点、三档注释字面、两处真代码判据归 eng-coder 轮。**发复评 #57。**
+- **#57 复评派单（真钟 2026-11-25 01:49）**：advisor design，batchDoc = 本档，documents = `BATCH-RECORD.md` / `BATCH-LEDGER-REVIEW-UNIFY.md` / `ADVISOR-GUARDS.md`。**本轮复评只验 #54 三条落没落；不接新语义、不接新文件面。** D5 冻结：报告到前被审三档与本档零写。
+
+- **复评 #57 交回与三条裁（真钟 2026-11-25 01:52 `get_current_time` 直读）**：advisor 设计复评 #57 终态**未回显有效 token，未签发**。它核到的三条，我逐条对盘上现文：
+
+| 号 | 现文处 | 裁 |
+|---|---|---|
+| 🟡 A | §2 第 247 行尾「集成 delta 因此是『3 例改写 + 1 块新增』」与第 205 / 245 行「承块构造点共六处，补块五处、零改一处」相抵；同 §2 第 238 行「只此一处口径」自己已经写了「3 例断言改写 + 六处构造点补块」。三个说法一处残一处正。 | **成立，发 #59 修：删 247 行尾那句残句，§2 只留 238 行口径。** |
+| 🟡 B | 检索面（第 241–244 行）未引需求层 `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md`（第 11 条「收口」、AC-M3-9「§3 裁定、工具置位、§5 门和凭证签发一致」）。本批删的正是 §5 门与收口门的一条臂，需求层原文不引即欠 F2-6「设计前先调查需求档」。 | **成立，发 #59 修：检索面加一行需求层引用与采用点/不采用原因。** |
+| 🔵 C | 验收 C 的「改后零命」读数把 import 名单算成消费行；尺与计数须写清（`grep -n` 的名字与行号区间）。 | **成立，发 #59 登记，不改断言。** |
+
+- **#59 派单（eng-designer，round=fix，batchDoc = 本档，真钟 01:53）**：Suggestion 列 = #57 三条（🟡A / 🟡B / 🔵C）。Suggestion 是评审席建议，执行席照做，按号 `A / B / C → 改动 · 档/符号 · 改后逐字` 回报；未改的号写「未改 + 原因」，不自判 Not an issue。
+  - **A 钉**：删 §2 第 247 行尾「集成 delta 因此是『3 例改写 + 1 块新增』」，不得改别的字；§2 的 delta 只留第 238 行那一句。
+  - **B 钉**：检索面加一行（不得多于一行），形如 `existing: docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md · 第 11 条「收口」· 采用点：收口门"链完整性"仅由链门·末轮块臂·单测档·机检四门担任，不含"§3 状态行"字面；ADVISOR-GUARDS §1.2 判据 2 判域不同，零接触`。**该档我没读过，引文必须由 #59 自己读后写逐字，不许转引我这句。**
+
+  - **C 钉**：写清尺与命令（`grep -n "readSectionStatusWord" thincoder-core/agent-tools/batch-closeout.mjs` 改后零命，import 名单也零命）。只登记，不改断言。
+  - **本轮不做**：不落 code 一字节；不重发评审（复评是主 agent 下一发）；不签 token；不写 §5；不动三份设计档字节（它们零改是事实）；不动两份提示词落点句。
+- **自动推进行仍未授权于 #11 侧：** 用户 01:18 的「继续」已销行头（已授权），本批继续；上述三条不构成改变范围。
+
+- **#59 交回与读窗核（真钟 2026-11-25 01:56，`get_current_time` 直读）**：eng-designer #59 交 #57 三条 + 一条 self-fix；我逐窗读：
+  - **A 残句删（§2 263 行）**：现只一句「3 例断言改写（CLI 7-11 后半 / 14-2 / 14-8）＋六处构造点补 `### 轮次` 块（五补一零改）；删除 0 例」；247 行尾「集成 delta 因此是『3 例改写 + 1 块新增』」零命。与 205 / 245 行一致。**成立，落。**
+  - **B 需求层引一行（241–246 行）**：`依据 docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md 第 11 条「收口」…` + 采用点「收口门『链完整性』由 ① 链门与段集 CHAIN_SEGMENTS = [2,3,4,6] 担任，不含『§3 状态行』字面」+ 判域（ADVISOR-GUARDS §1.2 判据 2 的段级状态行回读，与本批两处判域不同）。**逐字在盘，** `existing:` 引文非我转引。**成立，落。**
+  - **C 尺与计数登记（§2 验收 C 条）：** 尺 = `grep -n`（单档逐行、不带 glob），计数 = 命中行数，import 名单照计；四名改前读数（`readSectionStatusWord` 3 / `closeoutS3Error` 2 / `STATUS_WORDS` 3 / `须 = 评审通过` 2）落档。**成立，落。**
+  - **self-fix（🔵）：** §2 261 行旧句「状态行零判」已自窄为「三面对 pass 的凭据同取末轮块 pass 行（`verdictGapOf` 单源）」，只到本批两处。**收下，不改判。**
+  - **worktree 读数：** 本档 `M`，`nul` 仍 untracked 0 字节；`git log -1` 现读 `1ae79d97`，与批起快照 `4721dee` 是两回事，按 #57 #3 口径记档。
+- **#60 复评（派单真钟 01:57）：** advisor type=design，batchDoc = 本档，documents = `BATCH-RECORD.md` / `BATCH-LEDGER-REVIEW-UNIFY.md` / `ADVISOR-GUARDS.md`；**范围收窄令（主 agent 立，写死在派单 object.exclude）：只验 #59 三条（A 残句删 / B 需求层引一行 / C 尺与计数登记）。不是这三条的任何一句，一律记 §6，不再开设计轮，也不阻签 token。
+
+- **#60 复评交回（真钟 2026-11-25 02:01，`get_current_time` 直读）**：advisor 设计评审 #60 结论 **pass，签出新 token**。槽记逐字：designId `c05122f7-eba3-4c1c-a7de-3d5f2b68f550`，designToken ``。三条范围收窄令下的验项（A 残句删 / B 需求层引一行 / C 尺与计数登记）**读窗全部成立**；一条 🔵 新发现：§2 第 406 行把「500 行设计时线」引成 `CODE-TIER §2.2`，设计时线是 §2.1（§2.2 是 800 收口线）。**处置：🔵 进 §6 收口面，不改设计档字节，不在本批签后动它。**
+- **W11 自检（spawn 前）**：① #11 batchDoc 可读、§1 `进行中`；② §2 第 263 行 / 241–246 行 / 验收 C 条本轮均已读；③ 槽 1 live（filter by designId `c05122f7-…`，expiresAt `2026-12-01T17:57:47.088Z`），token 与 #60 审过的小时签对得上；④ files 声明 = 四档代码 + 八档承试夹档/用例档。
+- **#62 派单（eng-coder，round=initial，真钟 02:01）**：Suggestion 列 = #54 / #57 / #60 已落的判据面与夹具面。Suggestion 是评审席建议，执行席照做，按号 `号 → 改动 · 档/符号 · 改后逐字` 回报；改不到的号写「未改 + 原因」，不自判 Not an issue。
+  - **落地面（设计 §2 已定，执行席照落）**：
+    1. `batch-closeout.mjs` `assertSectionFiveGate`：合取① 整段删（`readSectionStatusWord` 取 §3 状态词 + `closeoutS3Error` 拒文），合取② `lastRoundVerdictGap(lastRoundBlock(src, 3))` 逐字留。`assertCloseoutGates` normal 组原 `s3` 状态词臂整删，接入末轮块裁定臂 `const gap = ...` / `throw new Error(sectionFiveVerdictBlockError(src, gap))`。`readSectionStatusWord` / `STATUS_WORDS` / `closeoutS3Error` 随 D14 离开 import 表、零残留。
+    2. `batch-record-write.mjs` 调用点 `if (n === 5) assertSectionFiveGate(src)` 逐字不动（设计已核，行为字节零改）。
+    3. 六处记录构造点补 `### 轮次 N（评审子代理）` + `VERDICT: pass`：`close-gate-fixture.record()`、`batch-gates-fixture.freshRecord()` 的 `s3Body`、`changed-surface recordSrc()`、`batch-go-ahead-state closeableRecord()`、`batch-ledger-bind fillChain()`；`batch-close-token-consume.settleWithBatchDoc()` 前置断言 `countRoundBlocks(after, 3) === 1` 已自带，零改。
+    4. 三案断言改到「末轮块裁定格」：`CLI 7-11` 后半 / `CLI 14-2` / `CLI 14-8`（以 §2「#56 逐例臂面」表为准）。
+    5. 三档注释字面：`batch-closeout.mjs` 头注 8–9 与 24–25、`batch-lifecycle.mjs` 补关注释、`batch-supersede.mjs` 档头。
+    6. `nul`（0 字节、untracked、Windows 保留名）：尝试删；删不掉如实报「未删 + 原因」，记 §6「保留名需 `\\?\` 前缀」，**不许当已删**。
+    7. 承试档案号按 §2「批收口承试面」逐档对齐；读数（13 / 14 / 17 / 18 / 19 之类）不得写成判据。
+  - **本轮不做：** 不改三份设计档字节、不动需求层档、不动两份提示词落点句、不签/不消费 token、不写 § 3 状态词、§6 未到时机不先写。
+
+- **自动推进**：未授权 · 结束原因 = 该批收口 · 时间 = 2026-11-25
 ## §2 批次任务与设计（eng-designer）
 **状态行**：设计完成
 
@@ -211,6 +256,7 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
   - **A2（凭据仍在，必须仍死）**：同一合成档删掉末块的 `VERDICT: pass` 行（= #10 末块的形状）⇒ 改后仍拒，拒文点末轮块裁定格。A2 是「删的是合取①，不是整门」的机器面。
 - **验收 B（收口链放）**：合成在途档、`§2` / `§4` / `§6` 各有内容、`§3` 状态行 =「进行中（第 3 轮打回）」、末轮块携 `VERDICT: pass`：改前 `close` 被 `closeoutS3Error` 拦，改后 `close` 落。**B2（末块无裁定行 ⇒ 收口仍拦）** 一并测。**A 与 B 是同一判据的两端**：只拿 B 会把「门被放宽」读成「门改对了」。**读数命令：** `node --test docs/batches/2026-11-24-batch-s5-gate-relax.test.mjs`。
 - **验收 C（零残留，判域 = `batch-closeout.mjs`）**：四名改后逐判零命，并附改前非零读作对照。
+  - **尺与计数（#57 🔵C 登记，不改断言）**：尺 = `grep -n`（单档逐行、不带 glob），计数 = 命中行数，import 名单里的取材行照计不剔。四名的改前读数，本席 2026-11-25 01:56 对 `thincoder-core/agent-tools/batch-closeout.mjs` 实跑：`readSectionStatusWord` 3 命（行 40 import 名单、行 116 `assertCloseoutGates`、行 295 `assertSectionFiveGate`）；`closeoutS3Error` 2 命（行 71 定义、行 117 调用）；`STATUS_WORDS` 3 命（行 41 import 名单、行 117、行 296）；`须 = 评审通过` 2 命（行 73、行 298）。改后零命以同尺复跑为判，读数记 §5。
   - `grep -n "closeoutS3Error" thincoder-core/agent-tools/batch-closeout.mjs` 改后零命；改前 2 行（定义与 `assertCloseoutGates` 调用处）。
   - `grep -n "readSectionStatusWord" thincoder-core/agent-tools/batch-closeout.mjs` 改后零命，**含 import 表的取材名单**——该名与 `STATUS_WORDS` 同随 D14 整名离开 import 表，不留「只余 import 行」这一形；改前 3 行（import 名单、`assertCloseoutGates`、`assertSectionFiveGate`）。
   - `grep -n "须 = 评审通过" thincoder-core/agent-tools/batch-closeout.mjs` 改后零命。
@@ -234,10 +280,11 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 - 查「§5 写入门」「末轮轮次块」「状态行不是判据面」→ 命中 `docs/core/design/BATCH-RECORD.md` §4.4 与 §4.18、`docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.5 与 §2.6、`docs/core/design/ADVISOR-GUARDS.md` §1.2 第 2 条（pass 路径的段级状态行回读）。
 - 载体档核：`batch-closeout.mjs` 的 `assertSectionFiveGate` 与 `assertCloseoutGates` 两处现文，本轮逐字读过（「机制设计」表的「改前」格即为逐字抄录）。
 - **设计档差 = 0**：本批不改任何设计档字节，码是旧形、规格已是改后形（见「设计与规格的对表」）。
+- **需求层采用点（#57 🟡B 落，引文由本席读档逐字抄）**：existing: `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md` · 第 11 条「收口」· 依据 docs/core/requirements/ENGINEERING-MODE-V2-SPEC-BATCH-SEGMENT.md 第 11 条「正常批检查链完整性，使用 completed 与 closeEvidence 结算；正常归档批可按条件补关。」· 采用点：收口门的「链完整性」由 ① 链门 `assertCloseoutChainComplete` 与段集 `CHAIN_SEGMENTS = [2, 3, 4, 6]` 担任，本批删去的「`§3` 段头区状态行 = `评审通过`」字面不在该条列。AC-M3-9「§3 裁定、工具置位、§5 门和凭证签发一致」三面对 pass 的机器凭据同取末轮轮次块自己写下的 pass 行（`verdictGapOf` 单源）；「状态行零判」的范围只到本批这两处（`§5` 写入门合取①、收口 ② 状态词臂）。判域：`docs/core/design/ADVISOR-GUARDS.md` §1.2 判据 2 的段级状态行回读（`design-token.mjs` 消费），与本批两处判域不同，零接触。
 - **批起 sha = `4721dee`（`git log -1` 实读；`git show HEAD:` 取当前，不是批起）。** 行头「批起 sha = 未取到（error: invalid path 'nul'）」不改，归 #11 eng-coder 轮（见条 5 扫面表末行）。
 - **集成 case delta — 本 §2 只此一处口径（#54 #1 钉）：3 例断言改写（`CLI 7-11` 后半 / `CLI 14-2` / `CLI 14-8`）＋ 六处构造点补 `### 轮次` 块（五补一零改）；删除 0 例。** 读数（14 / 18 / 19 之类）只进「#56 逐例臂面」节末的读数条，带尺名与命令，**不作判据面**。判据两条：
   - `§3` 状态词臂是 close 的拒面之一，删它 ⇒ 断言旧拒文「`§3` 状态行 = …，须 = 评审通过」的 case 必改到末轮块裁定格：`CLI 7-11`、`CLI 14-2`、`CLI 14-8`。
-  - **夹具现形（`test/integration/close-gate-fixture.mjs` 的 `record()`，本轮逐字核过）：** `"## §3 设计评审（评审子代理）"` / `"**状态行**：评审通过"` / `""` / `"夹具评审。"` —— 无 `### 轮次` 块、无 `VERDICT: pass` 行。`lastRoundBlock(src, 3)` 走 `null`（骨架档 `lastRoundBlock` 段内无块即返 `null`），`verdictGapOf(null)` 给「无裁定行」⇒ 接回的 ② 末轮块裁定臂对夹具上**每一例** close 照拒。故 `record()` 的 `§3` 须同轮补一块 `### 轮次 N（评审子代理）` 并携 `VERDICT: pass` 行——否则夹具上 14 + 4 = 18 个 close 块全拒。集成 delta 因此是「3 例改写 + 1 块新增」。
+  - **夹具现形（`test/integration/close-gate-fixture.mjs` 的 `record()`，本轮逐字核过）：** `"## §3 设计评审（评审子代理）"` / `"**状态行**：评审通过"` / `""` / `"夹具评审。"` —— 无 `### 轮次` 块、无 `VERDICT: pass` 行。`lastRoundBlock(src, 3)` 走 `null`（骨架档 `lastRoundBlock` 段内无块即返 `null`），`verdictGapOf(null)` 给「无裁定行」⇒ 接回的 ② 末轮块裁定臂对夹具上**每一例** close 照拒。故 `record()` 的 `§3` 须同轮补一块 `### 轮次 N（评审子代理）` 并携 `VERDICT: pass` 行——否则夹具上 14 + 4 = 18 个 close 块全拒。
   - **读数（尺 = 逐 test 块扫 `action: "close"` 命中，本席本轮实跑）：** `batch-close-gate.test.mjs` 17 个 test 块中 14 个执行批 close；`batch-gates-reanchor.test.mjs` 8 个块中 4 个执行批 close（`CLI 14-3` 的 close 是台账工具，不计）。分项 14 + 4 = 18。#47 报的是 13 + 4 = 17，与本席按块扫得的 14 差 1；差处留主 agent 裁，本席不自改其数。
   - **`CLI 7-11`**（`test/integration/batch-close-gate.test.mjs`，题「§3 无状态行 ⇒ 收口被拒」那一半）：`/§3 状态行 = （无状态行），须 = 评审通过/` 与 `/Missing: §3\. Nothing was written\./` 两断言改到末轮块裁定格。
   - **`CLI 14-2`**（`test/integration/batch-gates-reanchor.test.mjs`，题「§3 非 pass ⇒ close 拒，回执含 `§3 状态行 =`」）：`/§3 状态行 = （无状态行），须 = 评审通过/` 改到末轮块裁定格；「`§1` 状态行字节不变」一条不动，close 仍拒，业务结果不变。
@@ -254,7 +301,7 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 **上抛项（余项·裁后）**
 
 1. **[已裁 2026-11-24 23:58 · 落点归属]** 本批 #11 落 `batch-closeout.mjs` 的 `assertCloseoutGates` 状态词臂与 `assertSectionFiveGate` 那一处。主 agent 原话逐字：「① 落点归属：`batch-closeout.mjs` 的 `assertCloseoutGates` 状态词臂 + `assertSectionFiveGate` 那一处，**本批 #11 落**。」「#8 未落一字节、token 0 枚、fix 席 #15 已 cancel，是停态记录。我已按受让程序把 #8 记为被 #11 取代，其台账行归已废弃，不重开。你的唯一写面就是那一处，两批不重写。」同句连带：「`batch-record-write.mjs` 的 §5 拒写谓词一并删」——本席按「调用点逐字保留、门本体删合取①」落（读法甲，见未解决清单）。
-2. **[已裁 2026-11-24 23:58 · 词表留]** 主 agent原话逐字：「你判「留」正确：`batch-segment-vocab.mjs` 不动。`STATUS_WORDS[3]` 是 §3 的正/反词值域（`status` 的写与读都靠它），`STATUS_WORD_ALIASES[3]` 是存量档「评审完成→评审通过」的读侧兼容（`design-token.mjs` 判据 2 消费）——删任一条都不是零行为差，**不是放松门，是拆词表**，判域不同。」并令：「把 §2 机读的第 3 行（batch-segment-vocab.mjs）删掉，其余机读行留。」**落实读数：** 受影响文件（机读清单）表现为七行：四行代码档（`batch-closeout.mjs`、`batch-record-write.mjs`、`batch-lifecycle.mjs`、`batch-supersede.mjs`）加两档集成 case（`test/integration/batch-close-gate.test.mjs`、`test/integration/batch-gates-reanchor.test.mjs`）加一档夹具（`test/integration/close-gate-fixture.mjs`，三行见「集成 case delta」条）；七行均无 `batch-segment-vocab.mjs` 行，故无可删；该档不列机读，与裁②同向。
+2. **[已裁 2026-11-24 23:58 · 词表留]** 主 agent原话逐字：「你判「留」正确：`batch-segment-vocab.mjs` 不动。`STATUS_WORDS[3]` 是 §3 的正/反词值域（`status` 的写与读都靠它），`STATUS_WORD_ALIASES[3]` 是存量档「评审完成→评审通过」的读侧兼容（`design-token.mjs` 判据 2 消费）——删任一条都不是零行为差，**不是放松门，是拆词表**，判域不同。」并令：「把 §2 机读的第 3 行（batch-segment-vocab.mjs）删掉，其余机读行留。」**落实读数（#56 钉 1 落）：** 受影响文件（机读清单）是十四行 —— 四行代码档 ＋ 八档集成承试档 ＋ 两档夹具；表内无 `batch-segment-vocab.mjs` 行，故按裁② 无可删、该档不列机读。**先前另有一块七行块与十四行块同标题并存，已按 #54 #1 整块删除：§2 今只存一块机读清单。**
 3. **[上抛·知会] 验收 A 的夹具是 #10 的在途档，不是本批的：** 单测档只读它全文做夹具形状，不写它一字节。
 4. **[上抛·知会] `design-token.mjs` 判据 2 不在本批裁定面，本批不碰。** 它回读 `§3` 状态行 = `评审通过` 才签发设计 token，是「状态词门控」的剩下一处；列作 Lead 交主 agents 决定是否另开。
 
@@ -262,8 +309,8 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 
 - 实施归属：已裁（#11 落，见上抛第 1 条）。本批 §2 的机制设计按「谁落都照此形」写。
 - **落法已裁（§1「主 agent 裁·读法甲」，2026-11-24 23:59）**：`batch-record-write.mjs` 的调用点 `if (n === 5) assertSectionFiveGate(src)` 逐字保留，`assertSectionFiveGate` 体内只剩合取②（末轮块携 pass）。调用点不删，与方案 B「开门不丢真凭据」同向。
-- **§3 第 1 轮的六条，本 §2 已逐条处置**：夹具换成合成形状（A1 门放 / A2 凭据仍死，一对）；量法换 `countContentLines`（读数见「档长读数」格）；无改的档名单收到实改七档（四行代码档 + 两档集成 case + 一档夹具 `test/integration/close-gate-fixture.mjs`）；引用改为 `docs/core/design/BATCH-RECORD.md` §4.4 与 §4.18 两条；`design-token.mjs` 判据 2 记作**判域不同的一面**，不并入本批两处臂。
-- **本轮 §3 未签发（no-valid-echo），§2 不自行判「过」**：再跑一轮评审是主 agent 的裁，不是本席的。定稿后交评审的，是本 §2 与其机读四档。
+- **§3 第 1 轮的六条，本 §2 已逐条处置**：夹具换成合成形状（A1 门放 / A2 凭据仍死，一对）；量法换 `countContentLines`，读数见「档长读数」格；改动面按档面收成四类 —— 代码四档、承块构造点六处、断言字面 3 例、夹具两档，机器可读的全集是十四行机读清单；引用改为 `docs/core/design/BATCH-RECORD.md` §4.4 与 §4.18 两条；`design-token.mjs` 判据 2 记作**判域不同的一面**，不并入本批两处臂。
+- **本轮 §3 未签发（no-valid-echo），§2 不自行判「过」**：再跑一轮评审是主 agent 的裁，不是本席的。定稿后交评审的，是本 §2 与它的十四行机读清单。
 
 **#53 fix 轮落（真钟 2026-11-25 01:31 `get_current_time` 直读 · Suggestion 列 = #51 三条：1🔴 受影响面与集成 delta 少报 · 1🟡 ② 臂两处互斥 · 1🔵 D14 扫面漏点）**
 
@@ -284,7 +331,7 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 |---|---|---|---|---|
 | `test/integration/batch-close-gate.test.mjs` | 7-1 · 7-2 · 7-3 · 7-4 · 7-5 · 7-6 · 7-7 · 7-9 · 7-11 · 7-13 · 7-24 · 7-25 · 7-26 · 7-33 | 7-1 · 7-2 · 7-6 · 7-7 · 7-26 · 7-4（删档后）· 7-5（列表侧）· 7-9（拆段后）· 7-13（列表侧）· 7-24（区外）· 7-25（区外）· 7-33（补方案后） | 7-3 · 7-4（留档时）· 7-5（普通正文对照）· 7-9（首次）· 7-11（前后两半）· 7-13（去标记对照）· 7-24（挪进区内）· 7-25（区内）· 7-33（未补方案） | 仅 7-11 后半两断言（`/§3 状态行 = （无状态行），须 = 评审通过/` 与 `/Missing: §3\. Nothing was written\./`）改到负形格；其余字面不动 |
 | `test/integration/batch-gates-ledger.test.mjs` | 14-6 · 14-7 · 14-10 · 14-11 · 14-12 | 14-7（核销后重开）· 14-10（close 结清）· 14-11（重试那拍）· 14-12（库恢复后重开） | 14-6（不带号那一侧）· 14-11（补偿失败那拍）· 14-12（残态那拍） | 无断言改（本档 `§3 状态行` 零命）；只随夹具补块 |
-| `test/integration/batch-gates-reanchor.test.mjs` | 14-2 · 14-4 · 14-13 · 14-14（批收口）· 14-3（台账 close，不计） | 14-4（补 `completed` 后）· 14-13（补关两路）· 14-14（supersede 冻结） | 14-2（`§3` 无 pass 块）· 14-4（漏列在途行那拍）· 14-13（在途行那拍）· 14-3（台账 close，锚批门拒） | 14-2 断言格改到负形格；**14-8 不在 close 名单里**（无批 close 调用），但它第 169 行断言 `/§3 状态行 = 进行中，须 = 评审通过/` 同批改到 §5 门 ② 的拒文格（`/last §3 round block carries no pass verdict/` + `/块内裁定 = VERDICT: changes-required/` 已在 174–177 行同案并列） |
+| `test/integration/batch-gates-reanchor.test.mjs` | 14-2 · 14-4 · 14-13 · 14-14（批收口）· 14-3（台账 close，不计） | 14-4（补 `completed` 后）· 14-13（补关两路）· 14-14（supersede 冻结） | 14-2（`§3` 无 pass 块）· 14-4（漏列在途行那拍）· 14-13（在途行那拍）· 14-3（台账 close，锚批门拒） | 14-2 断言格改到负形格；**14-8 不在 close 名单里**（无批 close 调用），但它的 §5 拒断言 `/§3 状态行 = 进行中，须 = 评审通过/` 同批改到 §5 门 ② 的拒文格（`last §3 round block carries no pass verdict` 与 `块内裁定 = VERDICT: changes-required`，该案后一半本就并列断言这两条） |
 | `test/integration/batch-close-token-consume.test.mjs` | 10-1 · 10-2 | 10-1（收口放行并清账） | 10-2（消费落盘失败） | 无断言改 |
 | `test/integration/batch-go-ahead-state.test.mjs` | `CLI 63`（`closeableRecord()` 第 92–95 行） | CLI 63 收口收掉授权那一笔，回执给结束语 | 改前：`§3` 无轮次块 ⇒ close 照拒 | `closeableRecord()` 的 `§3` 补块：`### 轮次 1（评审子代理）` ＋ `VERDICT: pass` |
 | `test/integration/batch-ledger-bind.test.mjs` | 13-4 | 13-4 | （携 `newDebt` 那拍）· 13-4 前半拒（省略 ledger 有未决行） | 无断言改（第 59 行只是注释字面） |
@@ -312,14 +359,15 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 | `test/integration/close-gate-fixture.mjs` | — |
 | `test/integration/batch-gates-fixture.mjs` | — |
 
-**D14 扫面补两行（#51 #3 落）**
+**D14 扫面 · 头注 8–9 与 24–25 两处的去重落（#54 #3）**
 
-`batch-closeout.mjs` 头注档内还有两处写「§3 状态词臂」现在文，扫面表此前只列 `@param mode` 块 104–109、`batch-lifecycle` 与 `batch-supersede`，漏了它们：
+8–9 那处已列在条 5 的扫面表内（`batch-closeout.mjs` 档头判序行），本表**不再重列**；与本表相抵的那句「扫面表此前只列 `@param mode` 块 104–109，漏了它们」删。表只留主表没有的那一处：
 
 | 档 | 处（现文逐字） | 改后逐字 |
 |---|---|---|
-| `batch-closeout.mjs` | 头注第 8–9 行「**`§3` 状态词臂**（无条件 = `评审通过`）」 | 头注第 8–9 行改「**末轮块裁定臂**（末轮轮次块自携 pass 裁定；无块即无 pass，照拒）」 |
-| `batch-closeout.mjs` | 头注第 24–25 行「为什么 §3 内容臂留着（不换成只判状态词）：内容臂守的是「段里真跑过」，状态词臂守的是 / pass」——换掉内容臂 = 门被放宽…所以是**加**一条臂」 | 改为「为什么 §3 内容臂留着：内容臂守的是「段里真跑过」，末轮块裁定臂守的是「跑的结论是 pass」——换掉内容臂 = 门被放宽（一段空着但凭据块对就过），那正是本批要堵的洞」 |
+| `batch-closeout.mjs` | 头注第 24–25 行「为什么 §3 内容臂留着（不换成只判状态词）：内容臂守的是「段里真跑过」，状态词臂守的是 / pass」——换掉内容臂 = 门被放宽…所以是**加**一条臂」 | 「为什么 §3 内容臂留着：内容臂守的是「段里真跑过」，末轮块裁定臂守的是「跑的结论是 pass」——换掉内容臂 = 门被放宽（一段空着但凭据块对就过），那正是本批要堵的洞」 |
+
+**这处 24–25 行的判定字节本批零改，改的只是注释字面。**
 
 **② 接法的现文核（逐字，取 D:\teamcode\thincoder\thincoder-core\agent-tools\batch-closeout.mjs）**
 
@@ -376,7 +424,54 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 
 **本轮不做：** 不落 code 一字节（六处补块与 .mjs 注释字面归 #11 的 eng-coder 轮）；不重发设计评审（#51 的复评是主 agent 的下一发）；不签 token；不写 §5；台账行 #11 仍在途。
 
+**#56 fix 轮 · 逐例臂面（#54 #2 钉的落）**
+
+**判据面先说清（数不作判据面）**
+
+收口门 `assertCloseoutGates` 的 ② 与 `§5` 写入门 `assertSectionFiveGate` 的 ② 读同一件事：`§3` 段内末轮块自己有没有写下 pass 行。
+
+谓词 = `lastRoundBlock(src, 3)` + `lastRoundVerdictGap`，即骨架档 `verdictGapOf`，零新解析器。
+
+块带 pass 行、不带 changes 行 ⇒ 放。
+
+无块 ∥ 块内无裁定行 ∥ 带 changes 行 ⇒ 拒。
+
+拒文 = `sectionFiveVerdictBlockError` 印的 `last §3 round block carries no pass verdict` 与 `块内裁定 = <gap>`；无块时 `<gap>` = `无裁定行`。
+
+**逐例：改前臂与拒文逐字，改后臂与落法**
+
+| 例 | 改前命中的臂 | 改前拒文（逐字） | 改后命中的臂 | 改后拒文（逐字） | 二择一落法 |
+|---|---|---|---|---|---|
+| `CLI 7-11` 后半（`test/integration/batch-close-gate.test.mjs`） | ① `assertCloseoutGates` 的 `§3` 状态词臂（`closeoutS3Error`）；链门在其前已过 | `batch: 收口链未跑完（closeout chain gate）— close refuses: §3 状态行 = （无状态行），须 = 评审通过（评审须真跑过并给 pass）。Missing: §3. Nothing was written.` | ② 末轮块裁定臂 | `last §3 round block carries no pass verdict` ＋ `块内裁定 = 无裁定行` | 判据挪到 ②。该例原有的负形造法（只删状态行）在夹具补块后会放行，故改成从自己那份副本里删掉末轮块再 close。case 的业务结果仍是拒。 |
+| `CLI 14-2`（`test/integration/batch-gates-reanchor.test.mjs`） | 同上 ①：`freshRecord` 的 `§3` 无状态行，`readSectionStatusWord` 回 `null` | 同上① 拒文，`value` = `（无状态行）` | ② 末轮块裁定臂 | `last §3 round block carries no pass verdict` ＋ `块内裁定 = 无裁定行` | 同上法：从 `freshRecord` 文本删块后 close。case 的业务结果仍是拒。 |
+| `CLI 14-8`（同档，第一次 `§5` 拒） | ① `assertSectionFiveGate` 合取①，状态词 = `进行中`（该批的状态行已重置） | `batch: §5 append refused — the implementation section opens only after the design review passed (§3 状态行 = 进行中，须 = 评审通过). Nothing was written.` | ② 末轮块裁定臂（该例 `§3` 本就携 `### 轮次 2` 块、块内 changes-required） | `last §3 round block carries no pass verdict` ＋ `块内裁定 = VERDICT: changes-required` | 天然到 ②：构造不改，只换断言格。 |
+
+**不落 ② 的例：无。**
+
+三例改前都先被 ① 状态词臂拒，链门在其前已过。
+
+① 一删，三例都落到 ②。
+
+夹具该补的块照补，放行面的 case 靠它。
+
+两个负形从自己那份副本删块造，与夹具面的补块两不相越。
+
+**读数（尺名与命令随行，不作判据面）**
+
+- 尺 = 逐 `test(` 块体扫 `action: "close"` 调用；跑法 = `execute` 内联 node 读 `test/integration/*.test.mjs`，块体命中 `action:\s*"close"` 即计，时点 = 2026-11-25 设计席实跑。
+- 分项：`test/integration/batch-close-gate.test.mjs` 14 块执行批 close（含 `CLI 7-11` 后半）；`test/integration/batch-gates-reanchor.test.mjs` 4 块（`CLI 14-3` 的 `ledger close` 不计）。
+- 读数随树变，不当判据面。判据面只有上面那两条类关系：末轮块无 pass ∥ 无块 ⇒ 收口照拒。
+
+**本轮不动面**
+
+三份设计档字节零改，已同形：`BATCH-RECORD.md` §4.18 与 `D-BR43` 逐字引的那两句即改后形。
+
+六处夹具块与 .mjs 注释字面归本批 eng-coder 轮落；不签 token；不写 §5；批起 sha 行头归同一轮。
+
 ## §3 设计评审（评审子代理）
+**状态行**：评审通过
+
+
 
 ### 轮次 1（评审子代理）
 
@@ -457,6 +552,130 @@ if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
     本轮未回显有效 token（评审回执不完整）
     计数：🔴 1 · 🟡 1 · 🔵 1 · 未标 0
 
+
+### 轮次 7（评审子代理）
+
+**结算**：未签发（no-valid-echo）· 2026-11-25
+
+    本轮无结论表
+    本轮未回显有效 token（评审回执不完整）
+    计数：不可得出
+
+
+### 轮次 8（评审子代理）
+
+**结算**：已签发（pass）· 2026-11-25
+
+    | # | Severity | Status | Evidence |
+    |---|---|---|---|
+    | 1 | 🔵 | New | §2 档长读数格「越 500 设计时线（CODE-TIER §2.2）两档：`test/integration/batch-close-gate.test.mjs` 632 · `thincoder-core/agent-lifecycle.mjs` 520」vs `CODE-TIER.md`「### 2.1 设计时：500」「### 2.2 收口时：800」 |
+    VERDICT: pass
+    计数：🔴 0 · 🟡 0 · 🔵 1 · 未标 0
+
 ## §4 用户批准（主 agent）
+
+- **批准对象**：本批设计 —— `docs/core/design/BATCH-RECORD.md` §4.4 / §4.18 判据行，`BATCH-LEDGER-REVIEW-UNIFY.md` §2.5–2.6，`ADVISOR-GUARDS.md` §1.2 判据 2 判域注（增「段头区状态行不参与判定，判据读块」），加 `thincoder-core/agent-tools/batch-closeout.mjs` 两处判据（`assertSectionFiveGate` 合取①整删、`assertCloseoutGates` 接末轮块裁定臂）。落点面 = §2 机读清单十四行。
+- **审批链（判据源，非过程自陈）**：
+  - 设计评审 #44 `changes-required`（1🔴 2🟡 1🔵）→ fix #45；#46 / #50 复评 → #50 `VERDICT: pass` 并签发设计 token；#54 / #57 / #60 复评 → #60 `VERDICT: pass`，范围收窄为「只验 #59 落地」。
+  - 设计轨「段头状态词 = 两轨共用的流程记账，不是判据」这一判域注，由 #57 在其审文内收窄到本批两处，见 `ADVISOR-GUARDS.md` §1.2 判据 2。
+- **用户原话（逐字；时间以东八区 tool 回执为准）**：
+  1. 2026-11-24 23:56：「§5 append refused 这个其实应该放开。」
+  2. 2026-11-25 00:52：「把10/11先跑完吧。」
+  3. 2026-11-25 01:22：「继续」
+- **实施交回**：eng-coder #62（clean，2026-11-25 02:1x）。主 agent 独立复核：`nul` 已删（`Test-Path -LiteralPath .\nul` → `nul exists: false`）；`assertSectionFiveGate` 只剩 `lastRoundVerdictGap(lastRoundBlock(src,3))` 一条（282–285 行）；`assertCloseoutGates` normal 组序 ① 链门 → ② 末轮块裁定臂（109）→ ③ 单测门 → ④ 机检门 → ⑤ 档位臂；六档 `node --check` OK；批单测 52/52 绿，A/B/C 5/5；全量复跑 `node test/run.mjs` **273 / 273 pass**（119424.87 ms）。
+- **批准结论**：批准本批设计为实施依据；本档 §4 由主 agent 于收口时补记，无第二写者。
+
 ## §5 实施记录（eng-coder）
+**状态行**：实施完成
+
+
+
+# 实施记录（eng-coder）· #11 轮
+
+## 交付摘要（逐条对 §2「本批条目」1–5）
+
+业务可观察结果零变：改前 close 拒的，改后仍拒；改前落的，改后仍落。行为字节只动两处判据（`§5` 写入门、收口链），其余是注释字面与承试夹具。
+
+- **条 1 · `§5` 写入门（`assertSectionFiveGate`）**：合取①（`readSectionStatusWord(src, 3)` 比 `STATUS_WORDS[3].done`、其拒文、`closeoutS3Error`）整段删。
+- **条 1 · 留的那一条**：`const gap = lastRoundVerdictGap(lastRoundBlock(src, 3))` 与 `if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))` 逐字留。
+- **条 2 · `§5` 的 `edit` 面**：本批零改（`editBatchRecord` 本就不跑该门）。列进覆盖账，免被读成漏了一处。
+- **条 3 · 收口链（`assertCloseoutGates`）**：`mode === "normal"` 组内，链门之后接回末轮块裁定臂；段头区状态词改后零读。
+- **条 3 · 臂次**：① 链门 → ② 末轮块裁定臂 → ③ `assertUnitTestFilesCleared` → ④ `runBatchGate` → ⑤ `assertTierPlan`。
+- **条 3 · 跳过集**：`repair` ∥ `supersede` 只跳过 ①②⑤，③④ 照跑（逐字未动）。
+- **条 4 · 段集**：`CHAIN_SEGMENTS = [2, 3, 4, 6]` 逐字未动。
+- **条 5 · D14 扫面**：`batch-closeout.mjs` 六处、`batch-lifecycle.mjs` 六处、`batch-supersede.mjs` 两处，均按 §2 扫面表「改后逐字」落字面。
+- **条 5 · 调用点**：`batch-record-write.mjs` 的 `if (n === 5) assertSectionFiveGate(src)` 逐字未动，该档不出现在 `git status` 改动面。
+
+**验收 C（零残留）**：尺 = 逐行 `includes`，import 名单照计。`closeoutS3Error` / `readSectionStatusWord` / `STATUS_WORDS` / `须 = 评审通过` 四名在 `batch-closeout.mjs` 各 0 命。
+
+**改前对照读数**：取值 = 批起 sha `4722dee` 的 `git show`，同一合成档上真跑旧模块。`assertSectionFiveGate` 改前拒「§3 状态行 = 进行中，须 = 评审通过」。
+
+**改后**：同一合成档上 `assertSectionFiveGate` 落，`assertCloseoutGates` 的 ② 臂亦落。
+
+## 集成承试面（承块面构造点六处：五补一零改）
+
+| 构造点 | 落法 |
+|---|---|
+| `test/integration/close-gate-fixture.mjs` `record()` | 段头状态行改「进行中（第 3 轮打回）」，补 `### 轮次 1（评审子代理）` 与 `VERDICT: pass` |
+| `test/integration/batch-gates-fixture.mjs` `freshRecord()` `s3Body` | 同补块 |
+| `test/integration/changed-surface-per-batch.test.mjs` `recordSrc()` | 同补块 |
+| `test/integration/batch-go-ahead-state.test.mjs` `closeableRecord()` | 同补块 |
+| `test/integration/batch-ledger-bind.test.mjs` `fillChain()` | 同补块 |
+| `test/integration/batch-close-token-consume.test.mjs` `settleWithBatchDoc()` | 零改（结算自写末轮块，前置 `countRoundBlocks(after, 3)` 已自带） |
+
+**断言字面改 3 例**，业务可观察结果全部仍为拒。
+
+- `CLI 7-11` 后半：改到 `last §3 round block carries no pass verdict` 与 `块内裁定 = 无裁定行`；负形从自己那份副本删末轮块造。
+- `CLI 14-2`：同法删块、留一行正文，close 仍拒。
+- `CLI 14-8`：拒文改到 `块内裁定 = VERDICT: changes-required`；夹具自带轮次 1 块，重置留痕轮号随之为第 3 轮，断言逐字改「第 3 轮打回」。
+
+## 决策披露（受影响文件之外 / 行内面超出，逐条报）
+
+| # | 目标处 | 面 | 为什么 | 后果 |
+|---|---|---|---|---|
+| 1 | `test/rtm/guard.md` 故事 7 状态面（第 9 行节注的 7-11 格，与第 23 行承试行） | 机读十四行之外 | 两处原文都写 7-11 的收口面是「§3 状态词臂无条件」，本批删了那条臂；不改即索引与承试档相抵 | 只改判据字面，零代码路径；机检门 PASS |
+| 2 | `test/rtm/batch-ledger.md` 14-1 / 14-2 / 14-8 三行 | 同上 | 三行「怎么算通过」逐字点名旧拒文，与改后断言相抵 | 同上 |
+| 3 | `batch-close-gate.test.mjs` 第 234 行案题 | 行内、面超出（§2 行 331 只许两断言改字面） | 案题自己点名 `§3 状态行 = （无状态行）`，断言已换判据，题不改即题与断言相抵 | 案的业务结果不变（拒） |
+| 4 | 同案断言面 | 行内面超出 | 第三条 `assert.doesNotMatch(/声明不适用/)` 保留；另加 `assert.doesNotMatch(/Missing: §3\b/)` 与 `assert.ok(stone > at, …)` 前置（审计指出：缺块时这道负形会静默变成另一件事） | 只增不减，零断言被删 |
+| 5 | `changed-surface-per-batch.test.mjs` 档头注 | 行内注释 | 仍写「（链门 + §3 状态词臂的前置）」，与本档第 70 行现注相抵（代码评审第 2 条 🔵） | 未改，留 parent 处置 |
+| 6 | `thincoder-core/agent-tools/.pre-4722dee-batch-closeout.mjs` | 工作树内临时档 | 取改前读数需真跑旧模块，落同目录临时档，跑完即 rm | 已删，`git status` 无残留 |
+
+## 过程账（记录面，不回写规格）
+
+- **自审环**：内部偏离审计（read-only explore）1 轮，修 2 处；内部代码评审（advisor type=code）1 轮。
+- **审计两处**：末轮块裁定臂 24–25 行尾句收敛到 §2 改后逐字；`声明不适用` 那条断言曾被换掉，已补回。
+- **代码评审结论**：`VERDICT: pass`，5 条发现（1 🟡 跨档索引 + 4 🔵），无 must-fix。终态 `clean`。
+- **复跑**：`node --test` 八档批收口集成 case → 52 / 52 pass。
+- **全量**：`node test/run.mjs` → tests 273 · pass 272 · fail 1。
+- **那 1 fail**：`CLI 34-1` 浏览器共享池 `EEXIST … session.lock`；单档复跑 `browser-shared-pool.test.mjs` → 11 / 11 pass，判环境抖动，与本批改动面无关。
+- **批内单测**（A1 / A2 / B1 / B2 / C 各一条）：5 / 5 pass，含改前对照。按 `TESTING.md` §3.5 零留存，跑完已删。
+- **文档机检**：`doc_check(mode:"gate")` 判本批写过的两档 .md → `DOC-CHECK GATE: PASS`。
+
+**落地核对**：`docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.5 一句「最新轮次必须与状态一致；仅手改状态行不能开启 §5。」
+
+改后无门读 `§3` 段头区状态行，而 A1 合成档恰是两条不一致且 close 放行之形。批档 §2 已自裁「没有任何状态行值能开启 `§5`，开启它的是块」。
+
+故判为读法之细化，不判为不真，登记交 §6 处置。设计档三处本批零改字节，逐句核过与盘上代码同形。
+
+**本批新债**：0 条（上表 5 条与 1 条 🟡 已入披露表与 §6 面，不另开行）。
+
 ## §6 验证与收口（父代理）
+
+- **收口读数（主 agent 直跑，真钟 2026-11-25 02:2x–02:3x；不采信交回话，逐条独立取）：**
+  - 语法门：`node --check` 六档全 OK —— `batch-closeout.mjs`、`batch-lifecycle.mjs`、`batch-supersede.mjs`、`batch-record-write.mjs`、`close-gate-fixture.mjs`、`batch-gates-fixture.mjs`。
+  - 集成门（父代理收口跑，不经 eng-coder 链）：`node test/run.mjs`，cwd = `D:\teamcode\thincoder`，`tests 273 / pass 273 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 119424.87`，日志 `…-bash-66.log`。
+  - 文档机检门：`doc_check(mode:"gate")` 八档 → `DOC-CHECK GATE: PASS`。
+  - 单测门：批内单测 A1/A2/B1/B2/C 五条 5/5 绿，按 `TESTING.md` §3.5 跑完即删；#11 的批单测档 `2026-11-24-batch-s5-gate-relax.test.mjs` 盘上已不在（`Get-ChildItem docs\batches -Filter *.test.mjs` 仅余 #10 那档，本批自身零档）。
+- **交付核对（设计 vs 落地，逐条）**：
+  - `assertSectionFiveGate` 合取①（状态词比较 + `closeoutS3Error` 拒文）整段删，留 ② 末轮块裁定臂；`batch-record-write.mjs` 的 `if (n === 5) assertSectionFiveGate(src)` 逐字未动。
+  - `assertCloseoutGates` normal 组：① 链门 → ② 末轮块裁定臂（`const gap = lastRoundVerdictGap(lastRoundBlock(src, 3))` / `throw sectionFiveVerdictBlockError(...)`）→ ③ `assertUnitTestFilesCleared` → ④ `runBatchGate` → ⑤ `assertTierPlan`；`readSectionStatusWord` / `STATUS_WORDS` / `closeoutS3Error` 三档改后零出口。
+  - 六处夹具轮次块：`close-gate-fixture.record()`、`batch-gates-fixture.freshRecord()` 的 `s3Body`、`changed-surface recordSrc()`、`batch-go-ahead-state closeableRecord()`、`batch-ledger-bind fillChain()` —— 五补；`batch-close-token-consume.settleWithBatchDoc()` 零改。
+  - 三例断言改拒文格：`CLI 7-11` 后半、`CLI 14-2`、`CLI 14-8`；负形从各自记录副本删末轮块造，不靠夹具缺口。
+  - `nul`（0 字节、untracked、Windows 保留名）：`Test-Path -LiteralPath .\nul` → `nul exists: false`，**已删**，非记“未删”。
+- **披露核（#62 §5 披露表逐条）**：`test/rtm/guard.md` 故事 7 状态面与 `test/rtm/batch-ledger.md` 14-1/14-2/14-8 三行，属机读索引的字面同步，不含代码路径，判“收下”；`batch-close-gate.test.mjs` 第 234 行案题与两条 `assert.doesNotMatch` 前置，属“只增不删、业务结果不变（close 仍拒）”，判“收下”；`changed-surface-per-batch.test.test.mjs` 档头注仍写「（链门 + §3 状态词臂的前置）」，与第 70 行现注相抵 —— eng-coder 如实报“未改，留 parent 处置”，本批不动其字节，登记为待归项。
+- **本批新债**：**0 条已 book**；**1 条待用户定** ——「`changed-surface-per-batch.test.mjs` 档头注去旧判据字面（“§3 状态词臂之前置”）」。按台账纪律，主 agent 不自行开行，报用户决定是否开 `tech_todo`（`trigger=归批`）。
+- **移交（不属本批发布面，写清防丢）**：
+  - #10 批的 §3 段头状态词（`进行中（第 13 轮打回）`）与其第 14 轮 pass 的轮次块未落 —— **#10 批自己的记账缝**，已于 #10 §1 02:18 落案，本批不据它裁。
+  - `ADVISOR-CONVERGENCE.md` 的 01:48:56 签后改审：属 #10 批四档面；**unverified · 指名不了写入席**（`recent_changes` 只记主 agent 调用）。
+- **覆盖账**：本批覆盖台账 `#11`（core · 归批 · `task_book=docs/batches/2026-11-24-batch-s5-gate-relax.md`）。收口同一笔 `#11 在途 → 待核销 → 已核销`。
+- **冻结**：`batch close` 落 `§1 已收口` 后本档零回写；收口证据 = `closeEvidence`。

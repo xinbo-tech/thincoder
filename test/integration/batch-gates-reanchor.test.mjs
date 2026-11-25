@@ -29,7 +29,20 @@ test("CLI 14-1 无裁定行的 §3 写不进去（R-G3）；存量无裁定块�
   const root = await freshRecord("14-1")
   const coder = batchTool(REC)
   const ctx = { depth: 1, agent: { ...agentOf(root, { designSlot: false }), _role: "eng-coder", _batchDoc: REC } }
-  await assert.rejects(() => coder.execute({ action: "append", segment: "§5", text: "先写实现" }, ctx), (e) => /§5 append refused/.test(e.message))
+  // 先立成「存量无裁定块」的形（直写、不经工具）：§3 有轮次块、块内只有散文没有裁定行。
+  // 位次在第一个工具写之前——第一步那道 §5 拒才是门给的（R-G2b），不是夹具缺段给的。
+  writeFileSync(
+    recOf(root),
+    readFileSync(recOf(root), "utf8").replace(
+      "### 轮次 1（评审子代理）\n\n**结算**：已签发（pass）· 2026-11-24\n\n本轮无结论表\n\nVERDICT: pass\n\n计数：🔴 0 · 🟡 0 · 🔵 0 · 未标 0",
+      "### 轮次 1（评审子代理）\n\n存量块：只有散文，没有裁定行。",
+    ),
+  )
+  // ② 存量无裁定块 ⇒ `append §5` 拒（R-G2b：门所依赖的那个块自己没说结论）
+  await assert.rejects(
+    () => coder.execute({ action: "append", segment: "§5", text: "先写实现" }, ctx),
+    (e) => /§5 append refused/.test(e.message) && /last §3 round block carries no pass verdict/.test(e.message) && /块内裁定 = 无裁定行/.test(e.message),
+  )
   // ① 工具写一笔无裁定行的 §3 ⇒ 当场拒（R-G3）：字节零改、轮次号不消耗（块数不变）
   const before = readFileSync(recOf(root), "utf8")
   const blocksOf = (s) => s.split("\n").filter((l) => /^### 轮次 \d+（评审子代理）/.test(l)).length
@@ -42,29 +55,22 @@ test("CLI 14-1 无裁定行的 §3 写不进去（R-G3）；存量无裁定块�
   const afterRefusal = readFileSync(recOf(root), "utf8")
   assert.equal(afterRefusal, before, "拒写：档字节逐字节不变")
   assert.equal(blocksOf(afterRefusal), blocksOf(before), "拒写：轮次块数不变（N 未消耗）")
-  // ② 存量无裁定块（夹具直写、不经工具）⇒ `append §5` 仍拒（R-G2b：门所依赖的那个块自己没说结论）
-  writeFileSync(
-    recOf(root),
-    afterRefusal
-      .replace("## §3 设计评审（评审子代理）\n\n轮次 1 的发现与结论。",
-        "## §3 设计评审（评审子代理）\n**状态行**：评审通过\n\n### 轮次 1（评审子代理）\n\n存量块：只有散文，没有裁定行。"),
-  )
-  assert.match(readFileSync(recOf(root), "utf8"), /\*\*状态行\*\*：评审通过/, "夹具：状态词已过判据 1")
-  await assert.rejects(
-    () => coder.execute({ action: "append", segment: "§5", text: "先写实现" }, ctx),
-    (e) => /last §3 round block carries no pass verdict/.test(e.message) && /块内裁定 = 无裁定行/.test(e.message),
-  )
-  // ③ 末块携 pass 裁定 ⇒ 两判据同过，写入
+  // ③ 末块携 pass 裁定 ⇒ 门放行，写入
   await review(root).execute({ action: "append", segment: "§3", text: "结论：通过。\n\nVERDICT: pass" }, { agent: agentOf(root) })
   assert.match(await coder.execute({ action: "append", segment: "§5", text: "实现落地" }, ctx), /appended/)
 })
 
-test("CLI 14-2 §3 非 pass ⇒ close 拒，回执含 `§3 状态行 =`；§1 状态行字节不变", async () => {
+test("CLI 14-2 §3 末轮轮次块不携 pass 裁定 ⇒ close 拒，拒文点末轮块裁定格；§1 状态行字节不变", async () => {
   const root = await freshRecord("14-2")
   const before = readFileSync(recOf(root), "utf8").match(/\*\*状态行\*\*：.*/)[0]
+  // 负形从自己那份副本里造：删掉夹具的末轮块，并留一行正文（段空着会先被链门拦，那道拒不是本判据给的）。
+  const whole = readFileSync(recOf(root), "utf8")
+  const stone = whole.indexOf("### 轮次 1（评审子代理）")
+  assert.ok(stone > 0, "前置：夹具 §3 携末轮块——块不在，这道负形造不出来")
+  writeFileSync(recOf(root), whole.slice(0, stone) + "末轮块已删（负形）。\n" + whole.slice(whole.indexOf("## §4")))
   await assert.rejects(
     () => parent.execute({ action: "close", path: recOf(root) }, ctx0(root)),
-    (e) => /§3 状态行 = （无状态行），须 = 评审通过/.test(e.message),
+    (e) => /last §3 round block carries no pass verdict/.test(e.message) && /块内裁定 = 无裁定行/.test(e.message),
   )
   assert.equal(readFileSync(recOf(root), "utf8").match(/\*\*状态行\*\*：.*/)[0], before, "§1 状态行字节不变")
 })
@@ -154,19 +160,20 @@ test("CLI 14-8 §3 已 pass 后同批打回 ⇒ 状态行重置、§5 拒；补�
   const root = await freshRecord("14-8")
   const coder = batchTool(REC)
   const ctx = { depth: 1, agent: { ...agentOf(root), _role: "eng-coder", _batchDoc: REC } }
-  // 第 1 轮：评审真写一轮 pass（工具盖戳 `### 轮次 1`）⇒ 状态行 = 评审通过
+  // 夹具已自带一块 `### 轮次 1` 的存量块 ⇒ 本轮与打回各盖一块新戳：轮次 2 = 第 1 轮 pass，轮次 3 = 第 2 轮打回。
+  // 第 1 轮：评审真写一轮 pass（工具盖戳 `### 轮次 2`）⇒ 状态行 = 评审通过
   await review(root).execute({ action: "append", segment: "§3", text: "首选方案可行。\n\nVERDICT: pass" }, { agent: agentOf(root) })
   await review(root).execute({ action: "status", value: "评审通过" }, { agent: agentOf(root) })
   // 第 2 轮：同一批判 changes-required ⇒ 工具同笔重置状态行 + 本轮块首留痕
   await review(root).execute({ action: "append", segment: "§3", text: "复核发现一处缺陷。\n\nVERDICT: changes-required" }, { agent: agentOf(root) })
   const src = readFileSync(recOf(root), "utf8")
   const s3 = src.slice(src.indexOf("## §3"), src.indexOf("## §4"))
-  assert.match(s3, /\*\*状态行\*\*：进行中（第 2 轮打回）/, "档面：§3 状态行字节（不经解析）")
-  assert.match(s3, /> 状态行重置：第 2 轮打回（changes-required）· 上一轮状态行 = 评审通过 → 进行中 · \d{4}-\d{2}-\d{2}/, "重置留痕在档")
-  // §5 拒面 = 门打印的解析词（不是带括注的整串），§5 字节不变
+  assert.match(s3, /\*\*状态行\*\*：进行中（第 3 轮打回）/, "档面：§3 状态行字节（不经解析）")
+  assert.match(s3, /> 状态行重置：第 3 轮打回（changes-required）· 上一轮状态行 = 评审通过 → 进行中 · \d{4}-\d{2}-\d{2}/, "重置留痕在档")
+  // §5 拒面 = ② 末轮块裁定臂打印的裁定格（不是状态词，也不是带括注的整串），§5 字节不变
   await assert.rejects(
     () => coder.execute({ action: "append", segment: "§5", text: "先写实现" }, ctx),
-    (e) => /§3 状态行 = 进行中，须 = 评审通过/.test(e.message),
+    (e) => /last §3 round block carries no pass verdict/.test(e.message) && /块内裁定 = VERDICT: changes-required/.test(e.message),
   )
   assert.equal(readFileSync(recOf(root), "utf8"), src, "§5 拒后档字节不变")
   // 评审再 pass：判据 2 要末块自己携 pass 裁定 ⇒ `status` 单写不足以开 `§5`（末块仍是携 changes-required 的那一块）

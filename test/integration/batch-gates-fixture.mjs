@@ -68,7 +68,13 @@ export async function freshRecord(tag, { s3Body = true } = {}) {
     .replace("## §2 批次任务与设计（eng-designer）", "## §2 批次任务与设计（eng-designer）\n\nbody")
     .replace(/## §4 用户批准（[^）]*）/, "## §4 用户批准（主 agent）\n\nbody")
     .replace("## §6 验证与收口（父代理）", "## §6 验证与收口（父代理）\n\nbody")
-  if (s3Body) src = src.replace("## §3 设计评审（评审子代理）", "## §3 设计评审（评审子代理）\n\n轮次 1 的发现与结论。")
+  if (s3Body) {
+    // ② 末轮块裁定臂读的就是下面这一块（`lastRoundBlock` + `verdictGapOf`）：块携 pass 行 ⇒ close 放行；块缺、块内不带 pass ⇒ 照拒。
+    src = src.replace(
+      "## §3 设计评审（评审子代理）",
+      "## §3 设计评审（评审子代理）\n\n### 轮次 1（评审子代理）\n\n**结算**：已签发（pass）· 2026-11-24\n\n本轮无结论表\n\nVERDICT: pass\n\n计数：🔴 0 · 🟡 0 · 🔵 0 · 未标 0",
+    )
+  }
   writeFileSync(recOf(root), src)
   return root
 }

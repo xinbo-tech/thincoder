@@ -6,23 +6,23 @@
  *
  * 本档承载三件（都不碰 fs 写、只读与判）：
  * ① `assertCloseoutGates` —— 收口两路（`close` ∥ `status` 写 `§1 已收口`）共调的判序：
- *    链完整性门（§2/§3/§4/§6 各段须有内容——`不适用` 声明机制已退役）→ **`§3` 状态词臂**（无条件 = `评审通过`）
+ *    链完整性门（§2/§3/§4/§6 各段须有内容——`不适用` 声明机制已退役）→ **末轮块裁定臂**（末轮轮次块自己携 pass 裁定；无块即无 pass，照拒）
  *    → 本批批内单测档门（`TESTING.md` §3.5）→ 文档机检门（判据 = `docs/core/design/DOC-CHECK.md` §1–§6；
  *    调用点 = 同档 §7「落点」三处之一「批档写入与收口」）→ **档位臂**
  *    （`batch-tier-gate.mjs` 的 `assertTierPlan`——一支判据、一条拒文：本批改动面里实测越了收口线的在盘
  *    码档，§2 必须有它的正向形分拆方案（判法 ∥ 拒文 = `docs/core/design/DOC-CHECK.md` §8）。判的是
  *    **记录缺件**（越线那一支拿收口时的当前长度当触发物，判的仍是 §2 那一格）；语义单源 =
  *    `docs/core/standards/CODE-TIER.md` §2.2，位次 = 本档的判序第 ⑤ 臂）。
- * ② `assertSectionFiveGate` —— §5 写入门（段序门）：两条合取——① `§3` 状态行 = `评审通过`；② `§3` 最近一轮
- *    轮次块自己携 pass 裁定行（块 = `lastRoundBlock`；裁定读数 = 骨架档 `verdictGapOf`，`append §3` 写入闸与
- *    签发面读同一个函数）。旧的第一条旁路（`§1` 声明 §3 不适用）已随本批删除：实现只发生在评审之后，没有例外段。
+ * ② `assertSectionFiveGate` —— §5 写入门（段序门）：一条判据 = 末轮轮次块携 pass 裁定（`lastRoundVerdictGap` =
+ *     骨架档 `verdictGapOf`；`append §3` 写入闸与签发面读同一个函数）。旧的第一条旁路（`§1` 声明 §3 不适用）
+ *     已随声明机制退役：实现只发生在评审之后，没有例外段。
  * ③ `reanchorReceiptLine` —— 收口重锚回执三行（§2.11 逐字）。
  * ④ **全归档补关面**（§4.18-C · `docs/core/design/LEDGER.md` §11.2）：拒文 `repairBlockedError`、档面
  *    追记行 `repairTraceLine` 与回执段 `repairReceiptLine`。补关只跳过收口门的 ①②⑤ 三臂，③④ 与写序、
  *    凭证消费、完成清单预检全部保留——「行全归档」不是「环节全免」；分派判据住 `batch-ledger-view.mjs`。
  *
- * 为什么 §3 内容臂留着（不换成只判状态词）：内容臂守的是「段里真跑过」，状态词臂守的是「跑的结论是
- * pass」——换掉内容臂 = 门被放宽（一段空着但状态词对就过），那正是本批要堵的洞。所以是**加**一条臂。
+ * 为什么 §3 内容臂留着：内容臂守的是「段里真跑过」，末轮块裁定臂守的是「跑的结论是 pass」——换掉内容臂 =
+ * 门被放宽（一段空着但凭据块对就过），那正是本批要堵的洞。
  *
  * 依赖单向（KD-4）：`skeleton ← closeout ← bind ← reopen ← lifecycle`——本档不 import lifecycle。
  */
@@ -37,8 +37,7 @@ import {
 } from "../agent/batch-changed-surface.mjs"
 
 import {
-  countRoundBlocks, inapplicableDeclarationError, lastRoundBlock, malformedInapplicableLine, readSectionStatusWord,
-  sectionContentState, STATUS_WORDS, verdictGapOf,
+  countRoundBlocks, inapplicableDeclarationError, lastRoundBlock, malformedInapplicableLine, sectionContentState, verdictGapOf,
 } from "./batch-skeleton.mjs"
 // 裁定读数 = 骨架档 `verdictGapOf` 一个函数（设计档 §2.6.1「判据单源」）：`§5` 门判据 2 与签发面判的是同一份
 // 回执文本，组合序各写一遍必然一处变一处不变。本档不再 import 两条裁定锚——锚与序都在那个函数里。
@@ -66,13 +65,6 @@ function closeoutChainError(missing) {
     "§6 must carry its verification. Nothing was written."
 }
 
-/** `§3` 状态词臂拒句（设计档 §2.6 `R-G1` 逐字形）：链门已过、只剩评审结论没到时出这一条。
- *  `value` = 读到的状态词（缺失 ⇒ `（无状态行）`）。本臂无条件——没有「声明不适用」这条旁路。 */
-function closeoutS3Error(value) {
-  return "batch: 收口链未跑完（closeout chain gate）— close refuses: " +
-    `§3 状态行 = ${value}，须 = 评审通过（评审须真跑过并给 pass）。Missing: §3. Nothing was written.`
-}
-
 /**
  * 链完整性门（§4.18-A——**收口前置**）：判据 = §2 / §3 / §4 / §6 每段须 `sectionContentState(src, seg) !== "empty"`
  * （有内容）；不满足 ⇒ throw 并点名缺段（J1；§6 为唯一缺段时 = J2 旧串逐字）。门不判内容质量、
@@ -91,7 +83,7 @@ export function assertCloseoutChainComplete(src) {
 /**
  * 收口两路共调判序（设计档 §2.4–§2.6 · 2026-10-27 四道门 + 2026-11-11 第 ⑤ 臂）：
  *   ① 链完整性门（§2 / §3 / §4 / §6 各段须有内容）
- *   ② **`§3` 状态词臂**：`§3` 状态行 = `评审通过`（无条件）
+ *   ② 末轮块裁定臂：末轮轮次块携 pass 裁定；`repair` 边不跑本臂
  *   ③ 本批批内单测档门（仍在盘 ⇒ 拒——零留存的结构兜底）
  *   ④ 文档机检门（REFUSED ∥ ERROR ⇒ 拒）
  *   ⑤ **档位臂**（`batch-tier-gate.mjs` 的 `assertTierPlan`）：一支判据、一条拒文——
@@ -103,7 +95,7 @@ export function assertCloseoutChainComplete(src) {
  *   `src` = 调用方已读的写盘前全文（判据与写盘读同一份字节，不二次读盘）。
  *   `mode` = **哪一条收口边在跑**（三值闭集；跳过集由这一处决定）：
  *   `normal` = 正常收口（五臂全跑）∥ `repair` = 全归档补关（§4.18-C）∥ `supersede` = 被取代的收口（§4.18-D）。
- *   `repair` ∥ `supersede` 两条都**只跳过 ①②⑤ 三臂**，③④ 照跑——补关与取代按定义没有可判的 §2，
+ *   `repair` ∥ `supersede` 两条都只跳过 ① 链门、② 末轮块裁定臂与 ⑤ 档位臂，③④ 照跑——补关与取代按定义没有可判的 §2，
  *   而单测档门与机检门在那两条边上照旧生效；分派判据不在这里
  *   （补关住 `batch-ledger-view.mjs` 的一致性预读，取代由 `batch-supersede.mjs` 自己持），本档只承接
  *   「已判定走哪条边」之后的判序。
@@ -112,9 +104,9 @@ export function assertCloseoutChainComplete(src) {
 export function assertCloseoutGates({ abs, cwd, agent, src, action = "close", mode = "normal" }) {
   if (mode === "normal") {
     assertCloseoutChainComplete(src) // ① 链门（§2 / §3 / §4 / §6 各段须有内容）
-    // ② §3 状态词臂（无条件）：评审须真跑过并给 pass。旧旁路「§1 声明 §3 不适用」已随声明机制退役删除。
-    const s3 = readSectionStatusWord(src, 3)
-    if (s3 !== STATUS_WORDS[3].done) throw new Error(closeoutS3Error(s3 ?? "（无状态行）"))
+    // ② 末轮块裁定臂：末轮轮次块自己携 pass 裁定；无 pass 行、段内无块 ⇒ 照拒。
+    const gap = lastRoundVerdictGap(lastRoundBlock(src, 3))
+    if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
   }
   assertUnitTestFilesCleared(abs, action) // ③
   const gate = runBatchGate({ abs, cwd, agent, scope: "close" }) // ④
@@ -280,23 +272,14 @@ function sectionFiveVerdictBlockError(src, gap) {
 
 /**
  * §5 写入门（段序门 · 设计档 §2.6）：实现发生在评审通过之后，序在这里才判得出真假。
- * 判据 = 两条合取（**没有第一条的旁路**：`§1` 声明 §3 不适用已随声明机制退役——实现只发生在评审之后），
- * 先判状态词、过了再判块（状态词不过时拒文已足以说明，不必再报块）：
- *   ① `§3` 状态行 = `评审通过`（拒文 `R-G2`）；
- *   ② `§3` **最近一轮轮次块自己携 pass 裁定行**（拒文 `R-G2b`）——评审写了一笔 `§3` 却不带任何裁定行时，
- *      上一轮的 `评审通过` 仍是字面字，只判 ① 就会放行。② 只问一个可读的事实「门所依赖的块自己有没有
- *      说结论」，不猜意图（补记 ∥ 隐性打回的处置是同一条）；`§3` 无任何轮次块 ⇒ ② 不成立、照拒——
- *      真跑过的 pass 必落本轮块，无块即无 pass 可依。
- * 修正轮在 §3 已 pass 之后追加 §5，末块携 pass 裁定 ⇒ 两判据当场成立。`status` 单写不再足以开 `§5`（只置状态词、不落一块携 pass 裁定的
- * 轮次块 ⇒ 照拒）。
+ * 判据 = **一条**：`§3` **最近一轮轮次块自己携 pass 裁定行**（拒文 `R-G2b`，`lastRoundVerdictGap`）——
+ * 评审写了一笔 `§3` 却不带任何裁定行时，放行它就等于放行一笔没有结论的评审。② 只问一个可读的事实
+ * 「门所依赖的块自己有没有说结论」，不猜意图（补记 ∥ 隐性打回的处置是同是这条）；`§3` 无任何轮次块 ⇒
+ * 不成立、照拒——真跑过的 pass 必落本轮块，无块即无 pass 可依。
+ * `status` 单写不开 `§5`：只置段头区状态词、不落一块携 pass 裁定的轮次块 ⇒ 照拒（攒词的旧旁路已随声明机制退役）。
  * @param {string} src — 写盘前的档全文
  */
 export function assertSectionFiveGate(src) {
-  const s3 = readSectionStatusWord(src, 3)
-  if (s3 !== STATUS_WORDS[3].done) {
-    throw new Error("batch: §5 append refused — the implementation section opens only after the design review passed " +
-      `(§3 状态行 = ${s3 ?? "（无状态行）"}，须 = 评审通过). Nothing was written.`)
-  }
   const gap = lastRoundVerdictGap(lastRoundBlock(src, 3))
   if (gap !== null) throw new Error(sectionFiveVerdictBlockError(src, gap))
 }

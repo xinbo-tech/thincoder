@@ -231,7 +231,7 @@ test('CLI 7-8 正常 · 子代理 append §2：候选文本含一条带目录段
   assert.equal(after.slice(after.indexOf("## §3")), before.slice(before.indexOf("## §3")), "§3 之后逐字不变")
 })
 
-test('CLI 7-11 错误 · 批档 §1 写「> 不适用：§3」声明 ⇒ 收口被拒（声明机制已停用，逐字点名该行）；§3 无状态行 ⇒ 收口被拒（`§3 状态行 = （无状态行）`）——两半都成立才算过', async () => {
+test('CLI 7-11 错误 · 批档 §1 写「> 不适用：§3」声明 ⇒ 收口被拒（声明机制已停用，逐字点名该行）；§3 末轮轮次块不携 pass 裁定 ⇒ 收口被拒（`last §3 round block carries no pass verdict`）——两半都成立才算过', async () => {
   // 前半：存量声明档的形态（§1 段体带一行 `> 不适用：§3 —— …`）⇒ 链门前置扫描当场拒，不提「形不合」而是说「这条路没有了」
   const root = makeProject("r711")
   const sha = gitRepo(root, { sec1: "夹具讨论。\n\n> 不适用：§3 —— 本批纯措辞纠正、无设计变更。" })
@@ -251,20 +251,26 @@ test('CLI 7-11 错误 · 批档 §1 写「> 不适用：§3」声明 ⇒ 收口�
   assert.equal(readFileSync(join(root, BATCH_REL), "utf8"), before, "拒收口 ⇒ 档全文逐字不变（§1 状态行字节不变）")
   assert.match(statusLineOf(root), /进行中/, "§1 状态行仍「进行中」")
 
-  // 后半：§3 状态词臂无条件——§2/§3/§4/§6 各有内容但 §3 无状态行 ⇒ 仍拒（没有「声明不适用」那条旁路）
+  // 后半：改后拒面搬到 ② 末轮块裁定臂。夹具的 §3 携一块 pass 轮次块 ⇒ 从**自己那份副本**里删掉末轮块再 close，
+  // 拒文点末轮块裁定格：本批删的是 ① 状态词合取，不是「末块无 pass 照拒」这条判据。
   const root2 = makeProject("r711b")
-  writeFileSync(join(root2, BATCH_REL), record("0".repeat(40)).replace("**状态行**：评审通过\n\n", ""))
+  const whole = record("0".repeat(40))
+  const at = whole.indexOf("## §3")
+  const stone = whole.indexOf("### 轮次 1（评审子代理）")
+  assert.ok(at >= 0 && stone > at, "前置：夹具 §3 携末轮块——块不在，这份副本就造不出这道负形")
+  writeFileSync(join(root2, BATCH_REL), whole.slice(0, stone) + whole.slice(whole.indexOf("## §4")))
   await assert.rejects(
     () => depth0.execute({ action: "close", path: BATCH_REL, completed: [], closeEvidence: "夹具收口证据" }, parentCtx(root2, [])),
     (e) => {
-      assert.match(e.message, /§3 状态行 = （无状态行），须 = 评审通过/, `拒串点名 §3 状态行缺失：${e.message}`)
-      assert.match(e.message, /Missing: §3\. Nothing was written\./, `拒串只点名真正缺的那一段：${e.message}`)
+      assert.match(e.message, /last §3 round block carries no pass verdict/, `拒串点末轮块裁定格：${e.message}`)
+      assert.match(e.message, /块内裁定 = 无裁定行/, `拒串给出块内裁定值：${e.message}`)
+      assert.doesNotMatch(e.message, /Missing: §3/, `段身有内容——链门不提它：${e.message}`)
       assert.doesNotMatch(e.message, /声明不适用/, `拒串零声明路：${e.message}`)
       return true
     },
   )
   assert.match(statusLineOf(root2), /进行中/, "§1 状态行仍「进行中」")
-})
+});
 
 // 工具描述面（`thincoder-core/tool-docs/**`）与其余面同判（撤面豁免）——400 字符段在该面照判段判据、
 // 带目录段的悬空路径照判指针判据：两条同时点名；只修指针仍拒（段那条独立成立）；拆段后同一条门放行。
