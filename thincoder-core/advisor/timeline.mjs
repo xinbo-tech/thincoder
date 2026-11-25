@@ -8,10 +8,10 @@
  */
 export function createTimelineRecorder(onOutput) {
   // Kind-tagged wrappers: the TUI panel colors reasoning / answer / tool progress differently.
-  // Every chunk is ALSO recorded into an ordered timeline — the persisted record
-  // must show the review process (thinking ↔ tool progress ↔ final text) at its
-  // real positions, not a summary appended at the end. Same-kind consecutive
-  // chunks merge (token streams); kind flips start a new entry.
+  // Every chunk is ALSO recorded into an ordered timeline so the report assembler
+  // (renderTimeline, compaction.mjs) sees the emission order; the report it returns keeps
+  // only the conclusion face (`ADVISOR-CONVERGENCE.md` §4.4). Same-kind consecutive chunks
+  // merge (token streams); kind flips start a new entry.
   const timeline = []
   const record = (kind, text) => {
     const last = timeline.at(-1)

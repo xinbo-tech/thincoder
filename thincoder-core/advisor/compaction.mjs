@@ -4,8 +4,9 @@
  * limits + the terminal-state guards + the review-text assembler.
  *
  * estimateTokens / compactMessages moved VERBATIM (the only edit is the `pinned`
- * re-attach — F13/`ADVISOR-GUARDS.md §2` #3); renderTimeline moved verbatim too, so the tail
- * GENERATOR and the tail CLASSIFIER stay in one file with the assembler they
+ * re-attach — F13/`ADVISOR-GUARDS.md §2` #3); renderTimeline lives here too — it assembles the
+ * timeline and shapes the report through `stripProcessNarration` (`ADVISOR-CONVERGENCE.md` §4.4),
+ * so the tail GENERATOR and the tail CLASSIFIER stay in one file with the assembler they
  * feed (`ADVISOR-GUARDS.md §1` 谓词 ↔ §4 结构化尾——同族单源)。拆分线 = 行数硬帽实测（见批次档 §5）。
  * advisor-loop-split 批：loop 的压缩检查点归位本档（`compactContextIfNeeded`——`context_limit` 尾串生成点同迁；时间线面 ⇒ `advisor/timeline.mjs`）。
  */
@@ -178,24 +179,47 @@ export function timeoutTail(timeoutMs, rounds, toolCalls, producedText) {
 // them in lockstep.
 export const ADVISOR_THINKING_PLACEHOLDER = "\n[thinking…]\n"
 
+/** 结论锚点（闭集——`ADVISOR-CONVERGENCE.md` §4.4）：行首 `|`（结论表头行）· 行首 `VERDICT:`（判词行）·
+ *  宿主尾族前缀。宿主尾前缀表复用 `ADVISOR_INCOMPLETE_PREFIXES`（不另立第二份）。 */
+function isConclusionAnchor(line) {
+  if (line.startsWith("|")) return true
+  if (line.startsWith("VERDICT:")) return true
+  return ADVISOR_INCOMPLETE_PREFIXES.some(([, prefix]) => line.startsWith(prefix))
+}
+
 /**
- * Tool-call progress line summary delegates to the single source describeToolArgs
- * (../tool-args.mjs — B7 1a 上提核件单源；CLI `tui/tool-args.mjs` = 核件同名转口) — the same
- * function main-agent tool blocks and subagent blocks use. 2026-08-31: replaced the local
- * picker (action/path/pattern/command-only) so advisor progress lines show the quoted-path
- * forms everywhere else.
+ * 报告定形（`ADVISOR-CONVERGENCE.md` §4.4）：剥掉首个结论锚点之前的过程流水，报告自锚点起原文返回
+ * （去尾空白）；锚点就在首行或整篇无锚点 ⇒ 原样返回——没有可锚的结论就不猜切口。
+ * 锚点按行扫描、围栏内的行不参与、且只在块首行成立（首行或上一行为空行）。纯函数、零状态；
+ * 宿主在定形之后追加的文案不过这一关（只剥一次）。
+ * @param {string} report — 装配器合流后的报告正文
+ * @returns {string} 定形后的报告正文
  */
+export function stripProcessNarration(report) {
+  const text = String(report ?? "")
+  const lines = text.split("\n")
+  let fenced = false
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim().startsWith("```")) { fenced = !fenced; continue }
+    if (fenced || (i > 0 && lines[i - 1].trim() !== "")) continue
+    if (!isConclusionAnchor(lines[i])) continue
+    return i === 0 ? text : lines.slice(i).join("\n").trimEnd()
+  }
+  return text
+}
+
 /**
- * Render the ordered review timeline — thinking / tool progress / final text
- * interleaved EXACTLY as emitted, so the persisted record shows the review
- * process at its real positions. A summary appended at the end would lose the
- * order (the user-visible "no tool calls in the advisor record" gap). The
- * live "[thinking…]" placeholder is stripped (wait indicator, not content).
+ * Render the ordered review timeline and define the report: thinking / tool
+ * progress / final text are assembled in emission order, then
+ * `stripProcessNarration` drops everything before the first conclusion anchor,
+ * so the report handed to the digest and the tool receipt carries the
+ * conclusion face only (`ADVISOR-CONVERGENCE.md` §4.4). The live "[thinking…]"
+ * placeholder is stripped (wait indicator, not content).
  */
 export function renderTimeline(timeline, tail = "") {
   const body = timeline
     .map((b) => b.text.replaceAll(ADVISOR_THINKING_PLACEHOLDER, "").trim())
     .filter(Boolean)
     .join("\n\n")
-  return [body, tail].filter(Boolean).join("\n\n")
+  return stripProcessNarration([body, tail].filter(Boolean).join("\n\n"))
 }
