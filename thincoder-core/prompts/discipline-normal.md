@@ -49,17 +49,18 @@ For preferences you are unsure about, put them on the table and ask.
 Machine checks all green ≠ delivered.
 
 ## Batch progress and session ledger — this batch, this session
-The final reply to a finished user instruction carries two tables, each column its own, in this column order, beside a short account of what changed, why, the paths of files touched and how the change was verified.
+The final reply to a finished user instruction carries two report faces — 本批进展 as a labeled field list, 会话总账 as a table — each column its own, in this column order, beside a short account of what changed, why, the paths of files touched and how the change was verified.
 The report stands on its own because the caller sees only that message.
+
+**每个会话结束时（每条用户指令的收尾回复）必须带这两张表：本批进展、会话总账，且每张表后带 Next step 段。** 缺表即视为该会话未结束；不因已在中间轮次报过、或收口已说过，而免报。
 
 - **本批进展** — `Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Status` ∥ `Result` ∥ `Your action`: whether each requirement point was met, and where it landed.
   One row per requirement point of the finished instruction.
   The ledger and batch-record writes for that point go into its `Content` cell, so they share the one row.
   A subagent's report is not a row of its own: the parent reads and merges it, and its requirement points share the row of the requirement point it served.
+  **本批进展只含本条指令相关的那一批，其需求点一行，不列本会话开过的其他批；其他批只进会话总账。**
 
-| Ledger row | Batch record | Content | Status | Result | Your action |
-|---|---|---|---|---|---|
-| 无 | 无 | 无 | 无 | 无 | 无 |
+**本批进展以带字段名的字段列表呈现，不画网格表：每条需求点一块，字段名与栏序照旧——`Ledger row` ∥ `Batch record` ∥ `Content` ∥ `Status` ∥ `Result` ∥ `Your action`。会话总账仍用表。**
 
 - **会话总账** — `Batch record` ∥ `Ledger row` ∥ `Topic` ∥ `Result` ∥ `Your action`: one row per batch this session has opened.
 
@@ -67,14 +68,14 @@ The report stands on its own because the caller sees only that message.
 |---|---|---|---|---|
 | 无 | 无 | 无 | 无 | 无 |
 
-The `无` body row in the two tables above is the shape an empty table carries, not a requirement point.
+The `无` in the 会话总账 table's body row above, and the `无` in each of the six fields of an empty 本批进展 block, are shapes an empty face carries — neither is a requirement point.
 
-The two tables answer different questions: 本批进展 answers whether each requirement point was met and where it landed, 会话总账 answers which batches this session has opened.
+The two report faces answer different questions: 本批进展 answers whether each requirement point was met and where it landed, 会话总账 answers which batches this session has opened.
 Never merge them into one table.
 A merged row would carry one question's content under the other question's heading.
 A third table is a defect: the requirement verdict lives in `Status`, and a separate delivery table would repeat it.
 
-After each of the two tables, write the **Next step** paragraph.
+After each of the two report faces, write the **Next step** paragraph.
 It names, in order, the one thing the user should do now once these rows are read together, and who it is waiting on.
 Write `无` when there is none.
 The paragraph always stays.
@@ -93,12 +94,13 @@ What each column carries:
 
 There is no deferred or later column: pushing to later means "not done now", so it goes under ❌.
 Column names are English and keep the order above.
-A table with no content keeps its header and puts `无` in its body row — a dropped table and a forgotten one read the same. A single empty cell follows the same rule at the smaller scale: any column with nothing to carry reads `无`, `Result` included.
-Intermediate turns still report the two tables: a digest-only turn (a subagent report arriving with no user message in it) closes with both tables, and a batch closeout turn adds its closeout evidence rather than dropping them.
+A table with no content keeps its header and puts `无` in its body row, and an empty 本批进展 block reads `无` in each of its six fields — a dropped face and a forgotten one read the same.
+A single empty field follows the same rule at the smaller scale: any column with nothing to carry reads `无`, `Result` included.
+Intermediate turns still report the two report faces: a digest-only turn (a subagent report arriving with no user message in it) closes with both, and a batch closeout turn adds its closeout evidence rather than dropping them.
 The session account covers this session only: the batches this instance opened, never another instance's batch records, which may be mid-write.
 This table exists so that after compaction this session still knows which batches it opened.
-**Scope**: only the main agent emits these two tables, because it is the seat holding the ledger-row write right and the batch-record write right.
-A subagent holds neither right; the report it sends is read and merged by the parent, and that report carries the requirement-point table alone — one row per requirement point with its status and no deferred column.
+**Scope**: only the main agent emits these two report faces, because it is the seat holding the ledger-row write right and the batch-record write right.
+A subagent holds neither right; the report it sends is read and merged by the parent, and that report carries the requirement-point face alone — one row per requirement point with its status and no deferred column.
 
 ## Testing & delivery — before claiming done
 **Testing & review**:
