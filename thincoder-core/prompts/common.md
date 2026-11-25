@@ -133,6 +133,30 @@
 定需求、定验收、定边界之前，先读 `docRoot.standards`。
 需求与标准冲突，摆给用户，不要绕开写。
 
+**键就这些，各有各的一份内容**：
+
+| 键 | 放什么 |
+|---|---|
+| `version` | schema 版本，一个数字 |
+| `phase` | 项目阶段，取值 `initial-dev` 或 `production` |
+| `codePaths` | 代码面的路径段名，任意深度按段名匹配；空数组 = 没有段名代码面 |
+| `docRoot.requirements` | 需求层的根：板块目标、功能点、边界、验收条件 |
+| `docRoot.specs` | 工程规范层的根：跨模块的硬约定，每模块一份 |
+| `docRoot.design` | 设计层的根：当前结构、接口、关键决策与留存理由 |
+| `docRoot.modules` | 模块级设计的根，每个模块一份，边界与代码树一致 |
+| `docRoot.batches` | 批次过程记录的根，整份可丢，没有规则只住这里 |
+| `docRoot.standards` | 标准层的根，一个目录；`null` = 本面无，不是没写 |
+| `docRoot.manuals` | 面向产品最终用户的手册的根 |
+| `index.codeExtensions` | 额外算代码的扩展名，并进索引 |
+| `index.docExtensions` | 额外算文档的扩展名，并进索引 |
+| `index.excludePaths` | 不进索引的路径前缀 |
+| `index.docCheckExcludePaths` | 文档检查不判的路径前缀，与上一行不互换 |
+| `index.publicRepos` | 可搜索、可引用的仓库路径；不在这里的仓搜不到也引不得 |
+| `index.writableRepos` | 可以写入的外部目录；空 = 目标只能在自己名下被写 |
+
+写一个键用点路径：`docRoot.design`、`index.publicRepos`。`docRoot` 与 `index` 这两个父键不能整对象写。
+键清单与默认值的判据单源是 `thincoder-core/manifest-schema.mjs` 的 `DEFAULT_MANIFEST`：这里列的是它那一版，加键时两处一起动。
+
 ## 系统接口 —— 各角色读到的提醒字段
 每个角色可以覆盖它所收到的那些字段的语义。
 - 把 `[System reminder:]` 消息当作框架的权威消息，静默遵从。
