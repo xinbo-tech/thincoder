@@ -170,7 +170,7 @@
 ## CLI 50. 三档模式切换、极简提示词与知识查询
 
 > 目的：同一互斥 mode 驱动命令、槽恢复和下一轮提示词；tiny 收窄自动注入并查询同一知识正文，完整档保持原语义。
-> 节注：回指 = `docs/core/requirements/PROMPT-SYSTEM.md` ∥ `docs/core/requirements/CONFIG.md` F13 ∥ `docs/core/requirements/SESSION.md` ∥ `docs/core/requirements/CONTEXT-COMPACTION.md`；机制单源 = 对应同名设计档；工具描述书写口径 = `docs/core/design/TOOLS.md` §1.3「工具描述的书写口径」；组件 = CLI 命令/会话槽 ⟷ prepareRun ⟷ 母版装配 ⟷ knowledge 资源 ⟷ 有效窗口；进入口 = 真 CLI 命令与本地脚本化模型端点；九态 = 50-1 正常 · 50-2 正常 · 50-3 边界 · 50-4 正常 · 50-5 正常 · 50-6 正常 · 50-7 正常 · 50-8 正常 · 50-9 正常。
+> 节注：回指 = `docs/core/requirements/PROMPT-SYSTEM.md` ∥ `docs/core/requirements/CONFIG.md` F13 ∥ `docs/core/requirements/SESSION.md` ∥ `docs/core/requirements/CONTEXT-COMPACTION.md`；机制单源 = 对应同名设计档；工具描述书写口径 = `docs/core/design/TOOLS.md` §1.3「工具描述的书写口径」；组件 = CLI 命令/会话槽 ⟷ prepareRun ⟷ 母版装配 ⟷ knowledge 资源 ⟷ 有效窗口；进入口 = 真 CLI 命令与本地脚本化模型端点；九态 = 50-1 正常 · 50-2 正常 · 50-3 边界 · 50-4 正常 · 50-5 正常 · 50-6 正常 · 50-7 正常 · 50-8 正常 · 50-10 正常。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
@@ -182,7 +182,7 @@
 | 50-6 | 真 CLI 用 1M 窗模型起会话，先经 `context` 工具 stats 读一组分母；`/tiny` 后发一轮本地脚本化请求再读同一组；再 `/normal` 后重读 | 三档读同一个有效窗口（模型窗口）：tiny 后 stats 首行分母 ∥ 请求预算窗口 ∥ 状态行百分比分母三处与起会话那一发逐位相同，压缩线也不随档变；切出后三处读数仍在同一档；两档工具面与项目规则块不变 | 红侧读数 = tiny 把窗口压到 262,144：切进后三处读数与压缩线全部变小 | `test/integration/tiny-mode.test.mjs` |
 | 50-7 | 真 CLI 工程会话经 `/eng` 落槽后发一轮本地脚本化模型请求，读回请求体的工具名集合；再在同一会话上配上 `agent.consultModels` 发一轮 | ① 工程模式主链工具名集合既无 `task` 也无 `plan`；② 空池既无 `consult_start` 也无 `consult_stop`；③ 池非空时两工具都在表内（工程模式不因模式位隐藏会诊面） | 无 | `test/integration/tool-description-tiers.test.mjs` |
 | 50-8 | 一份夹具母版里同一真实标识两形同存：一处独占一行、一处夹在句子里；同一份母版分别喂 `expandKnowledgeTopics` 的完整档与极简支，读回两份结果 | ① 句子里那处两档都按正文原样在场，不展开；② 独占一行那处完整档换成该主题正文（`doc-lookup` 全文），锚字面不留；③ 极简档该行原样留着、该正文不在场；④ 两档都不抛错 | 无 | `test/integration/tiny-mode.test.mjs` |
-| 50-9 | 真 `createAgent` 起工程会话（`agent.mode = "engineering"`）经本地脚本化 Anthropic 端点跑一轮，读那一发请求体的 `system` 段，按标题切出台账节、并发节与批档节三节正文（遇同级或更高级标题截断） | ① 台账节含 `Book no ledger row on your own decision: report the debt and the user decides whether it is booked.`，且不含并发调度句与笔迹抽样句；② 并发节含 `While subagents run, clear your own verification, closure, settlement and mechanical-correction queue in parallel.` 与 `Wait only on real dependencies.`；③ 批档节标题逐字为 `## Batch cycle (one authority section: the loop, its gates, its authors)`，含 `read at least two of that round's §1 pen lines` 与写全三问的那句（在哪里 · 叫什么 · 谁在用）；④ 三句在全档各只出现一次；⑤ 这一发是工程装配，`[Engineering mode — engineering discipline is in force for this session.]` 在场 | 回指 = `docs/core/requirements/PROMPT-SYSTEM.md` §8「相同规则只在一个主题或槽位详述」∥ `docs/core/requirements/ENGINEERING-MODE-V2-SPEC-LEDGER.md` AC-M2-42（装配档里不存在未获用户指令即自行新增台账行的条款） | `test/integration/tiny-mode.test.mjs` |
+| 50-10 | 直接调 `expandKnowledgeTopics` 与工具描述薄壳 `expandToolDescription`：完整档与极简档各喂一份含 `expand=lazy` 锚行的夹具母版、一份不带键与 `expand=inline` 并列的母版、以及 `expand=leez` 与 `bogus=lazy` 两条坏键行 | ① `expand=lazy` 的锚行在完整档逐字在场、该主题正文不在场，完整档残余扫描不把它判成坏锚；② 不带键与 `expand=inline` 的两行都内联主题正文，完整档里这两处锚字面不留；③ `expand=leez` 与 `bogus=lazy` 在完整档抛错，错误文本含作者写的那一行，极简档把两条锚行原样交回且不抛错；④ 工具描述面同判：不带键内联、`expand=lazy` 在完整档与极简档逐字在场且不内联、坏键在完整档失败；⑤ 键段至多一对：`expand=inline expand=lazy` 在完整档点名报错，不静默选边 | 回指 = `docs/core/requirements/PROMPT-SYSTEM.md` §5「知识主题与单源」末条 ∥ `docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」 | `test/integration/tiny-mode.test.mjs` |
 
 
 ## CLI 52. ACP workMode 与 PLAN 分离

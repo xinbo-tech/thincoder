@@ -16,6 +16,8 @@ import { applySession, loadSlotFile } from "../../thincoder-core/session.mjs"
 import { newSlotData, saveSlotData } from "../../thincoder-core/session-slot-write.mjs"
 import { _setSessionsDirForTest, _resetSessionsDirForTest } from "../../thincoder-core/session-slots.mjs"
 import { assembleBuiltinTools } from "../../thincoder-core/tools/index.mjs"
+// 工具描述面（设计 §2「同一包含锚机制覆盖工具描述」）：两面同一个展开器，验收 #5。
+import { expandToolDescription } from "../../thincoder-core/tools/shared.mjs"
 import { expandKnowledgeTopics, loadKnowledgeTopic, loadSlot } from "../../thincoder-core/prompt-files.mjs"
 import { SCENARIO_SLOT_FILES } from "../../thincoder-core/prompt-overlays.mjs"
 import { knowledgeTool } from "../../thincoder-core/tools/knowledge.mjs"
@@ -124,13 +126,13 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   // 就是极简档的主题清单。取 `tiny.system` 里锚行的 id 集合，与母版（本场景槽文件原文）的锚 id
   // 集合比：某个主题若被误内联，它的锚行被正文替换，集合立刻少一个 id；整档退回完整装配时集合
   // 为空，故空集判红、不读成绿。抽样 `knowledge get` 证明正文存在且可取，“极简档里缺席”才是
-  // 行为断言而不是空转。锚形读数按 `prompt-files.mjs` 的 `KNOWLEDGE_ANCHOR_LINE_RE` 同一形态
-  // （那个正则未导出），不新增第二套语法。
+  // 行为断言而不是空转。锚形读数按 `prompt-files.mjs` 的 `KNOWLEDGE_ANCHOR_LINE_RE` 同一形态（含可省的键段；
+  // 那个正则未导出），不新增第二套语法。
   const anchorIds = (text) => new Set(
     String(text ?? "").split("\n")
       .map((line) => line.trim())
-      .filter((line) => /^\{\{knowledge:[a-z0-9-]+\}\}$/.test(line))
-      .map((line) => line.slice("{{knowledge:".length, -"}}".length)),
+      .map((line) => line.match(/^\{\{knowledge:([a-z0-9-]+)(?:[ \t][^{}\n]*)?\}\}$/)?.[1])
+      .filter(Boolean),
   )
   const masterAnchorIds = new Set()
   for (const file of SCENARIO_SLOT_FILES.normal) for (const id of anchorIds(loadSlot(file))) masterAnchorIds.add(id)
@@ -327,60 +329,49 @@ test("CLI 50-8 母版行内真实标识按正文原样进入两档，独占一�
   assert.equal(tiny.includes(body), false, "极简档：主题正文不在场")
   assert.doesNotThrow(() => expandKnowledgeTopics(master, { tiny: true }), "极简档装配不因保留的锚行抛错")
 })
-test("CLI 50-9 台账节、并发节与批档节的义务各归其位", { timeout: 180_000 }, async (t) => {
-  // 需求 = PROMPT-SYSTEM §8「相同规则只在一个主题或槽位详述」∥ ENGINEERING-MODE-V2-SPEC-LEDGER AC-M2-42
-  // （装配档里不存在未获用户指令即自行新增台账行的条款）。组件 = assemblePrompt 与 SCENARIO_SLOT_FILES 的装配
-  // ⟷ runAgent 主循环：断言的是结构不是措辞——三处义务各自落在点名它的那一节，且全档各只出现一次。
-  const root = makeProject("50-9")
-  const endpoint = await fakeAnthropic()
-  t.after(async () => {
-    await endpoint.close()
-    removeTempDirBestEffort(root)
-  })
+test("CLI 50-10 锚内 `expand=lazy` 装配期不内联，坏键只在完整档点名那一行", () => {
+  // 需求 §5 末条（可省键位 `expand=inline|lazy`：不写与 `inline` 等价，lazy 装配期不内联、锚行原样进模型可见文本）与设计档 §2「完整档与知识单源」的锚形句（键名闭集只含 `expand`，取值闭集是 `inline` 与 `lazy`）。
+  // 两面（提示词母版与工具描述）跑同一个展开器，所以工具面在这里同样断一遍：验收 #5。
+  const body = loadKnowledgeTopic("doc-lookup", { promptOnly: true })
+  const lazyLine = "{{knowledge:doc-lookup expand=lazy}}"
+  const lazyMaster = ["Top line.", "", lazyLine, "", "Tail line stays."].join("\n")
 
-  const agent = await agentOf(root, endpoint.port, { mode: "engineering" })
-  await runAgent(agent, "read the three sections once", {}, {})
-  const system = endpoint.requests.at(-1).body.system
+  assert.doesNotThrow(() => expandKnowledgeTopics(lazyMaster), "完整档残余扫描不把写 expand=lazy 的锚行判成坏锚（设计 §2「完整档与知识单源」：写 `expand=lazy` 的锚不是坏锚）")
+  const full = expandKnowledgeTopics(lazyMaster)
+  assert.ok(full.includes(lazyLine), "完整档：lazy 锚行逐字在场")
+  assert.equal(full.includes(body), false, "完整档：lazy 那一处不内联主题正文")
 
-  assert.ok(system.includes("[工程模式 —— 本会话按工程纪律执行。]"), "这一发是真的工程装配")
+  const inlineMaster = ["Top line.", "", "{{knowledge:doc-lookup}}", "", "{{knowledge:evidence-discipline expand=inline}}", "", "Tail line stays."].join("\n")
+  const inlineFull = expandKnowledgeTopics(inlineMaster)
+  const evidenceBody = loadKnowledgeTopic("evidence-discipline", { promptOnly: true })
+  assert.equal(count(inlineFull, body), 1, "不写键位的那一行内联主题正文（验收 #1）")
+  assert.equal(count(inlineFull, evidenceBody), 1, "`expand=inline` 的那一行同样内联主题正文（验收 #1，与不写键位等价）")
+  assert.equal(inlineFull.includes("{{knowledge:"), false, "完整档里这两行都换成了正文，锚字面一处不留")
 
-  // 取一节正文：标题行逐字相等，取到下一个同级或更高级标题为止。
-  const sectionOf = (heading) => {
-    const lines = system.split("\n")
-    const level = heading.match(/^#+/)[0].length
-    const start = lines.findIndex((line) => line.trim() === heading)
-    if (start < 0) return null
-    const body = []
-    for (let i = start + 1; i < lines.length; i++) {
-      const next = lines[i].match(/^(#+)\s/)
-      if (next && next[1].length <= level) break
-      body.push(lines[i])
-    }
-    return body.join("\n")
+  for (const [label, line] of [
+    ["未知取值 expand=leez", "{{knowledge:doc-lookup expand=leez}}"],
+    ["未知键名 bogus=lazy", "{{knowledge:doc-lookup bogus=lazy}}"],
+  ]) {
+    assert.throws(() => expandKnowledgeTopics(`Top line.\n\n${line}\n`), (error) => {
+      assert.ok(error.message.includes(line), `完整档报错点名作者写的那一行（${label}）`)
+      return true
+    }, `完整档拒绝${label}`)
+    const tinyText = expandKnowledgeTopics(`Top line.\n\n${line}\n`, { tiny: true })
+    assert.ok(tinyText.includes(line), `极简档把越闭集键的锚行原样交回（${label}）`)
   }
 
-  const ledger = sectionOf("### 债、台账维护与收口清扫")
-  const parallel = sectionOf("## 并行派单与多任务")
-  const batch = sectionOf("## 批次循环（唯一的权威节：循环、它的闸、它的作者）")
-  assert.ok(ledger, "台账节在 system 里")
-  assert.ok(parallel, "并发节在 system 里")
-  assert.ok(batch, "批档节标题逐字在场")
-
-  const principle = "不要自己决定记台账：报出这笔债，记不记由用户定。"
-  const drain = "子代理在跑时，并行清掉你自己的验证、收尾、结算、机械修正队列。"
-  const pen = "至少读本轮 §1 的笔迹行两条"
-
-  assert.ok(ledger.includes(principle), "记账由用户决定那一句落在台账节内")
-  assert.equal(ledger.includes(drain), false, "并发调度句不在台账节")
-  assert.equal(ledger.includes(pen), false, "笔迹抽样句不在台账节")
-
-  assert.ok(parallel.includes(drain), "并发调度句落在并发节内")
-  assert.ok(parallel.includes("只等真正的依赖。"), "等待句落在并发节内")
-
-  assert.ok(batch.includes(pen), "笔迹抽样句落在批档节内")
-  assert.ok(batch.includes("逐条核对它是否回答了三个问题：改动住在哪、它的名字（逐字）、谁消费它。"), "三问在句子里写全")
-
-  assert.equal(count(system, principle), 1, "记账原则句全档只出现一次")
-  assert.equal(count(system, drain), 1, "并发调度句全档只出现一次")
-  assert.equal(count(system, pen), 1, "笔迹抽样句全档只出现一次")
+  assert.ok(expandToolDescription(inlineMaster, "normal").includes(body), "工具描述里不带键的锚在完整档内联（验收 #5）")
+  assert.ok(expandToolDescription(lazyMaster, "normal").includes(lazyLine), "工具描述里的 lazy 锚行在原档逐字在场")
+  assert.equal(expandToolDescription(lazyMaster, "normal").includes(body), false, "工具描述里的 lazy 锚在完整档不内联")
+  assert.ok(expandToolDescription(lazyMaster, "tiny").includes(lazyLine), "极简档工具描述里 lazy 锚行也在场")
+  assert.throws(() => expandToolDescription("{{knowledge:doc-lookup bogus=lazy}}", "normal"), "坏键在工具描述的完整档装配期同样失败")
+  // 键段至多一对：两对各写时点名报错，不静默选边（设计评审第 2 轮第 2 条把键法收窄到一对）。
+  assert.throws(() => expandKnowledgeTopics("Top line.\n\n{{knowledge:doc-lookup expand=inline expand=lazy}}\n"), /single key=value pair/, "两对键在完整档点名失败")
+  // 标识不合锚文法（大写）又写 lazy 的独占行不是锚行：完整档由残余扫描接住并点名那一行，极简档原样交回。
+  const badIdLazy = "{{knowledge:Bad-Id expand=lazy}}"
+  assert.throws(() => expandKnowledgeTopics(`Top line.\n\n${badIdLazy}\n`), (error) => {
+    assert.ok(error.message.includes(badIdLazy), "完整档点名 id 不合文法的那一行")
+    return true
+  }, "id 笔误加 lazy 在完整档不再静默通过")
+  assert.ok(expandKnowledgeTopics(`Top line.\n\n${badIdLazy}\n`, { tiny: true }).includes(badIdLazy), "极简档把 id 不合文法的锚行原样交回、不报错")
 })

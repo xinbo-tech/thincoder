@@ -44,6 +44,7 @@
 | 文档与代码 reconciliation | `core/design/DOC-CODE-RECONCILE.md` |
 | 方法与协作标准 | `core/standards/METHODOLOGY.md` |
 | 代码结构分档标准 | `core/standards/CODE-TIER.md` |
+| 项目术语表 | `core/standards/TERMINOLOGY.md` |
 
 ## 4. core 文档索引
 
@@ -57,6 +58,7 @@
 | 结构债务 | `core/requirements/STRUCTURE-DEBT.md` | `core/design/STRUCTURE-DEBT.md` |
 | 仓库合并 | `core/requirements/TWO-REPO-MERGE.md` | `core/design/TWO-REPO-MERGE.md` |
 | 工作区约定 | `core/requirements/WORKSPACE.md` | `core/design/WORKSPACE.md` |
+| 仓根工作区卫生 | — | `core/design/REPO-WORKSPACE-HYGIENE.md` |
 | 文案与本地化 | `core/requirements/I18N.md` | `core/design/I18N.md` |
 | 日志 | `core/requirements/LOGGING.md` | `core/design/LOGGING.md` |
 | 轨迹 | `core/requirements/TRACES.md` | `core/design/TRACES.md` |

@@ -271,7 +271,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 - `? expandKnowledgeTopics(content, { tiny: mode === "tiny" })`
 - `: content`
 
-`common.md` 与 `discipline-normal.md` 是仅有的两个展开槽；`persona-*.md` 不在展开面，故 knowledge 题住在任何 `persona-*.md` 里都不展开。极简档下 `expandKnowledgeTopics` 的返回式逐字 `return tiny ? line : body + terminator`。
+`common.md` 与 `discipline-normal.md` 是仅有的两个展开槽；`persona-*.md` 不在展开面，故 knowledge 题住在任何 `persona-*.md` 里都不展开。极简档下 `expandKnowledgeTopics` 的回调按 `if (tiny || lazy) { kept.add(line.trim()); return line }` 把锚行整行放回，否则逐字 `return body + terminator`。
 
 **读面的落法：正文落席，登记落 common 面。** 批次循环七条规则，同一条正文只在一个席文件里出现一次。落法三条：
 
