@@ -111,16 +111,16 @@
 | `thincoder-core/prompts/common.md` 的自有小节 | 规则本体：引导 A 与引导 B 的编号步骤与产物形态 | 「对每次回答都成立」的规则落 `common.md` 自有小节，极简展开会把知识主题正文整份删空，而 `common.md` 两种模式每个场景都装配（`docs/core/design/PROMPT-SYSTEM.md` §8.4） |
 | `thincoder-core/prompts/knowledge/evidence-discipline.md` | 方法与判据的细目：来源层级、跨轮重引、线索与证据之别、检查要在预期失败处跑、不为过检改写内容、引证形式（路径与原文，或命令与输出）、书面证据下限；步骤本体不在此档 | 细目随载体走；规则本体住 `common.md`，极简展开删空主题时规则仍然在场（`docs/core/design/PROMPT-SYSTEM.md` §8.4） |
 | `thincoder-core/prompts/discipline-engineering.md`、`thincoder-core/prompts/discipline-normal.md` | 不承载本条正文 | 两位读者的装配里都已有 `common.md`；同一条规则在同一个对象上写第二份，就是两处各改各的；对象更窄的副本登记在 §3 末尾的逐处清单 |
-| `thincoder-core/prompts/knowledge/tool-operations.md` 的 `### What counts as a source` 节 | 方法：查一手来源何时收束——确认它确实不存在，不按试过几次收束 | 方法随载体走（同节「义务与方法分两处安置」）；搜什么、怎么取一手公开源本就住该档 |
+| `thincoder-core/prompts/knowledge/tool-operations.md` 的 `### 什么算来源` 节 | 方法：查一手来源何时收束——确认它确实不存在，不按试过几次收束 | 方法随载体走（同节「义务与方法分两处安置」）；搜什么、怎么取一手公开源本就住该档 |
 
 正文里不得出现按某个条件收窄核实范围或核实终点的句子——代价大小、比例、规模、试过几次、断言的预期用途都是它的例子，不是它的全部。一句这样的许可会让它周围的义务一起失效：读的人按自己方便挑一句。
 
 与本条同题的窄副本一律按同一条规则的自足陈述处置，随本条同轮同步：读者手里那一份就是他全部的依据，措辞与步骤不能比本条旧一轮。逐处：
 
-- `thincoder-core/prompts/persona-engineering.md` 的 `### Round close, commit discipline, and fix-round dispatch` 节：承载一句步骤句——收口前先给判定来源，给不出就标 `unverified`。对象是收口、结论与读数，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或标 `unverified`。句子住在点名这个动作的那一节（`docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」），措辞随本条同轮同步。
+- `thincoder-core/prompts/persona-engineering.md` 的 `## 轮次收尾、提交纪律与修复轮派单` 节：承载一句步骤句——收口前先给判定来源，给不出就标 `unverified`。对象是收口、结论与读数，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或标 `unverified`。句子住在点名这个动作的那一节（`docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」），措辞随本条同轮同步。
 - `thincoder-core/prompts/advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md`：这两族是自足基底，装配面不取 `common.md`（§5.2：consult 直出 `consult-base.md`，advisor 走自己的载入面），`common.md` 那条到不了它们手里，删掉即删掉这两类读者的全部核实职责。每份档各承载一句完整的步骤句：先写要断言的那句，本轮读来源，把读到的原文逐字贴在旁边；读不到就标 `unverified` 并写明查过哪些面。
-- `thincoder-core/prompts/persona-normal.md` 的 `## Confirmation and approval gate` 节：承载一句判据句——动文件前的那份复述要带 **Checked-evidence line**，没有证据行的复述算猜测、不算计划。对象是动文件前的复述，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或写 `checked, nothing relevant`。方法是同档 `## In-flight ask` 的 `One-sentence form` 行给出的两形（`<basis>` = the checked-evidence line ∥ `"checked, nothing relevant"`），这一句因此不重复步骤。登记，不改写成步骤。
-- `thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 1 — explore: read the mechanism's own surface first` 节：承载引导 A 的四步，对象是设计席写下的坐标、自称依据的那一行与每条新增分支，比「每条断言凭什么成立」窄一层，要求仍是同一条——本轮回源、贴来源，读不到就标 `unverified：<检索面>` 或当场删掉那条分支。按对象计它是窄对象副本，不是第二份声明；措辞与步骤随本条同轮同步。
+- `thincoder-core/prompts/persona-normal.md` 的 `## 确认与批准闸（写文件之前先确认）` 节：承载一句判据句——动文件前的那份复述要带 **Checked-evidence line**，没有证据行的复述算猜测、不算计划。对象是动文件前的复述，比「每条断言凭什么成立」窄一层，要求仍是同一条：有来源，或写 `checked, nothing relevant`。方法是同档 `## 在飞提问 —— 长跑期间的不阻塞转向` 的 `One-sentence form` 行给出的两形（`<basis>` = the checked-evidence line ∥ `"checked, nothing relevant"`），这一句因此不重复步骤。登记，不改写成步骤。
+- `thincoder-core/prompts/persona-eng-designer.md` 的 `## 第一步 —— 探查：先读这个机制自己的面` 节：承载引导 A 的四步，对象是设计席写下的坐标、自称依据的那一行与每条新增分支，比「每条断言凭什么成立」窄一层，要求仍是同一条——本轮回源、贴来源，读不到就标 `unverified：<检索面>` 或当场删掉那条分支。按对象计它是窄对象副本，不是第二份声明；措辞与步骤随本条同轮同步。
 
 ### 3.1 落点与逐面目标状态
 
@@ -128,9 +128,9 @@
 
 本档用中文写规则；英文字面只住提示词本体（`thincoder-core/prompts/**` 是运行期唯一副本，`docs/core/requirements/PHILOSOPHY.md` §5「从三观到提示词」）。
 
-落点是结构关系。新小节自成 `##` 小节，紧跟 `thincoder-core/prompts/common.md` 的 `{{knowledge:doc-lookup}}` 锚行之后、`## Principles where written rules are silent` 节之前；`{{knowledge:evidence-discipline}}` 锚行紧接在新小节之后。
+落点是结构关系。新小节自成 `##` 小节，紧跟 `thincoder-core/prompts/common.md` 的 `{{knowledge:doc-lookup}}` 锚行之后、`## 成文规则沉默时的原则` 节之前；`{{knowledge:evidence-discipline}}` 锚行紧接在新小节之后。
 
-**为什么不能更靠前**：同档常驻指引 `## Knowledge topics` 必须排在第一个知识锚之前，锚跟着说明它的那一节（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」）。把新小节连锚放进该指引之前，第一个锚就落在读者还不知道锚是什么的地方；锚也不贴在别节规则段末（同节）。`common.md` 两种模式每个场景都装配它（§5.2）。
+**为什么不能更靠前**：同档常驻指引 `## 知识库与 \`knowledge\` 工具：方法与约定的唯一出处` 必须排在第一个知识锚之前，锚跟着说明它的那一节（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」）。把新小节连锚放进该指引之前，第一个锚就落在读者还不知道锚是什么的地方；锚也不贴在别节规则段末（同节）。`common.md` 两种模式每个场景都装配它（§5.2）。
 
 `evidence-discipline.md` 由此只承载方法与判据。逐面写出目标状态，落点以该档已有句子为锚，不用行号：
 
@@ -141,23 +141,23 @@
 - **引证形式**：该档开头的句子把两种来源并列——文件路径与读到的原文，或本轮命令与它的输出——并写明行号只用于编辑时定位、不作持久引用；原文与运行结果各有其位。判据 = 本档 §2.4「来源层级」与 §2.8 判据表。
 - **同源而非邻接**：`common.md` 那句要求引文既在被点名的文件里逐字存在，也必须正是那句断言的来源——从摘要 ∥ 子代理报告 ∥ 任务书里拿到的小节号或结论是定位器，不是来源；要么本轮打开它，要么标 `unverified`。判据 = 本档 §2.4「来源层级」。
 - **书面证据下限**：该档这三句连排——`Carry written evidence for design choices, acceptance calls, closeouts, dispatch task books and review findings.` 之后接这句清单的下限义，再接 `A claim later used in one of them must satisfy the requirement there.`；三句之间不夹限定句。这份清单是留档的下限，清单之外的断言照样要来源（本档 §2.5）；**不写**「这不是核实的上限」那半句：同题否定句只许出现在 `common.md` 的步骤里，主题面重述即撞 §9。该档也不写把这份清单读成核实上限的限定句——`Do not extend that written-evidence requirement beyond those five decision products.` 就是那一句，它不在该档。
-- **查一手来源的终点**：`thincoder-core/prompts/knowledge/tool-operations.md` 的 `### What counts as a source` 节把终点写成确认一手来源确实不存在，不按试过几次收束；同句「声明没有一手来源并标 `unverified`」是要求的动作，照旧在场。判据 = 本档 §2.6。
+- **查一手来源的终点**：`thincoder-core/prompts/knowledge/tool-operations.md` 的 `### 什么算来源` 节把终点写成确认一手来源确实不存在，不按试过几次收束；同句「声明没有一手来源并标 `unverified`」是要求的动作，照旧在场。判据 = 本档 §2.6。
 - **五份自足基底**：`advisor-design.md`、`advisor-round1.md`、`advisor-round2.md`、`advisor-round3.md`、`consult-base.md` 各承载一句完整的步骤句。句子里不指回 `common.md`、不指回本档或任何节号（提示词面自足）。判据 = 本档 §2.9。
-- **设计席面（登记在册的窄对象副本）**：`thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 1 — explore: read the mechanism's own surface first` 节承载引导 A 的步骤，对象是设计席写下的坐标与分支，比「每条断言」窄一层：写下一个坐标之前先写下那句话、本轮读来源、把来源贴成文件路径与逐字原文或符号名，读不到就标 `unverified：<检索面>`。
+- **设计席面（登记在册的窄对象副本）**：`thincoder-core/prompts/persona-eng-designer.md` 的 `## 第一步 —— 探查：先读这个机制自己的面` 节承载引导 A 的步骤，对象是设计席写下的坐标与分支，比「每条断言」窄一层：写下一个坐标之前先写下那句话、本轮读来源、把来源贴成文件路径与逐字原文或符号名，读不到就标 `unverified：<检索面>`。
   定位器坐标、自称依据的那一行、每一条新增分支，各自是同一要求的窄对象实例，都以编号步骤写：点名产物、本轮回源、贴不上或填不出就标注或当场删除。
   按「唯一副本按对象计」判，这一份是窄对象副本，登记在 §3 末尾的逐处清单里；它不能放宽成「每条断言」的第二份声明。判据 = 本档 §2.9；装配面上该档与 `common.md` 同槽（`thincoder-core/prompt-overlays.mjs` 的 `eng-designer` 条目），两份的对象不同、要求相同。
 
-### 3.2 与 `## Look things up before answering` 的关系
+### 3.2 与 `## 回答之前先查` 的关系
 
-**决定**：另起一节，不扩进 `## Look things up before answering`。
+**决定**：另起一节，不扩进 `## 回答之前先查`。
 
-两节的界线：`## Look things up before answering` 管回答前查资料这个动作；新节管每条断言凭什么是成立的。查资料是取证的一条路，不是断言成立的标准——一条断言可以在查过之后仍然没有来源，也可以有来源而不必查资料。
+两节的界线：`## 回答之前先查` 管回答前查资料这个动作；新节管每条断言凭什么是成立的。查资料是取证的一条路，不是断言成立的标准——一条断言可以在查过之后仍然没有来源，也可以有来源而不必查资料。
 
 - **不合并的理由一**：合并会让一节标题点名「查资料」而节内装着最宽的那条义务，正是 `docs/core/design/PROMPT-SYSTEM.md` §8.5「一条义务住在点名它的那一节」禁止的形状：按标题找规则的人找不到，从第一节读到第二节的人才碰得到。
 - **不合并的理由二**：标题是这条义务的检索面。合并后，「无来源标 `unverified`」与「范围不因成本收窄」只在「回答前查文档或搜网」这个名字下被检索到，读标题的人不会把它读成对自己的持续约束。
-- **两节相邻的理由**：可能被混同的两条义务放在同一段阅读区里，界线在同一处读得到；相隔越远，读者越容易把先生效的那条当成全部。常驻指引与它的锚占住第一个锚位（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」），新小节因此落在该指引与其锚之后的第一节，即读者读完 `## Look things up before answering` 与那份指引后遇到的第一条 `##` 义务节。
+- **两节相邻的理由**：可能被混同的两条义务放在同一段阅读区里，界线在同一处读得到；相隔越远，读者越容易把先生效的那条当成全部。常驻指引与它的锚占住第一个锚位（`docs/core/design/PROMPT-SYSTEM.md` §2「完整档与知识单源」），新小节因此落在该指引与其锚之后的第一节，即读者读完 `## 回答之前先查` 与那份指引后遇到的第一条 `##` 义务节。
 
-`## Look things up before answering` 本身不改：它的标题自带动作、正文一句，符合本节要求的形态。
+`## 回答之前先查` 本身不改：它的标题自带动作、正文一句，符合本节要求的形态。
 
 ## 4. 边界
 
@@ -175,6 +175,6 @@
 - **保留「按失败代价分配核实投入」并加一句限定**：否决。限定管的是量，错的是量本身——规则按概率放行，限定只决定放行多少。
 - **整篇正文搬进 `common.md`**：否决。方法层跟着义务进常驻面，与「义务与方法分两处安置」的分层直接矛盾，且改动面不必要地变大。
 - **改 `PROMPT-SYSTEM.md` §8.4 的适用面，承认极简档无核实义务**：否决。那等于让极简档不受本规则约束，与「一切断言必须核实、不计成本」正面冲突；错的是义务被放在了方法的位置，不是 §8.4 的判据。
-- **把义务扩进 `## Look things up before answering`**：否决。标题窄、规则宽，合并即制造「标题点名 A、节内装着 B」，且让最宽的那条义务只以「回答前查资料」的名字被检索到。
+- **把义务扩进 `## 回答之前先查`**：否决。标题窄、规则宽，合并即制造「标题点名 A、节内装着 B」，且让最宽的那条义务只以「回答前查资料」的名字被检索到。
 - **把查一手来源的次数上限改大**：否决。数量上限的性质不随数字变，改大只把「试过若干次即当它不存在」往后挪几次。
 - **删掉评审侧「读到 finding 点名的坐标为止」这条边界**：否决。判定的对象是 finding 指的那个坐标；删掉边界后每次裁决都成了重读整份档，判的是文档而不是那条 finding，判定本身换了对象。

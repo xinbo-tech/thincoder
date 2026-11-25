@@ -250,7 +250,7 @@ SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get �
 
 ### 6.4 轮次收尾与子代理上抛
 
-零文本收官那句规矩的本体住 `thincoder-core/prompts/persona-engineering.md`「End every round with user-facing text or an explicit wait state.」，条文住需求 §5「轮次收尾」。ssh 主题只写它与长等待的关系：长等待不是这句的例外，等不到结果时照样以一句面向用户的等待态收尾并写明唤醒通道。收尾规则不复述到 ssh 主题，两处并列读不得相反。
+零文本收官那句规矩的本体住 `thincoder-core/prompts/persona-engineering.md`「每一轮都以面向用户的文字或明确的等待态收尾。」，条文住需求 §5「轮次收尾」。ssh 主题只写它与长等待的关系：长等待不是这句的例外，等不到结果时照样以一句面向用户的等待态收尾并写明唤醒通道。收尾规则不复述到 ssh 主题，两处并列读不得相反。
 
 子代理没有 ssh 工具（`depth>0` 排除），`bash` 的后台形态也只在 `depth 0` 提供（`thincoder-core/prompts/knowledge/tool-bash.md` 的 `async` 行「Depth-0 only」）。子代理遇长等待上抛父级，不在自己那层轮询。
 

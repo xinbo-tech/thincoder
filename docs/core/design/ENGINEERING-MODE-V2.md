@@ -135,14 +135,14 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 #### E8 整批放行在提示词里的单源落面
 
-整批放行（go-ahead）不是「解锁推进」的开关，而是一次把该批的范围圈进来并记录：授权按批给一次，批内推进是默认，只有停止才需要理由。它的详述只在一处——`thincoder-core/prompts/persona-engineering.md` 里标题为 `## Firing-rights boundary: you prepare and remind — self-firing spends the user's attention and token.` 的那一节（标题全文，不是前缀）。
+整批放行（go-ahead）不是「解锁推进」的开关，而是一次把该批的范围圈进来并记录：授权按批给一次，批内推进是默认，只有停止才需要理由。它的详述只在一处——`thincoder-core/prompts/persona-engineering.md` 里标题为 `## 发起权边界：你准备、你提醒 —— 自己发起花的是用户的注意力和 token。` 的那一节（标题全文，不是前缀）。
 
 **详述节必须逐条在场**：定义（一句覆盖该批每一步点火的用户指令）· 判据是范围不是语气 · 不算放行的形状（无范围的「你看着办」类指令）· 授权面（批级授权覆盖该批的批准门，评审照跑）· 失效三条件（该批收口 · 范围变化 · 用户叫停）· 仍停的形状 · 盘上授权行（批档 §1 的 `自动推进` 行，首词双态：`已授权` ∥ `未授权`，失效的那一笔回执附结束语，见本节「授权行的双态与结束标记」）——最后一条是**记录**。
 
 **两态：覆盖得住就推进，覆盖不住就等用户的话**（判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」，本档不复述其内容）：
 
 - 判据是这一步有没有被一条授权覆盖。**有批级授权且未失效** ⇒ 批内每一步都往前走：评审点火、修正、实施启动、收口。轮次类型不是本档的一层，见 `docs/core/requirements/AGENT-LOOP.md` §2.3「主循环」。
-- **没有批级授权，或授权已失效** ⇒ 按工程模式当前规则执行：评审点火与实施启动等用户的话，`## Design-seat start gate` 的开工词闸照旧。授权不可推定：这一步没有被一条用户授权覆盖时，盘上的其他记录、推进的默认值和「讨论已定」的判断都不替用户补出这条授权。
+- **没有批级授权，或授权已失效** ⇒ 按工程模式当前规则执行：评审点火与实施启动等用户的话，`## 设计席开工闸` 的开工词闸照旧。授权不可推定：这一步没有被一条用户授权覆盖时，盘上的其他记录、推进的默认值和「讨论已定」的判断都不替用户补出这条授权。
 - **记录可补，授权不可推定**：授权确曾给出而授权行缺失时，补记该行——范围、时间与该句原话；补不出来就是覆盖不住，等用户的话。读不到既不等于给过，也不等于没给过，它只说明记录少了一条，而授权只能从用户的话来。
 - 授权行的用处是可追述：它说清这条授权何时、以什么范围、凭用户哪一句原话给出，让压缩后的会话读盘与读记忆得到同一条授权。它不是第二道门：没有工具门读它判放行，派单也不因它读成 `未授权` 而被拒。开工词做成可核状态、靠自觉，不做机械拦截——拦截会把每次派单变成与自己的记录吵架。
 - 仍停的形状是唯一要理由的一侧：在批级授权有效的批内，其中一条成立才停，没有它们时推进不再向用户要一次许可。
@@ -161,10 +161,10 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 | 处 | 留下的东西 | 移入详述节的东西 |
 |---|---|---|
-| `## In-flight ask — non-blocking steer during long runs` | 批内默认值落在放行范围内、批外默认无授权——该节自己的后果 | 无 |
-| `## Advance & stop` | 每步推进（有覆盖则推进，停才需要理由）· `## Design-seat start gate` · 零写纪律——该节自己的后果 | 盘上授权行 · 「不算放行的形状」 · 「判据是范围不是语气」 |
-| `## Delivery-chain closure` | 摘要不是授权来源、不是停机点 · 链尾凭证与零写纪律 | 无 |
-| `## Call chain (who writes what — the only form)` | 链上顺序本身 | 无 |
+| `## 在飞提问 —— 长跑期间的不阻塞转向` | 批内默认值落在放行范围内、批外默认无授权——该节自己的后果 | 无 |
+| `## 推进与停止` | 每步推进（有覆盖则推进，停才需要理由）· `## 设计席开工闸` · 零写纪律——该节自己的后果 | 盘上授权行 · 「不算放行的形状」 · 「判据是范围不是语气」 |
+| `## 交付链闭合` | 摘要不是授权来源、不是停机点 · 链尾凭证与零写纪律 | 无 |
+| `## 调用链（谁写什么 —— 唯一形态）` | 链上顺序本身 | 无 |
 
 **「由谁点火 / 什么解锁实施」的绝对句必须两态都读得对**：有覆盖时不得再停，覆盖不住时不得自行点火。一句无条件的话只在其中一态上成立，所以每一句都要说出自己属哪一态。
 
@@ -186,7 +186,7 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 理由：通过前落地修正，通过就封住了含修正的字节；通过后再改设计档，要么让令牌失效，要么让批准签在一份还在动的档上——两条都会把实施挡在半路。
 
-这条规则的执行面在 `thincoder-core/prompts/persona-engineering.md` 的 `## Delivery-chain closure`、`## Advance & stop` 与 `## Review convergence` 三节；提示词写它的形状，语义在本节。
+这条规则的执行面在 `thincoder-core/prompts/persona-engineering.md` 的 `## 交付链闭合`、`## 推进与停止` 与 `## 评审收敛（发起 / 裁决 / 轮次）` 三节；提示词写它的形状，语义在本节。
 
 #### E10 本批进展与会话总账
 
@@ -215,10 +215,10 @@ round 是工程角色 spawn 参数。fix 复用 designId 与 designToken，并�
 
 **作用范围**：本节约束持有台账行写权与批档写权的职位，即主 agent。子代理两权都没有、其记录由父代理收，故子代理不出这两张表；它自己的报告仍交需求点表——一条需求点一行、三值状态、无 deferred 列——由父代理收进本批进展。普通纪律同时装配 `explore`、`coder`、`plan`、`tester` 四个子代理场景，工程纪律同时装配 `eng-coder`、`eng-designer`，这句作用范围必须写在节内，不能靠装配清单排除。
 
-落面两处，两处各写全规则、互不引用，节标题逐字相同：`## Batch progress and session ledger — this batch, this session`。两档各自只有一节定义本机制，改写就在原位置换该节，不新增第二处定义。
+落面两处，两处各写全规则、互不引用，节标题逐字相同：`## 批次进展与会话总账 —— 本批、本会话`。两档各自只有一节定义本机制，改写就在原位置换该节，不新增第二处定义。
 
-- 工程模式：`thincoder-core/prompts/discipline-engineering.md` 的该节，位于该档 `## Testing discipline (simplified · anti-over-engineering)` 之前。
-- 普通模式：`thincoder-core/prompts/discipline-normal.md` 的同一标题一节，位于该档 `## Testing & delivery — before claiming done` 之前。
+- 工程模式：`thincoder-core/prompts/discipline-engineering.md` 的该节，位于该档 `## 测试纪律（简化 · 反过度工程）` 之前。
+- 普通模式：`thincoder-core/prompts/discipline-normal.md` 的同一标题一节，位于该档 `## 测试与交付 —— 说做完之前` 之前。
 
 tiny 模式不另立落面。`thincoder-core/prompt-overlays.mjs` 的 `SCENARIO_SLOT_FILES` 里没有 tiny 一支；`assemblePrompt(scenario, mode = "normal")` 只把 `mode` 传给 `expandKnowledgeTopics(content, { tiny: mode === "tiny" })`。tiny 与普通模式读同一份 `discipline-normal.md`，差别只在 knowledge 主题的精简程度。
 
@@ -275,16 +275,16 @@ VERIFY → 实际验证声明
 - 每类记录的作者、状态和写权。
 - 设计评审、用户批准、凭证签发与消费。
 - 用户批准、整批授权、暂停、范围变化与用户叫停各自的行为差异——判据在需求 §12 与需求 §8.2，本档不复述其内容。
-- 整批放行的详述只在提示词里标题为 `## Firing-rights boundary: you prepare and remind — self-firing spends the user's attention and token.` 的一节；`## In-flight ask — non-blocking steer during long runs` ∥ `## Advance & stop` ∥ `## Delivery-chain closure` ∥ `## Call chain (who writes what — the only form)` 四处只剩引用与该节自己的后果——读者在这四处找不到定义句、失效三条件的第二份写出，也找不到「不算放行的形状」那条判据（它在详述节）。
+- 整批放行的详述只在提示词里标题为 `## 发起权边界：你准备、你提醒 —— 自己发起花的是用户的注意力和 token。` 的一节；`## 在飞提问 —— 长跑期间的不阻塞转向` ∥ `## 推进与停止` ∥ `## 交付链闭合` ∥ `## 调用链（谁写什么 —— 唯一形态）` 四处只剩引用与该节自己的后果——读者在这四处找不到定义句、失效三条件的第二份写出，也找不到「不算放行的形状」那条判据（它在详述节）。
 - 每一句「由谁点火 / 什么解锁实施」的绝对句在两态下都读得对：有批级授权且未失效 ⇒ 批内推进，其中一条成立才停并等用户；没有批级授权 ⇒ 评审点火与实施启动等用户的话。判据是一问，不附句表——表随提示词面改动而过期，问不会。
 - 授权行按「记录可补，授权不可推定」读：它出场时给出的范围与用户原话就是该批的授权面；它缺席时先按可追述的原话补记，补不出来就是覆盖不住——任一节把「推进是默认」读成授权已给出，即读错。判据在 `docs/core/requirements/PORTABILITY.md` §4「推进交互」。
 - 授权行的双态与结束标记可读：首词只有两个合法值 `已授权` ∥ `未授权`（读不到 = `unknown`，不二值化），建批即有一条 `未授权`；收口两通路同源落一条 `未授权 · 结束原因 = 该批收口`。每次 §1 写入与每次收口的回执附带当前授权行，落行的那一笔还附结束语（收口时为用户原话「授权任务已全部完成，自动推进授权结束」）——读者不必从一行状态自己推授权是否结束。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.14「整批授权（FR36）」。
 - 授权行是记录不是门：没有工具门读它判放行，`subagent` 也不因它读成 `未授权` 而拒派单——开工词靠自觉，不靠拦截。
-- 评审通过后的时序可读：通过前落地修正（通过封住含修正的字节）；通过后实现先行，之后仍想要的修正与批外条目记进批档、收口逐条给说法，不回改设计档、不重开评审轮。落面 = 提示词 `## Delivery-chain closure` ∥ `## Advance & stop` ∥ `## Review convergence` 三节。
+- 评审通过后的时序可读：通过前落地修正（通过封住含修正的字节）；通过后实现先行，之后仍想要的修正与批外条目记进批档、收口逐条给说法，不回改设计档、不重开评审轮。落面 = 提示词 `## 交付链闭合` ∥ `## 推进与停止` ∥ `## 评审收敛（发起 / 裁决 / 轮次）` 三节。
 - 提示词面的机检：`node scripts/prompt-refs-check.mjs` 扫的是这份提示词里对文档名与节号的引用。放行详述以同文件内的节标题指位、不写文档名与节号，就落在该检查覆盖的形状之内；该检查命中的其他引用属既有档面，不由本节收回。
 - 收口由交付核验触发：实施席交付并通过核验后，§6 写入、交付门、台账结算和批档冻结在同一轮完成，不等用户指令；交付未经核验通过则不收口。
 - 本批进展与会话总账两张表可读（普通模式与 tiny 同一规则）：触发点是「一条用户指令执行完毕的最终回复」，那里两张表各自出现、列名与列序按 E10 的表（本批进展六列、会话总账五列，末列都读 `Your action`）；该轮没有写入时每张表的正文行读到 `无`，而不是少一张表；每张表下读到一段 `**Next step**`，无事时该段写 `无`。本批进展每行一条需求点，`Status` 列读到 ✅ 已达成 ∥ ⚠️ 简化交付 ∥ ❌ 未达成之一；全文读不到独立的交付表；`Ledger row` 为 `无` 的行，`Result` 列读到 `无`。
-- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## Batch progress and session ledger — this batch, this session`、节内写明这两张表只由主 agent 出：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」。
+- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## 批次进展与会话总账 —— 本批、本会话`、节内写明这两张表只由主 agent 出：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」。
 - eng-coder 参数缺失、错误和过期。
 - 批次收口与工作项结算的成功和失败回滚。
 - 普通模式与工程模式的工具差异。

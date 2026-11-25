@@ -139,7 +139,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 
 **那一形从哪来**：最终消息 = `entry.report` = digest body 原文（`subagent-async.mjs` 的 `const body = entry.error ?? entry.report ?? "(no report)"`）。
 
-顾问按输出面合同把最终消息写成结论形，四份 advisor 提示词各带一段：`advisor-design.md` 的 `## Output Format`，以及 `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md` 的 `## Verdict Line`。入口不另裁，三处读点一处不动。
+顾问按输出面合同把最终消息写成结论形，四份 advisor 提示词各带一段：`advisor-design.md` 的 `## 六、输出格式`，以及 `advisor-round1.md` ∥ `advisor-round2.md` ∥ `advisor-round3.md` 的 `## 判词行——收尾决定（之后什么都没有）`。入口不另裁，三处读点一处不动。
 
 消费面因此不必各裁；`subagent-async.mjs` 的 digest body、`digest-account.mjs` 的未签收快照、settle 的读点，读到的是同一形。裁的是投递那一份，评审报告全文不动。
 
@@ -238,7 +238,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 **批次循环的单源落面（提示词面）。**
 
 - 落点：`thincoder-core/prompts/persona-engineering.md` 的一节。
-- 节标题：`## Batch cycle (one authority section: the loop, its gates, its authors)`。
+- 节标题：`## 批次循环（唯一的权威节：循环、它的闸、它的作者）`。
 - 其余八处留勾要，形为两格：逐字规则名 + 消费面。不留「指回主节」型指针句。
 
 该节按七条规则的闭枚举承载正文：
@@ -259,10 +259,10 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 
 | 场景 | 批次循环的正文家 | 一处登记的读法 |
 |---|---|---|
-| `engineering` | `persona-engineering.md` 的 `## Batch cycle (...)` 改名节（六条正文在其内）+ 各席正文 | 主节在槽位，可读；登记题 `batch-cycle-register` 也送到 |
-| `eng-designer` | `persona-eng-designer.md` 的 `## What you receive, and when you bounce` 首条 + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
-| `eng-coder` | `persona-eng-coder.md` 的 `## Batch-record discipline` + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
-| `normal` | `discipline-normal.md` 的 `## Batch progress and session ledger` 块 + `knowledge/project-records.md` 两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读 `discipline-normal.md` 块 |
+| `engineering` | `persona-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 节（六条正文在其内）+ 各席正文 | 主节在槽位，可读；登记题 `batch-cycle-register` 也送到 |
+| `eng-designer` | `persona-eng-designer.md` 的 `## 你收到什么，什么时候弹回` 首条 + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
+| `eng-coder` | `persona-eng-coder.md` 的 `## 批档纪律（六段，自写 · 执行者退回）` + 段时点两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读自己席文件 |
+| `normal` | `discipline-normal.md` 的 `## 批次进展与会话总账 —— 本批、本会话` 块 + `knowledge/project-records.md` 两表（`common.md` 展开）；主节不在其槽位 | 登记题经 `common.md` 展开；正文读 `discipline-normal.md` 块 |
 | `tiny`（mode，不是场景行） | 取所在场景的行 | `SCENARIO_SLOT_FILES` 没有 `tiny` 键；两个展开槽把独占一行的锚行原样交回 |
 
 装配面的三条，逐字取自 `thincoder-core/prompt-overlays.mjs`：
@@ -276,7 +276,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 **读面的落法：正文落席，登记落 common 面。** 批次循环七条规则，同一条正文只在一个席文件里出现一次。落法三条：
 
 1. `thincoder-core/prompts/knowledge/batch-cycle-register.md` 新建：七条逐字规则名 + 消费面，两列，一行一规则。这是批次循环的「一处登记」，每场景经 `common.md` 的 `{{knowledge:batch-cycle-register}}` 展开送入。
-2. `persona-engineering.md` 的 `## Batch-record lifecycle (six rules)` 改名 `## Batch cycle (one authority section: the loop, its gates, its authors)`，节内首行引出登记题；六条正文不搬不删。
+2. `persona-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）`，节内首行引出登记题；六条正文不搬不删。
 3. 各席正文住自己的席文件：段时点两表在 `knowledge/project-records.md`；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；六条生命周期、评审收敛、收口、台账结账在 `persona-engineering.md`。
 
 **为什么正文落席、登记落 common 面。** 段作者面是每个写席的行动依据：eng-designer 写 §2，eng-coder 写 §5，normal-mode 的主 agent 写 §1/§2/`§6` 段。eng-designer 与 eng-coder 装配不到主节文件，`normal` 行取 `persona-normal.md`；三席读的是自己席下的正文。登记题只列七条规则名和消费面，不重述任何一条正文。A 行的「七条规则名齐」判据不依赖主节正文可读，它判登记题逐字。
@@ -296,7 +296,7 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 
 **P1 的落面。** P1 = 每一会话轮结束都报「本批进展」与「会话总账」两表，含自动消化轮。两处落点：
 
-- `thincoder-core/prompts/discipline-engineering.md` 的 `## Batch progress and session ledger — this batch, this session` 块：首句逐字「The final reply to a finished user instruction carries two tables」。块内旧末句「That final reply is the only trigger for the two tables together: intermediate turns report no account, and a batch closeout turn adds no second copy of it.」整句被替换，换上的末句逐字「Intermediate turns still report the two tables: a digest-only turn (a subagent report arriving with no user message in it) closes with both tables, and a batch closeout turn adds its closeout evidence rather than dropping them.」
+- `thincoder-core/prompts/discipline-engineering.md` 的 `## 批次进展与会话总账 —— 本批、本会话` 块：首句逐字「The final reply to a finished user instruction carries two tables」。块内旧末句「That final reply is the only trigger for the two tables together: intermediate turns report no account, and a batch closeout turn adds no second copy of it.」整句被替换，换上的末句逐字「Intermediate turns still report the two tables: a digest-only turn (a subagent report arriving with no user message in it) closes with both tables, and a batch closeout turn adds its closeout evidence rather than dropping them.」
 - `thincoder-core/prompts/discipline-normal.md` 的同一标题块：同一首句，同一新末句。
 
 装配面读：`SCENARIO_SLOT_FILES` 的 `engineering` / `eng-coder` / `eng-designer` 行装配 `discipline-engineering.md`；`normal` / `explore` / `coder` / `plan` / `tester` 行装配 `discipline-normal.md`。

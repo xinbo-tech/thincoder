@@ -21,7 +21,7 @@ prompts/knowledge、core/knowledge、槽母版与知识工具描述都进入 @th
 
 锚自成一块，紧接在说明它自己的那一节之后：`common.md` 的常驻指引节 ``## 知识库与 `knowledge` 工具：方法与约定的唯一出处`` 排在第一个知识锚之前，`{{knowledge:doc-lookup}}` 落在这节之后。**为什么**：读者先读到标记形态与 `knowledge get` 的读取动作，再遇到裸锚行；顺序反过来，第一个锚出现在还不知道它是什么的地方。
 
-锚不贴在别节的规则段末，例如 `## Language`。**为什么**：按相邻判归属的读者会把贴在别节段末的锚算作那一节的规则。
+锚不贴在别节的规则段末，例如 `## 语言`。**为什么**：按相邻判归属的读者会把贴在别节段末的锚算作那一节的规则。
 
 独占一行的包含锚在完整档只供装配器内部使用，装配结果里不留下锚的字面，写明 `expand=lazy` 的锚除外——它按需留在正文里，主题正文不内联，模型经 `knowledge get` 取回；极简档把每一行锚行原样发出去，不带键与带键同形。
 
@@ -232,7 +232,9 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 | tool-docs | 工具描述的常驻面：这个工具干什么的一句话用途，以及随它留下的端侧运行期注入锚 |
 | prompts/knowledge 的 tool-* | 被拆出的展开面：动作细则、分支、错误形、选择规则、示例与背景解释 |
 
-公共三观的落地面是 `common.md` 的 base 清单，即承接「Use these principles where written rules are silent and as the reasons behind them where they speak:」那句引导语的清单；主 agent的身份与协作立场住执行席 persona 头部 `## Role and collaboration stance` 节，`persona-engineering.md` 与 `persona-normal.md` 各一份。一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
+公共三观的落地面是 `common.md` 的 base 清单，即承接「Use these principles where written rules are silent and as the reasons behind them where they speak:」那句引导语的清单。
+
+主 agent 的身份与协作立场住执行席 persona 头部 `## 角色与协作立场` 节，`persona-engineering.md` 与 `persona-normal.md` 各一份。一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
 
 界线句随第二半一起写进该条目自己的正文，不靠引用需求档。**为什么**：清单是模型唯一读到的落地面，只落一半，模型就按那一半把工作放大，或者拿另一半当理由连该跟着改的调用点都不改；两半同条、界线同处，读一半也不走偏。
 
@@ -257,7 +259,7 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 一段提示词**要求读者去做一件事**、而这件事只能由某个工具完成时，读这段文字的每个读者都必须有这个工具。同一份档装配给工具表不同的读者时，点名按三种落法之一处置：
 
 1. **删名留义**：去掉工具名句子仍成立，用法本来住在描述面——`tool-docs/<name>.md` 的用途句与 `prompts/knowledge/tool-<name>.md` 的展开面。描述面随工具入表装配，工具不在表里，描述就不在上下文里。
-2. **给读者可判的前置条件**：句子要点名的工具就是这条义务的内容——手里有它的读者被告知去用它，没有的读者不担这条——而读者手里有没有这件工具、自己在不在顶层会话，他判得了。于是写明这个前置条件，名字留给持有它的读者：`when your tool table carries it`（`task`）、`In sessions whose tool table carries \`verify\``（`verify`）。整节句子同属一个读者面时，条件写在它们的共同节头（`### Delegation — top-level session only`）或共同段首（`**Whose chain this is**: … belongs to the main agent`），节内逐句不再重复；只对某一节成立的条件不外扩到相邻节。
+2. **给读者可判的前置条件**：句子要点名的工具就是这条义务的内容——手里有它的读者被告知去用它，没有的读者不担这条——而读者手里有没有这件工具、自己在不在顶层会话，他判得了。于是写明这个前置条件，名字留给持有它的读者：`when your tool table carries it`（`task`）、`In sessions whose tool table carries \`verify\``（`verify`）。整节句子同属一个读者面时，条件写在它们的共同节头（`### 委派 —— 仅顶层会话`）或共同段首（`**Whose chain this is**: … belongs to the main agent`），节内逐句不再重复；只对某一节成立的条件不外扩到相邻节。
    前置条件要挑那把**正好圈住这条义务全部承担者**的尺子，三种形各管一类：只由顶层会话持有的动作（`subagent` 的 `escalate`、`consult_start`、`consult_stop`）用会话层级——子代理手里即使有一个 `subagent`，它也只开 `spawn`（`engChildSubagent`），拿 `subagent` 这个名字去圈会话层级，会把持有只读审计通道的子代理挡在义务外面；持有者恰好就是义务承担者的（`task`、`verify`）用工具表；义务是某条链上的一步、而链的读者比工具的持有者窄的（收口链第 2 步的 `advisor`）用链的读者面——普通模式 `coder` 子代理的工具表里有 `advisorTool`，它不跑收口，工具表这把尺子会把它圈进来。
    读者面与任务条件不是一回事：前置条件说的是读者是谁、手边有什么，写「写代码时」却说的是任务形态，同一批读者在另一类交付里就失去这条义务。需求对某类读者无条件成立的义务取前者，不取后者。
 
@@ -292,9 +294,9 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 
 方法那一份只进完整档；读不到方法的那一档，义务本身仍然成立，所以两处不可互相取消。
 
-两处实例：回答前查资料——义务住 `## Look things up before answering`，方法住 `prompts/knowledge/doc-lookup.md` 的「Check the docs before you ask or answer」节（查哪些面、用 `doc_search`）。
+两处实例：回答前查资料——义务住 `## 回答之前先查`，方法住 `prompts/knowledge/doc-lookup.md` 的「Check the docs before you ask or answer」节（查哪些面、用 `doc_search`）。
 
-断言凭什么成立——义务住 `## Verify every assertion, or mark it `unverified``，方法住 `prompts/knowledge/evidence-discipline.md`（`docs/core/design/EVIDENCE-DISCIPLINE.md` §3「提示词承载面」）。
+断言凭什么成立——义务住 `## 每个断言都要核，否则标 `unverified``，方法住 `prompts/knowledge/evidence-discipline.md`（`docs/core/design/EVIDENCE-DISCIPLINE.md` §3「提示词承载面」）。
 
 本条只管对每次回答都成立的那类规则。条件本身是义务一部分的规则照旧带条件——业务门只在门被碰到时判，状态迁移只在允许的状态里成立；把这类条件去掉不是本条要的形态。
 
