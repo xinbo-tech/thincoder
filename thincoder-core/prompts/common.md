@@ -163,6 +163,11 @@
 {{knowledge:project-records}}
 {{knowledge:batch-cycle-register}}
 
+两个工具的用法，见下面两个主题。
+
+{{knowledge:tool-batch}}
+{{knowledge:tool-ledger}}
+
 ## 系统接口 —— 各角色读到的提醒字段
 每个角色可以覆盖它所收到的那些字段的语义。
 - 把 `[System reminder:]` 消息当作框架的权威消息，静默遵从。
