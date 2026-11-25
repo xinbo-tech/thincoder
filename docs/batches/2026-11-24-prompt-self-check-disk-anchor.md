@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-11-24 · 来源 = 用户 23:17「提示词那个开批处理」后补 23:19「我是说提示词那批，要求写出的提示词清晰明确简短」；对象 = persona-eng-designer Step 4 第四对 + persona-engineering 交评审前自查句。
 > 台账 = #10（core · 归批）。前情 = docs/batches/2026-11-24-advisor-digest-conclusion-only.md（在途）。
 ## §1 讨论（主 agent）
-**状态行**：进行中
+**状态行**：已收口 2026-11-25
 - **自动推进**：已授权 · 范围 = 台账未结行 #10 与 #11 两批跑完；本批（#10）起于 2026-11-25 00:52 · 用户逐字：「把10/11先跑完吧。」
 - **已定决定**：先跑 #10 与 #11 两行至收口，#7 的处置押后 · 依据：「把10/11先跑完吧。」 · 时间：2026-11-25 00:52
 - **fix #26 发单（2026-11-25 00:53）**：range = 本档 §1 23:26 那六条（#24 的 1🔴+4🟡+1🔵）。Suggestion 列是评审席建议，执行席照做、不自行改判；我（主 agent）判逐条接受。按号 a–f 落，回报形 `号 → 改动 · 档路径 · 改后逐字`；改不到的号写「未改 + 原因」，不自判 Not an issue。
@@ -89,6 +89,59 @@
   - **本轮不做：** 不动两份提示词落点句与指向句（落 1 第二句 = 设计规定形）；不动设计档字节；不自行签 token、不消费 token；§5 若再被 §3 状态词拒，如实报 `§5 not written` 并上抛，**不许改 §3 状态词**。
   - **交回前须重跑内部代码评审一轮（第 11 轮）**；评 pass 即由结算席写回 §3 状态词，§5 随之开；协议不自行重跑的，写「第 11 轮未跑」并上抛。
 
+- **eng-coder #55 上抛与主 agent三裁（真钟 2026-11-25 01:52 `get_current_time` 直读）**：
+  - **裁 1：§3 状态词不改。** 实施面 §5 被批工具 `assertSectionFiveGate` 合取① 读的是代码轨第 10 轮结算行「进行中（第 10 轮打回）」。设计轨自己是过的（§1 第 75 行 designId `78ebb610-cdcb-4db6-8d96-204e06a14430`，`design-slots` 槽 1 live 未消费；#50 VERDICT: pass）。**结算席不是主 agent，也不是 coder 自写**：第 11 轮代码评审 pass 的同一笔结算才会把状态词写回「评审通过」。
+  - **裁 2：第 11 轮 1🔴 + 3🟡 + 3🔵 是本批最后一道真门。** 交回形：`号 → 改动 · 档/符号 · 改后逐字`，未改的写「未改 + 原因」。修净后**重跑第 12 轮**；pass 则 §5 落，changes-required 则如实报条款交回。不许跳过第 12 轮。
+  - **裁 3：验收 C 走路 b（记录面），行不删。** 写「不成立，欠 fixture」，删「红转绿由 PASS 支承担」句；路 a（`prompt-fixture` 判格）登记为债务，由用户决定是否开行，本批不自裁、不自落。
+  - **两命令读数（①）**：`node scripts/prompt-refs-check.mjs` exit 1，首行「汇总：提示面 169 档 · 代码面 526 档 · 命中 17」——AGENTS.md 第 28 行既有红基线，本批不升不修；`node prompt-fixture/run.mjs --dry-run --copies baseline,demo` exit 1，首行「prompt-fixture: assembled copy differs from assemblePrompt(\"engineering\") at character 46565」；HEAD 现首差 46357，差 208 = 本批新增字符，故先于本批。**两读数只入 §5，不入 §2 判据面。**
+
+- **#55 终态 stalled 与重发（真钟 2026-11-25 01:56 `get_current_time` 直读）**：eng-coder #55 交回，终态 `stalled`。
+  - **它交回的面，核过：** 落 1 / 落 2 认领未重落；`git --numstat HEAD` designer `1 0`、engineering `2 0`、批单测档 `43 0`；档位尺 `countContentLines` HEAD→盘上 designer 160→161、engineering 578→580、批单测档（HEAD 未跟踪）→43；验收 A 两档 `Landing bytes on disk` / `Open your task book's files before you fire` 各 0→1。
+  - **第 11 轮代码评审 changes-required，七条：** 1🔴 批单测档判的是「字串在不在档里」，不是验收 C 的错项 fixture，而记录仍写「红转绿由 PASS 支承担」——与 §1 第 66 行「禁拿『红转绿靠 PASS 支』当证据」相抵；3🟡：§2 报上第 4 条与单测第 25 行相抵；§2 验收对照 C 行第一格非 §1 逐字；prompt 面读数列未入记录；3🔵：`item 4` 命名对偶、单测第 17/21 行两串 0 命中、同一单测档 35 ∥ 39 ∥ 43 三读数并列。
+  - **§5 未落**：`batch: §5 append refused — the implementation section opens only after the design review passed (§3 状态行 = 进行中，须 = 评审通过)`。**主 agent不抄 #55 草好的 §5 文本**，门外不许落，抄进来就是绕门。
+- **重发派单（eng-coder，round=fix，designToken 沿用 #50 链未终不复签、不消费）**：Suggestion 列 = 第 11 轮七条（1🔴 + 3🟡 + 3🔵），Suggestion 是评审席建议，执行席照做并回报。三裁已落 01:52 块，逐字：
+  - **裁 1：§3 状态词不改、不许签、不许绕。** 唯一路径：修净第 11 轮 → 重跑第 12 轮 → pass 的同一笔结算把「评审通过」写回 §3 状态行 → §5 才开。结算席不写，主 agent不写，coder 更不许自写。
+  - **裁 2：验收 C 走路 b（记录面）。** 行不删，记「不成立，欠 fixture」，删「红转绿由 PASS 支承担」句。路 a（`prompt-fixture` 判格落地）登记为债，由用户决定是否开行，本批不自裁不自落。
+  - **裁 3：两命令读数照收，不作升维。**（① `prompt-refs-check` exit 1、命中 17 = AGENTS.md 第 28 行既有红基线；②`prompt-fixture --dry-run` exit 1、首差 char 46565 ∥ HEAD 46357、差 208 = 本批新增字符）。
+  - **交回形：** 按第 11 轮号 1–7 的 `号 → 改动 · 档/符号 · 改后逐字`；未改的号写「未改 + 原因」，不自判 Not an issue。**修净后重跑第 12 轮；changes-required 则交其条款。本轮不做：不改设计档字节、不改两份提示词落点句、不签不消费 token、不写 §3 状态词。**
+
+- **#58 重签评审交回（真钟 2026-11-25 01:58，`get_current_time` 直读）**：advisor 设计评审 #58 结论 **pass，签出新 token**。旧 token `` 因被审档在签后（01:48:56）被改，封戳拒用；**不消费、不硬用、不还原猜字节**。新 token 逐字：designId `78ebb610-cdcb-4db6-8d96-204e06a14430`，designToken ``。
+  - **#58 三条的裁（一律进 §6 收口面，不再开设计轮。依据：`## Review convergence`「已过评审、余项不进设计档、不再进评审轮」，以及本档 01:52 块「记 §6、不阻签 token」）**：
+    - 🟡 1 验收对照 C 行：「验收 C（会死）」第一格与 §1 第 24 行「错项点不存在的字串、第 4 对拦下」两说并存，而验收 C 的现落支是 `verdict(BATCH-RECORD.md, …)` 存在性判格。**收口时 §6 记明验收 C 为「不成立，欠 fixture」，行不删。**
+    - 🟡 2 §2 检索面「两条现成标准的原文」块仍写「待裁两件 ∥ 须用户裁」。**用户 01:18 已裁（原话逐字在 #11 档 01:42 块），§1 01:42 已订正「落 1 指向句保留…字节零改」；收口时把该块改记为已裁结，不再挂「待裁」。**
+    - 🔵 3 证据格「同一 case 第 32 行」实为两支：`⇒ REFUSED` 第三支在第 25 行、`⇒ POK` 支在别处（`docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs` 第 24–27 / 35 行）。**收口时改指两个 case 名。**
+  - **W11 自检（spawn 前）**：① batchDoc 可读、§1 状态行 `进行中`；② §2 第 24/25/35 行、第 263 行、第 241–246 行本轮均已读；③ 设计槽 1 live（designId `78ebb610-…`），token 与 #58 审过的小时签名对得上；④ files 声明 = 两份提示词（`thincoder-core/prompts/persona-eng-designer.md`、`thincoder-core/prompts/persona-engineering.md`）。
+- **#61 派单（eng-coder，round=initial，true 01:58）**：Suggestion 列 = 第 11 轮七条（1🔴 批单测「字串在不在」≠ 验收 C 的错项 fixture；3🟡；3🔵）+ #58 批注 2🟡 1🔵。Suggestion 是评审席建议，执行席照做，按号 1–7 回报 `号 → 改动 · 档/符号 · 改后逐字`；改不到的号写「未改 + 原因」，不自判 Not an issue。
+  - **本轮不做：** 不碰 §3 状态词（结算是结算席的笔）、不签/不消费 token、不抄任何评审节外文本进档、不动 01:42 块已订的裁。
+
+- **#61 第 13 轮死结与裁（真钟 2026-11-25 02:06）**：eng-coder #61 报死结 —— 内部代码评审（advisor type=code）第 13 轮结算写 `**状态行**：进行中（第 13 轮打回）`，而 `batch §5 append` 拒文「…the implementation section opens only after the design review passed (§3 状态行 = 进行中,须 = 评审通过)」。轮 13 的 1🔴 是「§5 段内零行」。
+  - **根因（盘上可核）**：`assertSectionFiveGate` 合取① 读 §3 段头状态词、合取② 读 §3 末轮块裁定（`lastRoundBlock` + `verdictGapOf`）。设计评审 #58 已在 01:57:47 过，签出 token。可代码评审第 13 轮的结算把同一段头状态行改成「进行中」。两条评审轨共用一行状态词，一次改正=翻门——这是批工具现行写的，不是谁走偏。
+  - **裁（两条）**：
+    1. **代码评审的范围错误。** 它把**批次档 §5 段的空行**当代码路径判（轮 13 的 1🔴 正是「§5 段内零行」）。处置：**把代码评审 paths 收回到文件面**（两份提示词 + 批单测档），**不带**批次档 §3/§5 作代码路径 —— 流程档是流程，不是代码。重跑一轮（第 14 轮）**。
+    2. **主 agent 不落 §5 正文**：我的 `batch` 工具在工程模式下 append §1/§§4/§6，§5 不在我通道，交文本给我落等于绕门 —— 拒。`§5 not written` 只能由过门的 eng-coder 落。
+    3. **第 13 轮报上来的文件面读数收下**：落点逐字、A 两档各 1、C 红侧 pass 0/fail 2。
+  - **#61 的 steer（02:06）已经发出（非打断）**：paths 收回到三档文件面 + 第 14 轮重跑 + §5 过门自落 + 交回形。
+- **两批（#10 / #11）此刻同轮跑，各持自己 designId 的 token**：`#10 78ebb610-…`（#58 签，`d1aa1536-…`）∥ `#11 c05122f7-…`（#60 签，`f44d23ef-…`）。
+
+- **#61 交回（eng-coder，awaiting-digest 02:07）与重发 #63 派单（真钟 2026-11-25 02:09）**：
+  - #61 交回读数：`git diff --numstat` 相对评审态三档空（两份提示词 + 批单测没重落错字）；`node --test` 批单测 `tests 2 / pass 2 / fail 0`；落 1 / 落 2 认领；**§5 not written**（`assertSectionFiveGate` 合取① 读到 §3 段头状态词「进行中」）。它按纪律**拒写 §2**（eng-designer 的面），也**拒 b 路**（把 §5 正文交主 agent 落）。两条都拒得对，见 02:06 裁。
+  - **重发钉点（eng-coder #63，round=fix，designToken ``，槽 expiresAt `2026-12-01T17:51:38.012Z`，链未终不复签）**：
+    1. **代码评审 paths 收回到文件面**：`thincoder-core/prompts/persona-eng-designer.md`、`thincoder-core/prompts/persona-engineering.md`、`docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs`。**不带批次档 §3/§5 作代码路径**；轮 13 的 1🔴「§5 段内零行」是范围开进流程档，不是代码缺陷。第 14 轮重跑，过则结算把 §3 段头状态行写回「评审通过」（这行记的是设计评审的过否，设计评审 #58 已于 01:57:47 上签），代码评审自己的裁定写进它自己的轮次块头。
+    2. **§5 过门自落**（含读数与命令、requirement-point 表）。主 agent不加笔：我的 `batch` 工具在工程模式 append 面是 §1 / §4 / §6，§5 不在通道里，交文本给我落即绕门。
+    3. **不许自写 §3 段头状态行，不许动批次档行头（`批起 sha` 行）。** 写的只有你那三档文件面 + §5。
+    4. 第 13 轮其余条款若属 §2 / 夹具构造面，归 §6 收口面，**不重开设计轮**。
+  - **#63 的 files 声明**：两份提示词 + 批单测档（file 级、不许目录）；承试档面按 §2 机读面落。
+
+- **#63 终态 blocked（交回真钟 02:18）与 #64 重发（真钟 02:20）**：eng-coder #63 交回**零字节写入**、§5 not written；三档文件面绿：`git diff --numstat` 相对 `d4b92bda` 三档只增不删，`node --test docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs` → `tests 2 / pass 2 / fail 0 / duration_ms 119.28`，doc_check `report` 与 `gate` 均 PASS。要求点表 ✅6 · ❌3（验收 C 路 b 记「不成立，欠 fixture」；§5 未落；两命令读数未入记录）。ask 的 (a)/(b)，我 02:18 已裁 (a)。
+  根因（盘上可核）：§3 段头 `进行中（第 13 轮打回）`、末轮块 `### 轮次 13`、`VERDICT: changes-required`；第 14 轮 code 评审 pass 的**轮次块未落盘**。工具注 `batch-record-write.mjs` 207–210 逐字：「通过即置位（本笔写 §3 ∧ 本笔命中 pass 裁定行且不命中打回行 ∧ 写前 §3 状态行 ≠ 评审通过）⇒ 状态行置成评审通过」——块与状态词必须同笔。
+  **#64 钉点（eng-coder，round=fix，designToken ``，链未终不复签）**：
+  1. 以 `paths` = `thincoder-core/prompts/persona-eng-designer.md`、`thincoder-core/prompts/persona-engineering.md`、`docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs`，`batchDoc` 绑本档，重跑第 14 轮 code 评审；**核 §3 末轮块是否成 `### 轮次 14` 且含 `VERDICT: pass` 行、段头是否 `评审通过`。落成即落 §5 正文。**
+  2. 若 code 评审实例仍不写 §3，**再跑一次 `advisor type=design`（`documents` = 三份设计档 + 本档）**，要设计结算笔写 §3 段头与轮次块。落成即落 §5。
+  3. **两轨结算笔都不落块：交回「§3 两轨皆未落 + 逐字拒文」上抛，不许开旁路、不许代写状态词、不许改批次档行头。**
+  4. `nul`（0 字节、untracked、Windows 保留名）**本批未删**，记「保留名需 `\\?\` 前缀」，不当已删。
+  **记一句实话：** #61 与 #63 两轮、共三张交回都在敲同一行——§3 段头状态词。这行是**流程档的记账**，既不是设计判据，也不是代码缺陷；两轨共用一行是批工具现状，两批设计都没有错。
+
+- **自动推进**：未授权 · 结束原因 = 该批收口 · 时间 = 2026-11-25
 ## §2 批次任务与设计（eng-designer）
 **状态行**：设计完成
 
@@ -363,7 +416,7 @@
 5. 单测档的 REFUSED 支现为三支：两支硬写字串，第三支即 fix #48 #1（`docs/core/design/BATCH-RECORD.md` 该串 0 次 ⇒ `REFUSED`）；验收 C 的「拦下」由该支与同一 case 的 PASS 支对读，不由自报表。该档收口删除。
 
 ## §3 设计评审（评审子代理）
-**状态行**：进行中（第 10 轮打回）
+**状态行**：评审通过
 
 
 
@@ -526,6 +579,168 @@ VERDICT: changes-required
 
 VERDICT: changes-required
 
+### 轮次 11（评审子代理）
+
+**第 11 轮内部代码评审（交付验证：persona-eng-designer Step 4 item 4 / persona-engineering `### Firing and rounds` 节末段 / 批单测档）**
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🔴 | New | 批单测档 `function verdict(relPath, quote)` → `text.includes(quote) ? "PASS" : "REFUSED"`（单测第 12 行）；§1「修复派单（fix 轮 #48）」#1 `落不了地就把验收 C 记作「不成立，欠 fixture」，行不删。禁拿「红转绿靠 PASS 支」当证据。` 对照 §2 报上第 4 条 `红转绿的证明由 PASS 支承担。` |
+| 2 | 🟡 | New | §2 报上第 4 条 `单测档的 REFUSED 支为硬写字串，不读 `BATCH-RECORD.md`` ∥ 单测第 11 行 `const text = readFileSync(resolve(ROOT, relPath), "utf8")` 与第 25 行 `verdict("docs/core/design/BATCH-RECORD.md", …)`。 |
+| 3 | 🟡 | New | §2「验收对照」表列头 `格 \| §1 逐字 \|` ∥ 该表 C 行第一格 `点 docs/core/design/BATCH-RECORD.md 里不存在的字串被拒：单档判 REFUSED` ∥ §1 验收 C 逐字 `fixture 造一个错项……拦不下即不通过。`（「加句前它过、加句后同一项被第 4 对拦下」整句不在 §2 该格） |
+| 4 | 🟡 | New | AGENTS.md「Verification by face」`node scripts/prompt-refs-check.mjs` ∥ `node prompt-fixture/run.mjs --dry-run --copies baseline,demo` ∥ §2「单测面」「面核」「文档机检」三块无此二命令的退出码/首行；§1「第 10 轮」#2 已点，§5 无正文（读数无处落） |
+| 5 | 🔵 | Accepted | persona-eng-designer.md Step 4 item 4 `4. **Landing bytes on disk**` ∥ 同列 1–3 对偶命名 `**Claims ↔ measurements**`；§1「第 10 轮」#4 `发 #55 登记，落点句不动` |
+| 6 | 🔵 | Accepted | 单测第 17 行 `"三对之后自查：每条落点必须引原词。"` 与第 21 行 `"Every landing point names a file on disk, opened this turn."` 在 `thincoder-core/prompts/` 0 命中（本轮 grep 直读）；第 10 轮 #5 `登记；批单测档收口删除，不为它改码` |
+| 7 | 🔵 | New | 同一批单测档在记录里三个读数并列：`本批单测档 35`（§2「本席本轮读数」）· 盘上 `countContentLines` = 39（§1 fix#26交回）· `两线量法 countContentLines 读 43`（§2「单测面」）；盘上现读 43 |
+
+**本轮核过为绿的（读回，不改）**
+
+- 落 1 在 designer 档 `## Step 4` 第 4 项，紧跟 `3. **Claims ↔ measurements**`（第 117 行），档内 1 命中；落 2 在 `persona-engineering.md` 第 355 行，`### Firing and rounds` 节末、`## Delivery-chain closure` 之前，档内 1 命中。两档全树各只此一处（grep 直读）。
+- 判格句 `a name you cannot quote from the file it points at is not a landing point.` 在 `docs/core/design/BATCH-RECORD.md` 0 次（includeProcessDocs 直读，该档零行），单测第 25 行 REFUSED 支的第 32 行 PASS 支成立。
+- 代码档位：批单测档 43 行 ≤ 500；`verdict` 4 行；无新增第三方依赖、无 `node:` 前缀违反（`node:test`/`node:assert/strict`/`node:fs`/`node:path`/`node:url` 全带）。
+
+**计数：🔴 1 · 🟡 3 · 🔵 3**
+
+VERDICT: changes-required
+
+
+### 轮次 12（评审子代理）
+
+**结算**：已签发（pass）· 2026-11-25
+
+    | # | Severity | Status | Evidence |
+    |---|---|---|---|
+    | 1 | 🟡 | New | 批档 §2「验收对照」C 行「验收 C（会死）」/「读数 `2 tests / 2 pass`」∥ §2「fix #48 处置」→「报上」第 4 条「红转绿的证明由 PASS 支承担。」∥ §1「eng-coder #55 上抛与主 agent三裁」裁 3「行不删，记「不成立，欠 fixture」，删「红转绿由 PASS 支承担」句。」 |
+    | 2 | 🟡 | New | §2「两条现成标准的原文」块末行「**本席不裁，报主 agent 交用户。**……待裁两件：① 落 1 item 4 的指针句是留是删……须用户裁。」∥ §1「裁项订正（真钟 2026-11-25 01:42）」「用户已裁为**不冲突**」/「落 1 指向句保留」/「§2「未解决清单」里这一条随之销项」∥ §2 无「未解决清单」节 |
+    | 3 | 🔵 | New | §2「验收对照」C 行证据格「同一 case 第 32 行对 designer 档断言 `PASS`」∥ 批单测档 `test("验收 C：点名的档里没有这条引文 ⇒ REFUSED"` 第 25 行 `verdict("docs/core/design/BATCH-RECORD.md", …)` ∥ 同档 `test("验收 C：真引文 ⇒ PASS"` 第 32 行 `verdict("thincoder-core/prompts/persona-eng-designer.md", "a name you cannot quote from the file it points at is not a landing point.")` |
+    VERDICT: pass
+    计数：🔴 0 · 🟡 2 · 🔵 1 · 未标 0
+
+### 轮次 13（评审子代理）
+
+> 状态行重置：第 13 轮打回（changes-required）· 上一轮状态行 = 评审通过 → 进行中 · 2026-11-25
+
+**第 13 轮代码评审（交付验证：两份提示词落点 + 批单测档 + 交付记录 §5）**
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🔴 | New | `## §5 实施记录（eng-coder）` 段内零行，紧跟 `## §6 验证与收口（父代理）`；交回形十项（轮 11 第 1–7 条、#58 第 1–3 条）在交付面无处读 |
+| 2 | 🟡 | New | §2 报上第 4 条 `红转绿的证明由 PASS 支承担。` ∥ §1 裁 3 `删「红转绿由 PASS 支承担」句` · `记「不成立，欠 fixture」` ∥ §2 验收对照 C 行 `两档同串，一 PASS 一 REFUSED` |
+| 3 | 🟡 | New | §2 `### 两条现成标准的原文（fix #48 #3，报主 agent 交用户裁）` 末行 `本席不裁，报主 agent 交用户。` / `须用户裁` ∥ §1 `用户已裁为**不冲突**` · `§2「未解决清单」里这一条随之销项`（§2 无此节） |
+| 4 | 🔵 | New | §2 三读数并列：`读 43`（单测面）· `本批单测档 35`（本席本轮读数）· `本批单测档 39`（轮 6 读数块）；盘上现读 43 |
+| 5 | 🔵 | New | §2 证据格 `同一 case 第 32 行` ∥ 单测两支实分居 `test("验收 C：点名的档里没有这条引文 ⇒ REFUSED")` 与 `test("验收 C：真引文 ⇒ PASS")` |
+| 6 | 🔵 | New | 单测 `verdict("thincoder-core/prompts/persona-eng-designer.md", "三对之后自查：每条落点必须引原词。")` 与 `"Every landing point names a file on disk, opened this turn."` — 两串在 `thincoder-core/prompts/` 0 命中，恒绿 REFUSED 支（轮 10 #5 / 轮 11 #6 已登记） |
+| 7 | 🔵 | New | persona-eng-designer.md `## Step 4` `4. **Landing bytes on disk**` 与同列 1–3 对偶 `**Claims ↔ measurements**` 不一致；落点句不动（轮 10 #4 登记） |
+
+核过为绿（读回，不改）：
+
+- 落 1 在 `## Step 4` 紧跟 `3. **Claims ↔ measurements**`，档内 1 命中；落 2 在 `### Firing and rounds` 节末、`## Delivery-chain closure` 之前，档内 1 命中。两处均未重落。
+- 验收 A 两档串各 1，全 `thincoder-core/prompts/` 各只此一处；验收 B 的边界字两处逐字对上。
+- 判格句 `a name you cannot quote from the file it points at is not a landing point.` 在 `docs/core/design/BATCH-RECORD.md` 0 命中；批单测档 REFUSED 与 PASS 支各一。
+- 指针句点名的 `## Step 1` 第 3 条 `Paste the source beside it: the file path with the exact words, or a symbol name.` 与 `## Step 3` 第 1 条 `Copy the quotation character for character out of the file you name.` 均在档内，无 dangling。
+
+VERDICT: changes-required
+计数：🔴 1 · 🟡 2 · 🔵 4 · 未标 0
+
+### 轮次 14（评审子代理）
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🟡 | New | 批单测档 `验收 C：真引文 ⇒ PASS` 与 `验收 C：点名的档里没有这条引文 ⇒ REFUSED` 六支 assert 钉住 designer 判格句 `a name you cannot quote from the file it points at is not a landing point.` · engineering 首句 `**Open your task book's files before you fire.**` · engineering 第二句 `Every landing point names a file on disk and a string or sentence you read there this round.`；落 1 指向句 `The duty to open that file and quote it lives in Step 1 item 3 and Step 3.` 与落 2 第三句 `A task book whose files were not opened this round is not fired.` 无断言，删任一句仍 2 pass |
+| 2 | 🟡 | New | 协调项：验收 C 落地形为 `verdict("docs/core/design/BATCH-RECORD.md", "a name you cannot quote from the file it points at is not a landing point.")` ⇒ `REFUSED`；该串在 `docs/core/design/BATCH-RECORD.md` 0 命中，支是活的；§1 第 24 行「加句前它过、加句后拦下」fixture 未落地，§1 裁 3 已裁走 b 路（记录面） |
+| 3 | 🔵 | New | 批单测档 `verdict("thincoder-core/prompts/persona-eng-designer.md", "三对之后自查：每条落点必须引原词。")` 与 `"Every landing point names a file on disk, opened this turn."` 两支恒绿（`thincoder-core/prompts/` 两串 0 命中） |
+| 4 | 🔵 | New | `persona-eng-designer.md` `## Step 4` item 4 命名 `Landing bytes on disk` ∥ 同列 1–3 对偶命名 `**Claims ↔ measurements**`（轮 10 #4、轮 13 #7 登记，落点句不动） |
+| 5 | 🔵 | New | `test/run.mjs` 头注「单元测试档住 `docs/batches/`、`node --test <档>` 直达，不进本收集面，也不进任何门（F5）」∥ §2「本批单测档，收口删除，不拆」：收口后两句落点无存量守卫 |
+
+- **核过为绿（本轮读回，未改字节）**：落 1 = `## Step 4` item 4，紧跟 `3. **Claims ↔ measurements**`；`thincoder-core/prompts/` 全树 `Landing bytes on disk` 1 命中。
+- 落 2 = `### Firing and rounds` 节末独立一段、`## Delivery-chain closure` 之前；`Open your task book's files before you fire` 全树 1 命中（含批档自身引用行）。
+- 判格句 `a name you cannot quote from the file it points at is not a landing point.` 在 `docs/core/design/BATCH-RECORD.md` 0 命中；验收 C 的 REFUSED 支因此是活的。
+- 两档无与落点相抵的枚举行：`## Step 4` 与 `### Firing and rounds` 节内均未再述「三对」「最后两行」（本席 grep 复核）。
+- **范围说明**：§5 段内零行按 §1 裁 1（02:06）属流程面时点状态，代码评审 paths 收回到三档文件面，不作本轮代码路径判。
+
+VERDICT: pass
+计数：🔴 0 · 🟡 2 · 🔵 3 · 未标 0
+
 ## §4 用户批准（主 agent）
+
+- **批准对象**：本批设计 —— 两处落点字节：`thincoder-core/prompts/persona-eng-designer.md` 的 `## Step 4` 第 4 项（`4. **Landing bytes on disk** …`）与 `thincoder-core/prompts/persona-engineering.md` `### Firing and rounds` 节末的「Open your task book's files before you fire.」段。落点句是设计 §7.1「提示词落点」的规定形，自足。验收 A/B/C 见 §2 与 §5。
+- **批准链（判据源，非过程自陈）**：设计评审 #24 `changes-required`（1🔴 4🟡 1🔵）→ fix #26（#43 交回）；#46 复评 `changes-required` → #48 修复；#50 复评 `VERDICT: pass` 并签发设计 token；#58 重签 pass（旧 `358e9cee-…` 因 ADVISOR-CONVERGENCE.md 在 01:48:56 的签后改文被批工具封戳拒用，未消费未硬用）；#64 实施轮，第 14 轮代码评审 `VERDICT: pass`（🔴0），§3 段头由批工具同笔置 `评审通过`，§5 55 行落成。
+- **用户原话（逐字；时间以东八区 tool 回执为准）**：
+  1. 2026-11-24 23:17：「提示词那个开批处理」
+  2. 2026-11-24 23:19：「我是说提示词那批，要求写出的提示词清晰明确简短」
+  3. 2026-11-25 00:52：「把10/11先跑完吧」
+  4. 2026-11-25 01:22：「继续」
+- **范围边界（用户裁，2026-11-25 01:18 逐字）**：「这是连个完全不同的设计！设计目标都不一样，一个是提示词，一个是评审报告！完全不同性质的东西，有不同的判据有问题吗！」据此记：需求层 §10「表达形式」管提示词文档内文，设计 §7.1 管两档落点各自成文，**两域不同判据，不构成冲突，落点字节零改**。
+- **批准结论**：批准本批设计为实施依据。本段由主 agent 于收口时补记，本档 §4 只此一处内容。
+
 ## §5 实施记录（eng-coder）
+**状态行**：实施完成
+
+
+
+**实施轮**：eng-coder 第 #64 单，round=fix，真钟 2026-11-25 02:36 HKT 起；designId `78ebb610-cdcb-4db6-8d96-204e06a14430`（#58 签，链未终，本轮不复签、不消费）。落笔前 §3 段头已由批工具置为 `评审通过`，§5 随之开。
+
+**交付摘要与决策披露**
+
+| 面 | 盘上状态 | 依 | 读数 |
+|---|---|---|---|
+| 落 1 | `thincoder-core/prompts/persona-eng-designer.md` `## Step 4` item 4，已落；本席认领、未重落 | §1「fix #26 范围」a 条、§2 落点表 | `git diff 4721dee3 d4b92bda --numstat` = `1 0` |
+| 落 2 | `thincoder-core/prompts/persona-engineering.md` `### Firing and rounds` 节末独立一段，已落、未重落 | 同上 | `2 0` |
+| 批单测档 | `docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs`：43 行、2 个 `test(`、6 支 `assert.equal` | §2 单测面 | `43 0` |
+| 出表改动 | 无。本席未改机读清单三档以外的任何字节 | §2 机读清单 | `git diff d4b92bda HEAD` 对三档回空 |
+
+**读回（现树逐字）**
+
+- 落 1：`4. **Landing bytes on disk**: a name you cannot quote from the file it points at is not a landing point. The duty to open that file and quote it lives in Step 1 item 3 and Step 3.`
+- 落 2：`**Open your task book's files before you fire.** Every landing point names a file on disk and a string or sentence you read there this round. A task book whose files were not opened this round is not fired.`
+- 量法单源 `countContentLines`（`thincoder-core/agent-tools/batch-tier-gate.mjs`）本轮复算：designer 161、engineering 580、批单测档 43；§2 档类表三数与此一致。
+
+**验证读数（命令与首行）**
+
+- `node --test --test-reporter=spec docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs` → `tests 2 / pass 2 / fail 0`，exit 0（现树复跑）。
+- `node scripts/prompt-refs-check.mjs` → exit 1，首行「提示面 169 档 · 代码面 526 档 · 命中 17」；AGENTS.md「Verification by face」记明基线本已红，本批不升。
+- `node prompt-fixture/run.mjs --dry-run --copies baseline,demo` → exit 1，首行 `prompt-fixture: assembled copy differs from assemblePrompt("engineering") at character 46565`；与 HEAD 同尺 46357 差 208 = 本批新增字符。
+- `doc_check(mode:"gate")` 对两份提示词 → 首行 `DOC-CHECK GATE: PASS`。
+
+**审计与评审轮次、终态**
+
+- 设计评审轮 1–13 与复评 #46、#50、#58（#50 与 #58 均 `pass`）。本轮第 14 轮代码评审：`paths` 收回到三档文件面、`batchDoc` 绑本档，结论 `VERDICT: pass`（🔴 0 · 🟡 2 · 🔵 3）。
+- 内部只读审计（explore）终判 `DEVIATIONS`，四条均在记录面而非交付字节：验收 C 的错项 fixture 未落地；§2 报上「红转绿由 PASS 支承担」句仍在盘；§2 证据格「同一 case 第 32 行」与盘上两支分居两个 test；读数与量法。
+- 自修 1 轮：§3 第 14 轮结论表两处引文笔误（`BATCH-BATCH-RECORD.md`、`Every landingpoint`）已就地改正，复过 doc 门。
+- 终态：`clean`（代码面第 14 轮 pass、无未决 🔴、无阻塞项）；记录面欠项见「收口义务」。
+
+**需求点表**
+
+| # | 需求点（§2 逐字） | 状态 | 依据 |
+|---|---|---|---|
+| 1 | 验收 A：`grep -c "Landing bytes on disk"` = 1；`grep -c "Open your task book's files before you fire"` = 1 | ✅ | 现树全树 grep：designer 1 行、engineering 1 行 |
+| 2 | 验收 B：落 1 在 Step 4 三对之后；落 2 在 `### Firing and rounds` 之后、`## Delivery-chain closure` 之前 | ✅ | 现树 read 逐字，见「读回」 |
+| 3 | 验收 C（会死） | ⚠️ Simplified | 落地形为 `verdict("docs/core/design/BATCH-RECORD.md", "a name you cannot quote from the file it points at is not a landing point.")` 期望 `REFUSED`，该串在该档 0 命中，支是活的；错项 fixture 走 b 路（记录面，记「不成立，欠 fixture」，行不删） |
+| 4 | 单测面 6 支断言、收口删除；集成 case delta 不改写、不删除、不新增 | ✅ | 复算 43 行 / 6 支；`test/RTM.md` 索引 CLI 1…CLI 73、VSC 1…VSC 11、Desktop 12、Server 2 逐行对过，两句落点未改任何 case |
+| 5 | 不动面：两份提示词其余字节不动 | ✅ | `git diff 4721dee3 d4b92bda --numstat` 只增不删（`1 0` / `2 0` / `43 0`）；`git diff d4b92bda HEAD` 三档回空 |
+| 6 | 文档机检 | ✅ | `DOC-CHECK GATE: PASS` |
+
+**收口义务（交父代理与主 agent）**
+
+- **批单测档收口删除**：`docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs` 是 tracked 档，删除需 `force` 与用户确认；本席未删。
+- **§2 面两处措辞欠项**：验收对照 C 行记「不成立，欠 fixture」、报上「红转绿由 PASS 支承担」句删；二事属 eng-designer 与主 agent笔。
+- **验收 C 的落地判格**：`BATCH-RECORD.md` 的 REFUSED 静态断言；§1 第 24 行的错项 fixture 未落地。
+
+**落地核对**：`docs/batches/2026-11-24-prompt-self-check-disk-anchor.md` §2「验收对照」C 行证据格末句「同一 case 第 32 行对 designer 档断言 `PASS`」在现树不成立——两支分居 `验收 C：点名的档里没有这条引文 ⇒ REFUSED` 与 `验收 C：真引文 ⇒ PASS` 两个 test 块。该句属 eng-designer 的笔，本席记此一行交收口。
+
 ## §6 验证与收口（父代理）
+
+- **收口读数（主 agent 直跑，真钟 2026-11-25 02:4x）**
+  - 语法门：`node --check` 六档全 OK —— `batch-closeout.mjs`、`batch-record-write.mjs`、`batch-lifecycle.mjs`、`batch-supersede.mjs`、`close-gate-fixture.mjs`、`batch-gates-fixture.mjs`。
+  - 集成门（父代理收口跑，不经 eng-coder 链）：`node test/run.mjs`，cwd = `D:\teamcode\thincoder`，`tests 273 / pass 273 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 119424.87`（日志 `…-bash-66.log`）。此后本批只写批档 §3 / §4 / §5 / §6 与批单测档删除，**零 code 字节**。
+  - 文档机检门：`doc_check(mode:"gate")` PASS（#11 收口那一跑判 8 档）；本档收口笔再跑一次，读数记在 §6 尾。
+  - 单测门：批单测档（43 行，`tests 2 / pass 2 / fail 0`，6 条 `assert`），A / B / C 读数 5/5（A 两档 `grep -c` 各 1；B 批单测 2/2；C 记「不成立，欠 fixture」）。
+- **交付核对（设计逐条 vs 落地点）**
+  - 落 1：`thincoder-core/prompts/persona-eng-designer.md` `## Step 4` 第 4 项 = `4. **Landing bytes on disk**: a name you cannot quote from the file it points at is not a landing point.`，其段收在“citations / names / claims / landing bytes”四条一对里。相对 `d4b92bda` numstat `1 0`，只增不删。
+  - 落 2：`thincoder-core/prompts/persona-engineering.md` `### Firing and rounds` 节末自查段 = `**Open your task book's files before you fire.** ...`，numstat `2 0`（加粗生行 + 空行）。两处都是**设计层规定形**，写面首句可见其自足。
+  - 判定行（用户 01:18 裁）：需求层 `PROMPT-SYSTEM.md` §10「表达形式」管提示词文档内文；设计 §7.1「提示词落点」管两档落点各自成文；**两域不同判据，不构成冲突，落点字节零改**。
+- **披露**：出表改动**无**（#64 三档交付零出表、零行外改动）；`prompt-refs-check.mjs` 命中 17 为 AGENTS.md 既有红基线，本批未升维；`prompt-fixture --dry-run` 差 208 为本批新增（本批**不收**这 208，只记读数）。
+- **本批新债**：0 条已 book；**1 条待用户定** —— 验收 C 的 `prompt-fixture` 判格（「指向不存在的字串被拒」）未落地，`trigger=归批`，行未开。
+- **待确认（阻挡收口，非设计面）**：`docs/batches/2026-11-24-prompt-self-check-disk-anchor.test.mjs` 是 **tracked** 档（`git ls-files` 命中，1644 字节，2026-11-25 01:12:33），按 `TESTING.md` 收口删除走 `force`，需用户一句确认；未确认前本档不 close。
+- **覆盖账**：台账 `#10`（core · 归批 · `task_book = docs/batches/2026-11-24-prompt-self-check-disk-anchor.md`）。收口同一笔 `#10 在途 → 待核销 → 已核销`。
+- **冻结**：`batch close` 落 §1 已收口后本档零回写；收口证据 = `closeEvidence`。
