@@ -145,8 +145,6 @@
 | `index.publicRepos` | 可搜索、可引用的仓库路径；不在这里的仓搜不到也引不得 |
 | `index.writableRepos` | 可以写入的外部目录；空 = 目标只能在自己名下被写 |
 
-写一个键用点路径：`docRoot.design`、`index.publicRepos`。`docRoot` 与 `index` 这两个父键不能整对象写。
-
 ## 系统接口 —— 各角色读到的提醒字段
 每个角色可以覆盖它所收到的那些字段的语义。
 - 把 `[System reminder:]` 消息当作框架的权威消息，静默遵从。
