@@ -109,8 +109,11 @@ export function listKnowledgeTopics(sources = KNOWLEDGE_SOURCES) {
 // lines full mode did not consume. A marker inside a sentence is not an anchor; it reaches the model
 // verbatim. Reason: the sentence that states the grammar is itself carrying the marker shape, so judging
 // an in-sentence marker as a broken anchor would make the prompt unable to describe its own anchor grammar.
+// 同理，`{{knowledge:<id>}}` 是**讲形态**的占位写法：`<>` 里的东西是模板位，不是主题 id。
+// 真锚的 id 正则只收 `[a-z0-9-]`，尖括号进不来；残留检测这条也照同一条界线排除含 `<>` 的行 ——
+// 否则把占位形态单独写一行（不加反引号）就会被判成坏锚，整档装配失败。
 const KNOWLEDGE_ANCHOR_LINE_RE = /^[ \t]*\{\{knowledge:([a-z0-9-]+)\}\}[ \t]*(\r?\n|$)/gm
-const KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE = /^[ \t]*\{\{knowledge:[^{}\n]*\}\}[ \t]*$/gm
+const KNOWLEDGE_ANCHOR_RESIDUAL_LINE_RE = /^[ \t]*\{\{knowledge:(?![^{}\n]*[<>])[^{}\n]*\}\}[ \t]*$/gm
 
 /** Expand the shared master for full mode; tiny keeps every standalone anchor line verbatim. */
 export function expandKnowledgeTopics(text, { tiny = false } = {}) {

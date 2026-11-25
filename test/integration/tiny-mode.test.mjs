@@ -100,8 +100,8 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(normal.system.includes("PROJECT-RULE-MARKER"), "project rules stay present")
   assert.ok(toolNames(normal).includes("knowledge"), "normal also provides the shared knowledge tool")
   assert.ok(!normal.system.includes("PURE_QUERY_ONLY_MARKER"), "normal never inlines pure-query topics")
-  assert.ok(normal.system.includes("## 知识主题"), "the full master carries the same knowledge query pointer")
-  assert.ok(normal.system.includes("## 知识主题\n`{{knowledge:<id>}}` 点名一个知识主题；用 `knowledge get <id>` 读它。"), "完整档该节首句写明锚的形态与读取动作（行内标记是正文，原样留着）")
+  assert.ok(normal.system.includes("## 知识库与"), "the full master carries the same knowledge query pointer")
+  assert.ok(normal.system.includes("产品把可复用的方法、约定与判据打包成知识主题。"), "完整档该节首句写明知识库是方法与约定的出处")
   assert.ok(normalText.includes("Relevant documentation"), "normal really injects relevant docs")
   assert.ok(normalText.includes("Relevant memories"), "normal really injects relevant memories")
   assert.ok(normalText.includes("project dependency outline"), "normal really injects the project outline (会话头块里的那一段)")
@@ -116,10 +116,10 @@ test("CLI 50-1 mode command changes the next real request, narrows three injecti
   assert.ok(!tiny.system.includes("## 证据纪律"), "tiny removes detailed topics")
   assert.ok(toolNames(tiny).includes("knowledge"), "tiny provides the same knowledge tool")
   assert.ok(!tiny.system.includes("PURE_QUERY_ONLY_MARKER"), "tiny never inlines pure-query topics")
-  assert.ok(tiny.system.includes("## 知识主题"), "tiny keeps the knowledge query pointer (requirements §9.2)")
-  assert.ok(tiny.system.includes("方法或工具约定不清楚时，先查再动。"), "the pointer tells the model when to query")
+  assert.ok(tiny.system.includes("## 知识库与"), "tiny keeps the knowledge query pointer (requirements §9.2)")
+  assert.ok(tiny.system.includes("方法或工具约定不清楚时，先查再动，不要猜。"), "the pointer tells the model when to query")
   // 行内标记字面是正文：极简档照样装着锚的形态说明本身，装配不因为句子里的 `{{knowledge:<id>}}` 报错。
-  assert.ok(tiny.system.includes("## 知识主题\n`{{knowledge:<id>}}` 点名一个知识主题；用 `knowledge get <id>` 读它。"), "极简档该节首句就是锚的标记字面原样（不是残留占位符，也不展开）")
+  assert.ok(tiny.system.includes("产品把可复用的方法、约定与判据打包成知识主题。"), "极简档该节首句就是知识库的定义")
   // 判据不拿主题标题与整段正文当 needle（散文锚）；改判结构数据——母版里那些独占一行的知识锚，
   // 就是极简档的主题清单。取 `tiny.system` 里锚行的 id 集合，与母版（本场景槽文件原文）的锚 id
   // 集合比：某个主题若被误内联，它的锚行被正文替换，集合立刻少一个 id；整档退回完整装配时集合
