@@ -6,7 +6,7 @@ aliases: 命令行, 终端, 执行命令, shell
 - `ls` / `dir` → `ls`
 - `find` / glob 搜索 → `glob`
 - `grep` / `rg` → `grep`
-- `echo >` / `sed` / `printf >` / `cat << EOF` → `write` / `edit` / `hashline_edit` / `apply_patch`（优先：写盘工具会正确处理编码与换行符）
+- 改文件内容 → `write` / `edit` / `hashline_edit` / `apply_patch`（改一处也一样；命令工具写盘几乎必因字符集写坏）
 - `git diff` / `git status` / `git log` → `git` 工具
 
 参数：
@@ -44,5 +44,6 @@ aliases: 命令行, 终端, 执行命令, shell
 - 没有用户明确确认，**不要**运行破坏性命令（rm -rf、force-push、drop table）
 - 跑过会改动文件的命令（git checkout、npm install 等）之后，repo_outline 与 code_search 可能已经过期 —— 重跑它们以拿到当前结果。
 - 项目内的文件操作优先用 read/glob/grep/ls —— 文件工具与 bash 到达同一批路径（没有目录限制）。
-- **绝不**通过 bash 写入或修改文件**内容**（`echo > file`、`sed -i`、`printf >`、heredoc、……）。改用 write/edit/insert_after/apply_patch —— 它们会正确处理编码、转义与换行符约定。
+- **绝不**通过命令工具改文件内容。改一处和改一批一样。判据是字节怎么落到盘上，不是命令长什么样：一行 `-replace`、`Set-Content`、`sed -i`、重定向，和写一个脚本再跑，是同一类。改用 write/edit/insert_after/apply_patch。编辑工具报错，只许重读、再调编辑工具、或停下问，不许改走命令工具写盘。
+  命令工具写盘几乎一定会把文件写坏，因为字符集对不上。
   这条规则不禁两件事：把命令自身的输出重定向到文件以抢救大结果（见上面的输出上限说明），以及 `bash mkdir` —— 它创建目录，不写任何内容。

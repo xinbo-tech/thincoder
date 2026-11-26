@@ -9,7 +9,7 @@
  *
  * 失败回执**返回**（不 throw）——首行 `Error: …` = 模型面失败形（`bash` / `browser` 既例）；
  * 无 UI 考（缺 `ctx.onSecretInput` 回调）⇒ 机制档抛可读错（`question.mjs` 无 UI 抛例同旨）。
- * 会话跨调用存活于池（非本档持有）；depth>0 排除（`agent/helpers.mjs` `SUBAGENT_TOOL_EXCLUSIONS`）。
+ * 会话跨调用存活于池（非本档持有）；depth>0 **提供**——子代理自建池，结清时由 `discardSshSessions` 排空（`agent/helpers.mjs` `SUBAGENT_TOOL_EXCLUSIONS` 只剩 `question`）。
  * 动态 import（W8 契约②：agent-tools 静态链达 node:sqlite——端壳静态闭包须保持零命中）。
  */
 import { DESC, LEDGER_PARAM_DESC } from "./shared.mjs"

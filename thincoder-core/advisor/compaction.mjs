@@ -32,10 +32,9 @@ const COMPACT_TRIGGER_RATIO = 0.8       // 压缩触发 = 判死线 × 0.8（既
 /** 评审上下文预算（纯函数——两档阈值可机测；provider 为 null 时退化默认规格）。
  *  基数 = **可用窗口 = 窗口 − 完成预留**（#975／用户 2026-10-06 裁定——预留坐在窗口里 ⇒
  *  先压缩、不许 provider 先拒：provider 口径 = 输入 + max_tokens ≤ 窗口；预留 = `outputReserve`）。
- *  派生走 `requestBudget`（模型窗口出口的同一次算式、同一处判据与夹点，`CONTEXT-COMPACTION.md` §2.4）：
- *  并立第二套处置会让这条线在配置矛盾上抛，而主链已是响应一声、夹住、放行。
- *  矛盾预算上 `limit` 已被夹到 `BUDGET_FLOOR_TOKENS`，比例项随之落到 0——评审面自己按「上下文受限」收尾
- *  （`compactContextIfNeeded` 的 `context_limit` 尾），不抛。 */
+ *  派生走 `requestBudget`（模型窗口出口的同一次算式、同一处判据，`CONTEXT-COMPACTION.md` §2.2）：
+ *  并立第二套处置会让这条线在配置变化时与主链分叉。派生链没有无解格（`reserve` 已封顶在 `window − threshold` 以下），
+ *  `limit` 恒为正，评审面按正常预算判。 */
 export function advisorContextBudget(provider) {
   const limit = Math.floor(requestBudget(provider).limit * CONTEXT_LIMIT_RATIO)
   return { limit, compactAt: Math.floor(limit * COMPACT_TRIGGER_RATIO) }

@@ -179,28 +179,6 @@ export function overheadOverflowError(provider, budget, usage) {
   return err
 }
 
-/**
- * 配置矛盾的 typed 错误（`CONTEXT-COMPACTION.md` §2.4）：派生链无解时预算带着 `contradiction`，每一条发送路
- * 都该报它，而不是报会话内容——“减少会话内容”在这个态上是错的方向。
- * `kind` 仍取 `context_overflow`（同一种条件一个 `kind`，端侧不必多认一类），`reason` 把处置分开：
- * 矛盾格改配置才能解，压缩与裁剪都不行（压多少次都装不下，白付的摘要请求一次也不付）。
- * 报文点三个数（window ∥ reserve ∥ 差值）与三条出路。
- */
-export function budgetContradictionError(provider, budget) {
-  const cls = classifyResponsesErrorCode("context_length_exceeded")
-  const c = budget?.contradiction ?? {}
-  const detail = `the output reservation ${c.reserve} leaves no input window (window ${c.window} − reserve ${c.reserve} = ${c.usable})`
-  const err = new Error(
-    `budget contradiction: ${detail} — no request can be sent on this channel until the configuration changes:` +
-    ` raise the window (providers[].modelContext / a larger-context model), lower provider.maxTokens,` +
-    ` or use a model whose maxOutput is smaller than its window. [model ${provider?.model ?? "unknown"}]`,
-  )
-  err.kind = cls.kind
-  err.retryable = cls.retryable
-  err.reason = "budget_contradiction"
-  return err
-}
-
 /** 发送面净判（§6.17 第二道，四个装配面同形一次调用）：`estPrompt` = 输入侧估算
  *  （= `estimateRequestTokens(X) − (body.max_tokens ?? 0)`，四面同一定义——不减会把输出预算白扣一份）。
  *  内部阶段豁免：`compress` / `distill` / 续写本身就是越线后用来把上下文降下来的那次调用，
@@ -216,8 +194,6 @@ export function assertPromptFits(provider, estPrompt, logCtx, budget) {
     throw new Error(`assertPromptFits: budget is required (the caller's requestBudget() / policyBudget() object) — got ${JSON.stringify(budget)}; a missing budget would silently disable the pre-send guard`)
   }
   if (!(estPrompt > budget.limit)) return
-  // 矛盾预算上“估算越线”不是全部原因（§2.4）：报文点配置三数与三条出路，不落下面那句指向会话内容的出路。
-  if (budget.contradiction) throw budgetContradictionError(provider, budget)
   throw contextOverflowError(provider, estPrompt, budget, "the request was not sent; reduce the conversation (/compact or prune) before retrying")
 }
 

@@ -98,7 +98,17 @@ export function ledgerQuery({ cwd, boundary, status = null, kind = null, board =
   if (!db) return []
   try {
     const where = [], args = []
-    if (status) { where.push("status = ?"); args.push(status) }
+    if (status) {
+      // 单值或集合：`status` 接受字符串，也接受数组（默认未决四态走这条——见 `ledger-tools.mjs`
+      // 的 `LIVE_STATUSES`）。集合用 `IN`，单值仍是等值，行为对旧调用零变。
+      const list = Array.isArray(status) ? status : [status]
+      if (list.length === 0) throw new Error("ledgerQuery：status 集合为空（要全部行就省略 status，不要传空数组）")
+      for (const v of list) {
+        if (typeof v !== "string" || v === "") throw new Error(`ledgerQuery：status 集合里有非字符串或空值：${JSON.stringify(v)}`)
+      }
+      where.push(`status IN (${list.map(() => "?").join(", ")})`)
+      args.push(...list)
+    }
     if (kind) { where.push("kind = ?"); args.push(kind) }
     if (board) { where.push("board = ?"); args.push(board) }
     if (trigger) { where.push("trigger = ?"); args.push(trigger) }

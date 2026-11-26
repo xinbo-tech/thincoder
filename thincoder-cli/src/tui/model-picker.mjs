@@ -20,7 +20,7 @@
  *      closePicker, renderPickerLines, confirmDelete }（后四者为 pickers.mjs 通用 picker 绑定——闭包入参，环安全）。
  */
 import { sliceByWidth } from "./render.mjs"
-import { providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath } from "@thincoder/core/config.mjs"
+import { providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath, requestBudget } from "@thincoder/core/config.mjs"
 import { saveSession, loadSlotFile } from "@thincoder/core/session.mjs"
 import { carryoverDefaultModel } from "./config-helpers.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
@@ -239,10 +239,14 @@ export function createModelPicker(ctx) {
     // M6 切换回显：规格来源一行（DEFAULT 兜底 → 警示色 + /config 提示）
     const { matched } = specMatch(agent.provider.model)
     const spec = providerSpec(agent.provider)
+    // `out` 与 `budgetOf` 拿去算 limit 的那个数同源——**取封顶之后的出口，不是 `outputReserve` 的**：
+    // `reserve = min(outputReserve(...), window − compactLineOf(window))`，封顶生效时两个数差两倍以上（128K 窗：
+    // 131,072 对 35,072）。拿未封顶的数去展示「这次预留多少」，正是本批 §1 首行拆的那个坑。
+    const outReserve = requestBudget(agent.provider, spec).maxTokens
     pushLine(
       matched
-        ? `Model: ${item.provider}:${item.model} — spec found (ctx ${formatContextK(spec.context)} / out ${formatContextK(spec.maxOutput)})`
-        : `Model: ${item.provider}:${item.model} — spec not found in MODEL_SPECS — default 256K ctx / 32K out; set context in /config to override`,
+        ? `Model: ${item.provider}:${item.model} — spec found (ctx ${formatContextK(spec.context)} / out ${formatContextK(outReserve)})`
+        : `Model: ${item.provider}:${item.model} — spec not found in MODEL_SPECS — default ${formatContextK(spec.context)} ctx / ${formatContextK(outReserve)} out; set context in /config to override`,
       matched ? C.tool : C.error,
     )
     if (!agent.provider.apiKey) {

@@ -84,8 +84,17 @@ function parseQueryCursor(raw) {
 /** 回显段（§7.2「回显段」）：本页生效的过滤原样带上，形如 `, status:"在途"`；一枚没给 ⇒ 空串（`cursor`
  *  前不留逗号）。**回显是「照抄尾行就翻同一本账」的前提**——不回显则第二页按未过滤全集取行、`<N>` 从过滤集
  *  换成全库，且零报错。`cwd` 同一道理：换锚就换了库。 */
-const QUERY_ECHO_KEYS = ["status", "kind", "board", "trigger", "task_book", "cwd"]
+const QUERY_ECHO_KEYS = ["status", "kind", "board", "trigger", "task_book", "cwd", "includeArchived"]
 const queryEchoOf = (args) => QUERY_ECHO_KEYS.filter((k) => args[k] != null).map((k) => `, ${k}:${JSON.stringify(args[k])}`).join("")
+
+/** `query` 的状态过滤：显式 `status` 恒胜；缺席时默认只在未决四态上取。
+ *  `includeArchived:true` 把归档两态放回来（此时不注入 —— 省略状态 = 全六态，与旧行为同）。
+ *  这个默认与 `ledgerCount` 同口径：`count` 一直只数未决四态（`LEDGER.md` §7.1）。 */
+const LIVE_STATUSES = ["待讨论", "待设计", "在途", "待核销"]
+function statusFilterOf(rest) {
+  if (rest.status != null) return rest.status
+  return rest.includeArchived === true ? null : LIVE_STATUSES
+}
 
 /** 分页切片 + 尾行（§7.2「回执逐字」四态）。`rows` = 核返回的**全量**行集（本函数不读库；排序在副本上
  *  就地做，核的 `ORDER BY id` 零改）：`<N>` = 同一行集的长度（不另跑 `count`——两数出自同一次读，不会互相
@@ -251,7 +260,8 @@ const ACTION_SPECS = {
       type: "object",
       properties: {
         cwd: { type: "string", description: CWD_DESC },
-        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Filter by state — one of the six; omitted ⇒ no filter." },
+        status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Filter by one state. Omitted ⇒ the four live states only (待讨论 · 待设计 · 在途 · 待核销); archived rows (已核销 · 已废弃) are excluded unless you pass includeArchived:true or name one here. An explicit status always wins — includeArchived has no effect when this is set." },
+        includeArchived: { type: "boolean", description: "Return archived rows too (已核销 · 已废弃). Default false ⇒ the four live states only. Only meaningful when `status` is omitted; an explicit status wins." },
         kind: { type: "string", enum: ["requirement", "tech_todo"], description: "Filter by kind." },
         board: { type: "string", description: "Filter by owning board (a requirements document name)." },
         trigger: { type: "string", enum: ["归批", "条件", "认账不排期"], description: "Filter by tech-todo trigger — one of the three `enum` values. Omitted ⇒ no filter, and rows carrying no trigger (NULL) are left in." },
@@ -291,7 +301,8 @@ const UNION_PARAMETERS = {
     resume_when: { type: "string", description: "Resume condition sentence: optional on add and update, for rows whose trigger is the conditional-resume kind. One sentence plus an optional anchor `@YYYY-MM-DD` or `@<event name>`. A blank or whitespace-only value is refused." },
     id: { type: "number", description: "Row id — on update and close, pass exactly one of id and batch." },
     batch: { type: "string", description: "Batch-record pointer — on update and close, pass exactly one of id and batch. Batch-level bulk: settles that batch's rows in one call. On update, with `status` every row is re-judged against the migration table; without it this is a plain field patch. On close only 待核销 rows are settled, and `status` may be omitted." },
-    status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Status — one of the six. Single-row close requires it and accepts `已核销` or `已废弃`. With `batch`, close may omit it; given, it must be `已核销`. update migrates the row; query filters by it." },
+    status: { type: "string", enum: ["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"], description: "Status — one of the six. Single-row close requires it and accepts `已核销` or `已废弃`. With `batch`, close may omit it; given, it must be `已核销`. update migrates the row; query filters by it — and on query, omitting it returns the four live states only." },
+    includeArchived: { type: "boolean", description: "query only: return archived rows too (已核销 · 已废弃). Default false ⇒ the four live states only. Meaningless when `status` is given — an explicit status wins." },
     executor: { type: "string", description: "Executor session id (update, optional — override the owner when taking a row over). The default follows the state transition: entering 待设计 or 在途 writes this session automatically. Leaving 在途, withdrawing or returning to 待讨论 clears it. 待核销 → 在途 always writes this session, and an explicit value does not override it." },
     cursor: { type: "string", description: "Page cursor (query, optional): copy the previous page's tail line verbatim (form `<updated_at>|<id>`). A malformed cursor is refused — never silently treated as page one." },
   },
@@ -374,7 +385,7 @@ function makeLedgerTool(actions, { readonly = false, writeFace = false } = {}) {
           const target = startOf(ctx, anchor, rest.cwd, rest.task_book)
           const cursor = rest.cursor == null ? null : parseQueryCursor(rest.cursor)
           assertLedgerStart(target, anchor)
-          const rows = ledgerQuery({ cwd: target, boundary: anchor, status: rest.status, kind: rest.kind, board: rest.board, trigger: rest.trigger, task_book: rest.task_book })
+          const rows = ledgerQuery({ cwd: target, boundary: anchor, status: statusFilterOf(rest), kind: rest.kind, board: rest.board, trigger: rest.trigger, task_book: rest.task_book })
           const { page, tail } = queryPageOf(rows, cursor, queryEchoOf(rest))
           return `${JSON.stringify(page, null, 2)}\n\n${tail}`
         }

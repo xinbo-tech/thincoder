@@ -18,6 +18,8 @@ import {
 // ASYNC-RESULT-CONTAINER.md D3/D6：settle 公共收尾单点 + child signal 构建单点
 import { bindChildController, buildChildSignal, settleAsyncEntry } from "./async-settle.mjs"
 import { registerTurnCapCheckpoint } from "./checkpoint.mjs"
+// SSH-TO-CODER T3（batch 2026-11-26-ssh-to-coder）：子代理结清时排空它自己的 ssh 池
+import { discardSshSessions } from "./ssh-session.mjs"
 
 /** #309 任务书文本摘要（12 hex——**不留全文**，NF-L3 同族）：条目自携与双点留痕的标识面。 */
 function taskSeal(text) {
@@ -177,6 +179,11 @@ export function executeAsyncSpawn(parent, ctx, role, args, child, input, childOp
       // §6.12 第 3 条合成器（第 24 批）：原 message 前缀逐字保留 + 来源后缀
       .catch((err) => { entry.error = deathLine(err, entry.controller?.signal) })
       .finally(() => {
+        // SSH-TO-CODER T3：子代理的 ssh 池挂在它自己身上（`sshPool` 懒建）——退出即清，
+        // 不留一条父会话看不见、却还活着的远程连接（idle 600 s 只是保底）。
+        // 撞帽挂起（`_turnCapRec` 在场）是**暂停可续跑**，不是退出：那时不清池，
+        // 否则续跑段拿到的是「was closed when the run was stopped」墓碑——句子对续跑不实。
+        if (!entry._turnCapRec) discardSshSessions(child)
         // SUBAGENT-OBSERVE-SEND D3（send→settle 竞态）：settle 收尾时 _injected 仍残留
         // = 消息入队后子代理在下一回合边界前 settle——未投递——附 settle 报告/错误提示
         // （防父误以为引导已落地）。error 路径附 error；报告路径附 report 尾。

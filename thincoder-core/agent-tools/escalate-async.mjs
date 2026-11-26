@@ -40,6 +40,8 @@ import { mutationSeqOf } from "./advisor-async.mjs"
 import { bindChildController, buildChildSignal, settleAsyncEntry } from "./async-settle.mjs"
 import { registerTurnCapCheckpoint } from "./checkpoint.mjs"
 import { drainInjectedQueue } from "./subagent-run.mjs"
+// SSH-TO-CODER T3（batch 2026-11-26-ssh-to-coder）：飞刀结清时排空它自己的 ssh 池
+import { discardSshSessions } from "./ssh-session.mjs"
 
 /** Parent-side mutations (absolute paths) committed AFTER the escalate launch —
  *  the overlap scan feeds the settle classification (review #4/round2 #4: the
@@ -196,7 +198,7 @@ export function launchEscalateAsync(parent, ctx, launch) {
     ctx.callbacks?.onToken?.(relayPrefix + "[model]" + (provider.model ?? ""))
     const child = createAgent({
       provider,
-      tools: excludeSubagentTools(parent.tools), // TOOLS.md §6.16：子代面按面排除（行内改——本档 Δ±0）
+      tools: excludeSubagentTools(parent.tools), // TOOLS.md §6.4：子代面按面排除（行内改——本档 Δ±0）
       config: parent.config,
       cwd: parent.cwd,
       memory: parent.memory,
@@ -276,6 +278,10 @@ export function launchEscalateAsync(parent, ctx, launch) {
         entry.error = `escalate (${tag}) error: ${deathLine(e, entry.controller?.signal)}\nPartial output: ${(child?._capturedOutput ?? "").slice(0, 2000)}`
       })
       .finally(() => {
+        // SSH-TO-CODER T3：飞刀子代理退出即清它自己的 ssh 池（撞帽挂起那段除外——
+        // `_turnCapRec` 在场表示暂停可续跑，那时清池会让续跑段拿到墓碑）。
+        // 用 `entry.childAgent`：`child` 是 `flight` 内的 const，本闭包看不见它（见评审 🔴 N）。
+        if (!entry._turnCapRec && entry.childAgent) discardSshSessions(entry.childAgent)
         // settle 公共收尾单点（ASYNC-RESULT-CONTAINER.md D3——settleAsyncEntry）：日志三连
         // /cancelled 分支（出池+墓碑+⟦ev⟧stopped+提醒）/挂起分流（pending 单容器+出池——
         // 统一守卫 !parentAborted——D4）/公共尾部（settleSeq/_settle/唤醒 waiter + 腾槽补位

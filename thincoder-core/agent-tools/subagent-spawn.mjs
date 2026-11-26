@@ -285,7 +285,7 @@ export function buildSpawnChild(parent, ctx, args, role, wantAsync, files, depen
   } else {
     tools = parent.tools
   }
-  // Then the depth>0 exclusion (TOOLS.md §6.16): role selection above, exclusion LAST — both
+  // Then the depth>0 exclusion (TOOLS.md §6.4): role selection above, exclusion LAST — both
   // branches converge here (`question` = interactive main-session tool; a child has no user to ask).
   tools = excludeSubagentTools(tools)
 

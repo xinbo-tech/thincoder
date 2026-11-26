@@ -6,6 +6,8 @@
  *
  *  - L1 `providers[].modelContext[模型]`（人工声明，**K** 单位）→ `manualContextK`（返 K）
  *  - L3 `/models` 自报窗口（**token**）→ `listedContextTokens`（返 token）
+ *  - L3 `/models` 自报输出上限（**token**）→ `listedOutputTokens`（返 token）
+ * 同一份自报里的两个量（窗口预算 / 单次输出天花板）住两张表、两条读面，一个端报窗口不代它报输出上限。
  * 单位进函数名：乘点唯一在 `model-specs.mjs`（L1 ∥ L2 ×1024，L3 不乘）——读函数名即知单位。
  *
  * 缓存触发 = 既有列表拉取（写面只在 `provider/list-models.mjs` 成功返回时调 `recordListedContext`）：
@@ -49,24 +51,34 @@ export function warnContextOnce(key, message) {
 // 不清空上次成功值（上次自报比静态表更接近事实）。归一索引在写时建好 ⇒ 读面是一次 `Map` 查表
 // （同键多条目 = 末段相撞，读面取列表序第一条——R29④）。
 const listedByEndpoint = new Map()
+// 同一份自报里的另一个量：窗口是 prompt + output 的总预算，输出上限是单次回答的天花板。
+// **两表同生同灭**：一次成功拉取就整条替换，两条读面互不代偿。
+const listedOutputByEndpoint = new Map()
 
-/** L3 写面（唯一入口）：记录一个端点的列表自报窗口表。`entries` = `[id, tokens]` 可迭代
- *  （Map ∥ 数组）；非法值当场丢弃（= 该模型列表未报）。空表也写入——「这次一条都没报」是事实。 */
-export function recordListedContext(baseURL, entries) {
-  const base = normalizeBaseURL(baseURL)
-  if (!base) return
+/** 条目表构建（两表共用一个函数：同形同建，两条读面的归一与撞键口径不会漂成两份）。 */
+function indexOf(entries) {
   const index = new Map()
-  for (const [id, tokens] of entries ?? []) {
+  for (const [id, value] of entries ?? []) {
     if (typeof id !== "string" || !id) continue
-    const value = positiveInt(tokens)
-    if (value === null) continue
+    const tokens = positiveInt(value)
+    if (tokens === null) continue
     const key = normalizeModelKey(id)
     if (!key) continue
     const bucket = index.get(key)
-    if (bucket) bucket.push({ id, tokens: value })
-    else index.set(key, [{ id, tokens: value }])
+    if (bucket) bucket.push({ id, tokens })
+    else index.set(key, [{ id, tokens }])
   }
-  listedByEndpoint.set(base, index)
+  return index
+}
+
+/** L3 写面（唯一入口）：记录一个端点的列表自报表。`windows` / `outputs` 都是 `Map<id, tokens>`
+ *  或 `[id, tokens]` 可迭代（Map ∥ 数组）；非法值当场丢弃（= 该模型列表未报）。空表也写入
+ *  ——「这次一条都没报」是事实；传 `undefined` 与传空表同判（两表都落成空索引，读面落下一层）。 */
+export function recordListedContext(baseURL, windows, outputs) {
+  const base = normalizeBaseURL(baseURL)
+  if (!base) return
+  listedByEndpoint.set(base, indexOf(windows))
+  listedOutputByEndpoint.set(base, indexOf(outputs))
 }
 
 /** L3 读面：列表自报窗口（token，不乘）。未报 ⇒ `null`（落下一层）；同端点两 id 末段相撞
@@ -76,6 +88,16 @@ export function listedContextTokens(provider) {
   const target = normalizeModelKey(provider?.model)
   if (!base || !target) return null
   const bucket = listedByEndpoint.get(base)?.get(target)
+  return bucket ? positiveInt(bucket[0].tokens) : null
+}
+
+/** L3 读面（输出上限）：列表自报的单次输出天花板（token，不乘）。未报 ⇒ `null`（落回静态表档）。
+ *  与 `listedContextTokens` 同形但**不同表**：一个端报窗口不代它报输出上限。 */
+export function listedOutputTokens(provider) {
+  const base = normalizeBaseURL(provider?.baseURL)
+  const target = normalizeModelKey(provider?.model)
+  if (!base || !target) return null
+  const bucket = listedOutputByEndpoint.get(base)?.get(target)
   return bucket ? positiveInt(bucket[0].tokens) : null
 }
 
@@ -94,5 +116,6 @@ export function manualContextK(provider) {
 /** 测试缝：清空 L3 缓存 + 告警去重（单元档用；生产零调用）。 */
 export function _resetModelContextForTest() {
   listedByEndpoint.clear()
+  listedOutputByEndpoint.clear()
   warned.clear()
 }

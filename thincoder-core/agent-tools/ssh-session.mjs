@@ -13,8 +13,9 @@
  * - 保存面（用户裁定 A+B · 台账 #1602）：⑩ 身份面（`identityFile` / `auth` 随 ⑨ 记录）∥ ⑪ 保存件读写 /
  *   解密 / `lastUsedAt` / fail-soft / 窗内勾选 ⇒ 单点 `agent-tools/ssh-vault.mjs`；⑫ `credentials` / `forget`。
  * - 生命周期：闲置 600 s 自动关（digest 注记）· `close` = stdin 结束 → 1.5 s 宽限 → 杀树 · 回合中断存活
- *   （F2 豁免）· 会话中止逐条杀 + 清池（`agent-tools/async-discard.mjs` `SSH_SPEC`）· depth>0 排除
- *   （`agent/helpers.mjs` `SUBAGENT_TOOL_EXCLUSIONS`）。
+ *   （F2 豁免）· 会话中止逐条杀 + 清池（`agent-tools/async-discard.mjs` `SSH_SPEC`）· depth>0 **提供**
+ *   （排除面只剩 `question`，`agent/helpers.mjs` `SUBAGENT_TOOL_EXCLUSIONS`）：子代理自建池、结清时由
+ *   `discardSshSessions` 排空——调用面四条路径五个点，见该导出。
  * 模块图：→ ssh-transport.mjs（运行面）· ssh-vault.mjs（保存件单点）· agent/helpers.mjs（轮转清理）·
  * tools/process-tree.mjs（树杀）· context.mjs（pushReal）· async-settle.mjs（池 ∥ 载体 ∥ 墓碑 ∥ 控制器链）·
  * subagent-scheduler.mjs（取号 ∥ 令牌 ∥ 入池守卫）——叶子向、无环。
@@ -115,6 +116,28 @@ function hardClose(entry, state, status) {
   finalize(entry, { state, status })
 }
 
+/** 子代理结清：把该 agent **自己**的 ssh 池逐条硬关并清空。
+ *  子代理的池是懒建的、挂在自己身上（`sshPool`），父池不受影响；idle 600 s 只是保底，
+ *  退出即清才是真语义——不留一条父会话不知道、却还活着的远程连接。
+ *  取值走 `getAsyncPool(agent, "ssh")`（同档 `findEntry` / `listSsh` / `finalize` 三处同源），
+ *  不直读 `_sshSessions`：换一个只挂 `history` 的载体形态时，直读会静默返回 0 而会话照旧活着。
+ *  调用面 = 四条路径、五个点，成功与失败都清：
+ *    ① `subagent-run.mjs` async spawn 的 `finally`（撞帽挂起除外）
+ *    ② `subagent.mjs` 阻塞路 `finally`（sync 族无撞帽挂起）
+ *    ③ `subagent-actions.mjs` 同步飞刀的收尾
+ *    ④ `subagent-actions.mjs` 同步飞刀的 `catch`
+ *    ⑤ `escalate-async.mjs` 异步飞刀 `flight().finally`（撞帽挂起除外） */
+export function discardSshSessions(agent) {
+  const pool = getAsyncPool(agent, "ssh")
+  if (!(pool instanceof Map) || pool.size === 0) return 0
+  let closed = 0
+  for (const entry of [...pool.values()]) {
+    try { hardClose(entry, "closed", "discarded"); closed++ } catch { /* 尽力面 */ }
+  }
+  pool.clear()
+  return closed
+}
+
 /** 闲置自动关闭（§6.22 ④）：关闭 + 注记（注入面照异步结算先例）。 */
 function armIdle(entry) {
   clearIdle(entry)
@@ -204,7 +227,7 @@ function saveHostRecord(host, port, user, { identity = null, auth = null } = {})
  * @returns {{ text?: string, error?: string }}
  */
 export async function connectSsh(parent, ctx, { host, user, port, label, promptPattern, identityFile } = {}) {
-  if (!parent) return { error: "no agent context — ssh sessions need a session-level pool (depth-0 only)" }
+  if (!parent) return { error: "no agent context — ssh sessions need a session-level pool" }
   if (typeof host !== "string" || !host.trim()) return { error: "connect requires host" }
   const pool = sshPool(parent)
   const live = [...pool.values()].filter((e) => e.state === "connecting" || e.state === "ready")

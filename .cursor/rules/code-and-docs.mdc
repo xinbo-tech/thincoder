@@ -1,0 +1,12 @@
+---
+description: 改代码时同轮改文档，不留下旧说法
+alwaysApply: true
+---
+
+# 代码与文档同轮改
+
+修改代码（含 `thincoder-core/prompts/`）时，同一轮修改拥有该主题的需求档和设计档。不要只改代码、提示词或清单，留下另一面还在说旧结构、旧落点、旧计数。
+
+动手前先用 `docs/README.md` 找到拥有该主题的档。提示词目录与常驻/展开现况以 `docs/core/design/PROMPT-COMMON.md` 为准；装配机制以 `docs/core/design/PROMPT-SYSTEM.md` 为准。
+
+旧批次档不改。本轮工作自己的批档要写。

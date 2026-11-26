@@ -1,6 +1,6 @@
 # edit 工具（EDIT）· 设计
 
-> 需求 = `docs/core/requirements/TOOLS.md` 的 `F16`（edit 批量逐条成败）；共享底层 = `EDIT-HELPERS.md`。
+> 需求 = `docs/core/requirements/TOOLS.md` 的 `F16`（edit 批量逐条成败）与 `F17`（grep 不定原文）；共享底层 = `EDIT-HELPERS.md`。
 
 ## 1. 参数
 
@@ -24,13 +24,15 @@
 - `new_string` 与 `edits` 两段两侧都写：行号形传空串即删除（`edits` 段写「or pass an empty string — same delete」），内容形传空串是显式错。
 - `line` ∥ `startLine` ∥ `endLine` 三段只写行号侧（「an empty string deletes too」），不写内容形那半句：这三段自述 `mutually exclusive with old_string`，在声明互斥的同一段里解释另一形态的空串结局，与同段自相抵。
 
-`thincoder-core/prompts/knowledge/tool-edit.md` 有两处删除句——「give new_string to replace, or OMIT new_string (an empty string deletes too) to delete the line/range」与「Delete a line/range by number → omit new_string (an empty string deletes too)」——两处按同一句改，只改一处就还是两份活本。
+`thincoder-core/prompts/knowledge/tool-edit.md` 有两处删除句——「给 new_string 就替换，省略它（给空串也是删）就删除。」与「按行号删一行 / 一段 → 省略 new_string」——两处按同一句改，只改一处就还是两份活本。
 
 模型读描述就等于读本节：描述说「空串是错误」而本节说「空串是删除」，就是同一条规则两份活本。
 
 ## 2. 匹配与应用
 
 内容匹配依次尝试精确、唯一空白差异窗口和唯一模糊窗口。模糊窗口的阈值常量是 `FUZZY_MATCH_THRESHOLD`（`thincoder-core/tools/edit-batch.mjs`，行级 normalize 后逐行相等比例 ≥ 0.9）。歧义或找不到时报错并给候选。
+
+匹配失败时调用方重读或换编辑工具，不改走命令工具写盘。抄 `old_string` 只从 `read` 取。grep 只定位路径和行号：显示文本会把特殊字符变成 `??`，拿去当原文必然对不上。命令工具写盘几乎必因字符集把文件写坏。
 
 行号必须通过 `lineAnchorVerdict`（`thincoder-core/tools/write-path.mjs`）。批量行号条目先按 startLine 降序，重叠双方失败；内容条目随后按调用序。
 

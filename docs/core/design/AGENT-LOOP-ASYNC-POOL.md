@@ -210,7 +210,7 @@ provider 归一 finishReason。干净结束却缺停因时提醒并留痕；纯�
 
 与 `docs/core/requirements/AGENT-LOOP.md` §2.3「轮首说明不得为空」的关系：那条要求每一轮答得出「这一轮为什么开始」，答不出就不开。续跑段不取消化基座，不是把轮首说明留空——它是同一轮的另一段（上「起跑期的门」），轮首在链起点答过；这一段要答的「为什么又开一段」，会话面上由撞帽那一行给出（`thincoder-cli/src/tui/agent-turn.mjs` 的 `digestCapRecord` 推一行），模型侧接着的仍是同一份历史。
 
-域文本说「reports are on top」，因此只有真正投了报告的那一段才写它。门的这一半（`autoTurn || upstreamTurn`）由开轮判据兜着：容器里没有未投递的条目，这一轮根本开不出来。
+域文本说「their reports are this turn's input (shown in the finished-report reminders above)」（`AUTO_TURN_DIGEST_DOMAIN`，`thincoder-core/agent/turn-domain-text.mjs`），因此只有真正投了报告的那一段才写它。门的这一半（`autoTurn || upstreamTurn`）由开轮判据兜着：容器里没有未投递的条目，这一轮根本开不出来。
 
 两条判据的输入不同，各自一个入口，判据体不复制：三族走 `thincoder-core/agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty(agent, turn)`；上行族在同一个回合头再走一次同档的 `clearUpstreamDomainIfEmpty(agent, delivered)`。
 

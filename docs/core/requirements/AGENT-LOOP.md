@@ -100,7 +100,7 @@ eng-coder、其他子代理和 advisor 分域限流；池满按当前队列规�
 
 depth>0 子代理用 notify_parent 发送 ask 或 note，立即返回并继续不受影响的工作。
 
-父在交付窗接收；ask 可唤醒父侧处理，note 留待下一交付窗。回复复用 subagent send。
+父在交付窗接收；ask 可唤醒父侧处理，note 留待下一交付窗。回复复用 subagent send。父侧对 ask 作出裁决。
 
 同一子代理未取走的 ask 至多一条；消息与父队列有当前长度上限。同步子代理只能单向通知，回复不可达时受影响部分不做并在终态说明。
 

@@ -62,8 +62,8 @@ repo_outline → doc_search → code_search。结构 → 意图 → 细节。
 | 工具 | 用它做 | 不用它（改用专用工具） |
 |---|---|---|
 | `read` | 读一个文本文件（分页 / 改档前用 hashes=true） | `cat`、`type`、`node -e fs.readFileSync` |
-| `write` | 创建 / 覆盖一个文件 | `echo >`、`printf >`、heredoc |
-| `edit` | 区域替换（按行号或按内容定位 —— 精确 → 模糊） | `sed -i`、`perl -p` |
+| `write` | 创建 / 覆盖一个文件 | `echo >`、`printf >`、heredoc、`Set-Content` |
+| `edit` | 区域替换（按行号或按内容定位 —— 精确 → 模糊） | `sed -i`、`perl -p`、`-replace`、管道写回 |
 | `hashline_edit` | 按内容哈希寻址的编辑（与位置无关） | 按行号 `sed` |
 | `insert_after` | 在一行已知行 / 正则锚之后插入一个块 | `sed` 插入、行号手术 |
 | `apply_patch` | 多文件 unified diff（全有或全无） | 手写 `git apply` |

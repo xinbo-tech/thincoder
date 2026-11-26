@@ -119,7 +119,7 @@ DOC-CHECK GATE: PASS
 工具的 `mode` 默认值仍是 `report`，本规则不改代码。这是有意的代价：漏传参数即整份判。所以纪律要落在调用方读得到的地方。本档内这条纪律的落点只有一处，另有一条判据指针：
 
 - `thincoder-core/prompts/discipline-engineering.md` 的 D21 条：判「写的时候这段是不是一堵墙」的判据在同节；同一条也写明批内只走 `gate`。
-- `thincoder-core/prompts/knowledge/tool-doc-check.md` 开头那条粗体句「**In engineering mode with a batch record in flight, the delivery verdict runs `gate` only**」：写明批内只走 `gate`——落点就是这一处。`mode` 参数段只写两个取值与各自判域，这条纪律不住在那里。
+- `thincoder-core/prompts/knowledge/tool-doc-check.md` 开头那条粗体句「**工程模式下有在途批次档时，交付裁决只跑 `gate`**」：写明批内只走 `gate`——落点就是这一处。`mode` 参数段只写两个取值与各自判域，这条纪律不住在那里。
 
 同一条纪律的表述，本档 §6.4 开头已给一次；本档之外的纪律档与人格档另有三处各自表达，各服务自己那一面的读者，本档不转录、也不合并：
 
@@ -184,7 +184,7 @@ DOC-CHECK GATE: PASS
 
 - **触发物** = 本批改动面里在盘的码档中，收口时盘上内容行数越过收口线的档。没有这样的档 ⇒ 本门不启动，对任何档都不看 §2 那一行的方案格。
 - **收口线**：语义与时点的单源 = `docs/core/standards/CODE-TIER.md` §2.2；代码实现的单源 = `thincoder-core/agent-tools/batch-tier-gate.mjs` 的 `FILE_CLOSE_MAX`。本档不另写一份数。
-  - 这个数在提示词面只由一处承载：`thincoder-core/prompts/persona-eng-designer.md` 的 affected-file table 条里那个讲收口线数值的分句，改数值时看那一处。`thincoder-core/prompts/advisor-design.md` 的「Affected-file tier check」判据只承载设计时线，收口线的数值不写进去——写进去等于把收口门的判定派给不执行它的席位。原文归提示词档自己，本档不转录。
+  - 这个数在提示词面只由一处承载：`thincoder-core/prompts/persona-eng-designer.md` 的受影响文件表那条里那个讲收口线数值的分句，改数值时看那一处。`thincoder-core/prompts/advisor-design.md` 的「**受影响文件（机读清单）** 那张表，带逐档的档位结论与命令」判据只承载设计时线，收口线的数值不写进去——写进去等于把收口门的判定派给不执行它的席位。原文归提示词档自己，本档不转录。
 - **基准 = 收口时盘上的内容行数**（量法见 §8.2）。本支既不读批起快照，也不读 git。
 - **设计时线不在本支判域**（`CODE-TIER.md` §2.1）：它归设计席在设计时采用，基准是改代码前的长度，收口面不复判。两条线各归各时点，本支只判后者。
 - **常量处置**：代码里的码档长度阈值只此一个常量 `FILE_CLOSE_MAX`，取值随 `CODE-TIER.md` §2.2 那条线；设计时线在代码里没有消费点（§2.1 归设计席自觉），不留无人读取的第二个阈值常量。

@@ -6,7 +6,7 @@ aliases: 读文档, 读文件, 查看文件
 **路由：**
 - 不知道是哪个文件？→ 先用 `repo_outline` / `code_search` / `glob`。
 - 知道符号但不知道位置？→ `code_search` 或 `lsp definition`。
-- 知道文件但不知道行号？→ 用 `grep` 找行号，再用 `offset` / `limit` 读那一段。
+- 知道文件但不知道行号？→ 用 `grep` 找行号，再用 `offset` / `limit` 读那一段。抄 `old_string` 只从这次 `read` 取，不从 grep 的显示文本取。
 - 要读的是图？→ 改用 `read_image`。
 
 参数：

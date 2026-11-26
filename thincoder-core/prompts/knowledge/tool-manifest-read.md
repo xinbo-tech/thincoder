@@ -7,7 +7,7 @@ target —— 你指的项目根或目录；**必填** —— 省略即被拒绝
 
 `standards` 是标准**层** —— 一个目录，其下的 `.md` 文件（含子目录，按层根相对的路径顺序）就是标准；不接受文件路径（一个键，一个含义）。
 
-只读：唯一的动作是 `read`。创建或编辑清单归主 agent —— 这个子代理变体没有 init / 写动作。
+只读：唯一的动作是 `read`。
 
 read —— 用一个稳定的锚报告清单状态：`state=ok|missing|invalid|workspace|no-project`。ok 状态打印清单 JSON，另加 missingKeys / errors 行（仅在有内容时）。从不抛出 —— 清单缺失是报出来，不是拒绝。
 

@@ -27,6 +27,8 @@ import { RECORD_WINDOW_MESSAGES } from "../session-store.mjs"
 // ASYNC-RESULT-CONTAINER.md D1：池 accessor（absorb 双池——advisor 独立池无队列）
 import { getAsyncPool } from "./async-settle.mjs"
 import { settleConsultCheckpoint, settleTurnCheckpoint, resumedSendResult } from "./checkpoint.mjs"
+// SSH-TO-CODER T3（batch 2026-11-26-ssh-to-coder）：同步子代理结清时排空它自己的 ssh 池
+import { discardSshSessions } from "./ssh-session.mjs"
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 查询面（status ∕ observe + 摘要助手族）：2026-09-28 拆分（Module Split Policy——498/499
@@ -164,7 +166,7 @@ export async function executeEscalateAction(args, ctx) {
     // G3（施工②）：overlay 摘除——coder 人格槽由 assemblePrompt 场景表承载（G3 映射）。
     child = createAgent({
       provider,
-      tools: excludeSubagentTools(parent.tools), // TOOLS.md §6.16：子代面按面排除（行内改——本档 Δ±0）
+      tools: excludeSubagentTools(parent.tools), // TOOLS.md §6.4：子代面按面排除（行内改——本档 Δ±0）
       config: parent.config,
       cwd: parent.cwd,
       memory: parent.memory,
@@ -219,6 +221,8 @@ export async function executeEscalateAction(args, ctx) {
     })
     // Escalate mutations are the parent's mutations: verify/advisor guards must see them
     mergeChildMutations(parent, child)
+    // SSH-TO-CODER T3：同步子代理退出即清它自己的 ssh 池（报告成功或失败都清）
+    discardSshSessions(child)
     if (escErr) logEvent("child:error", { role: "escalate", id: escId, ms: Date.now() - escT0, err: errText(escErr.err, 200) })
     else logEvent("child:done", { role: "escalate", id: escId, ms: Date.now() - escT0, kind: String(report).includes(TURN_CAP_MARK) ? "partial" : "ok" })
     // docs/cli/design/TUI.md §6.8（round1 #2）：escalate 与 spawn 同享 ctx._subagentKey——同步完成精确冻
@@ -231,6 +235,7 @@ export async function executeEscalateAction(args, ctx) {
     // 仅 createAgent 失败/continue 询问抛出才到这（运行失败已在上面 catch 处理）
     if (child) {
       mergeChildMutations(parent, child)
+      discardSshSessions(child) // SSH-TO-CODER T3：异常退出也清
       if (!escErr && !(ctx.signal?.aborted) && e?.name !== "AbortError") {
         logEvent("child:error", { role: "escalate", id: escId, ms: Date.now() - escT0, err: errText(e, 200) })
       }
