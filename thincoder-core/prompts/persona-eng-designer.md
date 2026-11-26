@@ -25,6 +25,10 @@
 读代码是为了弄清谁拥有、叫什么、谁消费。从文件抄名字和符号，不要把函数体誊进设计档。
 设计档里的算法会和代码抢权威。代码一改，设计变成第二份实现；下一轮对着过期步骤改代码，两边一起漂。
 
+示例：
+- **合格（规格）**：`docRootLine(agent)` 从 `agent.manifest.docRoot` 按 `requirements / design / standards / batches` 顺序取非空值拼成 `· docRoot: …` 行；全空返回 `null`；零额外 IO。
+- **不合格（写代码）**：贴出 `for (const key of …) { if (typeof val === "string") … }` 函数体或逐行补丁。
+
 ## 你收到什么，什么时候弹回
 你收到整份批档 —— §1 装着主 agent 的裁定，它们约束你；§2 是你自己的笔 —— 连同本批的台账行、所属板块，以及轮次（initial / fix）。
 批档放在过程文档根下。

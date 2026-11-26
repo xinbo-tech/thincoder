@@ -56,10 +56,14 @@ async function scene(t, { files = {}, ...script } = {}) {
   }
   mkdirSync(join(home, ".thincoder"), { recursive: true })
   // `maxTokens: 4096` 与 `modelContext: 128` 都是**本档夹具的前提**，不是被测行为：这题要的正是「窗口压到 128K、
-  // 固定开销越过压缩线」那一格（见下方 `assertFixedOverheadOverLine`），而 #2398 的发送前守卫要求
-  // prompt + max_tokens ≤ 窗格——默认 reserve（32K）会把 limit 压到本仓固定开销（≈110K）之下，于是守卫先抛错、场景跑不到。
-  // 窗口用 `modelContext` 钉住：夹具不搭在 `DEFAULT_SPEC` 的回落值上（回落窗是 256K，压缩线会跑到固定开销之上、前提不再成立）。
-  // 显式调小 max_tokens 让 limit 回到窗口近旁，压缩线（≈77K）仍低于固定开销 ⇒ 原判据与可达性门一格不动。
+  // 固定开销越过压缩线（96K）」那一格（见下方 `assertFixedOverheadOverLine`），而 #2398 的发送前守卫要求
+  // prompt + max_tokens ≤ 窗格——默认 reserve（32K）会把 limit 压到 96K。
+  // 第 3 批系统提示词瘦身后，空项目默认固定开销降至 ≈83K（低于 96K 压缩线），因此在夹具临时项目放入一份
+  // 模拟大型项目的 `AGENTS.md`（约 +18K 估算）使固定开销稳定越过 96K 压缩线且低于 124K limit ⇒ 原判据与可达性门一格不动。
+  if (!Object.hasOwn(files, "AGENTS.md")) {
+    const padLine = "Project engineering note: verify interfaces, edge cases, and regression coverage.\n"
+    writeFileSync(join(cwd, "AGENTS.md"), "# Fixture Project Instructions\n\n" + padLine.repeat(900))
+  }
   writeFileSync(join(home, ".thincoder", "config.json"), JSON.stringify({
     defaultModel: "fake-anthropic:claude-fake-1",
     providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${endpoint.port}/v1`, format: "anthropic", apiKey: "test-key", maxTokens: 4096, modelContext: { "claude-fake-1": 128 } }],

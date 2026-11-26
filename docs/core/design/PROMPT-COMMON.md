@@ -8,7 +8,7 @@
 
 `common.md` 是编号第二槽。每个登记在 `SCENARIO_SLOT_FILES` 里、值不是 `null` 的场景都装它：`engineering`、`normal`、`eng-coder`、`eng-designer`、`explore`、`coder`、`plan`、`tester`。`consult` 键值为 `null`，advisor 不在表内，这两面不装 common。
 
-产品主链经 `assemblePrompt(scenario, mode)`（`thincoder-core/agent/setup.mjs` 的 `prepareRun` 传入会话 `mode`）。展开只打 `common.md` 与 `discipline-normal.md` 两槽；其余槽文件原样拼接。
+产品主链经 `assemblePrompt(scenario, mode)`（`thincoder-core/agent/setup.mjs` 的 `prepareRun` 传入会话 `mode`）。展开器 `expandKnowledgeTopics` 覆盖全部非空槽位文件（不含锚的槽原样透传，`expand=lazy` 与 tiny 下锚行原样保留）。
 
 模块顶层导出 `COMMON = expandKnowledgeTopics(SLOT_CONTENTS["common.md"])` 不传 `tiny`，等于完整档展开。`agent.mjs` 再出口它，本档自身零消费；会话提示词不走这条常量。
 
@@ -54,20 +54,20 @@
 | 28 | `## 项目状态用 \`manifest\` 工具` | 常驻节 | 只问工具；五个顶层键 + 日常 `docRoot` 子键；查文档之前先问本工具；路径从 `read` 取（含所以然）；不写谁能写谁不能 | 同左 |
 | 29 | `{{knowledge:tool-manifest expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 30 | `## 批档与台账：任务生命周期管理的核心` | 常驻节 | 这一轮记批档，去向记台账（开工动作见第 19 行） | 同左 |
-| 31 | `{{knowledge:project-records}}` | 锚，无键 | 内联 `project-records.md` | 锚行原样 |
-| 32 | `{{knowledge:batch-cycle-register}}` | 锚，无键 | 内联 `batch-cycle-register.md` | 锚行原样 |
+| 31 | `{{knowledge:project-records expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
+| 32 | `{{knowledge:batch-cycle-register expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 33 | `{{knowledge:tool-batch expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 34 | `{{knowledge:tool-ledger expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 35 | `## 文档体系评估` | 常驻节 | 旁路：用目标项目自己的尺，不改造 | 同左 |
-| 36 | `{{knowledge:documentation-evaluation}}` | 锚，无键 | 内联 `documentation-evaluation.md` | 锚行原样 |
+| 36 | `{{knowledge:documentation-evaluation expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 37 | `# 四、工具与系统边界` | 组标题 | 标题 | 同左 |
-| 38 | `## 工具路由` | 常驻节 | 节正文 | 同左 |
-| 39 | `{{knowledge:tool-operations}}` | 锚，无键 | 内联 `tool-operations.md` | 锚行原样 |
+| 38 | `## 工具路由` | 常驻节 | 核心 4 条工具路由红线（读写查找 / 执行与 git / 联网与并行 / 删除与不可逆） | 同左 |
+| 39 | `{{knowledge:tool-operations expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 40 | `## 上行通道` | 常驻节 | 决定级问题用 `notify_parent`；父侧的任务就是裁决 | 同左 |
-| 41 | `{{knowledge:upstream-protocol}}` | 锚，无键 | 内联 `upstream-protocol.md` | 锚行原样 |
+| 41 | `{{knowledge:upstream-protocol expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 42 | `## 系统接口 —— 各角色读到的提醒字段` | 常驻节 | 节正文 | 同左 |
 
-计数：组标题 4；常驻节 24；完整档内联锚 11；两档都原样的 lazy 锚 3（`tool-manifest`、`tool-batch`、`tool-ledger`）；tiny 下 14 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
+计数：组标题 4；常驻节 24；完整档内联锚 6；两档都原样的 lazy 锚 8（`tool-manifest`、`project-records`、`batch-cycle-register`、`tool-batch`、`tool-ledger`、`documentation-evaluation`、`tool-operations`、`upstream-protocol`）；tiny 下 14 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
 
 行为准则四对按 `PROMPT-SYSTEM.md` §8.4 义务/方法分家：常驻 `##` 只宣告义务（tiny 也在场）；紧接的无键锚承载方法。主题不重写常驻已写的步骤或三观。
 

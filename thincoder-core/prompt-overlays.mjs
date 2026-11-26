@@ -28,10 +28,10 @@ const SLOT_CONTENTS = {
 
 // ── G1 六件导出（评审 #1 计数口径：人格 2 + 公共 1 + 纪律 2 + consult 自含基底；
 //    persona-{role} 三件由 SLOT_CONTENTS 承载、不设独立常量导出——装配表唯一消费面）──
-export const PERSONA_ENGINEERING = SLOT_CONTENTS["persona-engineering.md"]
-export const PERSONA_NORMAL = SLOT_CONTENTS["persona-normal.md"]
+export const PERSONA_ENGINEERING = expandKnowledgeTopics(SLOT_CONTENTS["persona-engineering.md"])
+export const PERSONA_NORMAL = expandKnowledgeTopics(SLOT_CONTENTS["persona-normal.md"])
 export const COMMON = expandKnowledgeTopics(SLOT_CONTENTS["common.md"])
-export const DISCIPLINE_ENGINEERING = SLOT_CONTENTS["discipline-engineering.md"]
+export const DISCIPLINE_ENGINEERING = expandKnowledgeTopics(SLOT_CONTENTS["discipline-engineering.md"])
 export const DISCIPLINE_NORMAL = expandKnowledgeTopics(SLOT_CONTENTS["discipline-normal.md"])
 export const CONSULT_BASE = loadSlot("consult-base.md")
 
@@ -84,9 +84,7 @@ export function assemblePrompt(scenario, mode = "normal") {
   const warnings = []
   for (const file of files) {
     const content = SLOT_CONTENTS[file]
-    const expanded = file === "common.md" || file === "discipline-normal.md"
-      ? expandKnowledgeTopics(content, { tiny: mode === "tiny" })
-      : content
+    const expanded = content ? expandKnowledgeTopics(content, { tiny: mode === "tiny" }) : content
     if (expanded) parts.push(expanded)
     else warnings.push(slotWarning(file))
   }

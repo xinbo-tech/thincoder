@@ -16,17 +16,17 @@ AI coding CLI。唯一第三方运行时依赖 = `electron-updater`（桌面自�
 ## Commands
 
 ```bash
-# CLI
-cd thincoder-cli && npm test                # full suite (node test/run.mjs)
-cd thincoder-cli && node bin/thincoder.cjs  # start CLI
-
-# VS Code extension
-cd thincoder-vscode && npm test
-
-# Verification by face — run the one that matches what you changed
-node --test test/integration/<case>.test.mjs                    # code face — one integration case
+# Verification by face — run the one that matches what you changed (do NOT run full suites during iteration)
+node --test <unit-or-case>.test.mjs                             # code face — targeted unit / single integration test
 node scripts/prompt-refs-check.mjs                              # prompt ∥ doc face — document references (baseline is already red: keep the hit count from rising)
 # doc face: doc_check(mode:"gate", docs=[...]) through the tool, per-batch changed region
+
+# Start CLI
+cd thincoder-cli && node bin/thincoder.cjs
+
+# Full suites — closeout / release gates only
+cd thincoder-cli && npm test                # CLI full suite (node test/run.mjs)
+cd thincoder-vscode && npm test             # VS Code extension full suite
 ```
 
 ## Coding Conventions

@@ -261,27 +261,25 @@ append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText
 
 | 场景 | 批次循环的正文家 | 一处登记的读法 |
 |---|---|---|
-| `engineering` | `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 节（六条正文在其内）+ 各席正文 | 主节在纪律槽，可读；登记题 `batch-cycle-register` 也送到 |
-| `eng-designer` | 同上纪律槽主节 + `persona-eng-designer.md` 的 `## 你收到什么，什么时候弹回` 首条 + 段时点两表（`common.md` 展开） | 主节在纪律槽，可读；登记题经 `common.md` 展开 |
-| `eng-coder` | 同上纪律槽主节 + `persona-eng-coder.md` 的 `## 批档纪律（六段，自写 · 执行者退回）` + 段时点两表（`common.md` 展开） | 主节在纪律槽，可读；登记题经 `common.md` 展开 |
-| `normal` | 装配面 = `persona-normal.md` + `common.md` + `discipline-normal.md`，主节不在其槽位；批次循环正文因此读不到，普通模式自己的工作管理正文在 `knowledge/normal-work-management.md` 的 `## 工作管理（批档 + 台账 + 收口）`（经 `discipline-normal.md` 展开）；`discipline-normal.md` 的 `## 批次进展与会话总账 —— 本批、本会话` 块只承载两张报表 | 登记题经 `common.md` 展开；正文读 `knowledge/normal-work-management.md` 与 `knowledge/project-records.md` 两表 |
-| `tiny`（mode，不是场景行） | 取所在场景的行 | `SCENARIO_SLOT_FILES` 没有 `tiny` 键；两个展开槽把独占一行的锚行原样交回 |
+| `engineering` | `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 节（六条正文在其内）+ 各席正文 | 主节在纪律槽常驻可读；`batch-cycle-register` 经 `common.md` 以 `expand=lazy` 锚按需取回 |
+| `eng-designer` | 同上纪律槽主节 + `persona-eng-designer.md` 的 `## 你收到什么，什么时候弹回` 首条 + 段时点两表（`project-records` 经 `common.md` `expand=lazy` 按需取回） | 主节在纪律槽常驻可读；登记题按需取回 |
+| `eng-coder` | 同上纪律槽主节 + `persona-eng-coder.md` 的 `## 批档纪律（六段，自写 · 执行者退回）` + 段时点两表（`project-records` 经 `common.md` `expand=lazy` 按需取回） | 主节在纪律槽常驻可读；登记题按需取回 |
+| `normal` | 装配面 = `persona-normal.md` + `common.md` + `discipline-normal.md`，主节不在其槽位；普通模式工作流主干常驻在 `discipline-normal.md`，完整细则 `knowledge/normal-work-management.md` 经 `expand=lazy` 按需取回；`discipline-normal.md` 的 `## 批次进展与会话总账 —— 本批、本会话（仅主 agent）` 常驻主干并用 `batch-progress-ledger` 懒加载详表 | 登记题与细则均以 `expand=lazy` 锚按需 `knowledge get` 取回 |
+| `tiny`（mode，不是场景行） | 取所在场景的行 | `SCENARIO_SLOT_FILES` 没有 `tiny` 键；全部槽位经 `expandKnowledgeTopics` 把独占一行的锚行原样交回 |
 
-装配面的三条，逐字取自 `thincoder-core/prompt-overlays.mjs`：
+装配面的展开行，逐字取自 `thincoder-core/prompt-overlays.mjs`：
 
-- `const expanded = file === "common.md" || file === "discipline-normal.md"`
-- `? expandKnowledgeTopics(content, { tiny: mode === "tiny" })`
-- `: content`
+- `const expanded = content ? expandKnowledgeTopics(content, { tiny: mode === "tiny" }) : content`
 
-`common.md` 与 `discipline-normal.md` 是仅有的两个展开槽；`persona-*.md` 与 `discipline-engineering.md` 不在展开面，故 knowledge 题住在这些档里都不展开。极简档下 `expandKnowledgeTopics` 的回调按 `if (tiny || lazy) { kept.add(line.trim()); return line }` 把锚行整行放回，否则逐字 `return body + terminator`。
+全部非空槽位文件统一经过 `expandKnowledgeTopics`（不含锚的槽原样透传）。极简档或 `expand=lazy` 下，回调按 `if (tiny || lazy) { kept.add(line.trim()); return line }` 把锚行整行放回，否则逐字 `return body + terminator`。
 
-**读面的落法：六条生命周期落工程纪律槽，其余正文落席，登记落 common 面。** 批次循环七条规则，同一条正文只在一个文件里出现一次。落法三条：
+**读面的落法：六条生命周期落工程纪律槽常驻，其余低频细则与登记题按需懒加载。** 批次循环七条规则，同一条正文只在一个文件里出现一次。落法三条：
 
-1. `thincoder-core/prompts/knowledge/batch-cycle-register.md`：七条逐字规则名 + 消费面，两列，一行一规则。这是批次循环的「一处登记」，每场景经 `common.md` 的 `{{knowledge:batch-cycle-register}}` 展开送入。
-2. `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）`，节内首行引出登记题；六条正文在此。`SCENARIO_SLOT_FILES` 的 `engineering` / `eng-designer` / `eng-coder` 三行都装这一槽，所以三席都读得到。
-3. 各席独有勾要仍住席文件：段时点两表在 `knowledge/project-records.md`；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；评审收敛、收口、台账结账在 `persona-engineering.md`（只主 agent 编排）。
+1. `thincoder-core/prompts/knowledge/batch-cycle-register.md`：七条逐字规则名 + 消费面，两列，一行一规则。这是批次循环的「一处登记」，在 `common.md` 中以 `{{knowledge:batch-cycle-register expand=lazy}}` 保留锚行供按需读取。
+2. `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 常驻承载六条生命周期正文。`SCENARIO_SLOT_FILES` 的 `engineering` / `eng-designer` / `eng-coder` 三行都装这一槽，所以三席均常驻可读。
+3. 各席独有勾要仍住席文件或各自按需主题：段时点两表在 `knowledge/project-records.md`（`common.md` `expand=lazy`）；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；评审收敛、收口与台账结账主干在 `persona-engineering.md`，低频细则归 `knowledge/eng-ledger-ops.md` 与 `knowledge/eng-dispatch-ops.md`（`expand=lazy`）。
 
-**为什么六条进纪律槽、不进人格。** 段作者面是每个写席的行动依据：eng-designer 写 §2，eng-coder 写 §5。登记题点名六个生命周期规则的消费面是工程写席，而 `persona-engineering.md` 只在 `engineering` 行。纪律槽三席共用，才是这六条的读者面。`discipline-engineering.md` 不在展开槽（只有 `common.md` 与 `discipline-normal.md` 展开），所以六条必须是纪律档正文，不能改成 knowledge 锚。登记题只列七条规则名和消费面，不重述任何一条正文。
+**为什么六条常驻工程纪律槽、不进人格。** 段作者面是每个写席的行动依据：eng-designer 写 §2，eng-coder 写 §5。六个生命周期规则的消费面是全部三个工程写席，而 `persona-engineering.md` 只在 `engineering` 行。纪律槽三席共用，且高频每次派单与收口都会触及，因此六条常驻纪律槽正文。登记题只列七条规则名和消费面，改 `expand=lazy` 避免每轮重复消耗注意力预算。
 
 **被否：七条正文全落 `{{knowledge:batch-cycle}}` 知识题展开面。** 代价是知识题变成全量面：explore / coder / plan / tester / consult 非批次读者也整本背批次循环正文，而批次循环的正文消费者只有工程席位与普通模式主 agent。故正文不进知识题面。
 

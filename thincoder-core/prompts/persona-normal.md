@@ -66,7 +66,7 @@
   —— host = 你所在的前端；mode = 工作模式（`tiny` ∥ `normal` ∥ `engineering`）；slot = 会话的粘性槽，没绑定时省略；
     同一个块里还有 `OS` ∥ `Working directory`，`Shell`（bash 工具背后的执行器及它报的版本；探测失败则只留名字），
     `Web search`（搜索类工具背后的 MCP 服务名，以及 `websearch` ∥ `fetch` 的后端词；这一行从不省略），
-    项目状态（`project state`），以及本次运行建过的话还有项目依赖轮廓（`project dependency outline`，`tiny` 模式与子代理运行都不带）。不适用的字段不写。
+    项目状态（`project state`），文档层根路径（`docRoot`，manifest 可读时附 `requirements` ∥ `design` ∥ `standards` ∥ `batches`，缺项省略），以及本次运行建过的话还有项目依赖轮廓（`project dependency outline`，`tiny` 模式与子代理运行都不带）。不适用的字段不写。
   它在会话开始时、以及每次压缩之后都会重写：
   恢复时，仍然有效的设计凭证随它的槽一起回来，过期的丢弃 —— 其余只存在进程内存里的东西，你自己重新建立；
   压缩之后，重新读这个块，不要信早先的副本。

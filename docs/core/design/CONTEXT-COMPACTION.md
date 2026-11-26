@@ -86,6 +86,7 @@
 · Shell: <执行器名> <探测到的版本>
 · Web search: MCP: <服务器名列表 | none matched by name (servers: …) | none> · websearch(<deepseek | tavily | bing scrape | config-error | absent>) fetch(<deepseek | local | absent>)
 · project state: <相位> — <报明行>
+· docRoot: requirements=<…> · design=<…> · standards=<…> · batches=<…>
 · project dependency outline:
 <OUTLINE_INJECT_PREFIX 起头的索引摘要>
 ```
@@ -93,6 +94,8 @@
 **首行是唯一的识别面**：用例按 `[System reminder: session head` 前缀数它，一次请求恰一处。
 
 其余各行按八项次序固定，缺项整行不写、不补占位：`tiny` 档与空摘要的会话没有大纲那两行；执行器版本探测不到时 `· Shell:` 行只写名字（不补占位版本号）。`· Web search:` 一行从不缺——每一种态都写全（下「网页搜索面那一行」）。
+
+`· docRoot:` 是项目状态项的伴随行，由 `docRootLine(agent)` 直接读已由 `refreshManifest` 刷新的 `agent.manifest.docRoot` 产出（零额外 IO，只列 `requirements` / `design` / `standards` / `batches` 里的非空声明；全空或 manifest 不可读时整行省略），让模型开场即见权威层根路径，不必靠记性先调 `manifest`。
 
 **网页搜索面那一行（`· Web search:`）**：省略这一行，模型只会把「没说」读成「没配」或「不知道」。工具表回答的是「有哪些工具」，这一行回答的是「本环境能不能联网核实」——后者才是决定去不去查的那一条。
 

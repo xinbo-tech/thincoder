@@ -35,6 +35,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import { appendLedgerNoToHeader, batchSkeleton, goAheadReceiptLine, readBatchStatusLine } from "./batch-skeleton.mjs"
 import { resolveBatchCreatePath } from "./batch-paths.mjs"
+import { readManifest } from "../manifest.mjs"
 // B8（TOOLS.md §6.29 ④）：父会话历史窗口起点（建批成功即记一次）
 import { recordBatchHistoryStart } from "./read-history.mjs"
 
@@ -271,7 +272,26 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
   // 旧批没有起点时由首次绑定 spawn 记一次（`subagent-spawn.mjs`）——那里不回填更早的消息。
   recordBatchHistoryStart(ctx?.agent, abs, Date.now())
   // 建批这一笔也是 §1 写入（§4.24 回执面）：回执带当前授权行 ⇒ 新批的默认态 `未授权` 当场读得出来。
-  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id} · ${board ?? "—"}).${goAheadReceiptLine(readFileSync(abs, "utf8"))}${sameFaceReceiptLine(result.sameFace)}`
+  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id} · ${board ?? "—"}).${goAheadReceiptLine(readFileSync(abs, "utf8"))}${sameFaceReceiptLine(result.sameFace)}${docRootHintLine(root)}`
+}
+
+/** 建批回执的权威文档层即时引导（非门、只读、失败静默）：把项目的需求与设计层根路径送到动手那一帧。 */
+function docRootHintLine(root) {
+  try {
+    const m = readManifest(root)
+    if (!m?.ok || !m.manifest?.docRoot) return ""
+    const fmt = (v) => (typeof v === "string" && v.trim() ? v.trim()
+      : Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean).join(", ") : "")
+    const parts = []
+    const req = fmt(m.manifest.docRoot.requirements)
+    const des = fmt(m.manifest.docRoot.design)
+    if (req) parts.push(`requirements=${req}`)
+    if (des) parts.push(`design=${des}`)
+    if (!parts.length) return ""
+    return `\n  [authority docs] ${parts.join(" · ")} — read the owning requirement/design doc before editing (do not treat this batch record as the doc lookup).`
+  } catch {
+    return ""
+  }
 }
 
 /** 本地今天（YYYY-MM-DD）——create 的缺省 date。 */

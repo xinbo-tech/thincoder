@@ -267,6 +267,30 @@ export function searchFaceLine({ tools, config } = {}) {
   return `· Web search: MCP: ${mcp} · websearch(${websearch}) fetch(${fetch})`
 }
 
+const DOC_ROOT_HEAD_KEYS = ["requirements", "design", "standards", "batches"]
+
+/**
+ * 项目文档层根路径行（会话头块伴随 `· project state:` 的纯信息行，零额外 IO）：
+ * 紧跟 `projectStateLine` 之后调用，直接读已由 `refreshManifest` 刷新的 `agent.manifest.docRoot`，
+ * 仅列非空声明的 `requirements` ∥ `design` ∥ `standards` ∥ `batches`，缺项省略；全部为空返回 null。
+ * @param {object} agent
+ * @returns {string|null}
+ */
+export function docRootLine(agent) {
+  const dr = agent?.manifest?.docRoot
+  if (!dr || typeof dr !== "object") return null
+  const parts = []
+  for (const key of DOC_ROOT_HEAD_KEYS) {
+    const val = dr[key]
+    if (typeof val === "string" && val.trim()) parts.push(`${key}=${val.trim()}`)
+    else if (Array.isArray(val)) {
+      const items = val.map((v) => (typeof v === "string" ? v.trim() : "")).filter(Boolean)
+      if (items.length) parts.push(`${key}=${items.join(", ")}`)
+    }
+  }
+  return parts.length ? `· docRoot: ${parts.join(" · ")}` : null
+}
+
 /**
  * 会话头块的写入方单点（`CONTEXT-COMPACTION.md`「会话头块」）：现读八项拼成一段文本，
  * 交 `setSessionHead` 整段替换 `agent._sessionHead`（不进人读线、不进记录存储、不进会话存储）。
@@ -298,6 +322,8 @@ export function pushSessionHeadBlock(agent, { outline } = {}) {
   lines.push(searchFaceLine({ tools: agent?.tools, config: agent?.config }))
   const projectState = projectStateLine(agent)
   if (projectState) lines.push(`· project state: ${projectState.slice(MANIFEST_LINE_PREFIX.length).replace(/\.?\]$/, "")}`)
+  const docRoot = docRootLine(agent)
+  if (docRoot) lines.push(docRoot)
   if (outline) lines.push("· project dependency outline:", `${OUTLINE_INJECT_PREFIX}\n${outline}`)
   setSessionHead(agent, `${lines.join("\n")}]`)
   return true
