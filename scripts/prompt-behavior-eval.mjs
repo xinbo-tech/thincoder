@@ -170,7 +170,7 @@ async function runCaseLoop(evalCase, surface, providerFn) {
     }
   }
 
-  const verdict = evalCase.grade(trace)
+  const verdict = evalCase.grade(trace, { mode: surface.effectiveMode })
   return { ...verdict, trace }
 }
 
@@ -185,8 +185,9 @@ async function runSelfTest(cases, mode) {
       let i = 0
       return runCaseLoop(c, surface, async () => script[i++] || { content: "" })
     }
+    const failScript = (surface.effectiveMode === "tiny" && c.selfTest.tinyFail) ? c.selfTest.tinyFail : c.selfTest.fail
     const pos = await runMock(c.selfTest.pass)
-    const neg = await runMock(c.selfTest.fail)
+    const neg = await runMock(failScript)
     total += 2
     const posOk = pos.pass === true
     const negOk = neg.pass === false

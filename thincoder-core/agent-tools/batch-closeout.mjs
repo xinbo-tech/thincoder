@@ -102,6 +102,10 @@ export function assertCloseoutChainComplete(src) {
  * @returns {object|null} 文档机检门结果
  */
 export function assertCloseoutGates({ abs, cwd, agent, src, action = "close", mode = "normal" }) {
+  // 非工程模式（普通 / tiny）不挂工程收口机械门（`BATCH-RECORD.md` §4.7 / §4.16 / §8：
+  // 普通模式不获得工程机械门——不强制六段链门 §2/§3/§4/§6、不强卡 §3 末轮 pass 块、不跑批内单测档门、
+  // 收口文档机检与 800 行档位臂；冻结门与台账完成清单结算 `assertCloseDisposition` 仍在调用侧照常执行）。
+  if (!agent?.config?.agent?.engineering) return null
   if (mode === "normal") {
     assertCloseoutChainComplete(src) // ① 链门（§2 / §3 / §4 / §6 各段须有内容）
     // ② 末轮块裁定臂：末轮轮次块自己携 pass 裁定；无 pass 行、段内无块 ⇒ 照拒。

@@ -19,11 +19,14 @@ aliases: 子代理, 派单, 派活
 - eng-designer —— 仅工程模式：设计文档与批次档设计小节的**唯一**作者（需求文档仍归主 agent）。不写代码、不改提示词、不发起评审、**不需要** designToken。自己勘察；只能派生只读的 explore 子代理（同步，每批 ≤6）。**要求**一个 batchDoc。
 - tester —— 两种模式都有：读数席。跑任务书放进 `goal` 的核验命令，并把读数原样交回 —— 不做裁决、不做修复、不写文档。工具面：只读工具加 `execute` / `bash`（含依赖安装、编译与夹具），减去 `verify`。只跑不改是角色契约，不是沙箱 —— `bash` 能写，所以一个改了任何东西的 tester 是一个缺陷。
 
-任务书，非工程角色（explore / plan / coder / tester）：五个必填参数 —— 缺失、空白或非字符串的值会被拒绝并指名它。自由文本任务是可选的补充，绝不是全部简述。
-- goal —— 目标与为什么。
-- knownFacts —— 你已经核实过的事实。
-- acceptance —— 机器可验证的判据。
-- reportFormat —— 交付报告的格式。
+任务书，非工程角色分两档：
+- 只读轻派单角色（`explore` / `plan`）：`goal` 与 `scope` 两个必填参数（缺失、空白或非字符串被拒绝并点名），`knownFacts` / `acceptance` / `reportFormat` 均为可选补充；`explore` 另支持可选 `thoroughness`（`quick` / `medium` / `thorough`，默认 `medium`）。
+- 写盘/执行角色（`coder` / `tester`）：五个必填参数 —— `goal` / `knownFacts` / `scope` / `acceptance` / `reportFormat`（缺失、空白或非字符串会被拒绝并指名它）。
+自由文本 `task` 是可选的补充，绝不是全部简述。
+- goal —— 目标与为什么（或要回答的问题）。
+- knownFacts —— 你已经核实过的事实（`explore` / `plan` 可选）。
+- acceptance —— 机器可验证的判据（`explore` / `plan` 可选）。
+- reportFormat —— 交付报告的格式（`explore` / `plan` 可选）。
 - scope —— 该读什么，不该碰什么。
 
 工程角色从批次档拿任务书；没有别的任务文本到达它们：
@@ -36,7 +39,8 @@ aliases: 子代理, 派单, 派活
 
 每个字段传一个参数 —— 只传内容，标签由运行时加：
 subagent(role="eng-coder", round="initial", batchDoc="<batch record>", designToken="…", files=[…], async=true)
-subagent(role="explore", goal="…", knownFacts="…", scope="…", acceptance="…", reportFormat="…", async=true)
+subagent(role="explore", goal="…", scope="…", thoroughness="medium", async=false)
+subagent(role="plan", goal="…", scope="…", knownFacts="…", async=false)
 
 模式过滤：普通模式开放 explore / plan / coder / tester；工程模式开放 explore / eng-designer / eng-coder / tester。模式未开放的角色被拒绝（plan 仅普通模式，coder 被 eng-coder 替代，tester 两种模式都可派）。
 

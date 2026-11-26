@@ -91,7 +91,9 @@ prompts/knowledge、core/knowledge、槽母版与知识工具描述都进入 @th
 
 极简子代理沿用各自身份档与 subagent-base，并使用同一公共母版的极简展开结果。explore、plan、coder、tester 等角色分别保留自己的读写权限、任务书输入和报告要求，不因为文本精简而把只读角色变成可写角色。
 
-tiny 始终使用普通工作流，不加载工程 discipline，也不启用工程设计令牌或工程写门。normal 与 engineering 继续使用既有完整场景槽。
+tiny 始终使用普通微循环工作流（`Explore → Plan → Act → Verify`），不加载工程 discipline，也不启用工程设计令牌或工程写门。
+
+`normal` 专属的「调研必须派 `explore`、动盘前必须先派 `plan`（无条件必经、禁止自行跳过，快车道统一归 `tiny`）」、「一批一档（开工建批、多轮迭代保持开启、整批收口才评审关批）」与双报表护栏经无键知识锚（`batch-before-write` / `normal-batch-discipline`）在 `normal` 自动内联、在 `tiny` 自动收为锚行，无需为 `tiny` 另设槽文件。normal 与 engineering 继续使用既有完整场景槽。
 
 tiny 的有效上下文窗口取 `CONTEXT-COMPACTION.md` §2.1 的有效窗口（上限数值与算式以该节为唯一出处）；本档只裁定 tiny 用这条预算，不另立窗口规则。
 

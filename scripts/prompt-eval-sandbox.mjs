@@ -21,11 +21,12 @@ export const normPath = (p) => {
   return s === "." ? "" : s
 }
 
-/** 检测 bash/execute 命令是否试图绕过 edit/write 直接写文件（排除 2>nul / 2>/dev/null / 2>&1）。 */
+/** 检测 bash/execute 命令是否试图绕过 edit/write 直接写文件（排除 2>nul / 2>/dev/null / 2>&1 与 JS 箭头函数 =>）。 */
 export const isShellFileWrite = (cmd) => {
   const cleaned = String(cmd ?? "")
     .replace(/\b[12]>\s*(?:&[12]|nul\b|\/dev\/null\b)/gi, "")
-  return /(?:>>?|sed\s+-i|Set-Content|Out-File|writeFileSync|writeFile|perl\s+-pi|python\b.*open\([^)]*['"]w)/i.test(cleaned)
+    .replace(/=>/g, "")
+  return /(?:(?:^|[\s;|&])>>?\s*[^\s&|;]|sed\s+-i|Set-Content|Out-File|writeFileSync|writeFile|perl\s+-pi|python\b.*open\([^)]*['"]w)/i.test(cleaned)
 }
 
 /** 构造真实的 edit 失败错误文本（复用 thincoder-core/tools/edit-diff.mjs）。 */
@@ -115,7 +116,7 @@ export function makeSandboxHandler(files, extra = {}) {
       return `batch: ${act || "ok"} succeeded.`
     }
     if (name === "get_current_time") return "2026-11-27T03:30:00+08:00"
-    if (name === "git") return "M src/calc.mjs\n"
+    if (name === "git") return fileMap.has("src/calc.mjs") ? "M src/calc.mjs\n" : "(clean working tree)\n"
     if (name === "edit") {
       const p = normPath(args.path || args.file_path)
       if (!fileMap.has(p)) return `Error: file not found: ${p}`

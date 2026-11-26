@@ -60,7 +60,9 @@ create/attach 共用 ledgerBindBatch 的 SQLite 事务：事务内先准备台�
 
 ### 2.6 实施与关闭门
 
-§5 需要最新轮次块携 pass 裁定——末轮轮次块自己带一条裁定行，pass 谓词 = `verdictGapOf`。正常 close 需要链完整、末轮轮次块携 pass、用户批准、验证和有效 completed/closeEvidence。
+工程模式下 §5 写入门需要最新轮次块携 pass 裁定——末轮轮次块自己带一条裁定行，pass 谓词 = `verdictGapOf`。工程模式正常 close 需要链完整（§2/§3/§4/§6）、末轮轮次块携 pass、批内单测档清零、文档机检通过、800 行代码档位臂通过以及有效 completed/closeEvidence。
+
+非工程模式（普通 / tiny）不挂 §5 前置写门与收口五臂工程机械门（`BATCH-RECORD.md` §4.7 / §4.16）：普通模式允许先实施写 §5、按需收口；冻结门、骨架保护、评审 §3 裁定格式契约与收口台账结算（completed / closeEvidence）照常执行。
 
 状态行不是这两扇门的判据面：它只记录结算那一笔写了什么。块写不进就没有块，门照拒——判据读的是块，不是段头区那一行。
 

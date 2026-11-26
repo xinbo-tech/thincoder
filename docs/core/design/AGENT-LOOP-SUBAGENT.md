@@ -67,7 +67,12 @@ batchDoc 与 round 必填。eng-coder 另需匹配 designId/designToken。
 
 ### 3.2 非工程角色
 
-goal、knownFacts、scope、acceptance、reportFormat 必填且为非空白字符串。task/context 只是可选补充。
+非工程角色任务书按读写分层：
+
+- 只读轻派单角色（`explore` / `plan`）：`goal`、`scope` 必填且为非空白字符串；`knownFacts`、`acceptance`、`reportFormat` 为可选补充（传入时按固定序拼入任务书）；`explore` 另支持可选 `thoroughness`（`quick` / `medium` / `thorough`）拼入任务书。
+- 写盘/执行角色（`coder` / `tester`）：`goal`、`knownFacts`、`scope`、`acceptance`、`reportFormat` 五项必填且为非空白字符串。
+
+`task`/`context` 均为可选补充。
 
 ### 3.3 门序
 

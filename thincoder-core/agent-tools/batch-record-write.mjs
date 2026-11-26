@@ -190,9 +190,10 @@ export function appendBatchRecord({ args, ctx, review, reviewTrack, batchDoc, on
   // （段体引用豁免——判据可辨性收正，`TOOLS.md` §6.20；骨架枚举单源 = skeleton 档 TEMPLATE_PLACEHOLDERS）。
   const residues = findPlaceholderResidue(src)
   if (residues.length) throw new Error(placeholderResidueError(residues))
-  // §5 写入门（段序门 · 设计档 §2.6 `R-G2`）：实现发生在评审通过之后，序在这里判得出真假；这一门没有旁路
-  // （`§1` 声明 §3 不适用已随声明机制退役）。
-  if (n === 5) assertSectionFiveGate(src)
+  // §5 写入门（段序门 · 设计档 §2.6 `R-G2` · 仅工程模式）：工程模式实现发生在设计评审通过之后，
+  // 序在这里判得出真假（没有旁路）；普通模式先实施落 §5、收口前再跑独立评审落 §3，不挂本工程机械门
+  // （`BATCH-RECORD.md` §4.7「普通模式不获得工程机械门」；收口时的 `§3` 裁定由 `close` 门统一守）。
+  if (n === 5 && engineering) assertSectionFiveGate(src)
   // §3 写入闸（设计档 `BATCH-LEDGER-REVIEW-UNIFY.md` §2.6.1 `R-G3`——裁定行在写的时刻就要在）：
   // 能写 §3 的只有绑本档的评审实例，它结算后即离场 ⇒ 把错误退回**还有权补那一行的人在场的那一刻**。
   // 判定输入 = 净化后正文 `body`（落档的就是它；每笔 §3 自成一块 ⇒ 「写前正文 ≡ 写后末块」只对 body 成立）；
@@ -228,7 +229,7 @@ export function appendBatchRecord({ args, ctx, review, reviewTrack, batchDoc, on
   // 求变更区，判的就是这一笔写的行（判面单源 = `docs/core/design/DOC-CHECK.md` §6「写时点怎么取区间」）。
   // 交半段文本就与盘上现文不同形，求出来的区间不是这一笔的行。REFUSED ⇒ throw（零字节落盘——`writeFileSync` 在门之后）；
   // PASS ⇒ 照写；ERROR / 门自身异常 ⇒ 写 + 回执明示。
-  const gate = ctx.agent?.config?.agent?.engineering === false ? null : runBatchGate({ abs, cwd, agent, scope: "writer", pending: { section: n, body: written } })
+  const gate = engineering ? runBatchGate({ abs, cwd, agent, scope: "writer", pending: { section: n, body: written } }) : null
   if (gate?.state === "refused") throw new Error(gateRefusalMessage(gate, "append"))
   writeFileSync(abs, written)
   // #84：记账面按端注入（缺省 no-op = CLI 语义零行为变——端装配经 configureBatchSegment 覆盖，缝住 `batch.mjs`）。
@@ -407,7 +408,7 @@ export function editBatchRecord({ args, ctx, review, reviewTrack, batchDoc, onWr
   const finalSrc = done ? updateSectionStatusLine(postEdit, n, done.statusValue) : postEdit
   // 文档机检门：工程模式的段长类判本次写入的 `newText`；锚类判改后视图 `recordView` 里的本次替换区；普通模式跳过。
   // 区外锚类不入判集、也不出行（判域 = 本次替换区），别让另一段的失效引文与本段互锁。REFUSED ⇒ 拒（零字节落盘）∥ ERROR ⇒ 写 + 回执明示。
-  const gate = ctx.agent?.config?.agent?.engineering === false ? null : runBatchGate({ abs, cwd, agent, scope: "writer", pending: { section: n, body: replacement, recordView: finalSrc } })
+  const gate = engineering ? runBatchGate({ abs, cwd, agent, scope: "writer", pending: { section: n, body: replacement, recordView: finalSrc } }) : null
   if (gate?.state === "refused") throw new Error(gateRefusalMessage(gate, "edit"))
   writeFileSync(abs, finalSrc)
   // #84：记账面按端注入（与 append 同一条缝——缺省 no-op = CLI 语义零行为变）。

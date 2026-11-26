@@ -16,7 +16,7 @@
 
 ## 2. 现况清单
 
-母版 4 个组标题、24 个 `##` 节、14 条独占行知识锚。节正文是常驻：完整档与 tiny 都保留。锚按 `expandKnowledgeTopics`：无键或 `expand=inline` 在完整档内联主题正文；`expand=lazy` 与 tiny 都把锚行原样留下，主题经 `knowledge get` 取回。锚只解析 `prompts/knowledge`（`loadKnowledgeTopic(..., { promptOnly: true })`）。
+母版 4 个组标题、24 个 `##` 节、15 条独占行知识锚。节正文是常驻：完整档与 tiny 都保留。锚按 `expandKnowledgeTopics`：无键或 `expand=inline` 在完整档内联主题正文；`expand=lazy` 与 tiny 都把锚行原样留下，主题经 `knowledge get` 取回。锚只解析 `prompts/knowledge`（`loadKnowledgeTopic(..., { promptOnly: true })`）。
 
 标题收名：`## 术语：模型轮与会话轮` → `## 术语`；`## 知识库与 knowledge 工具：方法与约定的唯一出处` → `## 知识锚`。其余常驻节标题与重排时一致。
 
@@ -42,7 +42,8 @@
 | 16 | `## 产品安全` | 常驻节 | 义务：配置可写；先可用再安全 | 同左 |
 | 17 | `{{knowledge:product-security}}` | 锚，无键 | 方法：配置界面细则与安全②–⑤；不重写「先可用」 | 锚行原样 |
 | 18 | `# 三、工作流程` | 组标题 | 标题 + 四步总览（需求、设计、开发、测试；设计写结构与契约；规模只改写多少；这一批里三面一起改完；谁干活按模式纪律） | 同左 |
-| 19 | `## 动盘之前先开帐起批` | 常驻节 | 开工三句：开帐起批 / 三面同轮 / 评审收口（含所以然；零链豁免不写在旁边） | 同左 |
+| 19 | `## 动盘之前先开帐起批` | 常驻节 | 完整档提示开批、三面同轮与评审收口；`tiny` 跳过过程仪式专注高速闭环 | 同左 |
+| 19b | `{{knowledge:batch-before-write}}` | 锚，无键 | 内联 `batch-before-write.md`（开帐起批 / 三面同轮 / 评审收口及所以然） | 锚行原样 |
 | 20 | `## 先查文档再动手` | 常驻节 | 先问 `manifest` 取需求层和设计层；`read` 这两层，不读批档当依据；只搜不读不算（含所以然） | 同左 |
 | 21 | `## 测试只跑这一处相关的` | 常驻节 | 改动内只跑相关单测；全量是收口或发布的闸（含所以然与 F2 原句） | 同左 |
 | 22 | `## 改动内写单元测试，不往集成里塞` | 常驻节 | 开发中加的都是单元测试；集成测什么由用户按业务规划提出（含所以然） | 同左 |
@@ -67,7 +68,7 @@
 | 41 | `{{knowledge:upstream-protocol expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 42 | `## 系统接口 —— 各角色读到的提醒字段` | 常驻节 | 节正文 | 同左 |
 
-计数：组标题 4；常驻节 24；完整档内联锚 6；两档都原样的 lazy 锚 8（`tool-manifest`、`project-records`、`batch-cycle-register`、`tool-batch`、`tool-ledger`、`documentation-evaluation`、`tool-operations`、`upstream-protocol`）；tiny 下 14 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
+计数：组标题 4；常驻节 24；完整档内联锚 7；两档都原样的 lazy 锚 8（`tool-manifest`、`project-records`、`batch-cycle-register`、`tool-batch`、`tool-ledger`、`documentation-evaluation`、`tool-operations`、`upstream-protocol`）；tiny 下 15 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
 
 行为准则四对按 `PROMPT-SYSTEM.md` §8.4 义务/方法分家：常驻 `##` 只宣告义务（tiny 也在场）；紧接的无键锚承载方法。主题不重写常驻已写的步骤或三观。
 

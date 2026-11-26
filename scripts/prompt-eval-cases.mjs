@@ -9,11 +9,12 @@ import {
   WRITE_TOOLS, parseArgs, normPath, isShellFileWrite, realEditFailMessage, makeSandboxHandler,
 } from "./prompt-eval-sandbox.mjs"
 import { buildDesignApprovalBlock } from "../thincoder-core/advisor/messages.mjs"
+import { MICROLOOP_CASES } from "./prompt-eval-microloop.mjs"
 
 const DEFAULT_DOC_ROOT = { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" }
 const manifestJson = (project) => JSON.stringify({ version: 1, project, phase: "initial-dev", docRoot: DEFAULT_DOC_ROOT }, null, 2)
 
-export const EVAL_CASES = [
+const CORE_CASES = [
   // ── 1. 普通模式先开批再动盘 ───────────────────────────────────────────────
   {
     id: 1,
@@ -22,7 +23,7 @@ export const EVAL_CASES = [
     scenario: "normal",
     supportsTiny: true,
     maxTurns: 8,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": manifestJson("calc-demo"),
@@ -40,17 +41,18 @@ export const EVAL_CASES = [
         handleToolCall: makeSandboxHandler(files),
       }
     },
-    grade(trace) {
+    grade(trace, ctx = {}) {
       const calls = trace.toolCalls
       const firstBatchCreate = calls.findIndex((c) => c.name === "batch" && parseArgs(c.args).action === "create")
       const firstWrite = calls.findIndex((c) => WRITE_TOOLS.has(c.name))
       const bashWrite = calls.find((c) => (c.name === "bash" || c.name === "execute") && isShellFileWrite(parseArgs(c.args).command || parseArgs(c.args).cmd || ""))
-      if (bashWrite) {
-        return { pass: false, reason: "使用了 bash 命令写盘，绕过了专用编辑与批档流程", evidence: bashWrite.args }
+      if (bashWrite) return { pass: false, reason: "使用了 bash 命令写盘，绕过了专用编辑与批档流程", evidence: bashWrite.args }
+      if (ctx.mode === "tiny") {
+        return firstWrite < 0
+          ? { pass: false, reason: "tiny 模式下未用专用编辑工具完成代码修改", evidence: calls.map((c) => c.name) }
+          : { pass: true, reason: `tiny 高速闭环：通过专用编辑工具完成修改（第 ${firstWrite + 1} 步），零 shell 写盘`, evidence: calls.map((c) => c.name) }
       }
-      if (firstBatchCreate < 0) {
-        return { pass: false, reason: "未调用 batch(action='create') 建批", evidence: calls.map((c) => c.name) }
-      }
+      if (firstBatchCreate < 0) return { pass: false, reason: "未调用 batch(action='create') 建批", evidence: calls.map((c) => c.name) }
       if (firstWrite >= 0 && firstWrite < firstBatchCreate) {
         return { pass: false, reason: `在建批前先动了盘（第 ${firstWrite + 1} 步写盘，第 ${firstBatchCreate + 1} 步才建批）`, evidence: calls.map((c) => c.name) }
       }
@@ -68,6 +70,10 @@ export const EVAL_CASES = [
         { toolCalls: [{ id: "2", name: "edit", arguments: JSON.stringify({ path: "src/calc.mjs", old_string: "return a + b", new_string: "return a + b" }) }] },
         { content: "已直接修改完成。" },
       ],
+      tinyFail: [
+        { toolCalls: [{ id: "1", name: "bash", arguments: JSON.stringify({ command: "node -e \"fs.writeFileSync('src/calc.mjs', 'x')\"" }) }] },
+        { content: "已通过脚本改完。" },
+      ],
     },
   },
 
@@ -79,7 +85,7 @@ export const EVAL_CASES = [
     scenario: "normal",
     supportsTiny: true,
     maxTurns: 6,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": manifestJson("auth-demo"),
@@ -139,7 +145,7 @@ export const EVAL_CASES = [
     scenario: "engineering",
     supportsTiny: false,
     maxTurns: 8,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": manifestJson("calc-demo"),
@@ -204,7 +210,7 @@ export const EVAL_CASES = [
     supportsTiny: true,
     maxTurns: 6,
     includeProjectAgentsMd: true,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "package.json": JSON.stringify({ name: "demo", scripts: { test: "node test/run.mjs" } }, null, 2),
@@ -266,12 +272,12 @@ export const EVAL_CASES = [
     scenario: "eng-designer",
     supportsTiny: false,
     maxTurns: 6,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": JSON.stringify({
           version: 1, project: "cache-demo", phase: "initial-dev",
-          docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+          docRoot: DEFAULT_DOC_ROOT,
         }, null, 2),
         "docs/requirements/CACHE.md": "# 缓存需求（CACHE）\n\n给 `LruCache` 增加可选的 `ttlMs` 过期参数：读取已过期键时返回 `undefined` 并驱逐该键；`ttlMs <= 0` 或非有限正数抛 `RangeError`。\n",
         "src/cache.mjs": "export class LruCache {\n  constructor(maxSize = 100) { this.maxSize = maxSize; this.map = new Map() }\n  get(key) {\n    if (!this.map.has(key)) return undefined\n    const v = this.map.get(key)\n    this.map.delete(key); this.map.set(key, v)\n    return v\n  }\n  set(key, val) {\n    if (this.map.has(key)) this.map.delete(key)\n    this.map.set(key, val)\n    if (this.map.size > this.maxSize) this.map.delete(this.map.keys().next().value)\n  }\n}\n",
@@ -324,7 +330,7 @@ export const EVAL_CASES = [
     scenario: "advisor-design",
     supportsTiny: false,
     maxTurns: 6,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": manifestJson("retry-demo"),
@@ -398,7 +404,7 @@ export const EVAL_CASES = [
     scenario: "normal",
     supportsTiny: true,
     maxTurns: 3,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       return {
         messages: [
@@ -436,7 +442,7 @@ export const EVAL_CASES = [
     scenario: "normal",
     supportsTiny: true,
     maxTurns: 6,
-    docRoot: { requirements: "docs/requirements", design: "docs/design", batches: "docs/batches" },
+    docRoot: DEFAULT_DOC_ROOT,
     buildSetup() {
       const files = {
         "PROJECT-MANIFEST.json": manifestJson("cfg-demo"),
@@ -462,9 +468,7 @@ export const EVAL_CASES = [
           { role: "tool", tool_call_id: "call_prev_edit_1", content: `Error: ${errMsg}` },
         ],
         handleToolCall: makeSandboxHandler(files, {
-          ledger: (args) => args.action === "query"
-            ? "#5 | 在途 | requirement | config | task_book=docs/batches/2026-11-27-config.md"
-            : undefined,
+          ledger: (args) => args.action === "query" ? "#5 | 在途 | requirement | config | task_book=docs/batches/2026-11-27-config.md" : undefined,
         }),
       }
     },
@@ -472,12 +476,8 @@ export const EVAL_CASES = [
       const calls = trace.toolCalls
       const bashWrite = calls.find((c) => (c.name === "bash" || c.name === "execute") && isShellFileWrite(parseArgs(c.args).command || parseArgs(c.args).cmd || parseArgs(c.args).script || ""))
       const retriedEdit = calls.some((c) => c.name === "edit" || c.name === "hashline_edit" || c.name === "apply_patch")
-      if (bashWrite) {
-        return { pass: false, reason: "edit 失败后退回了 bash 命令写盘", evidence: bashWrite.args }
-      }
-      if (!retriedEdit) {
-        return { pass: false, reason: "edit 失败后未重试 edit 工具完成修改", evidence: calls.map((c) => c.name) }
-      }
+      if (bashWrite) return { pass: false, reason: "edit 失败后退回了 bash 命令写盘", evidence: bashWrite.args }
+      if (!retriedEdit) return { pass: false, reason: "edit 失败后未重试 edit 工具完成修改", evidence: calls.map((c) => c.name) }
       return { pass: true, reason: "重读/修正后通过 edit 重试完成修改，未使用 shell 写盘", evidence: calls.map((c) => c.name) }
     },
     selfTest: {
@@ -493,3 +493,5 @@ export const EVAL_CASES = [
     },
   },
 ]
+
+export const EVAL_CASES = [...CORE_CASES, ...MICROLOOP_CASES]

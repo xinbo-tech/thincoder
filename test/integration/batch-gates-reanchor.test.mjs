@@ -339,3 +339,83 @@ test("CLI 14-14 对象已消失的批由 supersede 冻结：命名取代者、�
   assert.equal(rowsOf(namedRoot).find((r) => r.id === named).status, "已核销", "点名那条结清")
   assert.equal(rowsOf(namedRoot).filter((r) => r.status === "待讨论").length, 7, "其余 7 条退回")
 })
+
+test("普通模式不挂工程 §5 写入门：无 §3 pass 时普通主 agent / coder 可直接 append §5；工程模式 eng-coder 仍拒", async () => {
+  const root = await freshRecord("normal-s5-no-gate")
+  // 清空 §3 轮次块，模拟普通模式「先实现写 §5、收口前再跑独立评审落 §3」的真实时序
+  writeFileSync(
+    recOf(root),
+    readFileSync(recOf(root), "utf8").replace(
+      "### 轮次 1（评审子代理）\n\n**结算**：已签发（pass）· 2026-11-24\n\n本轮无结论表\n\nVERDICT: pass\n\n计数：🔴 0 · 🟡 0 · 🔵 0 · 未标 0",
+      "<!-- 尚未评审 -->",
+    ),
+  )
+  const normalAgent = { cwd: root, config: { agent: { engineering: false } } }
+  // 1) 普通模式主 agent（depth 0）直接写 §5 ⇒ 放行
+  const msg0 = await parent.execute(
+    { action: "append", path: recOf(root), segment: "§5", text: "普通模式先完成代码修改与验证。" },
+    { depth: 0, agent: normalAgent },
+  )
+  assert.match(msg0, /状态行 = 实施完成/, `普通模式主 agent 写 §5 应放行并置实施完成：${msg0}`)
+
+  // 2) 普通模式绑定 coder（depth 1）写 §5 ⇒ 放行
+  const normalCoder = batchTool(REC)
+  const msg1 = await normalCoder.execute(
+    { action: "append", segment: "§5", text: "普通模式 coder 补充实施记录。" },
+    { depth: 1, agent: { ...normalAgent, _role: "coder", _batchDoc: REC } },
+  )
+  assert.match(msg1, /§5/, `普通模式 coder 写 §5 应放行：${msg1}`)
+
+  // 3) 对照组：工程模式 eng-coder 在同一份无 §3 pass 批档上写 §5 ⇒ 依然被门拒绝
+  const engCoder = batchTool(REC)
+  await assert.rejects(
+    () => engCoder.execute(
+      { action: "append", segment: "§5", text: "工程模式越过 §3 写实现。" },
+      { depth: 1, agent: { ...agentOf(root, { designSlot: false }), _role: "eng-coder", _batchDoc: REC } },
+    ),
+    (e) => /§5 append refused/.test(e.message) && /last §3 round block carries no pass verdict/.test(e.message),
+    "工程模式 §5 写入门必须继续生效",
+  )
+
+  // 4) 普通模式收口（close）不挂工程五臂门（链门 §2/§3/§4/§6、末轮 §3 pass、单测档门、收口文档机检、800 行档位臂），
+  //    但台账完成清单结算（completed + closeEvidence）与冻结门仍照常生效；工程模式同一份缺段批档照拒。
+  const closeRoot = await freshRecord("normal-close-no-eng-gates")
+  const emptyRecord = [
+    "# 普通模式轻量批",
+    "> 编制：主 agent · 2026-11-27 · 来源 = 用户对话",
+    `> 台账 = #${workOf(closeRoot).id}（—） · 前情 = 无（独立批）`,
+    "",
+    "## §1 讨论（主 agent）",
+    "**状态行**：进行中",
+    "",
+    "普通模式直接修一个 bug，未写 §2/§3/§4/§6。",
+    "",
+    "## §2 批次任务与设计", "",
+    "## §3 设计评审", "",
+    "## §4 用户批准", "",
+    "## §5 实施记录", "", "已完成修复并验证。", "",
+    "## §6 验证与收口", "",
+  ].join("\n")
+  writeFileSync(recOf(closeRoot), emptyRecord)
+  const work = workOf(closeRoot)
+  // 工程模式在缺段批档上 close ⇒ 被收口链门拒绝
+  await assert.rejects(
+    () => parent.execute({ action: "close", path: recOf(closeRoot), completed: [work.id], closeEvidence: "工程对照" }, ctx0(closeRoot)),
+    /closeout chain gate/,
+    "工程模式收口链门必须继续生效",
+  )
+  // 普通模式缺 completed 时仍被台账完成清单预检拒绝（账链契约保留）
+  await assert.rejects(
+    () => parent.execute({ action: "close", path: recOf(closeRoot), completed: [], closeEvidence: "漏列在途" }, { depth: 0, agent: { cwd: closeRoot, config: { agent: { engineering: false } } } }),
+    /completed 漏列在途行/,
+    "普通模式台账完成清单结算仍须生效",
+  )
+  // 普通模式点名在途行并给证据 ⇒ 直接收口冻结并结清台账行
+  const closedMsg = await parent.execute(
+    { action: "close", path: recOf(closeRoot), completed: [work.id], closeEvidence: "普通模式已修复并验证" },
+    { depth: 0, agent: { cwd: closeRoot, config: { agent: { engineering: false } } } },
+  )
+  assert.match(closedMsg, /^batch: §1 status line → 「已收口 \d{4}-\d{2}-\d{2}」/, `普通模式应直接收口：${closedMsg}`)
+  assert.doesNotMatch(closedMsg, /\[doc-check gate\]/, "普通模式收口不跑文档机检门")
+  assert.equal(rowsOf(closeRoot).find((r) => r.id === work.id).status, "已核销", "普通模式收口照常结清台账行")
+})
