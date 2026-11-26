@@ -21,9 +21,6 @@ import { stripAtRefs } from "./file-refs.mjs"
 // （`thinkOffShape` / `thinkOffPath`——本档零副本）；spec 查表同单源（`specForModel`）。
 import { specForModel } from "./model-specs.mjs"
 import { thinkOffShape, thinkOffPath } from "./think-off.mjs"
-// §2.4 矛盾格：预算带 `contradiction` 时一条请求也不发（同一句「矛盾未解前该渠道一律不发请求」的第五个落点）。
-// 取模型窗口出口 `requestBudget`：与策略出口同一次派生、不需 `workMode` ⇒ CLI ∥ 桌面 ∥ VSC 三端共用一处。
-import { requestBudget } from "./window-policy.mjs"
 // 拍平投影（回退支读机读线时用）：机读线按轮嵌套。
 import { flattenHistory } from "./context-push.mjs"
 
@@ -44,9 +41,6 @@ export async function generateTitle(userContent, provider) {
     : userContent
   if (typeof userText !== "string" || userText.length < 10) return null
   if (!provider?.apiKey || !provider?.baseURL || !provider?.model) return null
-  // 配置矛盾上一条请求都不发（`CONTEXT-COMPACTION.md` §2.4）：标题回退由调用方取首条真实用户消息，
-  // 本格因此只是「少一个网络往返」，不新增失败路径（下游本来就 `catch` ⇒ `null`）。
-  if (requestBudget(provider).contradiction) return null
 
   // #363③：禁思考形（三格式支共用）——off 取形与可宣称性引核单源：`thinkOffPath` 假
   // （thinkAlwaysOn 族）或 `thinkOffShape` 为 `null`（effort 族——`null` 形是核载荷门的

@@ -36,6 +36,8 @@ import { executeStatusAction, executeEscalateAction, executePanelAction, execute
 import { prepareScheduling, buildSpawnChild, executeConsumeDesignAction } from "./subagent-spawn.mjs"
 import { executeDesignSlotsAction } from "./design-slots.mjs"
 import { executeAsyncSpawn } from "./subagent-run.mjs"
+// SSH-TO-CODER T3（batch 2026-11-26-ssh-to-coder）：阻塞子代理结清时排空它自己的 ssh 池
+import { discardSshSessions } from "./ssh-session.mjs"
 import { ROUND_VALUES, composeTaskBookBrief, isEngineeringRole } from "./spawn-gates.mjs"
 // #15 描述外置：描述文本单点 = tool-docs/subagent.md（DESC 单解析面，缺档抛错语义不变）
 import { DESC } from "../tools/shared.mjs"
@@ -370,6 +372,9 @@ export const subagentTool = {
       // R7 防跨回合残留：成功/折叠②/整回合停①/错误③ 四出口统一注销（设计"三路径"
       // 口径 = 成功/折叠/整回合停——错误③ 同样 rethrow 经 finally——同归本注销）
       disarm()
+      // SSH-TO-CODER T3：阻塞子代理退出即清它自己的 ssh 池（四出口同归这里）。
+      // 阻塞路没有撞帽挂起（`registerTurnCapCheckpoint` 对 sync 族直接返 false）——不用判暂停。
+      discardSshSessions(child)
     }
     // §6.8.2 R23 D-R23c1（评审 #1 🅰——生成侧补发射）：sync spawn 同步收尾——若本 spawn
     // 处于嵌套上下文（ctx.callbacks 已是嵌套 wrapper——eng-coder 内 explore 审计）→

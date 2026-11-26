@@ -73,6 +73,21 @@ function listedWindowOf(row) {
   return null
 }
 
+/** 列表输出上限字段名（取用序 = `max_output_tokens` > `max_completion_tokens`）。
+ *  与窗口三字段分表：两者是不同的量——窗口 = prompt + output 的总预算，输出上限 = 单次回答的天花板；
+ *  端报一个不代偿另一个。sglang / vLLM 报 `max_output_tokens`；`max_completion_tokens` 是 OpenAI 的请求
+ *  参数名（`root_max_completion_tokens` 是 vLLM 的**配置上限**，语义更脏），故取序在后。 */
+const LISTED_OUTPUT_FIELDS = ["max_output_tokens", "max_completion_tokens"]
+
+/** 输出上限按序取第一个合法值；皆不可得 ⇒ `null`（该模型未报输出上限，落回静态表档）。 */
+function listedOutputOf(row) {
+  for (const field of LISTED_OUTPUT_FIELDS) {
+    const value = positiveInt(row?.[field])
+    if (value !== null) return value
+  }
+  return null
+}
+
 async function listOpenai(provider, signal) {
   const url = `${provider.baseURL}/models`
   const data = await fetchJson(provider, url, { ...withUserAgent(provider.headers), Authorization: `Bearer ${provider.apiKey ?? ""}` }, signal)
@@ -82,14 +97,17 @@ async function listOpenai(provider, signal) {
   // 形状门：载荷读得出来（data 是数组）才建表；非数组 = 读不出，返回 null 让调用侧不写缓存
   // （「不报」与「读不出」分开——后者不清空上次成功值，同「拉取失败不清空」口径）。
   const windows = Array.isArray(data?.data) ? new Map() : null
+  const outputs = Array.isArray(data?.data) ? new Map() : null
   for (const m of Array.isArray(data?.data) ? data.data : []) {
     const id = m?.id
     if (typeof id !== "string" || !id) continue
     ids.push(id)
     const tokens = listedWindowOf(m)
     if (tokens !== null) windows.set(id, tokens)
+    const outputTokens = listedOutputOf(m)
+    if (outputTokens !== null) outputs.set(id, outputTokens)
   }
-  return { ids, windows }
+  return { ids, windows, outputs }
 }
 
 async function listAnthropic(provider, signal) {
@@ -136,7 +154,7 @@ export async function listModels(provider, { signal } = {}) {
     : format === "google" ? { ids: await listGoogle(provider, signal) }
       : await listOpenai(provider, signal)
   // L3 写面：成功拉取后才写（失败照旧抛出、不清空上次成功值——上次自报比静态表更接近事实）。
-  if (collected.windows) recordListedContext(base, collected.windows)
+  if (collected.windows || collected.outputs) recordListedContext(base, collected.windows, collected.outputs)
   // §2.5 #115 并入（VSC 排序）：返回前本端排序——UI 确定性。
   return collected.ids.filter((id) => typeof id === "string" && id).sort()
 }

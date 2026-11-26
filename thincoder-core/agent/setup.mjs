@@ -18,12 +18,10 @@ import { assembleFamilyTools } from "./family-tools.mjs"
 import { normalizeOrigin } from "../memory/origin.mjs"
 import { searchOrigins } from "../memory/code-search.mjs"
 import { INDEX_ORIGIN_ROW_WARN } from "../memory/schema.mjs"
-import { policyBudget, resolveCompactThreshold, resolveWorkMode, setConfigWorkMode } from "../config.mjs"
+import { resolveCompactThreshold, resolveWorkMode, setConfigWorkMode } from "../config.mjs"
 // 权威层集合由声明派生（正文单源 = `docs/core/design/DOC-SYSTEM.md` §3.1；本档不持成员名单）。
 import { declarationForTarget, docLayers } from "../conventions.mjs"
 import { safeSliceUTF16 } from "../text-budget.mjs"
-// §2.4 的响一声：核日志一行（`ev = "budget:contradiction"`）——通道单源仍是 `log.mjs`，本批只新增一个事件名。
-import { logEvent } from "../log.mjs"
 
 const DOC_SEARCH_LIMIT = 5
 const DOC_CHUNK_PREVIEW_LEN = 300
@@ -78,36 +76,6 @@ function authorityLayersOf(origins) {
   return out
 }
 
-/** 预算矛盾的三个数（§2.4 的提醒与日志同源）：矛盾只剩一格——`reserve ≥ window`，报文点 window ∥ reserve ∥ 差值。
- *  旧的比例余量形状（「窗口装得下输出、装不下注入余量」）随比例余量退场，它已不是可达状态。 */
-function contradictionNumbers(contradiction) {
-  const c = contradiction ?? {}
-  return `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
-}
-
-/** 响一声（`CONTEXT-COMPACTION.md` §2.4）：核日志一行（带 window ∥ reserve ∥ 差值）+ 一条 B 段提醒
- *  （点这三个数与三条出路）。同一次 run 里同一条矛盾只响一次——`budgetOf` 一次 run 被调多次
- *  （`resolveCompactThreshold` 一次、`policyBudget` 一次，守卫面每次发送前又一次），不判重就刷屏。
- *  去重键 = run 标识 + window + reserve + 差值；换一次 run 重新响一次，因为配置可能已改。
- *  静默仍被禁止：日志、提醒、守卫拒发三件都在，改的只是「在哪儿响」——从 UI 起来之前的装载期挪到运行时。
- *  调用点只有 `prepareRun` 一处；导出面是给本批单测档（`docs/batches/*.test.mjs`）驱动「同一 run 连响三次」那一格用的。
- */
-export function announceBudgetContradiction(agent, contradiction) {
-  const key = `${agent._runSeq ?? 0}|${contradiction?.window}|${contradiction?.reserve}|${contradiction?.usable}`
-  if (agent._budgetContradictionKey === key) return
-  agent._budgetContradictionKey = key
-  logEvent("budget:contradiction", {
-    window: contradiction?.window, reserve: contradiction?.reserve, delta: contradiction?.usable, run: agent._runSeq ?? 0,
-  })
-  pushInject(agent, {
-    role: "user",
-    content: `[System reminder: budget contradiction — ${contradictionNumbers(contradiction)}. No request can be sent on ` +
-      `this channel until the configuration changes: raise the window (providers[].modelContext / a larger-context model), ` +
-      `lower provider.maxTokens, or use a model whose maxOutput is smaller than its window. ` +
-      `The session keeps running so the configuration can be fixed.]`,
-  })
-}
-
 /**
  * Prepare an agent run: inject context, build system prompt, inject tools.
  * Returns all state needed by the main loop, and writes initialization messages into agent.history.
@@ -132,12 +100,6 @@ export async function prepareRun(agent, input, callbacks, {
   // §6.17 每 run 现算：数值在场 = 显式原样；不在场 = auto 现算（按在用 provider——切模型后下一 run 跟手）。
   // 派生值不落 agent.compactThreshold（显式键永不被改写）。auto 档走**有效窗口**（§2.1）。
   const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider).value
-  // 派生不成立的处置（`CONTEXT-COMPACTION.md` §2.4）：判据点仍在这里（provider 落定之后、用户与该模型的第一条读数之前），
-  // 但不再终止进程——响一声、夹住、放行。喂的是 `policyBudget` 那一边的**有效窗口**（§2.2.1）。
-  // 显式 `compactThreshold` 会让上面那行跳过派生，所以本行独立走一次：`reserve ≥ window` 这一条无解在
-  // `budgetOf` 里折成 `contradiction`，不再上传；`threshold ≤ 0` 在比例余量下不可达（§2.2）。
-  const budget = policyBudget(agent.provider)
-  if (budget.contradiction) announceBudgetContradiction(agent, budget.contradiction)
   // 注入开关（PROMPT-SYSTEM.md §6.24 · 台账 #1420）：判据 `!== false`（缺省 = 现行为零变）——
   // 逐 run 现读 `agent.config` ⇒ `settings` 工具 ∕ `/config` 写入后本会话下一次组装即生效。
   const injectDocs = !tiny && agent.config?.agent?.injectDocs !== false

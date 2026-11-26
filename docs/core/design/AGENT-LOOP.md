@@ -312,7 +312,7 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
 
 ### 7.1 设计轮轮数提醒
 
-设计人格写着「first version lands inside 15 turns」与「Past half of that with nothing on disk, degrade the delivery to a skeleton plus the unresolved list」，而轮数是模型看不见的量；本注入在每工具轮末把「已用轮次 + 是否落过盘」送到模型眼前。
+设计人格写着「第一版在 15 轮之内落盘，单份文档的修正 10 轮之内。」与「过了这个数一半、盘上还没有东西，就把交付降级成骨架加未解决清单。」，而轮数是模型看不见的量；本注入在每工具轮末把「已用轮次 + 是否落过盘」送到模型眼前。
 
 角色表只有 `eng-designer` 一行，`eng-coder` 零注入——它的零落笔面归零产出看门狗。
 

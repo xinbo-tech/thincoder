@@ -404,12 +404,16 @@ export function deriveReadonlyTools(tools, isReadonly) {
   return out
 }
 
-/** Depth>0 tool exclusions — subagents never get the interactive main-session tools (`question`:
- *  no user to ask; `ssh`: the credential window is a user-facing event AND the session pool
- *  belongs to the main session — no UI at depth>0 and no session to hand back; the routing
- *  guidance already lives in every persona file). Single source for the repo: the shell-side
- *  depth>0 filter consumes this set (design = TOOLS.md §6.16 / D-TO11 + §6.22). */
-export const SUBAGENT_TOOL_EXCLUSIONS = new Set(["question", "ssh"])
+/** Depth>0 tool exclusions — subagents never get the interactive main-session tool `question`
+ *  (no user to ask at depth>0; its schema-only face would just hang a child with nobody to ask).
+ *  `ssh` is NO LONGER here: a child builds its own `_sshSessions` pool (lazily, `ssh-session.mjs`),
+ *  so it cannot squeeze the main session's 4 slots; the password-credential window already returns a
+ *  readable error when no UI exists (`ssh-vault.mjs` §6.22 ⑧), so a child on a password host fails
+ *  loudly instead of hanging; and the child's pool is drained when the child settles
+ *  (`discardSshSessions`) — a child's remote sessions must never outlive the child.
+ *  Single source for the repo: the shell-side depth>0 filter consumes this set
+ *  (design = TOOLS.md §6.4 轮次收尾与子代理上抛 + §6.1 池帽). */
+export const SUBAGENT_TOOL_EXCLUSIONS = new Set(["question"])
 
 /** Apply the depth>0 exclusion set — always returns a NEW array (parent table untouched).
  *  #9（TOOLS.md §6.19）：`bash` 的 `async` 参仅 depth-0——子代副本删参（照 `family-tools.mjs` 的 `engChildSubagent`

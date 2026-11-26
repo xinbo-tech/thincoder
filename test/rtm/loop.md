@@ -12,10 +12,10 @@
 |---|---|---|---|---|
 | 11-1 | CLI 会话经 provider 桩跑到估算越线（窗口压到 320K ⇒ `limit` 262,144；显式压缩线 750,000 隔离阈值面），再发一条消息 | 压缩事件恰好 1（`mode:"summary"`）；压缩请求 1 · 回合请求 1；全 200 无 400；`max_tokens` 仍未发 | — | `test/integration/context-overflow-guard.test.mjs` |
 | 11-2 | 同上，摘要桩回超长摘要（≈700,000 token）使压后仍越线 | 处置链当场丢弃并照发：压缩事件恰 1（`mode:"fallback"`，载荷带丢弃条数）· 摘要请求恰 1（丢弃零网络）· 回合请求恰 1 · 压后历史估算 ≤ `limit` 262,144 · 零 400 | — | `test/integration/context-overflow-guard.test.mjs` |
-| 11-3 | `absent` 档（deepseek-flash 形状，窗口 320K）两半段：越线 620,000 ∥ 未越线 100,000，另加窄窗档 `doubao-seed-2-1-turbo-260628`（256K 窗 / 256K `maxOutput` ⇒ absent 档预留仍取服务端默认 65,536） | 越线：强压 1 · 回合请求 1 · 零 400；未越线：零压缩 · 请求照发；窄窗档：零压缩 · 请求照发（派生链在 100,039 < 压缩线 140,464 处不误伤） | — | `test/integration/context-overflow-guard.test.mjs` |
+| 11-3 | `absent` 档（deepseek-flash 形状，窗口 320K）两半段：越线 620,000 ∥ 未越线 100,000，另加窄窗档 `doubao-seed-2-1-turbo-260628`（256K 窗 / 256K `maxOutput` ⇒ absent 档预留仍取服务端默认 65,536） | 越线：强压 1 · 回合请求 1 · 零 400；未越线：零压缩 · 请求照发；窄窗档：零压缩 · 请求照发（派生链在 100,039 < 压缩线 157,286 处不误伤） | — | `test/integration/context-overflow-guard.test.mjs` |
 | 11-4a | provider 桩首回合回 400 越窗报文，重试回合回 200 | 压缩事件恰 1（自适应压一次）· 压缩请求 1 · 回合请求 2（首 400 + 重试）· 用户拿到答复而非错误 | — | `test/integration/context-overflow-guard.test.mjs` |
 | 11-4b | 同一夹具，压缩后重试仍回 400 越窗（二次越窗） | typed 错误浮出（`kind = "context_overflow"` · `retryable === false`）· 压缩恰 1（不再压）· 回合请求恰 2（无第三次）· 不静默截断 | — | `test/integration/context-overflow-guard.test.mjs` |
-| 11-5 | 恢复带样本的会话（槽带 `estimateSample`：`num 723_272` / `den 491_000` ⇒ 比 ≈ 1.473；窗口档 `providers[].modelContext: 320` ⇒ `limit` 262,144、压缩线 212,144），发一条消息 | 首请求按校准后估算越过 `limit`（未校准 ≈ 195,000 在线上、× 1.473 ≈ 287,000 越线）⇒ 触发压缩而非吃 400；业务可观察 = 重启后继续大会话不再 400 | 缺口来源 = 2026-10-27 上下文预算低估批；窗口档取 320K 是因为压缩线封顶后 1M 窗上「未校准在线上、校准后越线」不可达；回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「估算与校准」· `docs/core/design/CONTEXT-COMPACTION.md`「估算与样本」∥「触发与越窗」 | `test/integration/context-overflow-guard.test.mjs` |
+| 11-5 | 恢复带样本的会话（槽带 `estimateSample`：`num 723_272` / `den 491_000` ⇒ 比 ≈ 1.473；窗口档 `providers[].modelContext: 320` ⇒ `limit` 262,144、压缩线 196,608），发一条消息 | 首请求按校准后估算越过 `limit`（未校准 ≈ 195,000 在压缩线之下、× 1.473 ≈ 287,000 越线）⇒ 触发压缩而非吃 400；业务可观察 = 重启后继续大会话不再 400 | 缺口来源 = 2026-10-27 上下文预算低估批；回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「估算与校准」· `docs/core/design/CONTEXT-COMPACTION.md`「估算与样本」∥「触发与越窗」 | `test/integration/context-overflow-guard.test.mjs` |
 | 11-6 | CLI 会话用 128,000 窗档（压缩线 76,800），provider 桩带巨型工具 schema 使 `system + tools` 估算 > 76,800、`history` 仅数条短消息（复刻一次真实超窗事故的现场），发一条消息 | 压缩事件 0（`agent._lastCompressInfo` 未置位）· 摘要请求 0（`logCtx.stage === "compress"` 零发）· 回合请求 1 · 用户拿到答复 · 无 400 | 缺口来源 = 压缩判据把固定开销算进被判定的一侧 | `test/integration/context-overflow-guard.test.mjs` |
 | 11-7 | 同一档，`history` 堆出足量可摘中段，使 `history − middle + 压缩摘要 + 占位 + 开销` 的估算 ≤ 76,800，再发一条消息 | 压缩事件恰 1（`agent._lastCompressInfo.mode === "summary"`）· 摘要请求恰 1 · 回合请求恰 1 · 回复引用工具结果 | 同上 | `test/integration/context-overflow-guard.test.mjs` |
 | 11-8 | CLI 会话里让模型主动调 `context{action:'compact'}`——用户说一句「压一下上下文」即进入该回合，且压后仍超压缩线 | 压缩仍执行恰 1——门只拦阈值面，`force` 全文豁免 | — | `test/integration/context-overflow-guard.test.mjs` |
@@ -40,7 +40,7 @@
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 16-1 | CLI 端恢复一个**带 `estimateSample`** 的会话（`num` / `den` ⇒ 比 > 1，如 1473 / 1000），读状态行的 `context X%` 段，同一回合再调 `context` 工具的 `stats` | 状态行显示的 X = 核 `historyReading(合并后机读线, provider, `sampleRatio` 出的比).pct`（与未校准读数不同）；`stats` 第 6 行同值——两处一个数 | — | `test/integration/context-percent-calibrated.test.mjs` |
-| 16-2 | 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），手上有一段越过压缩线仍在硬上限之内的历史，再发一条消息 | 派生链：`limit` 262,144 ∥ 压缩线 196,608（= min(limit − 注入余量 50,000 = 212,144, 窗口六成 = 196,608)，六成那一支接管）；状态行百分比的分母是 262,144（`limit`）而不是 327,680（窗口），越过 196,608 时该段带告警色；`context overflow` 不出现，回合请求发得出去且压后估算 ≤ `limit` | — | `test/integration/context-window-derivation.test.mjs` |
+| 16-2 | 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），手上有一段越过压缩线仍在硬上限之内的历史，再发一条消息 | 派生链：`limit` 262,144 ∥ 压缩线 196,608（= floor(0.6 × 327,680)，单支、与 `limit` 无关）；状态行百分比的分母是 262,144（`limit`）而不是 327,680（窗口），越过 196,608 时该段带告警色；`context overflow` 不出现，回合请求发得出去且压后估算 ≤ `limit` | — | `test/integration/context-window-derivation.test.mjs` |
 
 ## CLI 18. 一条后台报告只投递一次，到期升级
 
@@ -130,16 +130,6 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 64-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体；再让机读线跨过压缩线压一次，读压后那一发请求体 | 首发请求里 A 段与会话头块都不产生独立消息——头块在第一条真实用户消息的内容里、A 块在最后一条用户消息的内容里；依赖大纲与 OS 段只出现在头块那一处，不另成消息；B 段一次性事件仍各是一条消息，不在本条判域。压后那一发仍 0 条独立注入消息，头块按当前值重写一次，不叠加 | 本场景的新目录可能还没索引——大纲那一项判的是「出现就在头块里」，OS 段与头块本身两项恒在场 | `test/integration/session-head-block.test.mjs` |
 | 64-2 | 同一夹具：起会话（normal）跑一轮 → 切 tiny → 再发一句；随后关进程重开同一会话再发一句 | 切档后那一发：第一条真实用户消息里的头块没有依赖大纲、`mode: tiny` 在场；重开后那一发：头块只有一处（装回的线里没有它）、按当前值重写、不留旧模式的字 | — | `test/integration/session-head-block.test.mjs` |
 
-## CLI 58. 配置矛盾的模型：进程照常起、首条发送给出可读的配置拒绝
-
-> 目的：provider 的 `maxTokens` 不小于模型窗口时（现场形 = 未登记模型名落在回落规格 262,144 上 + 显式 `maxTokens: 262144`），派生链无解。改前装载期抛，用户进不去 UI、也改不到配置；改后进程起得来，日志与拒发报文都点名 window ∥ reserve ∥ 差值。
-> 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md`「双线与安全点」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §2.4「派生不成立：响一声、夹住、放行」∥ `docs/core/design/MODEL-SPECS.md` §3「匹配」；交互组件 = 装载期派生（`thincoder-core/window-policy.mjs` 的 `budgetOf`）⟷ run 装配预判 ∥ 发送前守卫（`thincoder-core/agent/run-stages.mjs` 的 `preflightWindowFit` ∥ `enforceContextFit`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）；进入口 = CLI 里配一个 `maxTokens` 不小于窗口的渠道（现场形：未登记模型名 + `maxTokens: 262144`，回落窗同为 262,144），起会话读 UI，再发一句话读拒绝报文；两档（行序）= 58-1 正常 · 58-2 错误（矛盾）。
-
-| 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
-|---|---|---|---|---|
-| 58-1 | 同一夹具但 `maxTokens: 131072`（低于回落窗，仍是一份常见输出预留），起会话发一句话 | 请求真的到了端点并拿到答复；核日志零行 `budget:contradiction`；状态行读到的压缩线 = 262,144 − 131,072 − 50,000 = 81,072（两线分离，读数由 `ctxCacheOf` 一处带出） | 红侧读数 = 把回落窗改回 128,000：同一份预留算出负的输入窗口，本例发不出请求 | `test/integration/budget-contradiction-startup.test.mjs` |
-| 58-2 | 未登记模型名 + `maxTokens: 262144`（不小于回落窗），起会话发一句话 | 进程起得来（装配跑完、run 标识 +1；改前这里就抛）；核日志一行 `budget:contradiction`，带 window 262144 ∥ reserve 262144 ∥ 差值 0；首条发送被拒：`kind = context_overflow`、`reason = budget_contradiction`，报文含三个数、不出现「reduce the conversation / compact / prune」，且零出网 | 报文落成 `overhead_exceeds_limit`（先判固定开销）即本例红 | `test/integration/budget-contradiction-startup.test.mjs` |
-
 ## CLI 59. pending task 不拖回合
 
 > 目的：普通模式里模型留了一条没做完的清单项就收尾时，用户不再被多问一轮——清单只是进度展示，完成守卫不读它。
@@ -176,9 +166,9 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 66-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体里会话头块那一行 | 头块里恰有一行以 `· Shell: ` 起头，位置在 `· OS: ` 那一行之后、`· project state:` 之前；其值以执行器名打头（名字取同一条探测链 `resolveShellIdentity` 的 `name`）；值里若有版本段，形如 `\d+(\.\d+)+`（执行器自报的那个，不是文件名里的数字）；该行不含 `&&` ∥ `/dev/null` ∥ `PS 5.1` 之类语法断言 | 本机 `.cmd` ∥ shim 之类探不到版本的情形不算失败：这一行只有名字也是通过（判据是「有名字、版本只来自自报」） | `test/integration/session-head-block.test.mjs` |
-## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义（阈值 0 按两支取小的算式派生、正数覆盖），非法值进不来
+## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义（阈值 0 按六成窗口派生、正数覆盖），非法值进不来
 
-> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「压缩线按两支取小的算式派生」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
+> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「压缩线按六成窗口派生」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §5「轮次边界的机读历史」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2；交互组件 = 装载归一（`thincoder-core/config.mjs` 过核谓词 `thincoder-core/window-policy.mjs` 的 `nonNegativeIntValue` ∥ `resolveCompactThreshold`）⟷ 跨轮清理（`thincoder-core/agent/turn-projection.mjs` 的 `registerCompletedTurn` ∥ `thincoder-core/agent/turn-tool-process.mjs` 的 `toolProcessWindow`）⟷ 写面（`thincoder-cli/src/tui/cmd-config.mjs` 的 `/config`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）⟷ 本机假 OpenAI SSE 端点；进入口 = CLI 会话（配置档 + `/config`）；两态 = 67-1 留空 ∥ 配 0 同义、67-2 正数窗宽、67-3 输入面拒写。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
@@ -189,14 +179,14 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 
 
-## CLI 68. 压缩线随窗口单调、注入余量按比例收缩、tiny 档窗口不封顶
+## CLI 68. 压缩线随窗口单调、输出预留封顶在四成窗口、tiny 档窗口不封顶
 
-> 目的：压缩线与输入上限只由窗口推定、随窗口不降；注入余量在小窗口按比例收缩、长窗口封在 50,000；档位不再是窗口的入参——tiny ∥ normal ∥ engineering 读同一个模型窗口，要更紧的线只能配显式正数。
+> 目的：压缩线与输入上限只由窗口推定、随窗口不降；压缩线 = `floor(0.6 × 窗口)`，只由窗口一个量决定，不从 `limit` 反推、也不与任何支取 min。为了让这条线物理上够得着，输出预留封在 `0.4 × window` 以下；档位不再是窗口的入参——tiny ∥ normal ∥ engineering 读同一个模型窗口，要更紧的线只能配显式正数。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §2.1「有效窗口」∥ §2.2「两个预算出口」；交互组件 = 核 `policyBudget` ∥ `effectiveWindow`（`thincoder-core/window-policy.mjs`）→ CLI 渲染缓存 `ctxCacheOf`（`thincoder-cli/src/tui/render-loop.mjs`）→ 三档装配（`thincoder-core/agent/setup.mjs`）；进入口 = 直接读派生链与缓存读数（建 agent、不走会话）；三态（行序）= 68-1 正常。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit − threshold`；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold < limit` 恒成立；128K 处 `limit − threshold` = floor(0.25 × 65,536) = 16,384，272K 处 = 50,000（封顶）；同为 327,680 窗口时默认预留得 196,608（窗口六成那一支）、100,000 预留得 177,680（limit − 余量那一支）；三档 `window` 都是 1,048,576、`limit` 983,040、`threshold` 629,145 | 红侧读数 = 阈值算式退回「limit − 50,000、上限 262,144 且 tiny 压窗口」：128K 处得 15,536 而非 49,152，320K 处得 212,144 而非 196,608，tiny 档窗口得 262,144 而非 1,048,576 | `test/integration/context-window-derivation.test.mjs` |
+| 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit` 与压缩线；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold <= limit` 恒成立；压缩线只由窗口定：128K 处 78,643（`limit` 78,644，预留被封在 52,428）、272K 处 167,116（`limit` 212,992）；同为 327,680 窗口时默认预留与 100,000 预留得**同一条**压缩线 196,608，`limit` 各为 262,144 ∥ 227,680；三档 `window` 都是 1,048,576、`limit` 983,040、`threshold` 629,145 | 红侧读数 = 压缩线退回 `min(limit − 50,000, 六成窗口)`：128K 处得 28,644 而非 78,643，320K 处换预留后压缩线跟着变而非恒 196,608 | `test/integration/context-window-derivation.test.mjs` |
 
 ## CLI 70. 会话头三态不缺，persona 镜像八项同序
 

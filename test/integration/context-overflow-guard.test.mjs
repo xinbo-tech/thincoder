@@ -210,7 +210,7 @@ test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发�
   // 本轮起注入贴在这条用户消息的副本上（不另成消息）——用户那句话仍在，块接在其后。
   const sentUserMsg = turn.body.messages.filter((m) => m.role === "user").at(-1)
   assert.ok(String(sentUserMsg?.content ?? "").startsWith("continue"), "用户新发的那条消息随回合请求发出")
-  assert.ok(s.stub.requests.every((r) => r.body.max_tokens === undefined), "absent 语义不动——本批仍不发 max_tokens")
+  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "absent 档也发出预留（计数与实发同一个数）")
 })
 
 test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在上限内', { timeout: 120_000 }, async (t) => {
@@ -240,7 +240,7 @@ test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在�
   // 源档不在本批笔下，故不在此例改口径，只把读数名写成它真量的那个量。
   const after = contextUsage(s.agent, s.agent._ctxBasis.overhead)
   assert.ok(after.total <= 262_144, `压后的估算 ${after.total} 应落在 limit 262,144 之内`)
-  assert.ok(s.stub.requests.every((r) => r.body.max_tokens === undefined), "absent 语义不动——仍不发 max_tokens")
+  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "absent 档也发出预留（计数与实发同一个数）")
 })
 
 test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩——deepseek 形状与退化档各验', { timeout: 120_000 }, async (t) => {
@@ -295,13 +295,13 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
   assert.equal(under.events.compress.length, 0, "零压缩")
   assert.equal(compressCalls(under.stub).length, 0, "零压缩请求")
   assert.equal(turnCalls(under.stub).length, 1, "请求照发")
-  assert.equal(turnCalls(under.stub)[0].body.max_tokens, undefined, "absent 语义不动（不发 max_tokens）")
+  assert.equal(turnCalls(under.stub)[0].body.max_tokens, 65_536, "absent 档也发出预留：计数与实发同一个数（不再留服务端默认）")
 
-  // 半段三（256K 窗 / 256K 最大回答的模型 + 100,000）：absent 档 reserve 取服务端默认 65,536
-  // ⇒ limit 190,464、压缩线 140,464 ⇒ 100,039 既未到线也未越限，不误伤
+  // 半段三（256K 窗 / 256K 最大回答的模型 + 100,000）：absent 档 reserve = min(maxOutput, 65,536) = 65,536
+  // ⇒ limit 196,608、压缩线 max(96,000, floor(0.6 × 262,144)) = 157,286 ⇒ 100,039 既未到线也未越限，不误伤
   const degenerate = await safetyPoint("doubao-seed-2-1-turbo-260628", 100_000, () => ({ content: "handled" }))
   assert.equal(degenerate.error, null, "窄窗档不得被自己的上限卡死")
-  assert.equal(degenerate.events.compress.length, 0, "零压缩（100,039 未到 140,464）")
+  assert.equal(degenerate.events.compress.length, 0, "零压缩（100,039 未到压缩线 157,286）")
   assert.equal(turnCalls(degenerate.stub).length, 1, "请求照发")
 })
 
@@ -362,14 +362,13 @@ test('CLI 11-4b 二次越窗：typed 错误浮出、不再压、不截断', { ti
 
 /** 真上游的计法比本机估算高 `TRUE_RATIO` 倍——现场读数 = 723,272 / 491,000（`provider/rate.mjs` 头注同记这一对）：
  *  「本机估 491,000 < 压缩线」而「服务端眼里 723,272 > limit」正是样本存在的理由，也是本行要断的那一跳。
- *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线按两支取小后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
+ *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线改由六成窗口单支派生后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
 const TRUE_RATIO = 723_272 / 491_000
 
 test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次，不吃 400', { timeout: 120_000 }, async (t) => {
   // RTM 11-5 行的三个数：槽样本 num 723_272 / den 491_000（比 ≈1.473）· 窗档 `providers[].modelContext: 320`
   // ⇒ window 327,680 · absent 档 reserve 65,536 ⇒ limit 262,144 ·
-  // 压缩线 = min(262,144 − 50,000 = 212,144, floor(0.6 × 327,680) = 196,608) = 196,608（六成那一支接管；
-  // 两支的交界随 reserve 浮动，不写成一个窗口数）。
+  // 压缩线 = max(96,000, floor(0.6 × 327,680) = 196,608) = 196,608（比例臂接管；窗口低于 160,000 时由 96,000 接管）。
   // 「未校准在线上、校准后越线」这个前提要一个非空的缺口：raw < 压缩线且 raw × 1.473 > limit
   // ⇒ raw ∈ (≈177,959, 196,608)；夹具取 195,000——落在窗档的交叉段，前提才可达。
   const GIANT = 195_000

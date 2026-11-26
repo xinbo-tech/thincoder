@@ -98,4 +98,4 @@
 
 **VSC 的 `terminal` 参数语义住在参数自己的描述里。** 那段说的是 VSC 宿主独有的参数（`visible` 把命令送进用户自己的可见终端、继承其 shell 状态；`inject` 只填入不执行），与执行器身份无关，因此跟着参数走：它住在 `thincoder-vscode/src/tools/shell.mjs` 的 `terminal` 参数 `description` 上，只在该参数出现的工具表里出现；CLI 与桌面没有这个参数。
 
-**知识主题的指路指向会话头的 `Shell:` 项。** `thincoder-core/prompts/knowledge/tool-bash.md` 的 `- Shell identity:` 行写「当前执行器在会话头的 `Shell:` 项声明，连同它的版本」；该行后半句「and when a command fails read its error output to identify the actual shell」原样保留，它是这条指路失效后的兜底。
+**知识主题的指路指向会话头的 `Shell:` 项。** `thincoder-core/prompts/knowledge/tool-bash.md` 的 `- Shell 身份：` 行写「当前执行器声明在会话头的 `Shell:` 项里，连同它报告的版本」；该行后半句「命令失败时读它的错误输出以确认实际的 shell」原样保留，它是这条指路失效后的兜底。

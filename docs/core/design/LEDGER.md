@@ -180,7 +180,9 @@ batch close 与 status→已收口共用：
 
 query 按 status、kind、board、trigger、task_book 等值过滤；count 只按 task_book 过滤，其余不接。query 返回 items 持久字段加 §5 的计算读数。
 
-count 只在未决态行上计数，返回 `count`、`overdue` 与 `evidenceTooLong` 三项。归档行不进入未决计数。
+**状态过滤**：`status` 接受单值，也接受状态集合（集合按 `IN` 取）。工具层在 `status` 缺席时注入未决四态（`LIVE_STATUSES`）；不给 `status` 时，query 只回未决四态（待讨论 · 待设计 · 在途 · 待核销）。归档两态（已核销 · 已废弃）要 `includeArchived: true` 才回。显式 `status` 恒胜——`includeArchived` 在 `status` 在场时无效。
+
+这个默认与 count 同口径：count 只在未决态行上计数，返回 `count`、`overdue` 与 `evidenceTooLong` 三项。归档行不进入未决计数。
 
 ### 7.2 分页
 

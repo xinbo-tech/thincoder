@@ -17,7 +17,7 @@
 |---|---|---|
 | 需求 | `<板块>/requirements/` | 产品或机制现在必须做到什么 |
 | 规格 | `<板块>/requirements/specs/`（`docRoot.specs` 的默认根；本仓 manifest 写显式 `null`，即本仓没有这层） | 跨模块的硬约定是什么：接口契约、协议、数据格式与取值约束，每个模块一份规格，形态由各项目自己的规格档定义 |
-| 设计 | `<板块>/design/` | 当前机制如何实现，边界和理由是什么 |
+| 设计 | `<板块>/design/` | 当前结构、契约、归属与为什么（不是代码誊本） |
 | 标准 | `core/standards/` | 跨主题共用的工程与方法标准 |
 | 手册 | `manuals/`（`docRoot.manuals` 的默认层根 `docs/manuals`；本仓 manifest 未写该键，按默认根补出） | 最终用户手册住哪一层、给谁读；层内容按 `core/design/DOC-SYSTEM.md` §3 层表「手册」行读 |
 | 发布 | `RELEASE.md` | 各发布单元如何验证和发布 |
@@ -100,6 +100,7 @@
 | 主题 | 需求 | 设计 |
 |---|---|---|
 | 提示词系统 | `core/requirements/PROMPT-SYSTEM.md` | `core/design/PROMPT-SYSTEM.md` |
+| 公共槽 | — | `core/design/PROMPT-COMMON.md` |
 | agent 主循环 | `core/requirements/AGENT-LOOP.md` | `core/design/AGENT-LOOP.md` |
 | 异步代理池 | — | `core/design/AGENT-LOOP-ASYNC-POOL.md` |
 | 子代理 | — | `core/design/AGENT-LOOP-SUBAGENT.md` |

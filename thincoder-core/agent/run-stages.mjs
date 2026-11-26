@@ -22,7 +22,7 @@ function endPositionOf(history) {
 // §6.17/D-CC32 溢出守卫（兜底，非主修）：预算面单源 `policyBudget`（有效窗口）∥ 再估面 contextUsage（与压缩判定同一函数）
 import { policyBudget } from "../config.mjs"
 import { contextUsage } from "../token-window.mjs"
-import { contextOverflowError, overheadOverflowError, budgetContradictionError } from "../provider/errors.mjs"
+import { contextOverflowError, overheadOverflowError } from "../provider/errors.mjs"
 import { ensureAutoReminder, injectEngineeringReminder, ContinueError, snapshotGuard } from "./helpers.mjs"
 import { pushTimeReminder } from "./setup-reminders.mjs"
 import { cleanupConsultSessions } from "../agent-tools/consult.mjs"
@@ -137,16 +137,13 @@ export async function runCompactionCheck(agent, ctx) {
     if (!compacted && pending) {
       // 强制面无可压：固定开销单独越线 ⇒ 回执报与守卫同一个原因（`CONTEXT-COMPACTION.md` §5），
       // 否则 = 短历史无中段。两种 no-op 的处置不同，回执不能同一句。
-      const { compactNoopNote, compactOverheadNote, compactContradictionNote } = await import("../agent-tools/context.mjs")
+      const { compactNoopNote, compactOverheadNote } = await import("../agent-tools/context.mjs")
       const forced = contextUsage(agent, compactionOverhead)
       const budget = policyBudget(agent.provider)
-      // 矛盾格排在非对话面越线之前（`CONTEXT-COMPACTION.md` §2.4）：夹住态上 `forced.fixedFloor > budget.limit`
-      // 恒成立，先跑那一支会把原因报成 `overhead_exceeds_limit`（讲「压不掉非对话面」），真实原因被挡在后面。
-      const note = budget.contradiction
-        ? compactContradictionNote(budget.contradiction)
-        : forced.fixedFloor > budget.limit
-          ? compactOverheadNote(forced, budget.limit, budget.window)
-          : compactNoopNote()
+      // 非对话面越线时报「压不掉非对话面」（`CONTEXT-COMPACTION.md` §5）。
+      const note = forced.fixedFloor > budget.limit
+        ? compactOverheadNote(forced, budget.limit, budget.window)
+        : compactNoopNote()
       pushInject(agent, { role: "user", content: note })
       compacted = await compressIfNeeded(agent, threshold, callbacks, compactionOverhead, signal)
     }
@@ -177,13 +174,10 @@ export async function runCompactionCheck(agent, ctx) {
 export async function enforceContextFit(agent, ctx, { forceCompact = false } = {}) {
   const { threshold, callbacks, compactionOverhead, signal } = ctx
   // 判据 = prompt 估算 > `budget.limit`（**无档次门**——`limit = window − reserve`，恒为正数、恒可判；
-  // 派生不成立时它已被夹到 `BUDGET_FLOOR_TOKENS`，见 §2.4）。**判据不用 maxTokens**：未发时为 undefined ⇒ NaN ⇒ 守卫静默失效（§6.17）。
+  // 派生链没有无解格（`reserve` 已封顶）。**判据不用 maxTokens**：未发时为 undefined ⇒ NaN ⇒ 守卫静默失效（§6.17）。
   // 预算取**有效窗口**（`CONTEXT-COMPACTION.md` §2.2「stats、守卫和压缩使用同一预算对象」）：有效窗口恒等于
   // 模型窗口，守卫与压缩线同一把尺，否则只降阈值不动 limit = 「早压缩但仍放行到模型窗口」，与上界相反。
   const budget = policyBudget(agent.provider)
-  // 矛盾格（`CONTEXT-COMPACTION.md` §2.4）：先于非对话面越线判——夹住态上 `fixedFloor > limit` 恒成立，
-  // 先跑那一支会把原因报成 `overhead_exceeds_limit`。矛盾预算压多少次都装不下，不进强压（零摘要请求）。
-  if (budget.contradiction) throw budgetContradictionError(agent.provider, budget)
   let usage = contextUsage(agent, compactionOverhead)
   // 非对话面单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于那六项 ⇒ 压缩无解，
   // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）；报文取六项分段（§5.2）。
@@ -224,8 +218,6 @@ export async function enforceContextFit(agent, ctx, { forceCompact = false } = {
 export async function preflightWindowFit(agent, ctx) {
   const { threshold, callbacks, compactionOverhead, signal } = ctx
   const budget = policyBudget(agent.provider)
-  // 矛盾格（`CONTEXT-COMPACTION.md` §2.4）：同一个 typed error，比 `fixedFloor > limit` 那一支先判。
-  if (budget.contradiction) throw budgetContradictionError(agent.provider, budget)
   let usage = contextUsage(agent, compactionOverhead)
   if (!(usage.total > budget.limit)) return false
   if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)

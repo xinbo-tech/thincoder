@@ -20,7 +20,7 @@ replace_all 只适用于按内容的编辑：对每一处做字面替换，diff 
 - 在一行已知行之后加一行 → insert_after
 - 同一个改动跨几个文件 → apply_patch
 - 整档重写 → write
-- 全项目改名一个符号 → 先用 `lsp` 或 `grep` 把每个调用方摸清
+- 全项目改名一个符号 → 先用 `lsp` 或 `grep` 把每个调用方摸清，再一档一档 `edit` 的 `replace_all`，不走命令工具写回
 
 **批量改动合成一次调用，走 `edits` 数组。** 每个条目按调用顺序拿到自己的回执块；失败的条目会被指名，其余仍然生效。
 一个文件的最终内容被写闸拒绝时，它什么都不写，它的所有条目一起失败；已经写成的文件绝不回滚。
@@ -35,7 +35,7 @@ replace_all 只适用于按内容的编辑：对每一处做字面替换，diff 
 注意：
 - 一个 `line` / `startLine` + `endLine` 目标，是对该文件最后一次写入来判断的。漂了的目标被拒绝，指名路径并给两条出路：重读，或不用行号而按区域寻址。写入点与偏移（`L<startLine>`、`±shift`）只在记录过写入点、且漂移量可以量出来时才给出名字；用一次 write 整档重写过、自上次读取以来改过却没有记录过写入点、以及因为本次会话在记录的写入点之后又写过它而量不出漂移的文件，都拒绝且不给那些数字，拒绝里会说明它们为什么不可用。
 - old_string 零命中（哪怕模糊）是错误；没有 replace_all 却命中两次也是错误 —— 加上周边上下文让它唯一。
-- 绝不编造 old_string：从一次 read 里逐字拷来。
-- 用最近一次 read 作为 old_string、行号与哈希的来源 —— 文件变了就重读。
+- 绝不编造 old_string：从一次 read 里逐字拷来。不要从 grep 回执抄：特殊字符会显示成 `??`，按字节对不上。
+- 用最近一次 read 作为 old_string、行号与哈希的来源 —— 文件变了就重读。grep 只告诉你在哪一档哪一行。
 - 返回 `Edited <path>: replaced N occurrence(s)`（删除模式：`Deleted line N of <path>` / `Deleted lines N-M of <path>`），另加 git diff、语法检查提示与一个上下文块（L..-L..）。
 - 批量形式每个条目返回一个块 —— `edits[i] — failed: <reason>`，原因是原文，可能跨几行 —— 最后是 `edit batch: 2/3 entries applied, 1 failed — 2 file(s) written: a.md, b.md`。

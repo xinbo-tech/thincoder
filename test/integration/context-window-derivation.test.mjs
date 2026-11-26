@@ -1,11 +1,11 @@
 /**
  * context-window-derivation.test.mjs — 集成用例 16-2 与 68（`test/RTM.md` CLI 端故事 16「状态行百分比与压缩判据同尺」行 16-2、
- * 故事 68「压缩线随窗口单调、余量按比例收缩、tiny 档窗口不封顶」）。
+ * 故事 68「压缩线随窗口不降、输出预留封顶在『窗口 − 压缩线』、tiny 档窗口不封顶」）。
  * 机制正文 = `docs/core/design/CONTEXT-COMPACTION.md` §2.2（派生链）∥ §2.5（显示与判定同基准）。
  *
  * 业务入口 = 用户在 TUI 把 `providers[].context` 从 1024 改成 320（K 单位 ⇒ 窗口 327,680），再发一条消息。
  * 业务可观察结果：不出现 `context overflow`；状态行百分比的分母是 262,144（可填量）而不是 327,680（窗口），
- * 越过 196,608（两支取小后的压缩线）时告警亮起，而请求仍发得出去（硬上限与压线之间还剩 65,536）。
+ * 越过 196,608（= 六成窗口的压缩线）时告警亮起，而请求仍发得出去（硬上限与压线之间还剩 65,536）。
  *
  * 交互组件（全走真件）：`policyBudget`（派生链）→ CLI 渲染缓存 `ctxCacheOf` → 状态行渲染（`renderStatus`）；
  * 发送面 = 本机假 OpenAI SSE 端点（零外网、零付费、零 `globalThis.fetch` 桩）。
@@ -72,7 +72,7 @@ async function stubServer() {
   return { port: server.address().port, requests, close: () => new Promise((d) => server.close(d)) }
 }
 
-test("CLI 16-2 把小窗口设小后，压缩线由两支取小派生、状态行百分比以可填量为分母", { timeout: 120_000 }, async (t) => {
+test("CLI 16-2 把小窗口设小后，压缩线 = 六成窗口、状态行百分比以可填量为分母", { timeout: 120_000 }, async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "ctx-window-derivation-"))
   t.after(() => removeTempDirBestEffort(cwd))
   const stub = await stubServer()
@@ -89,8 +89,8 @@ test("CLI 16-2 把小窗口设小后，压缩线由两支取小派生、状态�
   const budget = policyBudget(agent.provider)
   assert.equal(budget.window, 327_680, "320K 窗口按 K 单位展开")
   assert.equal(budget.limit, 262_144, "硬上限 = 窗口 − 服务端默认输出预留 65,536")
-  assert.equal(budget.threshold, 196_608, "压缩线 = min(硬上限 − 注入余量 50,000 = 212,144, 窗口六成 = 196,608) ⇒ 六成那一支接管")
-  assert.equal(budget.limit - budget.threshold, 65_536, "两线分离：压缩线在前、硬上限在后")
+  assert.equal(budget.threshold, 196_608, "压缩线 = floor(0.6 × 窗口 327,680) ⇒ 单支，不与 limit 取 min")
+  assert.equal(budget.limit - budget.threshold, 65_536, "硬上限在压缩线之后 65,536")
 
   // ③ 用户手上有一段越过压缩线、仍在硬上限之内的历史（230,000 token）：状态行此刻应当告警
   // 机读线按轮嵌套（外层每元素一轮）；本条夹具没有跑过 run ⇒ _ctxBasis 缺位、extras 空。
@@ -125,7 +125,7 @@ test("CLI 16-2 把小窗口设小后，压缩线由两支取小派生、状态�
   assert.ok(sent <= budget.limit, `压后的请求落在硬上限内（${sent} ≤ ${budget.limit}）`)
 })
 
-test("CLI 68 压缩线随窗口单调、注入余量按比例收缩、tiny 档窗口不封顶", { timeout: 120_000 }, async (t) => {
+test("CLI 68 压缩线随窗口不降、输出预留封顶在「窗口 − 压缩线」、tiny 档窗口不封顶", { timeout: 120_000 }, async (t) => {
   /** 同一模型、不同窗宽（K 单位）；可选地换输出预留（`maxTokens` = explicit 档）。 */
   const at = (k, maxTokens) => {
     const provider = { model: "deepseek-flash", modelContext: { "deepseek-flash": k } }
@@ -133,11 +133,11 @@ test("CLI 68 压缩线随窗口单调、注入余量按比例收缩、tiny 档�
     return policyBudget(provider)
   }
 
-  // ① 单调：窗口逐档放大，limit 与压缩线都不下降；压缩线始终严格低于 limit（不高于物理线）
+  // ① 单调：窗口逐档放大，limit 与压缩线都不下降；压缩线始终不高于 limit（`reserve = window − threshold` 那条窗口上取等）
   let prev = null
   for (const k of [128, 160, 200, 256, 272, 320, 512, 1024]) {
     const b = at(k)
-    assert.ok(b.threshold < b.limit, `K ${k}：压缩线 ${b.threshold} 应低于 limit ${b.limit}`)
+    assert.ok(b.threshold <= b.limit, `K ${k}：压缩线 ${b.threshold} 不得高于 limit ${b.limit}`)
     if (prev) {
       assert.ok(b.limit >= prev.limit, `K ${k}：limit 不得下降（${b.limit} vs ${prev.limit}）`)
       assert.ok(b.threshold >= prev.threshold, `K ${k}：压缩线不得下降（${b.threshold} vs ${prev.threshold}）`)
@@ -145,22 +145,23 @@ test("CLI 68 压缩线随窗口单调、注入余量按比例收缩、tiny 档�
     prev = b
   }
 
-  // ② 注入余量按比例收缩：小窗口上压缩线离 limit 的距离 = floor(0.25 × limit)，远低于封顶
+  // ② 压缩线 = max(96,000, floor(0.6 × window))。128K 窗上比例臂先到（76,800），绝对下限接管 ⇒ 压缩线贴住 limit。
   const small = at(128)
-  assert.equal(small.limit, 65_536, `夹具前提：小窗 limit = ${small.limit}`)
-  assert.equal(small.limit - small.threshold, 16_384, "小窗口：余量 = floor(0.25 × 65,536)，不是 50,000")
+  assert.equal(small.window, 131_072, `夹具前提：小窗口 = ${small.window}`)
+  assert.equal(small.threshold, 96_000, "小窗口：压缩线 = max(96,000, floor(0.6 × 131,072)) = 96,000")
+  assert.equal(small.limit, 96_000, "小窗口：limit = window − 封顶预留(35,072) = 96,000，压缩线贴住它")
 
-  // ③ 长窗口上余量封在 50,000（第一支接管的那一段）
+  // ③ 长窗口上 outputReserve = 65,536（服务端默认），limit = window − 65,536，压缩线 = floor(0.6 × window)
   const capped = at(272)
   assert.equal(capped.limit, 212_992, `夹具前提：limit = ${capped.limit}`)
-  assert.equal(capped.limit - capped.threshold, 50_000, "余量 = 封顶 50,000")
+  assert.equal(capped.threshold, 167_116, "压缩线 = floor(0.6 × 278,528)")
 
-  // ④ 两支按值接管，不按窗口区间分工：同一个窗口只换输出预留，决定的那一支就换了
-  const byRatio = at(320) // reserve 65,536 ⇒ 六成那一支（196,608 < 262,144 − 50,000）
-  const byHeadroom = at(320, 100_000) // reserve 100,000 ⇒ 第一支（177,680 < 196,608）
+  // ④ 压缩线不按输出预留分工：同一个窗口、不同 reserve，threshold 都是 floor(0.6 × window)
+  const byRatio = at(320) // reserve = min(65,536, floor(0.4 × 327,680) = 131,072) = 65,536
+  const byHeadroom = at(320, 100_000) // reserve = min(100,000, 131,072) = 100,000
   assert.equal(byRatio.window, byHeadroom.window, "两例同一个窗口（327,680）")
   assert.equal(byRatio.threshold, 196_608, "默认预留：压缩线 = floor(0.6 × 327,680)")
-  assert.equal(byHeadroom.threshold, 177_680, "换大预留：压缩线 = limit − 50,000，同一个窗口换了另一支")
+  assert.equal(byHeadroom.threshold, 196_608, "换大输出预留：压缩线仍是 floor(0.6 × 327,680)，与预留无关")
 
   // ⑤ tiny 档不封顶：三档读同一个有效窗口（模型窗口），分母与压缩线都不随档变
   const cwd = mkdtempSync(join(tmpdir(), "ctx-line-monotonic-"))

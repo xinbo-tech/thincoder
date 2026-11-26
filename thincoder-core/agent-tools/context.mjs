@@ -43,19 +43,6 @@ export function compactOverheadNote(usage, limit, window) {
     ` switch to a larger-window model, or trim ${largest}.]`
 }
 
-/** 压缩 no-op 注记——配置矛盾（`CONTEXT-COMPACTION.md` §2.4）：与守卫抛出的 typed error **同一个原因**，
- *  回执带 `reason: budget_contradiction` 与矛盾三数（window ∥ reserve ∥ 差值），并把方向指到配置上（不指向会话内容——那个方向是错的）。
- *  `contradiction` = 预算对象上的 `{ window, reserve, usable }`（`window-policy.mjs` 的 `budgetOf` 夹点时算出的三个数）。
- */
-export function compactContradictionNote(contradiction) {
-  const c = contradiction ?? {}
-  const numbers = `window ${c.window} · reserve ${c.reserve} · difference ${c.usable}`
-  return `${CONTEXT_NOTE_PREFIX} did nothing right now: this channel's configuration has no solution — ${numbers} —` +
-    ` reason: budget_contradiction. Compaction cannot help: no request can be sent until the configuration changes` +
-    ` (raise the window via providers[].modelContext / a larger-context model, lower provider.maxTokens,` +
-    ` or use a model whose maxOutput is smaller than its window). The context is unchanged.]`
-}
-
 /** 压缩失败注记（§6.16.2 回执面②——模型面告知缺口）。§5.1 之后**没有「第 N 次 / 共 3 次」**：摘要在失败当次
  *  就转确定性丢弃，计数不再是一道降级门的输入。这条注记只在整条链没留下任何产物时才落（摘要失败且无中段可丢），
  *  所以它说的是「这一次没压成」，不是「已经压过一次」。 */

@@ -45,7 +45,7 @@
 ## CLI 22. SSH 接网络设备：读得清、拿得全、判得准
 
 > 目的：接真网络设备时输出干净、长配置取得全、慢操作不误判就绪。
-> 节注：回指 = `docs/core/requirements/TOOLS.md`「SSH」；交互组件 = `ssh` 工具面 ⟷ 会话池 ⟷ 传输面（剥离 ∥ 帽窗 ∥ 四门）；进入口 = CLI 会话里让助手调 `ssh` 工具，用户看的是那一格工具结果回执；五态（行序）= 22-1 正常 · 22-2 正常 · 22-3 边界 · 22-4 正常 · 22-5 边界。
+> 节注：回指 = `docs/core/requirements/TOOLS.md`「SSH」；交互组件 = `ssh` 工具面 ⟷ 会话池 ⟷ 传输面（剥离 ∥ 帽窗 ∥ 四门）；进入口 = CLI 会话里让助手调 `ssh` 工具，用户看的是那一格工具结果回执；六态（行序）= 22-1 正常 · 22-2 正常 · 22-3 边界 · 22-4 正常 · 22-5 边界 · 22-6 正常。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
@@ -54,6 +54,7 @@
 | 22-3 | 同一会话 `send`：替身按脚本在第 N 字节后停吐（同一会话内从「会吐」切到「不再吐」，`timeoutMs: 1500`） | 硬超时内返回可读句并点名未过的门（无提示符 ∥ 仍在输出 ∥ 一个字节都没回）；会话仍在 `list` 里（不静默挂起、不崩） | — | `test/integration/ssh-device-readability.test.mjs` |
 | 22-4 | 会话连上只实现经典 SCP 协议的替身（收不到 `-O` 即失败），让助手 `put` 一个 1 MiB 二进制文件到 `/flash/firmware.img` | 远端副本 `sha256` 与本地相等；工具回执 = 会话冠行 + 一行状态句（含 `bytes` 与 `exit 0`）；对话里不出现文件内容（本地前 64 字节零命中） | — | `test/integration/ssh-file-transfer.test.mjs` |
 | 22-5 | 同一会话 `get` 一份远端配置到项目内路径（工程模式 depth-0）：无在途号 ∥ 带在途号各一笔，再对已存在的目标补一笔不给 `overwrite` | 无在途号 ⇒ 写门拒（拒文 = 门本体）且本地档不存在；带在途号 ⇒ 落盘、`sha256` 与远端相等；目标已存在且不给 `overwrite` ⇒ 拒、原档字节零改 | — | `test/integration/ssh-file-transfer.test.mjs` |
+| 22-6 | 直调 `excludeSubagentTools(父面)` 读子代工具名集；给一个「子代理」对象与一个「主会话」对象各持一个 `_sshSessions` 池，对子代理调 `discardSshSessions`；再用 `ctx.runAgent` 注入假 runner 走两次同步飞刀（一次正常返回、一次抛错），让它在内部给子代理建池 | 子代面含 `ssh`、不含 `question`（父子面数量差 = 1）；子代理自己的池被清空、主会话池条数一字不变；四种缺席面返回 0 且不抛；池挂在 `history` 载体上时也排空；飞刀成功收尾后与异常退出后，它内部那个子代理的池都为空 | 红侧 = 排除集里还有 `ssh`（子代面缺它），或清池时动到父池，或 `subagent-actions.mjs` 成功收尾那处被摘掉（SSH-5 红）、`catch` 那处被摘掉（SSH-6 红）。三处 `finally`（async spawn ∥ 阻塞路 ∥ 异步飞刀）未覆盖 | `test/integration/subagent-ssh-face.test.mjs` |
 
 ## CLI 28. 拿行号改文档不会静默改错行
 

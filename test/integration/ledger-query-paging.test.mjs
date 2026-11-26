@@ -62,6 +62,8 @@ test("CLI 51-1 台账查询分页：超过十条只回一页，照抄尾行命�
   const ctx = { depth: 0, agent }
 
   // 夹具：25 条技术待办 + 5 条需求；其中 3 条需求撤回已废弃 ⇒ 六态全含 30 行，未决四态 27 行
+  // 默认 query 只在未决四态上取（`includeArchived` 缺席）——本用例的基准页总数因此是 27；
+  // 「六态全含 30」由 ④ 的 `includeArchived: true` 那一条单独钉。
   const techTodo = []
   for (let i = 0; i < 25; i++) techTodo.push(JSON.parse(await exec(ctx, { action: "add", kind: "tech_todo", title: `技术待办-${i}` })).id)
   for (let i = 0; i < 5; i++) {
@@ -69,14 +71,14 @@ test("CLI 51-1 台账查询分页：超过十条只回一页，照抄尾行命�
     if (i < 3) await exec(ctx, { action: "close", id, status: "已废弃" })
   }
 
-  // ① 一次查询只把当前页交给模型：30 行候选 ⇒ 恰 10 行 + 「共 30 行 · 第 1 页 · 下一页」
+  // ① 一次查询只把当前页交给模型：27 行活项候选 ⇒ 恰 10 行 + 「共 27 行 · 第 1 页 · 下一页」
   const first = await page(ctx)
-  assert.equal(first.rows.length, 10, `候选 30 行时首回恰一页：${first.rows.length}`)
-  assert.match(first.tail, /^共 30 行 · 第 1 页（第 1–10 行，按 updated_at 倒序）· 下一页：ledger\(\{action:"query", cursor:"[^"]+"\}\)$/)
+  assert.equal(first.rows.length, 10, `候选 27 行时首回恰一页：${first.rows.length}`)
+  assert.match(first.tail, /^共 27 行 · 第 1 页（第 1–10 行，按 updated_at 倒序）· 下一页：ledger\(\{action:"query", cursor:"[^"]+"\}\)$/)
 
   // ② 照抄尾行那条命令 ⇒ 第 2 页，总数不变
   const second = await page(ctx, { cursor: nextCallOf(first.tail).cursor })
-  assert.match(second.tail, /^共 30 行 · 第 2 页（第 11–20 行，按 updated_at 倒序）· 下一页：/)
+  assert.match(second.tail, /^共 27 行 · 第 2 页（第 11–20 行，按 updated_at 倒序）· 下一页：/)
   assert.equal(second.rows.length, 10)
 
   // ③ 带过滤照样一页十条（过滤不免截），照抄回显的过滤 + cursor ⇒ 仍是该过滤集、总数恒定、零旁过滤行
@@ -100,11 +102,23 @@ test("CLI 51-1 台账查询分页：超过十条只回一页，照抄尾行命�
   assert.deepEqual([...walked.map((r) => r.id)].sort((a, b) => a - b), [...techTodo].sort((a, b) => a - b), "零旁过滤行：走过的全是该过滤集")
   assert.ok(walked.every((r) => r.kind === "tech_todo"))
 
-  // ④ count 另是一本账：只数未决四态（27），页总数六态全含（30）
+  // ④ count 与 query 同口径（都只数未决四态 27）；归档两态要 `includeArchived:true` 才回（六态 30）
   const counted = JSON.parse(await exec(ctx, { action: "count" }))
   assert.equal(counted.count, 27, `count 只数未决四态：${JSON.stringify(counted)}`)
-  assert.match(first.tail, /^共 30 行 · /, "页总数六态全含")
-  assert.ok(counted.count <= 30, "未决数 ≤ 页总数")
+  assert.match(first.tail, /^共 27 行 · /, "页总数默认只含未决四态")
+
+  const all = await page(ctx, { includeArchived: true })
+  assert.match(all.tail, /^共 30 行 · 第 1 页/, "includeArchived:true ⇒ 六态全含")
+  assert.match(all.tail, /includeArchived:true/, "尾行须回显 includeArchived，否则照抄就退回默认")
+
+  const onlyArchived = await page(ctx, { status: "已废弃" })
+  assert.match(onlyArchived.tail, /^共 3 行 · /, "显式 status 胜出，不受默认影响")
+
+  // ④′ 声明面探针：模型读的是 `parameters`，不是 execute 的参数校验。主 agent 那一面（`ledgerTool`）
+  //     的 properties 是手抄并集，`includeArchived` 漏过它就等于模型看不见这个参数（严格校验的
+  //     provider 直接拒）。探针放在这一面，不放在 execute 上——execute 收得到不代表声明得到。
+  assert.equal(typeof ledgerTool.parameters.properties.includeArchived?.type, "string", "全量变体的声明面必须带 includeArchived")
+  assert.match(String(ledgerTool.parameters.properties.status?.description), /four live states|未决/, "并集的 status 描述必须写明默认面")
 
   // ⑤ 游标形不合 ⇒ 拒（逐字拒文），不回首页、行集零返回；形对而游标落在末行之后 ⇒ 本页无行
   for (const bad of ["2026-11-02T09:49:2", "2026-11-02T09:49:21.077Z|abc"]) {
@@ -115,5 +129,5 @@ test("CLI 51-1 台账查询分页：超过十条只回一页，照抄尾行命�
   }
   const past = await page(ctx, { cursor: "0000-01-01T00:00:00.000Z|1" })
   assert.deepEqual(past.rows, [], "形对而值在末行之后：不回首页、不返回行")
-  assert.equal(past.tail, "共 30 行 · 本页无行")
+  assert.equal(past.tail, "共 27 行 · 本页无行")
 })

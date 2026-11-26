@@ -10,13 +10,14 @@
  * 为什么要单出一层：策略值只在读数上现算，**不落在 provider ∥ config 对象上**——派生字段会被落盘 ∥
  * 跨会话带走，改了配置要等下一次装配才生效，而它必须在下一处读数上就生效。
  *
- * 派生链（§2.2）：`window` 是唯一输入。`reserve` 与窗口无关；`limit = window − reserve`；
- * `headroom = min(INJECT_HEADROOM_MAX_TOKENS, floor(INJECT_HEADROOM_RATIO × limit))`；
- * `threshold = min(limit − headroom, floor(COMPACT_RATIO × window))`。两支都随窗口不减小 ⇒ 派生单调；
- * `limit` 对窗口的斜率恒为 1，压缩线是两支中较小的一支。系统不给压缩线固定的值或固定上限——
- * 要更紧的线由用户配 `agent.compactThreshold` 的显式正数，该值直接生效、不参与派生。
- * 算式里没有静默兜底：派生不成立时按 §2.4 响一声、夹住、放行——判据照旧抛，接住它的是
- * `budgetOf`（返回带 `contradiction` 的预算，两个派生值夹到 `BUDGET_FLOOR_TOKENS`）。
+ * 派生链（§2.2）：`window` 是唯一输入。`limit = window − reserve`；
+ * `threshold = max(COMPACT_FLOOR_TOKENS, floor(COMPACT_RATIO × window))`（`compactLineOf`，两处共用）；
+ * `reserve` 封在 `window − threshold` 以下（见 `budgetOf`）⇒ `limit ≥ threshold` 由构造保证。
+ * 压缩线不从 `limit` 反推、不取 min ⇒ 派生单调；比例臂主导的段上 `limit` 对窗口的斜率恒为 1。
+ * 系统不另设被百分比约束的固定上限——要更紧的线由用户配 `agent.compactThreshold` 的显式正数，
+ * 该值直接生效、不参与派生。
+ * `budgetOf` 不再产出「矛盾预算」，`contradiction` 座位已退役（§2.4 随之取消）。
+ * 已知边界：窗口 ≤ `COMPACT_FLOOR_TOKENS` 时压缩线落在窗口之外，自动压缩不成立，只能靠守卫报错。
  *
  * 档位不是入参（§2.1 ∥ §2.3）：tiny ∥ normal ∥ engineering 三档的有效窗口同值，档位只影响提示词、工具面与
  * 注入开关。一个不影响任何输出的入参比一条缺省值更坏——它让每个调用点以为档位还在参与预算。
@@ -25,26 +26,30 @@
  * `config.mjs`，只被它转口）。
  */
 import { providerSpec, providerSpecResolution } from "./model-specs.mjs"
+import { listedOutputTokens, warnContextOnce } from "./model-context.mjs"
 
-/** 压缩线占窗口的比例（`CONTEXT-COMPACTION.md` §2.2）：窗口用到六成即触发压缩。用户裁定的比率，
- *  也是比率臂里唯一的乘子——压缩线没有第二个常量。数值在本档只出现这一处。 */
+/** 压缩线占窗口的比例（`CONTEXT-COMPACTION.md` §2.2）：`threshold = max(COMPACT_FLOOR_TOKENS, floor(COMPACT_RATIO × window))`。
+ *  它是压缩线本身，不是 `min()` 的一支——`limit` 只由派生链同行供出，不回头收缩这条线。 */
+
 export const COMPACT_RATIO = 0.6
 
-/** 注入余量的绝对封顶（`CONTEXT-COMPACTION.md` §2.2）：大窗口上余量封在这里。
- *  Headroom above the line absorbs injected context (directory tree, git context, outline, project instructions,
- *  memory/doc search — 30–50K). 这些量按会话注入、**不随窗口缩放**：1M 窗口上与 320K 窗口上它们占同样多的条目。
- *  取上界 50000 的理由不对称：估小一档的后果是注入把 prompt 顶过硬上限而压缩线帮不上（守卫报 `context_overflow`），
- *  估大一档只多付一次早压。它是**封顶**，不是余量本身——小窗口上余量按 `INJECT_HEADROOM_RATIO` 收缩。 */
+/** 压缩线的绝对下限（`CONTEXT-COMPACTION.md` §2.2）：小窗口上 `0.6 × window` 用不完可用的输入，于是按这个数压。
+ *  128,000 窗口上 `0.6 × 128,000 = 76,800`，而 `limit = 96,000`——比例臂先到，用户裁定改用满输入再压，
+ *  于是取两者较大者。这条线**可以等于 `limit`**（128K 就是这样）：那时注入没留余量，注入一来就顶线，
+ *  守卫与压缩在同一处接手，代价是每轮都可能触发一次压缩。大窗口上比例臂远大于这个数，由比例接管。 */
+export const COMPACT_FLOOR_TOKENS = 96000
+
+/** 注入余量的绝对封顶（`CONTEXT-COMPACTION.md` §2.2）· `existing but unused:` 压缩线改为 `max(96,000, floor(0.6 × window))`
+ *  之后，注入余量不再进预算算式——余量现在由压缩线的位置隐含（`limit − threshold`），不是一个可调常量。
+ *  两个常量只为 `config.mjs` 的转口面保留，不被任何算式读取；调它们看不到任何效果。 */
 export const INJECT_HEADROOM_MAX_TOKENS = 50000
 
-/** 注入余量占输入上限的比例（`CONTEXT-COMPACTION.md` §2.2）：`floor(0.25 × limit)` 与上一个常量取较小者。
- *  小窗口正是每一千 token 都要用在请求上的那一档，按大窗口的绝对量付余量最经不起；大窗口上比例臂远大于
- *  50,000，于是由封顶接管。 */
+/** 注入余量占输入上限的比例（`CONTEXT-COMPACTION.md` §2.2）· `existing but unused:` 见上一个常量的注记。 */
 export const INJECT_HEADROOM_RATIO = 0.25
 
-/** 派生值的地板（`CONTEXT-COMPACTION.md` §2.4）：派生不成立时 `limit` 与 `threshold` 同夹到这一格。
- *  夹住不是兜底值代跑——地板让每一条路都当场判成装不下（`estPrompt > 1` 近乎恒真），没有一个请求因此发得出去。
- *  取 1 不取 `INJECT_HEADROOM_MAX_TOKENS + 1`：小请求会过我们的守卫、被服务端 400，白付一次往返与自愈。 */
+/** `reserve` 封顶的正数地板（`CONTEXT-COMPACTION.md` §2.2）：封顶 = `max(BUDGET_FLOOR_TOKENS, window − threshold)`。
+ *  窗口 ≤ `COMPACT_FLOOR_TOKENS` 时 `window − threshold` 落到非正数，这个 `max` 把它抬回 1——那是唯一用到它的路径。
+ *  取 1 不取更大的数：封顶取负会让 `limit > window`，而取 1 至少保住一个合法的预算对象。 */
 export const BUDGET_FLOOR_TOKENS = 1
 
 /**
@@ -87,23 +92,44 @@ const DEFAULT_OUTPUT_PLAIN = 8_192
 const DEFAULT_OUTPUT_THINKING = 65_536
 const DEFAULT_OUTPUT_MAX_EFFORT = 131_072
 
-/**
- * Output reservation counted against the window (`CONTEXT-COMPACTION.md` §2.2.1): what THIS request
- * actually takes out of the window for output.
- * - explicit `provider.maxTokens` ⇒ that value verbatim (the transport sends it as max_tokens).
- * - `format === "anthropic"` ⇒ `spec.maxOutput` (that face always sends max_tokens ⇒ spec 档).
- * - absent 档（transport sends no max_tokens）⇒ `min(spec.maxOutput, 服务端默认输出)`: the server reserves
- *   its own default, not the model's capability ceiling.
- * explicit 档与 spec 档**不封顶**：那两档的 reserve 就是实发输出预算，封顶等于把真实输出挤进输入里
- * （教训见 2026-10-18 overflow 400：`budget counted 250_000, 393_216 actually sent`）。
+/** Output reservation counted against the window (`CONTEXT-COMPACTION.md` §2.2.1): what THIS request
+ * actually takes out of the window for output. Priority is a table, fixed:
+ * 1. explicit `provider.maxTokens` ⇒ that value verbatim (the transport sends it as max_tokens).
+ * 2. provider's own listed output ceiling (`max_output_tokens` ∥ `max_completion_tokens` via
+ *    `listedOutputTokens`) ⇒ that value verbatim. The endpoint is the only one that knows what it will
+ *    accept; a static table only knows the model family's spec ceiling.
+ * 3. `format === "anthropic"` ⇒ `spec.maxOutput` (that face always sends max_tokens ⇒ spec 档).
+ * 4. absent 档（未显式给 `provider.maxTokens`，端点也未报）⇒ `min(spec.maxOutput, 服务端默认输出)`.
+ * 三档的返回值都被 `budgetOf` 按 `window − threshold` 再封一次顶（§2.2）：不封顶时
+ * `limit < threshold`，压缩线永远够不着。封顶后计数与实发同走封顶值——一处压一处不压，压缩线就按
+ * 一条不存在的窗口算（教训见 2026-10-18 overflow 400：`budget counted 250_000, 393_216 actually sent`）。
  * 分支只有这一处：`budgetOf` 照本函数的返回值取数，不另判一次档。
  */
+
+/** `provider.maxTokens` 的单一归一（有限正数才算显式）：`outputReserve` 与 `budgetOf` 共用，
+ *  两处各写一种取值判，explicit 档的 reserve 就会与实际发出的 maxTokens 分成两个数。 */
+function explicitMaxTokensOf(provider) {
+  const raw = Number(provider?.maxTokens)
+  return Number.isFinite(raw) && raw > 0 ? raw : undefined
+}
+
 export function outputReserve(provider, spec) {
-  // 与 `budgetOf` 同一归一（`Number(...)` + 有限正数判）：两处各写一种取值判，explicit 档的 reserve
-  // 就会与实际发出的 maxTokens 分成两个数。
-  const rawExplicit = Number(provider?.maxTokens)
-  const explicit = Number.isFinite(rawExplicit) && rawExplicit > 0 ? rawExplicit : undefined
+  const explicit = explicitMaxTokensOf(provider)
   if (explicit !== undefined) return explicit
+  // provider 自报的输出上限：端自己是唯一知道它吃什么的那一方，排在静态表档之前。
+  // 异常大值照用 + 告警一次，不截断——与 `model-specs.mjs` 的 `listed-over-4x` 同口径（截断 = 静默改写真事实）。
+  const reported = listedOutputTokens(provider)
+  if (reported !== null) {
+    const staticValue = spec?.maxOutput ?? 0
+    if (staticValue > 0 && reported > staticValue * 4) {
+      const endpoint = String(provider?.baseURL ?? "").replace(/\/+$/, "")
+      warnContextOnce(
+        `listed-output-over-4x\0${endpoint}\0${provider?.model ?? ""}\0${reported}`,
+        `[config] model "${provider?.model ?? ""}" on ${endpoint} reports an output ceiling of ${reported}, over 4x the spec value ${staticValue} — using the reported value as-is (not truncated)`
+      )
+    }
+    return reported
+  }
   const maxOutput = spec?.maxOutput ?? 0
   if (provider?.format === "anthropic") return maxOutput
   const defaultOutput = provider?.reasoningEffort === "max"
@@ -113,16 +139,15 @@ export function outputReserve(provider, spec) {
 }
 
 /** 派生链的减法一格（§2.2 的 `limit`）：`usableWindow` 判它与 `budgetOf` 报差值读同一个量——
- *  两处各写一次减法，矛盾态上就会报出两个差数。 */
+ *  两处各写一次减法，报文与判定就会报出两个差数。 */
 function usableDelta(context, reserve) {
   return (context ?? 0) - reserve
 }
 
 /**
- * Usable input window = window − output reservation (§2.2 的 `limit`)。判据单点（§2.4）：
- * `reserve ≥ window` 时派生链没有解——没有任何输入装得下，`limit ≤ 0`。
- * 这一格不静默兜底：判据照旧抛，报文点三个数（window ∥ reserve ∥ 差值）与三条出路；接住它的是 `budgetOf`
- * （按 §2.4 响一声、夹住、放行），装载期因此不再终止进程。
+ * Usable input window = window − output reservation (§2.2 的 `limit`)。`reserve` 在 `budgetOf` 里被封在
+ * `window − threshold` 以下，而窗口取自模型规格或渠道覆盖（恒 ≥ 2），`usable ≤ 0` 因此不可达。
+ * 判据留着作断言：真到这里就说明封顶被绕过了，那时抛出比静默兜底便宜。
  */
 export function usableWindow(context, reserve) {
   const ctx = context ?? 0
@@ -143,57 +168,59 @@ export function usableWindow(context, reserve) {
  *  - window / windowSource: the input window this budget was computed on, plus its source name
  *    (closed set { modelContext | provider-override | list | spec | default }, passed through
  *    verbatim — no class merging).
- *  - maxTokens / maxTokensSource: the value THIS transport writes into the request body —
- *    anthropic always sends it (explicit ?? spec.maxOutput); the other three faces send only an
- *    explicit provider.maxTokens, absent ⇒ undefined / "absent". Never a guard criterion
- *    (undefined ⇒ NaN — §6.17 guard); the guard reads limit instead.
+ *  - maxTokens / maxTokensSource: the value THIS transport writes into the request body, and where it came
+ *    from — closed set { explicit | reported | spec | absent }:
+ *      explicit = `provider.maxTokens` (最高)
+ *      reported = the endpoint's own listed ceiling (`max_output_tokens` ∥ `max_completion_tokens`)
+ *      spec     = anthropic face, which always sends max_tokens
+ *      absent   = `min(spec.maxOutput, server default output)`
+ *    All four faces send it now, then withheld at the reserve ceiling. Never a guard criterion; the guard
+ *    reads limit instead.
  *  - reserve: what the request actually takes out of the window for output (see `outputReserve`).
  *  - limit: window − reserve — the input ceiling the server accepts (prompt + reserved output ≤ window).
- *  - threshold: min(limit − headroom, floor(COMPACT_RATIO × window)) — the compaction trigger line,
- *    where headroom = min(INJECT_HEADROOM_MAX_TOKENS, floor(INJECT_HEADROOM_RATIO × limit)).
- *    The line stays below `limit` (第一支恒不超过 `limit`), so the guard line never sits above the
- *    physical one — a request that fits would otherwise be refused before it ever overflows.
- * 派生不成立（只剩 `reserve ≥ window` 一格）在这里接住（§2.4）：判据的语音仍是 `usableWindow` 的抛，
- * 本函数把它折成 `contradiction`（带 window ∥ reserve ∥ 差值），并把 `limit` ∥ `threshold` 夹到
- * `BUDGET_FLOOR_TOKENS`——守卫面因此永远拿到一个正数 `limit`，而矛盾预算上每一条路都判装不下。
+ *  - threshold: max(COMPACT_FLOOR_TOKENS, floor(COMPACT_RATIO × window)) — the compaction trigger line,
+ *    computed from window alone. It is the line itself, not a min() branch. Because `budgetOf`
+ *    clamps `reserve` at `window − threshold`, `limit ≥ threshold` holds and the guard line (limit)
+ *    and the compaction line (threshold) agree by construction — a fitting request is never refused first.
+
+ * `reserve` 已被 `budgetOf` 封在 `window − threshold` 以下，`usableWindow` 的抛在这里不可达；
+ * 派生链因此只产出正数 `limit` 与 `threshold`，不再有「矛盾预算」这一格（§2.4 已取消）。
+ * 已知边界：窗口 ≤ `COMPACT_FLOOR_TOKENS` 时封顶落到 `BUDGET_FLOOR_TOKENS`，`limit < threshold`，
+ * 自动压缩不成立——那不是矛盾态，而是压缩线在窗口之外，只能靠 `enforceContextFit` 报错。
  */
 
-/** 派生链的三行（§2.2）：`limit` 与压缩线。两处无解只剩一格（`reserve ≥ window`），在这里抛——判据的语音不变，
- *  接住它的是 `budgetOf`（§2.4）。抛出的错误带 `contradiction`：同一次算出的三个数，报文只从它取数，不另算一遍。 */
+/** 压缩线（§2.2 的唯一算式）：比例臂与绝对下限取较大者。
+ *  两处共用它——`deriveLines` 出 `threshold`，`budgetOf` 出 `reserve` 的封顶；抄第二份就是同一条规则的两个实现。 */
+function compactLineOf(window) {
+  return Math.max(COMPACT_FLOOR_TOKENS, Math.floor(COMPACT_RATIO * window))
+}
+
+/** 派生链的三行（§2.2）：`limit` 与压缩线。`reserve` 由 `budgetOf` 封顶后，`usableWindow` 的抛不可达。 */
 function deriveLines(window, reserve) {
-  let limit
-  try {
-    limit = usableWindow(window, reserve)
-  } catch (err) {
-    // 无解格：差值 = 同一次减法，报文只点这三个数（§2.4 的唯一形状）。
-    err.contradiction = { window, reserve, usable: usableDelta(window, reserve) }
-    throw err
-  }
-  // 压缩线的两支（§2.2）取较小者——按值接管，不按窗口区间分工：交界随 `reserve` 浮动，门槛写在算式里，
-  // 不写成一个窗口数。窗口来自规格表或 K 单位覆盖（≥ 1024），第二支因此恒正；`headroom` 只在
-  // `limit ≤ 3` 时为 0，那时第一支等于 `limit`——`threshold ≤ 0` 不构成第二条可达矛盾。
-  const headroom = Math.min(INJECT_HEADROOM_MAX_TOKENS, Math.floor(INJECT_HEADROOM_RATIO * limit))
-  const threshold = Math.min(limit - headroom, Math.floor(COMPACT_RATIO * window))
+  const limit = usableWindow(window, reserve)
+  const threshold = compactLineOf(window)
   return { limit, threshold }
 }
 
 function budgetOf(provider, spec, window, windowSource) {
-  const explicitRaw = Number(provider?.maxTokens)
-  const explicit = Number.isFinite(explicitRaw) && explicitRaw > 0 ? explicitRaw : undefined
+  const explicit = explicitMaxTokensOf(provider)
   const anthropicAlwaysSends = provider?.format === "anthropic"
-  const maxTokens = explicit ?? (anthropicAlwaysSends ? spec?.maxOutput ?? 0 : undefined)
-  const maxTokensSource = explicit != null ? "explicit" : anthropicAlwaysSends ? "spec" : "absent"
-  const reserve = outputReserve(provider, spec)
-  let lines
-  let contradiction = null
-  try {
-    lines = deriveLines(window, reserve)
-  } catch (err) {
-    if (!err?.contradiction) throw err // 只接派生不成立；别的错误照旧上传
-    contradiction = err.contradiction
-    lines = { limit: BUDGET_FLOOR_TOKENS, threshold: BUDGET_FLOOR_TOKENS }
-  }
-  const budget = { window, windowSource, maxTokens, maxTokensSource, reserve, limit: lines.limit, threshold: lines.threshold, contradiction }
+  // 来源名是闭集四值之一 { explicit | reported | spec | absent }（`windowSource` 同一个来源名体系）：端自报命中时报 "reported"——
+  // 消费面（`agent-tools/context.mjs` 的状态行）读的是这个字符串，报错了读到的人会去查「为什么 absent 档会有 131,072」。
+  const reportedOutput = listedOutputTokens(provider)
+  const maxTokensSource = explicit != null ? "explicit" : reportedOutput !== null ? "reported" : anthropicAlwaysSends ? "spec" : "absent"
+  // 输出预留封顶（§2.2 派生线的可满足条件）：`limit = window − reserve`。若 `reserve > window − threshold`，
+  // 则 `limit < threshold`，守卫 ②（`fixedFloor > limit`）会在压缩线之前开火——那条线永远够不着。
+  // 封顶不是策略选择，是「到这个数必须压」可满足的唯一算术条件。
+  // 128,000 窗：`window − max(96,000, 76,800) = 32,000`，正好等于该档 `maxOutput` ⇒ 不触发封顶，`limit = threshold`。
+  const reserveCeiling = Math.max(BUDGET_FLOOR_TOKENS, window - compactLineOf(window))
+  // 计数与实发是同一个数（§2.2）。absent 档也发出封顶后的预留：一个字节都不发时服务端按它自己的默认
+  // 预留（通常高于四成窗口），而我们的 `limit` 与压缩线仍按封顶后的值算 ⇒ 压缩线落在服务端不接受的位置。
+  const reserve = Math.min(outputReserve(provider, spec), reserveCeiling)
+  const maxTokens = reserve
+
+  const lines = deriveLines(window, reserve)
+  const budget = { window, windowSource, maxTokens, maxTokensSource, reserve, limit: lines.limit, threshold: lines.threshold }
   return budget
 }
 
@@ -229,7 +256,7 @@ export function policyBudget(provider, spec) {
 /** Derive compaction threshold; `explicit` 是配置文件里的原始值（可缺省、可为 0）。
  *  「显式」的判据 = **有限正数**（CONTEXT-COMPACTION.md §2.2）：过 `nonNegativeIntValue` 之后
  *  `v !== null && v > 0` ⇒ 该值覆盖派生线（`auto: false`）；0 ∥ 空值 ∥ 非法值（手改落盘的负数、小数、
- *  非数字）一律走 auto 支，`value = policyBudget().threshold`（§2.2 的两支取小，over the EFFECTIVE window，
+ *  非数字）一律走 auto 支，`value = policyBudget().threshold`（§2.2 的两臂取大，over the EFFECTIVE window，
  *  §2.1）。0 与缺省同义，都表示「不覆盖派生线」。
  *  装载期（`config.mjs`）与三端输入面都调本函数/本谓词，不另写一份同形判断。
  *  Second param accepts EITHER a model name string (pure spec lookup —

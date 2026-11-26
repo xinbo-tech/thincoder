@@ -263,7 +263,9 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   let usage = contextUsage(agent, extras)
   if (!extras.force && usage.total <= threshold) return false
   // ② 固定开销单独越线（#2398 · §5）：history 归零后 `total` 仍等于固定开销 ⇒ 压缩无解。强压面也不放行
-  // （压一次白付一次摘要请求，压完仍抛同一个错）；判据窗口 = 有效窗口（§2.2）。
+  // （压一次白付一次摘要请求，压完仍抛同一个错）。判据是 `fixedFloor > limit`（有效窗口的装填上限）。
+  // `budgetOf` 把 `reserve` 封在 `window − threshold` 以下 ⇒ `limit ≥ threshold`，这道门与压缩线同源同面，
+  // 不再「先于压缩线开火」。算式的唯一实现是 `window-policy.mjs` 的 `compactLineOf`，这里不重写第二份。
   if (usage.fixedFloor > policyBudget(agent.provider).limit) return false
   // ③ prune 一次 → 基线按 §3.1 重定（在 prune 内部）→ 重测
   if (pruneStaleToolOutputs(agent).pruned > 0) usage = contextUsage(agent, extras)

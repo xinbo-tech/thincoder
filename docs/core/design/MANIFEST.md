@@ -171,7 +171,9 @@ key 允许 version、phase、codePaths、docRoot 子键和 index 子键。拒绝
 
 value 先按 JSON 解析，失败后按字面字符串。`null` 是 docRoot 的合法“本层不存在”，不是删除键。
 
-子代理只获得 action=read 的工具变体；执行入口仍再次拒绝写动作。
+子代理只获得 action=read 的工具变体；执行入口仍再次拒绝写动作。提示词不复述这条写权差。
+
+提示词常驻面只列五个顶层键与日常 `docRoot` 子键（`requirements` / `design` / `batches` / `standards`）。动作细则、init、其余键按需取 `tool-manifest`。
 
 ### 2.11 文档地图
 

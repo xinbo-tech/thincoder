@@ -360,7 +360,10 @@ export function formatDeclaredContextK(k) {
  * Returns a COPY ({ ...spec, context }) when L1 / L2 / L3 supplies the window — the shared spec
  * object from SORTED_SPECS ∥ DEFAULT_SPEC must never be mutated, or the override would leak across
  * providers (T-C1). No L1-L3 value ⇒ the shared spec object itself (zero-copy hot path). `maxOutput`
- * 与其余能力位仍取静态表 ∥ DEFAULT_SPEC（需求边界：不改 maxOutput 来源）。
+ * 与其余能力位仍取静态表 ∥ DEFAULT_SPEC：本表是 `maxOutput` 的**兜底本体**，自报值不覆盖它。
+ * **输出上限另有自报面**：`/models` 的 `max_output_tokens ∥ max_completion_tokens` 经 `listedOutputTokens`
+ * 进 `outputReserve` 的 reported 档，排在本表 `maxOutput` 之前（`PROVIDER.md` §6.15）。两条链不互相覆盖：
+ * 一条给「模型族的能力上限」，一条给「这个端能接受多少」。
  *
  * `source` 闭集五值（`windowSource` 的唯一来源，不并类）：`modelContext` ∥ `provider-override` ∥
  * `list` ∥ `spec` ∥ `default`。`warnUnknownModel` 只在链落到 L4/L5 时触发（L1-L3 供值时 256K 告警为假）。

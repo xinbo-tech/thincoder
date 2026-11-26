@@ -638,8 +638,8 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 - `retentionWindowStart` · `existing:` 同档 `export function retentionWindowStart(agent)`——消费方五处：`thincoder-core/context.mjs` 两处 `splitHistory` 的 `protectFrom`（`compressIfNeeded` ∥ `compressFallback`）、`thincoder-core/context-degrade.mjs` 的 `pruneStaleToolOutputs` 与 `shrinkOversized`、`thincoder-core/agent-tools/context.mjs` 的 prunable 读数（都经 `thincoder-core/agent/turn-projection.mjs` 的原路径 re-export 取）。返回形随结构改：按外层轮元素位置取、返回 `{ turn, msg } | null`（§1.1）；各调用方在同一处用 `flatIndexOf(agent.history, pos)` 换算成拍平下标一次，取不到（`null`）传拍平条数——`splitHistory` ∥ `collectStaleToolOutputs` 的签名与整数守卫不动。
 - `thincoder-core/agent/turn-tool-process.mjs` · `existing but unusable:` 现成归属是 `turn-projection.mjs`（该类事实已越过单档承载），已拆出、只搬不改——五个常量 ∥ 八个函数，原档 re-export 已就位，先例 = `turn-task-state.mjs` 拆出时同形。
 - `protectFrom` · `existing:` `thincoder-core/token-window.mjs` 的 `export function splitHistory(history, keepTail, budgetTokens = null, protectFrom)`（第四参必填整数，非整数即抛并点名该参数）∥ `export function collectStaleToolOutputs(history, provider, protectFrom, fixedOverhead, ratio)`（原样转给 `splitHistory` 的第四参）——参数本身不动，本档改的是它从哪来：起点按外层轮元素取、调用方用 `flatIndexOf` 换算成拍平下标一次。不复用 `budgetTokens`：两者方向相反，预算收紧切点、保护放宽切点。
-- `COMPACT_RATIO` = 0.6 · `none found:` 查过全仓源码（无同名或同义常量）与 `thincoder-core/window-policy.mjs` 的旧算式（那里只有减法项与上界）。它是用户裁定的比例：窗口用到六成即触发压缩；算式与代价在 §2.2。
-- `INJECT_HEADROOM_MAX_TOKENS` = 50000 ∥ `INJECT_HEADROOM_RATIO` = 0.25 · `existing but unusable:` 余量原以单一绝对量常量持有（值 50000）；比例化之后一个量分不出「封顶」与「占比」两件事，于是拆成两个常量、不沿用原名——读到旧名的人会把它当余量本身，而余量已经不是它。
+- `COMPACT_RATIO` = 0.6 ∥ `COMPACT_FLOOR_TOKENS` = 96,000 · `existing:` 前者是用户裁定的比例臂，后者是用户裁定的绝对下限；压缩线取两者较大者。算式与代价在 §2.2。
+- `INJECT_HEADROOM_MAX_TOKENS` = 50000 ∥ `INJECT_HEADROOM_RATIO` = 0.25 · `existing but unused:` 压缩线改为 `max(96,000, floor(0.6 × window))` 后，注入余量不再进预算算式；两个常量仍由 `config.mjs` 转口，但不被任何算式读取。留转口是为了不让已引用它们的配置面报错。
 - `requestBudget` ∥ `policyBudget` · `existing:` `thincoder-core/window-policy.mjs` 的两个出口（前者取模型窗口、后者取有效窗口，同一算式 `budgetOf`）——本档改的是共用算式，签名与名字沿用。
 - `preflightWindowFit` · `none found:` 查过 `thincoder-core/agent/run-stages.mjs`（`runCompactionCheck` 在回合后、`enforceContextFit` 在发送前）∥ `thincoder-core/session-lifecycle.mjs` 的 `applySession`（只按 `switched` 判模型变更）——装配后、首回合前这一格没有现成函数。
 - `RULINGS_SHOWN` = 2 · `existing but unusable:` `thincoder-core/ledger-write-ops.mjs` 的 `const shown = candidates.slice(0, SAME_FACE_LIST_LIMIT)` 是「一条台账工具回复里列几行同行」的显示上限，条数按回复成本定；本条截的是「一个批档列几条已定决定」，截出的条数还要与块尾「（另 N 条读档）」的 N 对上——两维不同，复用等于把工具的显示节流当成批档的阅读口径。为什么是 2、为什么钉文档顺序，见 §6.1。
@@ -732,68 +732,62 @@ advisor 面不经这条出口：`advisorContextBudget(provider)`（`thincoder-co
 同一份算式有两个出口，区别只在窗口取哪一边：
 
 - `requestBudget(provider, spec)` 取模型窗口，供 `provider/core.mjs`（OpenAI 兼容面）∥ `provider/anthropic.mjs`（Messages）∥ `provider/google.mjs`（generateContent）∥ `provider/responses-request.mjs`（Responses）四个发送面读 maxTokens——max_tokens 是输出合同，不受输入窗口策略影响。
-- `policyBudget(provider, spec)` 取有效窗口，供压缩阈值、stats、发送前守卫读 window ∥ limit ∥ threshold；maxTokens ∥ maxTokensSource ∥ windowSource 逐位转交 `requestBudget`，不另算。
+- `policyBudget(provider, spec)` 取有效窗口，供压缩阈值、stats、发送前守卫读 window ∥ limit ∥ threshold；maxTokens ∥ maxTokensSource ∥ windowSource 逐位转交 `requestBudget`，不另算。`maxTokensSource` 的闭集是 { explicit | reported | spec | absent }（端自报命中时报 `reported`，不报 `absent`）。
 
 `reserve` 不在转交之列：它按同一算式现算（§2.2.1），与窗口无关，两个出口因此在数值上相同——需要转交的只有窗口那一边。
 
 ```text
-reserve   = outputReserve(provider, spec)
-outputReserve = explicit > 0 ? explicit
-              : format === "anthropic" ? spec.maxOutput
-              : min(spec.maxOutput, defaultOutput)
+reserve   = min(outputReserve(provider, spec), window - threshold)
+outputReserve = explicit > 0 ? explicit                                         // ① 人显式
+              : reported > 0 ? reported                                       // ② 端自报的输出上限
+              : format === "anthropic" ? spec.maxOutput                       // ③ anthropic 面
+              : min(spec.maxOutput, defaultOutput)                        // ④ absent
+reported  = 字段按序取第一个合法正整数：max_output_tokens，不得则跳 `max_completion_tokens`；皆不得 ⇒ null
+            （不是 SQL 的 `??` 先验：第一个字段缺失 ∥ 非正整数就跳到第二个，值 0 与负数不当上限）。
 defaultOutput = reasoningEffort === "max" ? 131072 : (spec.thinking ? 65536 : 8192)
 limit     = window - reserve
-headroom  = min(INJECT_HEADROOM_MAX_TOKENS, floor(INJECT_HEADROOM_RATIO × limit))
-threshold = min(limit - headroom, floor(COMPACT_RATIO × window))
+threshold = max(COMPACT_FLOOR_TOKENS, floor(COMPACT_RATIO × window))
 ```
 
-三个常量住 `thincoder-core/window-policy.mjs`，各认一件事：`INJECT_HEADROOM_MAX_TOKENS` = 50000（余量的绝对封顶）∥ `INJECT_HEADROOM_RATIO` = 0.25（余量占输入上限的比例）∥ `COMPACT_RATIO` = 0.6（压缩线占窗口的比例）。压缩线没有第四个常量：系统不给它固定的下限或上限。
+三个常量住 `thincoder-core/window-policy.mjs`：`COMPACT_RATIO` = 0.6（比例臂，用户裁定）∥ `COMPACT_FLOOR_TOKENS` = 96,000（绝对下限，用户裁定）∥ `BUDGET_FLOOR_TOKENS` = 1（预算值的正数地板，不是压缩线的第三支）。要更紧的线就配 `agent.compactThreshold` 的显式正数，该值直接生效、不参与派生。
+
+**两条臂为什么是 `max` 而不是 `min`**：小窗口上 `0.6 × window` 用不完可用的输入。128,000 窗口上比例臂给 76,800，而 `limit` 是 96,000——用户裁定这种情况下改用满输入再压，于是取较大者。大窗口上比例臂远高于 96,000，由它接管。`max` 的反面代价写明：这条线**可以等于 `limit`**（128K 就是这样），那时注入没有余量。
 
 **按窗口取量的项另有一个，不在这条算式链上**：尾部条数上限的刻度是 `keepTailSize` 算式里的两个字面量——每 100K 窗口 30 条，写成 `floor((ctxWindow / 100_000) * 30)`，代码里没有对应符号（算式见 §4）。同档另有一个 `TAIL_FLOOR_MESSAGES`（10 条地板），它由 `splitHistory` 的收紧步读取，不被这条算式读取（§4）。
 
-它给出的是条数上界，不进 `limit` ∥ `headroom` ∥ `threshold` 任何一个，也不挪动压缩线。预算与压缩线的比例项因此仍是两处：`INJECT_HEADROOM_RATIO` 只乘输入上限，`COMPACT_RATIO` 只乘窗口；要改尾能留几轮就改算式里的那个刻度字面量。
+它给出的是条数上界，不进 `limit` ∥ `threshold` 任何一个，也不挪动压缩线。预算算式里只乘子一个比例项（`COMPACT_RATIO`）；要改尾能留几轮就改算式里的那个刻度字面量。
 
 - `existing:` `thincoder-core/token-window.mjs` 的 `keepTailSize(provider, historyLen)` · name: 算式里的内联字面量 `100_000` 与 `30`，代码里没有对应符号 · consumers: 同档 `collectStaleToolOutputs` 与 `thincoder-core/context.mjs` 的两处压缩路径（`compressIfNeeded` ∥ `compressFallback`）。按既有取值描述，不立新符号：另立常量只是把两个字面量换个名字，算式与取值都不变；这条刻度不进任何预算算式，立起来的符号也没有第二个消费者。`100_000` 是这条比例的读法单位，不是第二个旋钮。
 
-派生链单向：`window` 是唯一输入。`reserve` 不随窗口变；`limit = window − reserve` 是服务端接受的输入量（prompt + 预留输出 ≤ 窗口）；压缩线取两支中的较小者——第一支 `limit − headroom`，第二支 `floor(0.6 × window)`。
+派生链单向：`window` 是唯一输入。`reserve` 由 `window − threshold` 封顶（见上）；`limit = window − reserve` 是服务端接受的输入量（prompt + 预留输出 ≤ 窗口）；压缩线 `threshold = max(96,000, floor(0.6 × window))` 只由窗口一个量决定，不从 `limit` 反推。
 
-**两支按值接管，不按窗口区间分工**。第一支在小窗口上胜出，第二支在大窗口上胜出，交界处随 `reserve` 与窗口浮动：同样 1M 窗口、absent 档思考模型的 `reserve` 65,536 给出 `limit` 983,040，第一支 933,040、第二支 629,145，第二支胜；同一窗口显式设 `maxTokens` 500,000 给出 `limit` 548,576，第一支 498,576 更小，第一支胜。任何一句「窗口低于某数就由第一支接管」都不成立——门槛写在两支的算式里，不写成一个窗口数。
+**封顶不是策略选择，是可满足性的唯一算术条件**。要让「到这个数必须压」这条规则在物理上碰得到，必须 `threshold ≤ limit`；代入 `limit = window − reserve` 得 `reserve ≤ window − threshold`。超过这条线，`limit` 就跑到压缩线之前，`fixedFloor > limit` 那道守卫在压缩线之前开火——线永远够不着。
 
-单调性按两支各自判：第一支在 `limit ≤ 200,000` 段是 `0.75 × limit`，之上是 `limit − 50,000`，两段在 `limit = 200,000` 处连续，斜率从 0.75 升到 1，不减小；第二支随窗口线性增长（斜率 0.6），也不减小。两支都不减小 ⇒ `min` 不减小 ⇒ 窗口增大时 `limit` 与 `threshold` 都不减小。
+代价写明：每请求实发 `max_tokens` 因此收到 `window − threshold`（128K 窗上 32,000；272K 窗上 111,412，65,536 低于它所以不触发）。显式 `provider.maxTokens` 高于这个封顶时，实发值也按封顶走——否则口径变成「计数用封顶值、实发用原值」，压缩线按一条不存在的窗口算。
 
-压缩线不高于物理线：第一支 `limit − headroom` 在 `limit ≥ 4` 时严格小于 `limit`（`headroom` 至少 1），在 `limit ≤ 3` 的退化格上等于 `limit`；第二支可能高过 `limit`（输出预留大于窗口四成时），`min` 由第一支兜住。等号只落在那一格，而那一格没有可运行状态——`limit` 小到装不下任何 prompt，守卫对每一条请求都判装不下。`limit` 是物理线（窗口减预留），把守卫线压到它之上会在真实越窗之后才报错，制造本来不存在的溢出。
+单调性：`threshold` 对窗口恒正，`window` 低于 160,000 时恒为 96,000（斜率 0），之后斜率 0.6，无可减项；`limit = window − reserve` 在 `reserve` 未触封顶时斜率 1、触封顶后与 `threshold` 同斜率。窗口增大时两条线都不减。
 
-与窗口无关的常量进入这条预算算式只有三种形态：减法项（`reserve`）、`min` 的上界（`INJECT_HEADROOM_MAX_TOKENS`）、比例项的乘子（`INJECT_HEADROOM_RATIO` ∥ `COMPACT_RATIO`）。减法项把曲线整条平移（斜率不变）；上界把斜率截成 0；比例项 `floor(r × limit)` 或 `floor(r × window)` 给出一个新的正斜率。
+压缩线不高于物理线：`threshold ≤ limit` 由 `reserve` 的封顶构造保证，等号落在 `reserve = window − threshold` 那一格——128K 窗正好取等（`maxOutput` 32,000 = `window − 96,000`）。
 
-三者都不反转方向——任何一个窗口坐标上 `limit` 或 `threshold` 低于更小窗口处的取值，都说明有常量以第四种形态（相减后取 `max`、除以窗口等）参与了算式。
+与窗口无关的常量进入这条预算算式只有三种形态：减法项（`reserve`）、比例项的乘子（`COMPACT_RATIO`）、两臂取大的绝对下限（`COMPACT_FLOOR_TOKENS`）。前两者把曲线整条平移或给出正斜率；`max` 臂只在小窗口上接管，不反转方向——任何一个窗口坐标上 `limit` 或 `threshold` 低于更小窗口处的取值，都说明有常量以第四种形态（相除、相减后取 `min` 等）参与了算式。
 
-**注入余量**是压缩线上方留给下一轮注入增长的余量：目录树、git 上下文、提纲、项目指令、memory ∥ doc 检索这些量按会话注入，不随窗口缩放（依据 `thincoder-core/window-policy.mjs`「Headroom above the line absorbs injected」——该注记列出这条余量吸收的五类注入，体量记作 `30–50K`）。
+**压缩线上方的空间** = `limit − threshold`。它装的是下一轮的注入增长：目录树、git 上下文、提纲、项目指令、memory ∥ doc 检索，体量 30–50K 的绝对量。
 
-余量取 `min(50000, floor(0.25 × limit))`，理由在两段的代价不对称：大窗口上 50,000 是个零头，按绝对量付最省心；小窗口上它是大钱。
+小窗口上的空间取决于预留够不够到封顶：128K 窗的思考模型 `maxOutput` 32,000 正好等于 `window − 96,000`，封顶不触发，`limit` 与压缩线都是 96,000，空间为零；同一窗的非思考模型预留 8,192，`limit` 119,808，空间 23,808。这是 `max` 臂与档位共同作用的结果——用户裁定小窗口用满输入再压，够到封顶的那一档就没有余量了。
 
-128K 窗口（131,072）、8K 输出预留给出 `limit` 122,880。余量按绝对量取 50,000 时第一支是 72,880，比率臂是 `floor(0.6 × 131,072)` = 78,643，两支取小后压缩线落在 72,880，比六成线低 5,763。
+**代价写明**：128K 窗上压缩线与物理线重合，注入把 prompt 顶过硬上限时由守卫抛三实数、越窗自愈链强压一次——不是静默错误，但会多付一次往返。要更早压就配 `agent.compactThreshold` 的显式正数。
 
-小窗口付那笔固定开销换到的只是「压得更早」，而它恰恰是最经不起这笔开销的一档。
+**注意力护栏**：压缩线取两条臂的较大者——`window < 160,000` 时绝对下限 96,000 接管，之上六成比例接管（1M 窗口是 629,145）。这条线是**最晚必须压**的线，不是唯一可压的线：显式 `compactThreshold` 可以更早，系统不禁止——它是上限，不是下界。
 
-余量按比例取 30,720 时第一支是 92,160，两支取小后压缩线是 78,643——小窗口只付按比例的那一份，线留在六成线上，不再被绝对量挤到六成之下。
-
-**代价写明**：小窗口上的余量可能小于当轮真实注入（注入是 30–50K 的绝对量，比例臂在 `limit < 200,000` 时给得更少），压缩线因此离物理线更近。后果方向已知——压缩可能偏晚，注入把 prompt 顶过硬上限时由守卫抛三实数、越窗自愈链强压一次；不是静默错误，但小窗口上会多付一次往返。这是「小窗口不该按大窗口的绝对量付费」的代价，不是实现的缺陷。
-
-**第二支是比率臂**：`floor(0.6 × window)`，没有下限、也没有上限。比率是用户裁定——窗口用到六成就触发压缩。
-
-**注意力护栏从一条绝对线换成一条比例线**：绝对线本来的依据是用户现场观测到 1M 窗口的模型也只要求用到 256K。那个 256K 概念整体退役，系统不再给压缩线一个固定的值或固定上限；用户要更紧的线就配 `agent.compactThreshold` 的显式正数，该值直接生效、不参与派生。
-
-比率臂让逐字保留量随窗口线性增长（1M 窗口、`reserve` 65,536 的压缩线是 629,145），护栏由「任何窗口用到六成即压」承担；要更早压就调小 `COMPACT_RATIO`。
-
-`threshold ≤ 0` 不再是可达状态：第一支在 `limit > 0` 时恒正（`headroom` 只在小到 `limit ≤ 3` 时为 0，那时第一支等于 `limit`）；第二支在窗口 ≥ 2 时恒正，而窗口取自模型规格或渠道覆盖，不存在 1 token 的窗口。第二类配置矛盾——「窗口装得下输出、装不下注入余量」——在比例余量下不可达，剩下的唯一矛盾是 `reserve ≥ window`，判据与处置见 §2.4。
+`threshold ≤ 0` 不可达：`max(96,000, …)` 恒 ≥ 96,000。`reserve` 的封顶又让 `limit ≥ threshold` 由构造保证，派生链没有无解格——`budgetOf` 不再产出「矛盾预算」，那道闸与其报文、核日志、B 段提醒、标题生成的回退格随之一并退役。
 
 `usable` 不是预算对象的一个字段：它与 `limit` 是同一个数（`limit = window − reserve`），两个名字描述一个量就是第二个事实源。
 
-### 2.2.1 absent 档的预留取服务端默认输出
+### 2.2.1 absent 档的预留取服务端默认输出，并把这个数发出去
 
-`outputReserve` 的第三段只作用在 absent 档（transport 不发 `max_tokens`）。
+`outputReserve` 的**末段**（在「显式 maxTokens」与「anthropic 面」之后）作用在「未显式给 `provider.maxTokens`、端点也没自报输出上限、且 `format !== "anthropic"`」那一档。
 
-那一档的 `reserve` 不是我们的策略取值，是**服务端收到请求后自己会生成多少**：`max_tokens` 不发，服务端按它自己的默认值预留输出。
+那一档的 `reserve` 取服务端的默认输出量（8,192 ∥ 65,536 ∥ 131,072）。**这个数现在作为 `max_tokens` 发出去**：不发时服务端按它自己的默认预留，而我们按同一个数算 `limit` 与压缩线——两边只要不同，压缩线就落在服务端不接受的位置（128K 窗上我们报 96,000、服务端只肯收 65,536，中间那三万必吃 400）。
 
 `spec.maxOutput` 是模型**最多能**输出多少，不是一次请求实际会输出多少。两个数不是一回事：`deepseek-flash` 的 `maxOutput` 是 384,000，而不发 `max_tokens` 时服务端只按 64K 预留。拿一个不会被发出的值做预留，任何窗口下的读数都是虚假的——1M 下也虚假，只是没触发故障。
 
@@ -801,17 +795,21 @@ threshold = min(limit - headroom, floor(COMPACT_RATIO × window))
 
 三个数的出处就是这一句：思考模型 65,536、非思考模型 8,192、`reasoning_effort = "max"` 时 131,072。
 
-覆盖范围按 `provider.format` 判，与渠道名单无关：`format === "anthropic"` 恒发 `max_tokens`、走 spec 档；其余格式（OpenAI 兼容 ∥ google ∥ responses）且未设 `provider.maxTokens` 的，都是 absent 档，全按这三个数取较小者。
+**但端自报的输出上限排在这三个数之前（§2.2.3），它们只是兜底。** 一支自部署端点实调（sglang，2026-11-27）报了什么： `GET /v1/models` 的 `data[0]` 逐字 `max_model_len=524288, context_length=524288, max_output_tokens=131072, max_completion_tokens=131072`。`524288 / 1024 = 512`（512K 窗口），`131072 / 1024 = 128`（128K 输出上限）。这三个数是模型族规格，而那一个数是这个端自己报的。
+
+自报档的四个判（字段取序、逐字用不截断、`null` 落回静态表、`max_model_len` 不做输出上限）见 §2.2.3。
+
+覆盖范围按 `provider.format` 判，与渠道名单无关：`format === "anthropic"` 恒发 `max_tokens`、走 spec 档；其余格式（OpenAI 兼容 ∥ google ∥ responses）且未设 `provider.maxTokens`、端也没自报输出上限的，都按这三个数取较小者，并且**同样把取值发出去**——四档现在只有一个行为：说出这次预留多少。
 
 已核过默认值的族只有 DeepSeek（依据同上那一句）。其余渠道的默认输出未文档化，按同一组数预留——这是假设，方向与代价写明：真实默认更大时 `limit` 高于物理线，代价是一次 400 加 §5 的越窗自愈链强压一次；真实默认更小时多压一次。要按渠道分档，先要有该渠道的文档事实，不能凭空取数。
 
-explicit 档与 spec 档（anthropic 恒发 `max_tokens`）不取服务端默认输出的较小者：那两档的 `reserve` 就是实发输出预算，拿默认输出压它等于把真实输出挤进输入里。
+explicit 档与 spec 档（anthropic 恒发 `max_tokens`）的 `reserve` 取值不来自服务端默认输出：那两档的 `reserve` 就是实发输出预算。四档一起被 `budgetOf` 按 `window − threshold` 封顶，超出时实发 `max_tokens` 与计数同走封顶值（§2.2）。
 
-依据 `thincoder-core/window-policy.mjs`「NOT capped: the old 25% cap reopened a residual band between the counted reservation and the real output budget」（同注记记着 2026-10-18 那次 `budget counted 250_000, 393_216 actually sent`）。
+依据 `thincoder-core/window-policy.mjs` 的 `budgetOf` 注记：封顶条件是 `reserve ≤ window − threshold`，不封顶时 `limit < threshold`，压缩线永远够不着；注记里记着 2026-10-18 那次 `budget counted 250_000, 393_216 actually sent`。计数与实发同值是这个封顶的另一半——只封计数不封实发，服务端仍按原值预留。
 
-分支只有一处：`outputReserve` 自己按 `provider.maxTokens` 与 `provider.format` 判档；`budgetOf`（`window-policy.mjs` 的私有算式，两个出口共用）照它的返回值取数，不另判一次。`reserve` 与窗口无关，因此不需要传窗口，两个出口（§2.2）拿到同一个数。
+分支只有一处：`outputReserve` 自己按 `provider.maxTokens` 与 `provider.format` 判档；`budgetOf`（`window-policy.mjs` 的私有算式，两个出口共用）照它的返回值取数，不另判一次。`outputReserve` 返回的预留先按 `window − threshold` 封顶，两个出口（§2.2）拿到同一个封顶后的数。
 
-`usableWindow` 接的是「占掉输出的预留」，喂进那个位置的是每次请求的真实预留——`explicit` 档的实发 `maxTokens`，或 absent 档的服务端默认输出，不是模型能力上限。`reserve ≥ window` 时它拒绝并点三个数（§2.4）。
+`usableWindow` 接的是「占掉输出的预留」，喂进那个位置的是每次请求的真实预留——`explicit` 档的实发 `maxTokens`，或 absent 档的服务端默认输出，不是模型能力上限。`reserve` 已被封顶在 `window − threshold` 以下，这把判据因此没有拒绝格。
 
 三处调用喂的窗口不同，点名字如下（预留的算式同一，变的只是窗口那一边）：
 
@@ -821,7 +819,7 @@ explicit 档与 spec 档（anthropic 恒发 `max_tokens`）不取服务端默认
 | `budgetOf` ← `policyBudget` | 有效窗口 | `effectiveWindow(provider)`——与模型窗口同值（§2.1） |
 | `advisorContextBudget` | 它自己模型的窗口 | 按自己的 provider 行取，不经策略（§2.1） |
 
-两个出口喂的窗口数值上相同：`policyBudget` 走 `effectiveWindow(provider)`，`requestBudget` 走 `providerSpecResolution` 的左值，两者都是模型窗口。装载期的判据（§2.4）调 `usableWindow` 时喂的是 `policyBudget` 那一边的 `limit`。
+两个出口喂的窗口数值上相同：`policyBudget` 走 `effectiveWindow(provider)`，`requestBudget` 走 `providerSpecResolution` 的左值，两者都是模型窗口。
 
 为什么不是「第二个魔数」：**它是服务端的事实，不是我们的旋钮**。三个数由 provider 文档规定，要改先改文档事实；而一个自选的固定预留（「absent 档一律留 32K」）是我们替服务端决定它生成多少，没有出处，也不随模型走。
 
@@ -831,19 +829,17 @@ explicit 档与 spec 档（anthropic 恒发 `max_tokens`）不取服务端默认
 
 四条推论：
 
-- 两线的间距由胜出的那一支决定：第一支胜出时是 `headroom`（小窗口 `0.25 × limit`，大窗口封在 50,000），第二支胜出时是 `limit − 0.6 × window`。`min` 的第一支恒不超过 `limit`，压缩线因此不高于物理线；两线只在 `limit ≤ 3` 的退化格上重合，那里守卫对每一条请求都判装不下（`estPrompt > limit`），重合不改变任何判定。
-- 压缩线随窗口单调抬升，没有饱和段：比率臂在整条窗口轴上线性增长，「用户设了多大窗口、压缩线就用六成」在整条窗口轴上成立。
+- 两线的间距 = `limit − threshold`（封顶后恒 ≥ 0）。128K 窗上取等，但不会反过来：压缩线永远落在物理线之下或与之重合。重合的那一格由压缩链第 ② 道门（`fixedFloor > limit`）先开火，报文点非对话面六项而不是配置。
+- 压缩线随窗口不降：`window < 160,000` 时恒为 96,000，之上 `floor(0.6 × window)` 线性增长。小窗口上「用满输入再压」由绝对下限保证，大窗口上由六成比例保证。
 - `limit` 取到的就是物理上限：prompt + 服务端默认输出 ≤ 窗口。absent 档不再有被虚假预留吃掉的余带。
-- 硬上限变窄只剩一条来路：`reasoning_effort = "max"` 时服务端预留 128K，320K 窗口下 `limit = 196,608`、余量按比例取 49,152、线落在 147,456——变窄的是 `limit` 本身，余量跟着比例一起收。要放宽只能改 `max_tokens` 发送值（本档不碰）或换更大窗口。
+- 硬上限变窄只剩一条来路：`reasoning_effort = "max"` 时服务端预留 128K，320K 窗口下 `reserve` 被封在 131,072，`limit` 196,608、压缩线也是 196,608——两者取等，要更早压只能配显式 `compactThreshold`，或换更大窗口。
 
-被否掉的候选四条：
+被否掉的候选两条：
 
-- 比率臂带一个下限（旧形态 `max(262144, floor(0.6 × window))`）：下限让比率臂在窗口低到 `0.6 × 窗口 < 下限` 的段上落成常量，等于系统又给压缩线一个固定值；1M 窗口上它把 629,145 的比率线压回旧值，也让「用户设了多大窗口、压缩线就用六成」在窗口轴的一段上不成立。要更紧的线由用户配 `agent.compactThreshold` 的正数，不由系统常量给。
-- 绝对余量作唯一刻度（余量恒为 50,000、不随输入上限收缩）：它在小窗口上的相对代价随窗口缩小而放大，而小窗口正是每一千 token 都要用在请求上的那一档。50,000 仍有，只是从「整条曲线上的唯一刻度」降为「大窗口上的封顶」。
-- absent 档按 `floor(window × (1 − COMPACT_RATIO))` 封顶 `reserve`：它修的是报错，不是「预留拿错了变量」——封顶值仍是我们的旋钮，而 absent 档实际发出的是服务端默认值。`reserve` 随窗口变化又让 §2.2 的单向派生断掉。
+- 绝对余量作唯一刻度（余量恒为 50,000、不随输入上限收缩）：它在小窗口上的相对代价随窗口缩小而放大，而小窗口正是每一千 token 都要用在请求上的那一档。余量现在由压缩线的位置决定（`limit − threshold`），不再是一个可调常量。
 - absent 档按自选固定预留：那是替服务端决定它生成多少，没有出处（见上）。
 
-`limit ≤ 0` 按 §2.4 处置（响一声、夹住、放行）。守卫面因此永远拿到一个正数 `limit`；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
+`reserve` 已被封顶在 `window − threshold` 以下，`limit ≤ 0` 因此不可达。守卫面拿到的 `limit` 恒为正；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
 
 显式 compactThreshold 优先；auto 派生只写运行时 compactThresholdResolved，不回写用户配置。
 
@@ -895,6 +891,23 @@ explicit 档与 spec 档（anthropic 恒发 `max_tokens`）不取服务端默认
 
 压缩线里的比例只有一个：`COMPACT_RATIO`，算式就是 §2.2 那个块。尾预算里没有窗口比例（`TAIL_BUDGET_FRACTION` 不在算式里），尾宽由压缩线倒推（§4）；按窗口取量的那一项在尾部条数上限上（`keepTailSize` 算式里的刻度，§2.2），它是条数刻度，不进任何预算算式。服务端与客户端因此共用同一份带比例项的算式：`resolveCompactThreshold` 一处派生，两边不各写一遍。
 
+### 2.2.3 输出上限自报链
+
+`outputReserve` 除了窗口预留那一支，还有一条**正交**的自报链：`/models` 的 `max_output_tokens ?? max_completion_tokens`。读面 = `listedOutputTokens(provider)`；写面 = `listModels` 成功拉取时的 `recordListedContext(baseURL, windows, outputs)`。
+
+优先级表（顺序写死，不靠类型猜）：
+
+| 档 | 取数 | 出处 |
+|---|---|---|
+| ① 显式 | `provider.maxTokens` | 人给的，最高 |
+| ② 端自报 | `max_output_tokens` ?? `max_completion_tokens` | `model-context.mjs` 的 `listedOutputTokens` |
+| ③ anthropic 面 | `spec.maxOutput` | 那一面恒发 `max_tokens` |
+| ④ absent | `min(spec.maxOutput, 服务端默认)` | 三个数的文档事实（§2.2.1） |
+
+两表同生同灭：`recordListedContext` 一次调用写两张表——窗口 token 与输出上限 token 是两个量，一个端报窗口不代它报输出上限。`_resetModelContextForTest` 清两表。
+
+自报档的四个判：字段取序 `max_output_tokens` > `max_completion_tokens`（实调同值 131,072，取序只影响「端只报一个」）；逐字用不取 min 不截断（4× 守卫告警同口径）；字段缺失或非正整数落回静态表档；`max_model_len` 是窗口字段，不被当成输出上限读。
+
 ### 2.3 缺参即拒
 
 同一条纪律覆盖尾部预算的三个参数：`tailBudgetTokens(provider, fixedOverhead, ratio)` 与 `collectStaleToolOutputs(history, provider, protectFrom, fixedOverhead, ratio)` 的 `fixedOverhead` ∥ `ratio` ∥ `protectFrom` 都没有缺省。
@@ -928,50 +941,15 @@ VSC 面在同一族里：`thincoder-vscode/src/extension/panel-callbacks.mjs` �
 
 四个点各算一次同一批值不构成第二个事实源：三个量都是当场读出的推导值，没有一处落盘。
 
-### 2.4 派生不成立：响一声、夹住、放行
+### 2.4 派生没有无解格
 
-`reserve ≥ window` 时派生链没有解：没有任何输入装得下，`limit = window − reserve ≤ 0`。判据不因此松动，判据单点仍是 `usableWindow(context, reserve)`（`thincoder-core/window-policy.mjs`）：减法结果 ≤ 0 就是配置矛盾，报文点三个数（window ∥ reserve ∥ 差值）与三条出路（调大窗口 ∥ 调小 `maxTokens` ∥ 换掉 `maxOutput` 与窗口相等的模型配置）。
+`reserve` 在 `budgetOf` 里被封在 `window − threshold` 以下，`limit ≥ threshold` 由构造保证，`usableWindow` 的抛因此不可达。预算对象不再带 `contradiction` 字段，也没有「响一声、夹住、放行」这套处置：不存在需要放行的矛盾态。
 
-`budgetOf` 先把两个派生值夹到 `BUDGET_FLOOR_TOKENS`（= 1），出口上因此不会出现 0 或负值——夹住是唯一的形态，不是第二条判据。
+**已知边界**：窗口 ≤ `COMPACT_FLOOR_TOKENS` 时 `window − threshold` 是非正数，封顶落到 `BUDGET_FLOOR_TOKENS`，`limit = window − 1 < threshold`。那时压缩线落在窗口之外，**自动压缩不成立**——第①道门永不早退，只能等 `enforceContextFit` 报 `context_overflow`。这不是矛盾态：没有可压回的位置，报错是唯一诚实的处置。受影响的只有把 `providers[].context` 覆盖到 96,000 以下的配置，而最小支持窗口是 128,000。
 
-处置是三件事一起做，少一件就变成静默兜底：
+配置的实际后果是**输出被压到 `window − threshold`**，不是请求被拒。用户在 `providers[].maxTokens` 写一个大于它的值，实发 `max_tokens` 按封顶走（§2.2），会话照常跑——这与「供应商拒绝请求」是两种不同的失败面，这里只剩前者的配置效应，没有后者的拒发路径。
 
-- **响一声**：装载期在 `thincoder-core/agent/setup.mjs` 的判据点上记一条核日志（`ev = "budget:contradiction"`，带 window ∥ reserve ∥ 差值），并推一条 B 段提醒，正文点这三个数与三条出路。自动阈值档的状态行越线告警同时恒亮：判据是 `tokens >= threshold`（§2.5），夹住态上 `threshold = 1`，它恒成立；显式 `compactThreshold` 档仍读用户配置的压缩线，不保证恒亮，矛盾由核日志、B 段提醒与拒发报文告知。同一次 run 里同一条矛盾只响一次。
-- **夹住**：两个派生值夹成最小正值（`BUDGET_FLOOR_TOKENS` = 1，`limit` 与 `threshold` 同用这一格）；`window` ∥ `reserve` ∥ `windowSource` 照实报——夹的是派生值，不是事实。夹点单处 = `budgetOf`（`thincoder-core/window-policy.mjs` 的私有算式，两个出口共用）；`advisorContextBudget` 同走这一处，不另立第二套处置。
-- **放行**：进程继续，UI 起来，用户改配置。装载期不再因为它终止进程。
-
-**夹住不是兜底值代跑**：兜底值代跑是拿一个假装装得下的数让工作照走。夹住的两个数让每一条路都判成装不下，没有一个请求因此发得出去。
-
-矛盾预算上判 `contradiction` 的点六处（五处拒发 + 一处主动压缩回执），判据都读同一个字段，且都排在「非对话面越线」那一条之前：矛盾态上 `limit` 已被夹成 1，`fixedFloor > limit` 恒成立，先跑那一条就会报 `overhead_exceeds_limit`、讲「压不掉非对话面」，把真实原因挡在后面。
-
-| 判点 | 位置 | 处置 |
-|---|---|---|
-| 发送前守卫 | `enforceContextFit`（`thincoder-core/agent/run-stages.mjs`） | 抛 `kind: context_overflow`、`reason: "budget_contradiction"`，点三个数与三条出路，不进强压 |
-| run 装配预判 | `preflightWindowFit`（同档，run 装配后、首回合之前） | 同一个 typed error；它比 `fixedFloor > limit` 那一支先判 |
-| 四装配面净判 | `assertPromptFits`（`thincoder-core/provider/errors.mjs`） | 对话面的 prompt 在 `limit = 1` 下恒过不去；`stage` 为 `compress` ∥ `distill` ∥ `logCtx.isContinuation` 的三态在净判处早退——那三次调用不是对话面，由压缩链 ② 门先拒。判点排在估算判据之后、构造报文之前：`contradiction` 在场时抛矛盾报文（`reason: "budget_contradiction"`），不落「减少会话内容」那句出路——那是把配置矛盾说成会话内容问题 |
-| 压缩链 ② 门 | §5.1 的 `fixedFloor > limit` | 先返回，摘要请求零次 |
-| 主动压缩回执 | `runCompactionCheck` 的 no-op 注记（`thincoder-core/agent-tools/context.mjs` 的 `compactContradictionNote`） | 判据 = `budget.contradiction`，排在 `fixedFloor > limit` 之前；注记点矛盾三数、报 `reason: budget_contradiction`，不说「压不掉非对话面」 |
-| 标题生成 | `generateTitle`（`thincoder-core/generate-title.mjs`） | 返回 `null`、一条请求都不发；状态行标题按既有回退取首条真实用户消息 |
-
-标题这一格是同一句「矛盾未解前该渠道一律不发请求」的第五个落点，不是例外：它判 `requestBudget(provider).contradiction`（模型窗口出口，与策略出口同一次派生），CLI ∥ 桌面 ∥ VSC 三端因此共用一处，调用点零改。标题生成本来非致命（原件 `catch` ⇒ 回落 `null`），这一格不新增失败路径。
-
-业务结果一件没变：配置矛盾上一个请求都发不出去，变的只是它不再杀掉进程。
-
-**为什么不再是装载期抛**：装载期的抛出发生在 UI 起来之前，用户拿到的是进程退出与一段读不清的报文，改配置的入口都进不去。矛盾要在用户能动手的地方响，不在他够不着的地方炸。
-
-夹住态在读数上的后果写明：状态行的分母是地板，百分比因此极大——读数不封顶（§2.5），这一态上它只标示「装不下」，不当作容量读数。
-
-落进这一格的是 `reserve` 不小于窗口的配置：显式把 `maxTokens` 设到窗口或窗口以上的（`maxTokens: 256000` 配 256,000 窗，`reserve = 256,000`，`usable = 0`）。
-
-规格上的输出能力与窗口相等不算。`doubao-seed-2-1-turbo-260628` 就是这一格：依据 `thincoder-core/model-specs.mjs`「["doubao-seed-2-1-turbo-260628", { context: 256_000,   maxOutput: 256_000, thinking: true」——窗口与 `maxOutput` 都是 256,000。
-
-它走 absent 档，`reserve = min(256000, 65536) = 65,536`，跑在 `limit` 190,464 上，不被拒。
-
-判据点 = run 装配（`thincoder-core/agent/setup.mjs`）在 provider 落定之后的那一次派生：`resolveCompactThreshold` 与 `policyBudget` 各调一次，同一处判。矛盾在任一处出现即按上处置——用户进得去，改完配置下一次 run 现算即生效。
-
-`threshold ≤ 0` 不再是一条可达判据（§2.2）：比例余量随 `limit` 收缩，第一支在 `limit > 0` 时恒正。`budgetOf` 的 `contradiction` 因此只剩 `reserve ≥ window` 一种来路，报文只有一种形状——点 `window` ∥ `reserve` ∥ 差值三个数。
-
-窗口刚好压过 `reserve`、`limit` 只剩几个 token 的配置仍会被拦下，但拦它的是非对话面那道门：`limit` 小到装不下 system 与工具声明时，`fixedFloor > limit` 抛 `overhead_exceeds_limit`，报文点六项分段与最大那一段。那说的是「这份会话的内容装不下」，不是「配置矛盾」——两者出路不同，报文不该混。
+窗口小到装不下 system 与工具声明的配置仍会被拦下，但拦它的是非对话面那道门：`limit` 小到装不下非对话面时，`fixedFloor > limit` 抛 `overhead_exceeds_limit`，报文点六项分段与最大那一段。那说的是「这份会话的内容装不下」，与配置矛盾是两件事。
 
 ### 2.5 显示与判定同基准
 
@@ -1121,7 +1099,7 @@ tailBudgetTokens(provider, fixedOverhead, ratio)
   = max(0, floor(threshold / ratio) − fixedOverhead − SUMMARY_TOKEN_ESTIMATE)
 ```
 
-`threshold` 取 §2.2 的压缩线（两支取小之后的值）；`ratio` = 校准比（`tokenRatioOf`）；`fixedOverhead` = 非对话面六项扣掉压缩摘要格当前内容，即 `fixed − compactionSummary`（`contextUsage` 的两个字段，§2.5）。
+`threshold` 取 §2.2 的压缩线（`floor(COMPACT_RATIO × window)`）；`ratio` = 校准比（`tokenRatioOf`）；`fixedOverhead` = 非对话面六项扣掉压缩摘要格当前内容，即 `fixed − compactionSummary`（`contextUsage` 的两个字段，§2.5）。
 
 减掉的这一项就是压缩摘要：`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 只剩摘要正文一项（§6.1「压缩摘要的文本 = 摘要正文本身」），压缩之后请求里那格压缩摘要占的就是它，所以算式只减一次、没有第二项要加回。`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 本身仍供 `post` 与 `fixedFloor` 用（§2.5），不因这里不再引用它而退场。
 
@@ -1135,7 +1113,7 @@ tailBudgetTokens(provider, fixedOverhead, ratio)
 
 压缩线直接落到尾预算上：尾的宽度由压缩线倒推，压缩线随窗口增长的段上尾也跟着长。1M 窗口（`reserve` 65,536）上压缩线是 629,145，按固定开销 4.5 万、`ratio` 取 1、`COMPACTION_SUMMARY_TOKEN_ESTIMATE` 取摘要目标额计，尾预算 = `629,145 − 45,000 − 1,000`（压缩摘要不带固定前缀，按预留额算一次）。
 
-逐字保留量因此随窗口增长，但只到窗口的六成：窗口再大，压缩线也不会越过 `0.6 × window`。要把上下文放长，调 `COMPACT_RATIO` 或换更大的窗口——两个都是本档的显式量，不是隐藏的例外。
+逐字保留量因此随窗口增长，小窗口上由绝对下限 96,000 撑起，大窗口上只到窗口的六成：窗口再大，压缩线也不会越过 `0.6 × window`。要把上下文放长，调 `COMPACT_FLOOR_TOKENS` 或 `COMPACT_RATIO`，或换更大的窗口——三个都是本档的显式量，不是隐藏的例外。
 
 `keepTailSize(provider, historyLen)` 是**条数上限**，不是预算：一条消息的体量跨三个数量级，按条数推算容量必然错。
 
@@ -1241,8 +1219,6 @@ usage.total > threshold && post(plan) <= threshold
 
 enforceContextFit 在发送前检查 usage.total > limit，可强压一次；仍超则 context_overflow，不发请求。
 
-预算带着 §2.4 的矛盾（`contradiction`）时，守卫先抛 `reason = "budget_contradiction"`、不进强压：压多少次都装不下，白付的摘要请求一次也不付。
-
 非对话面（六项，§2.5 的 `fixed`）压到最省仍越过 limit 时压缩无解：对话清零、压缩摘要按预留额计，压后 `total` 仍等于 §2.5 的 `fixedFloor`。这一格在强压之前判，判据 = `fixedFloor`；本节点的是它落在哪一格、报文说什么，不再写第二遍算式。
 
 判中即抛 typed error：`kind` 仍为 `context_overflow`（同一种条件一个 kind，端侧不必多认一类），`reason` = `overhead_exceeds_limit`。
@@ -1342,7 +1318,7 @@ SUMMARIZE_PROMPT 保留当前任务、决策、文件、未决和约束，约束
 
 落地两处文本，机制不变：
 
-- `thincoder-core/prompts/persona-engineering.md` 的「After a compaction the first move is not a full re-anchor」一条：说的是上面这条规则——不做全量重锚，批档 §1 与台账只在回注块答不出时读。它不以字符串出现为触发：原文那半句以 `[Context was automatically compacted…]` 的出现为信号，随前缀一并退场，留下的是「自己发起压缩、拿到回执时不回读历史」这层实质。
+- `thincoder-core/prompts/persona-engineering.md` 的「自己发起的压缩之后，不要重新给整个会话定锚。」一条：说的是上面这条规则——不做全量重锚，批档 §1 与台账只在回注块答不出时读。它不以字符串出现为触发：原文那半句以 `[Context was automatically compacted…]` 的出现为信号，随前缀一并退场，留下的是「自己发起压缩、拿到回执时不回读历史」这层实质。
 - `thincoder-core/prompts/knowledge/normal-delivery-collaboration.md` 的压缩条：同一条分界，方向保留——`AGENTS.md` 与设计档是上下文之外的权威档、内容可能被丢；丢的是压缩点之前的过去，压缩点之后的轮次不进摘要。它不声明「会话中途被压缩」这个事件，只写这条一般规则。
 
 压缩摘要不带固定文本，因此没有一条常量要维护、也没有长度差要跟：`COMPACTION_SUMMARY_TOKEN_ESTIMATE`（`thincoder-core/token-window.mjs`）只剩摘要正文这一项，取值与 `SUMMARY_TOKEN_ESTIMATE` 相同——两个量说的是两件事（摘要写多长 · 压缩摘要在请求面上占多少）。该档不再 import `context-echo.mjs`。
@@ -1424,7 +1400,7 @@ Continue from where you left off; read the batch record before acting on these.]
 | 批档目录 | `batchDirs(root)`（`thincoder-core/doc-check/existence.mjs`）——manifest 的 `docRoot.batches` 一处解析 |
 | 批档枚举 | `collectMarkdownFiles(dir)`（`thincoder-core/agent-tools/batch-lifecycle.mjs`）+ `readBatchStatusLine(src) === "open"`（`thincoder-core/agent-tools/batch-skeleton.mjs`——`thincoder-core/ledger-consistency.mjs` 从该档取同一个函数，两处各推一次必然漂移）；**动态 import**（理由见下「两个面为什么必须动态 import」） |
 | §1 正文切片 | 自 `## §1` 起、到下一个 `## §` 止；取以 `- **已定决定**` 起头的行，取到 `·` 之前 |
-| 在途台账行 | `ledgerQuery({ cwd, boundary })` 再按 `PENDING_STATUSES` 过滤（`thincoder-core/ledger-cmd.mjs` ∥ `thincoder-core/ledger-db.mjs`）——四态 = 待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销；`ledgerQuery` 的 `status` 是单值等值过滤（`if (status) { where.push("status = ?") }`），四态取全集后再筛，与 `sameFaceScan`（`thincoder-core/ledger-write-ops.mjs`）同一手法；**动态 import**（`ledger-db.mjs` 静态引 `node:sqlite`，W8 契约②） |
+| 在途台账行 | `ledgerQuery({ cwd, boundary })` 再按 `PENDING_STATUSES` 过滤（`thincoder-core/ledger-cmd.mjs` ∥ `thincoder-core/ledger-db.mjs`）——四态 = 待讨论 ∥ 待设计 ∥ 在途 ∥ 待核销；`ledgerQuery` 的 `status` 接受单值或状态集合（集合走 `status IN (...)`），四态取全集后再筛，与 `sameFaceScan`（`thincoder-core/ledger-write-ops.mjs`）同一手法；**动态 import**（`ledger-db.mjs` 静态引 `node:sqlite`，W8 契约②） |
 | 行挂哪本批档 | 行自己的 `task_book` 列（项目根相对路径，与 `reanchorOnClose` 的入参同形） |
 
 两个面为什么必须动态 import：
@@ -1633,9 +1609,9 @@ headless 没有回调 ⇒ 全链可选链（`callbacks?.onCompressStart?.` ∥ `
 
 也验证：压缩后的在途段边界重定、工具段双端截断后尾部结论仍在、保留窗在最小受支持窗口下仍完整落在保护尾里、固定开销单独越线的 typed error。
 
-验证常态：absent 档预留取服务端默认输出、派生链单调（窗口增大时 `limit` 与 `threshold` 都不减小）、压缩线取两支较小者（`limit − headroom` 与 `floor(0.6 × 窗口)` 按算出的取值接管，不按窗口区间分工；同一窗口在不同输出预留下可由不同支决定）。
+验证常态：absent 档预留取服务端默认输出并作为 `max_tokens` 发出、派生链单调（窗口增大时 `limit` 与 `threshold` 都不减小）、压缩线 = `max(96,000, floor(0.6 × 窗口))` 只由窗口一个量决定（不从 `limit` 反推；同一窗口换输出预留时压缩线不变、`limit` 变）。
 
-余量随 `limit` 收缩并在大窗口封在 50,000；派生不成立（`reserve ≥ window`）时装载期不退出（响一声 ∥ 夹住 ∥ 放行），且矛盾预算上发送前守卫一律拒发、报文点三个数与三条出路。
+输出预留封在 `窗口 − 压缩线` 以下、每请求实发 `max_tokens` 随封顶走；窗口 > 96,000 时派生链没有无解格（`limit ≥ threshold` 由构造保证），窗口 ≤ 96,000 按 §2.4 的已知边界（自动压缩不成立，靠守卫报错）；预算不再带 `contradiction`。
 
 也验证：尾预算按减法链随窗口与固定开销移动、结构编辑后基线重定且下一次响应即自纠、压缩链先 prune 再重测（prune 够则不发摘要请求）、摘要失败一次即降级丢弃并报出丢弃条数。
 

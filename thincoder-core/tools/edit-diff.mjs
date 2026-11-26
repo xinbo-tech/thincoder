@@ -307,7 +307,7 @@ export function computeEditEntry(content, entry, opts = {}) {
     }
     throw new Error(
       `old_string not found in ${opts.path ?? "file"}\n` +
-      `  searched: "${preview}${entry.old_string.length > 100 ? "…" : ""}" — use grep to locate the actual content\n` +
+      `  searched: "${preview}${entry.old_string.length > 100 ? "…" : ""}" — read the file to copy the exact bytes; grep only locates path and line\n` +
       (opts.absPath && lastWriteOf(opts.absPath)?.type === "write"
         ? `  hints: this file was modified since your last read (write 全文重写后内容全变) — re-read it to refresh your copy of the content, then retry\n`
         : opts.absPath && isDirty(opts.absPath)

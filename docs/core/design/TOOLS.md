@@ -134,7 +134,7 @@ task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一�
 
 dispatch 依次做参数、plan、工程写门、批次、权限、hooks 与执行。action 级分类覆盖 subagent/batch 等。
 
-这里的 `hooks` 是配置里的用户自定义生命周期命令（`thincoder-core/hooks.mjs` 的 `runHooks(event, ctx)`，事件取自 `config.hooks`），不是「写完跑 lint」那道工序——后者落在提示词面（`thincoder-core/prompts/discipline-normal.md`「After every write/edit: `lint`.」）。`verify` 只读调用者的声明、不代跑测试（VERIFY-REDESIGN 设计档 §1「command 只是声明，不由 verify 执行」）。
+这里的 `hooks` 是配置里的用户自定义生命周期命令（`thincoder-core/hooks.mjs` 的 `runHooks(event, ctx)`，事件取自 `config.hooks`），不是「写完跑 lint」那道工序——后者落在提示词面（`thincoder-core/prompts/discipline-normal.md`「每次写 / 改之后：对改过的文件 `lint`，不要 `full`。」）。`verify` 只读调用者的声明、不代跑测试（VERIFY-REDESIGN 设计档 §1「command 只是声明，不由 verify 执行」）。
 
 只读可并行，副作用保序；undo 快照在写前。结果经当前 offload，console 捕获有界。
 
@@ -170,7 +170,7 @@ bash async 使用当前后台池、日志与统一 digest。process kill 定向�
 
 websearch/fetch 在请求前执行 SSRF 规则。DeepSeek 后端资格、超时、重试、熔断和回落由核统一；本地后端不依赖第三方。工具描述不宣称未配置后端可用。
 
-搜索工具的先手顺序不在这条工具里：MCP 搜索工具优先，`websearch` 只在没有 MCP 工具时兜底（`thincoder-core/prompts/knowledge/tool-operations.md`「MCP search tools (`*_web_search*` / `*_search_prime` etc.) are PRIMARY for technical verification and general search」）。
+搜索工具的先手顺序不在这条工具里：MCP 搜索工具优先，`websearch` 只在没有 MCP 工具时兜底（`thincoder-core/prompts/knowledge/tool-operations.md`「搜索之前先看工具表：MCP 搜索工具（`*_web_search*`、`*_search_prime`）是技术核实与一般搜索的首选。」）。
 
 凭据熔断只认 401 / 402 / 403：404 是目标页面的状态，不是凭据失效，不触发熔断（`thincoder-core/tools/web-deepseek.mjs` 的 `TRIP_STATUS`，注释「404 = 目标页面的状态，不是凭据失效（D-WB3）」）。
 
@@ -221,14 +221,14 @@ SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get �
 
 形态按认证面分工，两条互不通用：
 
-- **密钥 / agent 认证的主机**：走宿主后台任务（`bash` 的 `async` 形态），进程退出时 digest 自动开一轮，不占 ssh 会话。依据 `thincoder-core/prompts/knowledge/tool-bash.md`「async: Run in the background (default false) — returns an ack at once (bash#<id>, log path); the result arrives as a digest when the process exits. Depth-0 only.」
-- **密码认证的主机**：走 ssh 会话的一次长等待，`send` 带足够大的 `timeoutMs`，远端命令自带硬边界保证一定返回。这条形态靠两个既有事实成立：等待预算只夹下界、无上界（依据 `thincoder-core/agent-tools/ssh-transport.mjs`「const deadline = Date.now() + Math.max(1, Number(timeoutMs) || SSH_TIMEOUT_MS)」）；等待在设备转为等你输入时结束，一条安静下去的操作继续等而不半路交回（依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「Ready means the device waits for you, not that output stopped: a prompt or an answer prompt (`--More--`, y/n, password) ends the wait, and a slow operation that goes quiet keeps waiting instead of returning half its output.」）。
+- **密钥 / agent 认证的主机**：走宿主后台任务（`bash` 的 `async` 形态），进程退出时 digest 自动开一轮，不占 ssh 会话。依据 `thincoder-core/prompts/knowledge/tool-bash.md`「- async：在后台运行（默认 false）—— 立即返回一个确认（bash#<id>、日志路径）；进程退出时结果以摘要送达。仅深度 0 可用。」
+- **密码认证的主机**：走 ssh 会话的一次长等待，`send` 带足够大的 `timeoutMs`，远端命令自带硬边界保证一定返回。这条形态靠两个既有事实成立：等待预算只夹下界、无上界（依据 `thincoder-core/agent-tools/ssh-transport.mjs`「const deadline = Date.now() + Math.max(1, Number(timeoutMs) || SSH_TIMEOUT_MS)」）；等待在设备转为等你输入时结束，一条安静下去的操作继续等而不半路交回（依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「就绪意味着设备在等你，不是输出停了：一个提示或应答提示（`--More--`、y/n、密码）结束等待，而一个安静下来的慢操作会继续等，而不是只返回一半输出。」）。
 
 后一条同时是这条形态的既有约束：`timeoutMs` 是上界、不是一段固定等待，所以远端命令必须自带硬边界——它安静下去就一直等，等到预算耗尽。
 
 **密码认证的主机上不得用宿主 shell 直连 ssh。** 宿主 shell 没有终端，也没有会话的 askpass 包装档，密码提示无处作答，进程会卡住。此条的依据是 `writeAskpassWrapper` 的调用面只有会话面与传输面（`thincoder-core/agent-tools/ssh-transport.mjs` 导出，调用点不含 `bash`）。
 
-认证面在第一次连接之后才可见，不在连接之前。密钥优先：密钥成功时连接不出凭据窗；出过凭据窗、或用上保存件的，是密码主机。依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「Key-first: keys, your ssh config and ssh-agent are always tried before any saved credential, so a connect succeeds without a window when a key works.」
+认证面在第一次连接之后才可见，不在连接之前。密钥优先：密钥成功时连接不出凭据窗；出过凭据窗、或用上保存件的，是密码主机。依据 `thincoder-core/prompts/knowledge/tool-ssh.md`「key 优先：key、你的 ssh 配置与 ssh-agent 总是先于任何已存凭据被尝试，所以 key 能用时，连接无需窗口即可成功。」
 
 尚未连过的主机因此没有已知认证面，第一次接触取会话形态的 `connect`——会话形态在任何主机上都成立，形态分工从它的下一次等待起生效。
 
@@ -252,7 +252,11 @@ SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get �
 
 零文本收官那句规矩的本体住 `thincoder-core/prompts/persona-engineering.md`「每一轮都以面向用户的文字或明确的等待态收尾。」，条文住需求 §5「轮次收尾」。ssh 主题只写它与长等待的关系：长等待不是这句的例外，等不到结果时照样以一句面向用户的等待态收尾并写明唤醒通道。收尾规则不复述到 ssh 主题，两处并列读不得相反。
 
-子代理没有 ssh 工具（`depth>0` 排除），`bash` 的后台形态也只在 `depth 0` 提供（`thincoder-core/prompts/knowledge/tool-bash.md` 的 `async` 行「Depth-0 only」）。子代理遇长等待上抛父级，不在自己那层轮询。
+子代理**有** `ssh` 工具（`depth>0` 只排除 `question`，`thincoder-core/agent/helpers.mjs` 的 `SUBAGENT_TOOL_EXCLUSIONS`）。
+
+它开出来的会话住自己的 `_sshSessions` 池——懒建、挂在子代理自己身上，与主会话那 4 格互不相干。子代理结清时排空（`discardSshSessions`：四条路径五个调用点，异步 spawn 的 `finally`、阻塞路的 `finally`、同步飞刀的收尾与 `catch`、异步飞刀的 `finally`），退出即杀，不留父会话看不见的远程连接。
+
+密码主机在子代理里走凭据窗的无 UI 分支，返回可读错、不挂起。`bash` 的后台形态仍只在 `depth 0` 提供（`thincoder-core/prompts/knowledge/tool-bash.md` 的 `async` 行「Depth-0 only」）；子代理遇长等待上抛父级，不在自己那层轮询。
 
 ### 6.5 教学落在提示词面
 
@@ -273,6 +277,8 @@ VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、DOC-G
 ### 7.1 检索与浏览类工具的过程层默认排除
 
 `grep` · `glob` · `ls` · `tree` 四个检索与浏览工具带 `includeProcessDocs`；`doc_search` 与 `read` 不带。规则与语义（判据、取回、两处不排除）住 `docs/core/design/DOC-SYSTEM.md` §3.2，本节只定工具面的形态。
+
+grep 结果只供定位路径和行号。显示文本不是字节原文：特殊字符会显示成 `??`，不得当作 `edit` 的 `old_string`。要改的原文从 `read` 抄。
 
 - 层标识的位置：`grep` · `glob` · `doc_search` 的档结果行以 `[<层键>]` 起首；`ls` 与 `tree` 的标识跟在条目标名之后（`DOC-SYSTEM.md [design]`），因为这两行的字形与列宽本身是结构。`ls` 与 `tree` 的目录行都不带标识。
 - `grep` 行首已是既有过程档前缀时，层标识紧随其后：`[process doc: not a design basis] [design] path:line: text`。
