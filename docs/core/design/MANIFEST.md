@@ -12,7 +12,7 @@
 
 ### 1.2 功能范围
 
-- 五个顶层键：version、phase、docRoot、codePaths、index。
+- 五个顶层键：version、phase、docRoot、codePaths、index。查文档之前先问本工具取 `docRoot.requirements` 与 `docRoot.design`，不要先打开批档。
 - 普通读取、缺键补默认、非法形态拒绝、未知键诊断。
 - 主 agent 初始化与点改，子代理只读。
 - 多项目归属、工作区报告、文档根解析和工程模式情境行。
