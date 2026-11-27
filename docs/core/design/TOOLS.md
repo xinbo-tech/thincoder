@@ -309,6 +309,7 @@ grep 结果只供定位路径和行号。显示文本不是字节原文：特殊
 - **多题表单形**：`{ questions: [{ question, options? }, ...] }`（1–4 题，每题同享 `<= 100` 字与 `<= 4` 选项的机械上限）；仅 1 题时直落单题通道免多余提交步；2–4 题时调用 `ctx.onQuestion(summary, [], { questions })`（前两参保留编号摘要与空选项作兼容降级，第三参 `meta.questions` 供 CLI / Desktop / VSC / Server 渲染表单卡或分步提问）。
 - **每题自由输入不变式**：无论单题还是多题表单，也无论是否给出预设选项，四端 UI 均为每道题提供自定义自由输入通道（GUI 核卡 `renderQuestionCard` 每题常驻 `.question-input`，CLI 选项表尾追加 `QUESTION_CUSTOM`「✍ Custom answer…」并在自由输入态支持 `Esc` 回退选项列表）。
 - **回传形稳定**：多题表单提交后统一按 `formatMultiQuestionAnswers` 格式化为逐题编号 Q&A 字符串（未填项记 `(skipped)`），沿既有 `answer: string | null` 回执契约返回（取消为 `null` / 空串），三端既有 IPC / Webview / Server 应答校验无需增新通道。
+- **跨模式提示词口径统一**：普通模式（`persona-normal.md`）、工程模式（`persona-engineering.md`）、工具路由（`knowledge/tool-operations.md`）、查文档规则（`knowledge/doc-lookup.md`）、提问知识面（`knowledge/tool-question.md`）与规划步（`planning-next-moves.md`）共享同一口径——有已确认范围内的可行默认时走不阻塞在飞提问；常规确认闸走普通文本；遇新范围、互斥路线取舍或无安全默认值的业务分叉（含子代理上抛待裁项）时，在主会话（`depth === 0`）用 `question` 单题或 `questions` 2–4 题表单盘中问清。
 
 ## 8. 验证
 

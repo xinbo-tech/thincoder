@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { registerHooks } from "node:module"
 import { pathToFileURL } from "node:url"
 import { resolve } from "node:path"
+import { readFileSync } from "node:fs"
 
 import {
   questionTool,
@@ -377,4 +378,21 @@ test("buildPlanningPromptMessage gates mid-run question hint on interactive canA
     shortCadence: true,
   })
   assert.doesNotMatch(headless, /question/)
+})
+
+test("engineering, normal, tool-operations, doc-lookup, and tool-question prompts align on multi-question form without stale single-question bans", () => {
+  const promptFiles = [
+    "thincoder-core/prompts/persona-engineering.md",
+    "thincoder-core/prompts/persona-normal.md",
+    "thincoder-core/prompts/knowledge/tool-operations.md",
+    "thincoder-core/prompts/knowledge/doc-lookup.md",
+    "thincoder-core/prompts/knowledge/tool-question.md",
+    "thincoder-core/prompts/planning-next-moves.md",
+  ]
+  for (const rel of promptFiles) {
+    const text = readFileSync(resolve(process.cwd(), rel), "utf8")
+    assert.doesNotMatch(text, /一次一问|一次一个问题|一条问题规矩/, `${rel} still contains stale single-question rule`)
+    assert.match(text, /questions/, `${rel} should document batched questions form`)
+    assert.match(text, /自由输入/, `${rel} should mention free-text custom input`)
+  }
 })

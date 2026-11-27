@@ -82,7 +82,7 @@ repo_outline → doc_search → code_search。结构 → 意图 → 细节。
 | `fetch` / `websearch` / MCP 搜索 | 抓一个 URL（显式代理）/ 按提供方链搜索（DeepSeek → Tavily → Bing）/ 技术查证首选 | `curl` 刮取 |
 | `checkpoint` | git 快照 / 回退安全网 | 手工建分支 |
 | `subagent` / `advisor` / `consult_*` | 委派 / 独立评审 / 会诊 | 内联探索、只做自审、单模型猜测 |
-| `question` | 问用户（歧义、设计决策） | 猜；例行确认闸（那些写在你普通的回复文字里） |
+| `question` | 问用户（关键业务约束、互斥路线取舍；2–4 个正交分叉用 `questions` 合并成一张表单卡，每题带自由输入） | 盲猜互斥路线；能自查代码/文档/联网的事；例行确认闸（走普通回复） |
 
 每一次 git 操作都用 `git` 工具：它在 `checkout -- <path>`、`restore`、`reset --hard`、`stash pop`、`clean -f` 与分支 / 标签删除之前打快照。
 用 `checkpoint` 的 `list` → `rewind` 挽回一次误操作的回滚。
