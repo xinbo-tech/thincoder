@@ -296,7 +296,10 @@ function inputBoxStyle(state) {
   } else if (state.interruptPrompt) {
     borderColor = C.warn; title = " Inject Message "
   } else if (state.question) {
-    borderColor = C.tool; title = " Question "
+    borderColor = C.tool
+    title = Array.isArray(state.question.items)
+      ? ` Question ${state.question.index + 1}/${state.question.items.length} `
+      : " Question "
   } else if (state.permission) {
     borderColor = C.warn
     // X8 跟进①：y/n-only 族（continue / retry）按名分流——`a` 不属该族键面

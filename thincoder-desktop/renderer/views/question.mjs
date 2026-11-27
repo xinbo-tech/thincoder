@@ -23,6 +23,7 @@ export function questionCardNode(item, handlers = {}) {
     {
       question: typeof item?.question === "string" ? item.question : "",
       options: item?.options,
+      questions: item?.questions,
       promptId: item?.promptId,
     },
     {

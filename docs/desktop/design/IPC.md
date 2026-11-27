@@ -18,7 +18,7 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `ev:tool-output` | `{ key,id,text }`，执行期增量。 |
 | `ev:tool-result` | `{ key,id,ok,result,links?,subKey? }`；ok 由 `isToolFailure` 判定，links 为 `{raw,path,line?}[]`，subKey 为 sync 完成锚。 |
 | `ev:approval` | `{ key,promptId,shape,owner?,diff? }` 加 single 的 `tool,argsSummary` 或 batch 的 `batch:{count,tools}`。diff 为 `{patch}` 或 `{old,new,path}`。 |
-| `ev:question` | `{ key,promptId,question,options }`；options 缺省为空数组。 |
+| `ev:question` | `{ key,promptId,question,options,questions? }`；options 缺省为空数组，多题表单时附带 `questions`。 |
 | `ev:secret` | `{ key,promptId,kind,sessionId,host,user,port,fields,keys }`；fields 只含 `{name,masked,required,prefill}` 描述面，秘密值只走 `secret:respond`。 |
 | `ev:task` | `{ key,items,total,... }`，任务面板快照。 |
 | `ev:susp` | `{ key,active,running,queued,pending,done }`，active=false 表示窗口退出。 |

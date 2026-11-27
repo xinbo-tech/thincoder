@@ -9,8 +9,8 @@
  */
 import { badgeStamps, hasPendingFor } from "./badges.mjs"
 
-/** 提问项键白名单（零新键 —— 卡面读取集 = `data-prompt-id` / 题干 / 给答项；载荷缺键 ⇒ 不落槽）。 */
-const QUESTION_KEYS = ["promptId", "question", "options"]
+/** 提问项键白名单（零新键 —— 卡面读取集 = `data-prompt-id` / 题干 / 给答项 / 多题表单项；载荷缺键 ⇒ 不落槽）。 */
+const QUESTION_KEYS = ["promptId", "question", "options", "questions"]
 
 /** `ev:question`——待答项写 `questions[ev.key]`（**首写自种** · 同键就地替换零叠条 · 不入 `pool` —— `docs/desktop/design/RENDERER.md` §1.1 事件归约面条）；
  *  位标 `tabBadges[key] ⊇ {approval}`（与 `onApproval` 同形 —— 置位面 = 归约面，`docs/desktop/design/UI.md` §1 提问呈现行）；

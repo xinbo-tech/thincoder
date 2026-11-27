@@ -410,7 +410,7 @@ export function buildToolCallbacks(deps) {
     // the same response — "approve all / one by one / deny" (key-handler resolves
     // the verdict string; approveAll is batch-scope only, never the AUTO flag).
     ...(askBatchPermission ? { onBatchPermissionRequest: (req) => askBatchPermission(req) } : {}),
-    ...(askQuestion ? { onQuestion: (text, options) => askQuestion(text, options) } : {}),
+    ...(askQuestion ? { onQuestion: (text, options, meta) => askQuestion(text, options, meta) } : {}),
     // SSH 凭据窗（SSH-SESSION 批 §6.22 ⑧）：注入面 = 交互面 askSecretInput；未装配（headless ∥ 端壳无该门）
     // ⇒ 端面显式拒（可读句 + 指引——不挂起、不静默；核工具侧同族兜底句单源 =
     // secret-prompt.mjs `SECRET_NO_UI_TEXT`）。

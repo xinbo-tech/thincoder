@@ -223,14 +223,17 @@ export function resolvePlanningProvider(agent, cfg) {
 }
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
-export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist, everyTurn = false, shortCadence = false }) {
+export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, canAskUser = false, checklist, everyTurn = false, shortCadence = false }) {
   const reason = (trigger === "interval" && (everyTurn || shortCadence))
     ? "近期工具结果已返回：只抓新增的反常信号、尚未核对的项目文档或外部一手依据，只补会直接影响结论或改盘的关键缺口，定好下一步高杠杆并行动作。"
     : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
-  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}\n\n${checklist}`
+  const askHint = canAskUser
+    ? "\n当前为交互会话且 `question` 工具可用：若缺关键用户业务约束或互斥路线取舍（且仓内文档与联网都无法确定、猜错会让后续多轮空转），可在下一步直接调 `question` 一次表单问清 1–3 个高杠杆分叉问题（每题均自带自由输入），不必盲跑完再反问。"
+    : ""
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}${askHint}\n\n${checklist}`
 }
 
 /** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
@@ -265,8 +268,12 @@ export async function runPlanningStep(agent, {
   const shortCadence = Number.isFinite(intervalNum) && intervalNum > 0 && intervalNum <= 2
   const tools = toolByName ? [...toolByName.values()] : (agent?.tools ?? [])
   const preferredSearch = preferredWebSearchTool(tools)
+  const canAskUser = Boolean(
+    (toolByName?.has?.("question") || tools.some((t) => t?.name === "question"))
+    && typeof callbacks?.onQuestion === "function",
+  )
   const guide = checklist ?? loadPlanningChecklist()
-  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, checklist: guide, shortCadence })
+  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, canAskUser, checklist: guide, shortCadence })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
   const messages = [...baseMessages, { role: "user", content: promptMsg }]

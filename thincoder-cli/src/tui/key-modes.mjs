@@ -5,9 +5,10 @@
  * ctx: { state, agent, pushLine, render }（各 handler 按需取用）。
  * 搜索模态另居 key-handler-search.mjs（既有拆分，本批不动）。
  */
-import { C } from "./ansi.mjs"
+import { ansi, C } from "./ansi.mjs"
 import { readClipboardText, insertPastedText } from "./clipboard.mjs"
-import { QUESTION_CUSTOM, isYesNoModal } from "./interaction.mjs"
+import { QUESTION_CUSTOM, applyQuestionStep, isYesNoModal } from "./interaction.mjs"
+import { formatMultiQuestionAnswers } from "@thincoder/core/tools/question.mjs"
 import { inputContentWidth } from "./layout.mjs"
 import { moveCursorVertical } from "./render.mjs"
 import { pushInject } from "@thincoder/core/context.mjs"
@@ -80,11 +81,43 @@ export function handlePermissionMode(str, key, ctx) {
   return true
 }
 
+function printStepPrompt(q, pushLine) {
+  pushLine(`❯ Question ${q.index + 1}/${q.items.length}`, ansi.bold + C.tool)
+  for (const line of q.text.split("\n")) pushLine(`  ${line}`, C.text)
+}
+
+function commitQuestionAnswer(q, answer, { state, pushLine, render }) {
+  if (!Array.isArray(q.items)) {
+    q.resolve(answer)
+    state.question = null
+    state.status = "Processing..."
+    pushLine(`  → ${answer || "(empty)"}`, C.tool)
+    render()
+    return
+  }
+  const recorded = typeof answer === "string" && answer.trim() ? answer.trim() : "(skipped)"
+  q.answers[q.index] = recorded
+  pushLine(`  → ${recorded}`, C.tool)
+  if (q.index + 1 < q.items.length) {
+    applyQuestionStep(q, q.index + 1)
+    printStepPrompt(q, pushLine)
+    state.status = q.options.length > 0 ? "Waiting for choice..." : "Waiting for answer..."
+    render()
+    return
+  }
+  const formatted = formatMultiQuestionAnswers(q.items, q.answers)
+  q.resolve(formatted)
+  state.question = null
+  state.status = "Processing..."
+  render()
+}
+
 /** question 工具回调模态：自由文本（type answer, Enter submit, Esc cancel）或选项
- *  （↑↓ select, Enter confirm, Esc cancel——QUESTION_CUSTOM 项切自由文本模式）。
+ *  （↑↓ select, Enter confirm, Esc cancel——QUESTION_CUSTOM 项切自由文本模式）；
+ *  多题表单（`q.items`）按步推进并在选项态支持 ←/Backspace 回退上一题。
  *  自由文本态编辑键契约见 TUI-INPUT-BOX.md §7.2（←→/Home/End/Ctrl+U/Backspace/中段插入/
  *  Ctrl+V 落 cursor/\n→空格/Ctrl+J no-op/未列键吞——无 fall-through）；Esc 语义 round2 #5：
- *  有 options（Custom 进入）→ 回 options 态；无 options → 中止 question。
+ *  有 options（Custom 进入）→ 回 options 态；多题非首题 → 回上一题；其余 → 中止 question。
  *  consume：模态激活时全部按键独占（含未匹配键——拆出前 onKeypress 尾 return）。 */
 export function handleQuestionMode(str, key, ctx) {
   const { state, pushLine, render } = ctx
@@ -96,6 +129,11 @@ export function handleQuestionMode(str, key, ctx) {
       q.resolve("")
       state.question = null
       state.status = "Processing..."
+      render()
+    } else if ((key.name === "left" || key.name === "backspace") && Array.isArray(q.items) && q.index > 0) {
+      applyQuestionStep(q, q.index - 1)
+      printStepPrompt(q, pushLine)
+      state.status = q.options.length > 0 ? "Waiting for choice..." : "Waiting for answer..."
       render()
     } else if (key.name === "up") {
       // A4（第 20 批 §12.4 契约——同义键同形）：↑↓ 环绕（原钳位——对齐 picker/wizard 既有语义）
@@ -113,17 +151,17 @@ export function handleQuestionMode(str, key, ctx) {
         q._backOptions = { options: q.options, selected: q.selected }
         q.options = []
         q.selected = undefined
-        q.answer = []
-        q.cursor = 0
+        const prevCustom = Array.isArray(q.items) && typeof q.answers[q.index] === "string"
+          && !q.items[q.index].rawOptions.includes(q.answers[q.index]) && q.answers[q.index] !== "(skipped)"
+          ? [...q.answers[q.index]]
+          : []
+        q.answer = prevCustom
+        q.cursor = prevCustom.length
         state.status = "Waiting for answer..."
         render()
         return true
       }
-      q.resolve(answer)
-      state.question = null
-      state.status = "Processing..."
-      pushLine(`  → ${answer}`, C.tool)
-      render()
+      commitQuestionAnswer(q, answer, { state, pushLine, render })
     }
   } else {
     // free text: codepoint-array answer + cursor editing (TUI-INPUT-BOX.md §7.2)
@@ -132,7 +170,7 @@ export function handleQuestionMode(str, key, ctx) {
     const len = q.answer.length
     if (key.name === "escape") {
       // round2 #5：有 options（Custom 进入）→ 回 options 态（误触 Custom 有逃生口——
-      // 选择列表与选中位恢复）；无 options → 中止 question（原语义）。
+      // 选择列表与选中位恢复）；多题非首题 → 回上一题；无 options → 中止 question（原语义）。
       if (q._backOptions) {
         q.options = q._backOptions.options
         q.selected = q._backOptions.selected
@@ -140,6 +178,11 @@ export function handleQuestionMode(str, key, ctx) {
         delete q.answer
         delete q.cursor
         state.status = "Waiting for choice..."
+        render()
+      } else if (Array.isArray(q.items) && q.index > 0) {
+        applyQuestionStep(q, q.index - 1)
+        printStepPrompt(q, pushLine)
+        state.status = q.options.length > 0 ? "Waiting for choice..." : "Waiting for answer..."
         render()
       } else {
         q.resolve("")
@@ -150,11 +193,7 @@ export function handleQuestionMode(str, key, ctx) {
     } else if (key.name === "return") {
       if (q._pasting) return true // block Enter while paste is in flight
       const answer = q.answer.join("").trim()
-      q.resolve(answer || "")
-      state.question = null
-      state.status = "Processing..."
-      pushLine(`  → ${answer || "(empty)"}`, C.tool)
-      render()
+      commitQuestionAnswer(q, answer || "", { state, pushLine, render })
     } else if (key.name === "enter") {
       // Ctrl+J（\n → name "enter"）= no-op 吞——不插换行无 fall-through（round2 #2）
     } else if (key.name === "left") {

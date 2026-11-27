@@ -301,6 +301,15 @@ grep 结果只供定位路径和行号。显示文本不是字节原文：特殊
 - **`task`（普通模式微步清单，单源 = `thincoder-core/agent-tools/task.mjs`）**：在既有必填 `title` / `status` 基础上向后兼容新增四个可选微步字段——`targets`（本切片 1–3 个文件）、`evidence`（已读查证锚点）、`verify`（本步定向验证）、`result`（结单实测读数）。回执紧凑回显当前活跃微步，多个 `in_progress` 时只给温和提示；工程模式照 §1 仍不入表。
 - **`step`（分叉上下文微步执行器，单源 = `thincoder-core/agent-tools/step.mjs`，设计详见 `docs/core/design/STEP-FORK.md`）**：按模式互斥装配于主会话（`depth === 0`）：普通模式挂全量 `stepTool`（`readonly: true` 免写审批并同轮并行，默认 `false` 串行写盘），工程模式挂只读变体 `stepReadTool`（schema 仅留 `goal`/`maxTurns`、`readonly: true` + `parallel: true`、运行期硬锁只读且 `dispatch.mjs` 写闸覆盖 `_forkedStep`）；子代理（`depth > 0`）均不装配。从主会话实时上下文分叉独立多轮微循环（默认 25 轮，上限 40），通过逐字节复用 `systemPrompt` / `toolSchemas`、以 `role: "tool"` 闭合悬空调用及冻结 `time` 槽保住 KV Prefix Cache；过程历史仅留分叉内，仅返回最终结果并回流磁盘写足迹。
 
+### 7.3 交互提问工具（`question`）单题与多题表单
+
+`question`（单源 = `thincoder-core/tools/question.mjs`，仅 `depth === 0` 装配，子代理按 `SUBAGENT_TOOL_EXCLUSIONS` 排除）面向交互会话的盘中澄清，向后兼容两形输入：
+
+- **单题形**：`{ question, options? }`（`question.length <= 100`，`options.length <= 4` 纯字符串；超限机械拒回模型、不调 `ctx.onQuestion`），调用 `ctx.onQuestion(question, options)`。
+- **多题表单形**：`{ questions: [{ question, options? }, ...] }`（1–4 题，每题同享 `<= 100` 字与 `<= 4` 选项的机械上限）；仅 1 题时直落单题通道免多余提交步；2–4 题时调用 `ctx.onQuestion(summary, [], { questions })`（前两参保留编号摘要与空选项作兼容降级，第三参 `meta.questions` 供 CLI / Desktop / VSC / Server 渲染表单卡或分步提问）。
+- **每题自由输入不变式**：无论单题还是多题表单，也无论是否给出预设选项，四端 UI 均为每道题提供自定义自由输入通道（GUI 核卡 `renderQuestionCard` 每题常驻 `.question-input`，CLI 选项表尾追加 `QUESTION_CUSTOM`「✍ Custom answer…」并在自由输入态支持 `Esc` 回退选项列表）。
+- **回传形稳定**：多题表单提交后统一按 `formatMultiQuestionAnswers` 格式化为逐题编号 Q&A 字符串（未填项记 `(skipped)`），沿既有 `answer: string | null` 回执契约返回（取消为 `null` / 空串），三端既有 IPC / Webview / Server 应答校验无需增新通道。
+
 ## 8. 验证
 
 验证角色工具表、描述与执行一致、权限与业务负例、批量部分写、git 零/多仓、后台退出、网络失败、SSH 凭据和输出回查。

@@ -49,7 +49,7 @@ export { relaySubagentEventToken, relaySubagentContentChunk, emitToolPanel, post
  * Returns the per-turn ask function (bound to the panel's question queue + abort chain).
  */
 export function makeAskInPanel(panel) {
-  return (question, options) => new Promise((resolve) => {
+  return (question, options, meta = null) => new Promise((resolve) => {
     // C1（SESSION-FLOW-C F-C1d——修 H-D）：卡片带 promptId——webview 回传 → host 按 id 查队列
     // 条目（非无条件 shift——迟到/错序响应不 resolve 错队头）。id = panel 单调计数（每问自增）。
     panel._questionSeq = (panel._questionSeq ?? 0) + 1
@@ -57,7 +57,13 @@ export function makeAskInPanel(panel) {
     const entry = { id, resolve }
     panel._questionQueue.push(entry)
     panel._setStatus("waiting")
-    panel._panel?.webview.postMessage({ type: "question", question, options: options ?? null, promptId: id })
+    panel._panel?.webview.postMessage({
+      type: "question",
+      question,
+      options: options ?? null,
+      ...(Array.isArray(meta?.questions) && meta.questions.length > 0 ? { questions: meta.questions } : {}),
+      promptId: id,
+    })
     // Stop must release the waiting turn — an unanswered question would otherwise keep the
     // loop hung on this promise forever (user presses Stop, UI stays "running").
     const onAbort = () => {
@@ -295,7 +301,7 @@ export function buildPanelCallbacks(panel, deps) {
     onPermissionRequired: permissionGate(panel),
     // D-B1: same-response non-readonly tools ask ONCE (approveAll / oneByOne / deny).
     onBatchPermissionRequest: batchPermissionGate(panel),
-    onQuestion: (question, options) => askInPanel(question, options),
+    onQuestion: (question, options, meta) => askInPanel(question, options, meta),
     // §6.22 ⑧（ssh-session 批 · VSC 腿）：凭据 / 秘密输入卡（`makeAskInPanel` 同族）——
     // 载荷 = 核结构化字段（值只在返回路上）；返回 `{ <name>: <值> }` ∥ null（取消）。
     onSecretInput: (payload) => askSecretInPanel(payload),

@@ -90,6 +90,13 @@ function buildStatusLine(state, agent, { cols, slashCommands }) {
 
   if (state.question) {
     const q = state.question
+    if (Array.isArray(q.items)) {
+      const step = `[${q.index + 1}/${q.items.length}]`
+      const back = q.index > 0 ? " │ ←: prev" : ""
+      return q.options.length > 0
+        ? ` ${step} ↑↓: select │ Enter: ${q.index + 1 < q.items.length ? "next" : "submit"}${back} │ Esc: cancel`
+        : ` ${step} Type answer then Enter │ Esc: ${q._backOptions ? "options" : (q.index > 0 ? "prev" : "cancel")}`
+    }
     return q.options.length > 0
       ? " ↑↓: select │ Enter: confirm │ Esc: cancel"
       : " Type answer then Enter │ Esc: cancel"

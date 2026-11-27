@@ -12,6 +12,28 @@ import { runSecretPrompt } from "./secret-prompt.mjs"
  *  answer mode (the user supplements/corrects the AI's preset choices). */
 export const QUESTION_CUSTOM = "\u0001custom-answer"
 
+/** 切换多题表单到第 `idx` 题，复用单题的 options/selected/answer/cursor 字段以保 layout/render/paste 零分支。 */
+export function applyQuestionStep(q, idx) {
+  q.index = idx
+  const item = q.items[idx]
+  q.text = item.question
+  delete q._backOptions
+  const prev = q.answers[idx]
+  if (item.rawOptions.length > 0) {
+    const opts = [...item.rawOptions, QUESTION_CUSTOM]
+    const prevIdx = typeof prev === "string" ? item.rawOptions.indexOf(prev) : -1
+    q.options = opts
+    q.selected = prevIdx >= 0 ? prevIdx : (typeof prev === "string" && prev && prev !== "(skipped)" ? opts.length - 1 : 0)
+    delete q.answer
+    delete q.cursor
+  } else {
+    q.options = []
+    q.selected = undefined
+    q.answer = typeof prev === "string" && prev !== "(skipped)" ? [...prev] : []
+    q.cursor = q.answer.length
+  }
+}
+
 /** y/n-only modal family（判据单源——key-modes / render-frame 同引）：`continue`（回合帽）
  *  与 `retry`（provider 失败面）同形 ⇒ 仅 `y` / `n`。`a` 不属该族键面（会翻会话级 AUTO）。 */
 const YES_NO_MODALS = new Set(["continue", "retry"])
@@ -111,12 +133,27 @@ export function createInteraction(ctx) {
     })
   }
 
-  function askQuestion(text, options = []) {
+  function askQuestion(text, options = [], meta = null) {
     // only one question at a time: question is a read-only tool on a parallel channel,
     // a second concurrent one is rejected directly; otherwise the later one overwrites
     // state.question and the first Promise hangs forever (agent deadlock)
     if (state.question) {
       return Promise.resolve("(error: another question is pending; ask one at a time and wait for the answer)")
+    }
+    if (Array.isArray(meta?.questions) && meta.questions.length >= 2) {
+      const items = meta.questions.map((it) => ({
+        question: typeof it?.question === "string" ? it.question : String(it?.question ?? ""),
+        rawOptions: Array.isArray(it?.options) ? it.options : [],
+      }))
+      pushLabel(`❯ Question 1/${items.length}`, ansi.bold + C.tool)
+      for (const line of items[0].question.split("\n")) pushLine(`  ${line}`, C.text)
+      return new Promise((resolve) => {
+        const q = { items, index: 0, answers: new Array(items.length).fill(null), resolve }
+        applyQuestionStep(q, 0)
+        state.question = q
+        state.status = q.options.length > 0 ? "Waiting for choice..." : "Waiting for answer..."
+        render()
+      })
     }
     if (!options.length) {
       // free text: open input mode for user typing, Enter to submit

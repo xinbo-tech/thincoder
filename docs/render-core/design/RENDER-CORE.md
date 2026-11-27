@@ -57,7 +57,7 @@
 | `flow/tool-card-restore.mjs` `buildFinishedToolCard(tc)` | `{id?,name?,args?,result?,resultTruncated?}` | 恢复卡元素；非对象返回 `null`，args 可解析时 pretty JSON 入 body。 |
 | `cards/permission.mjs` `renderApprovalCard(m={},deps={})` | `{tool,args?,diff?,owner?,promptId?}`、`{t?,emit?}` | 审批卡元素；回复为 `permissionResponse`，`approved` 为 `true`、`false` 或 `"approveAll"`。 |
 | `cards/permission.mjs` `renderBatchApprovalCard(m={},deps={})` | `{count?,tools?,promptId?}`、`{t?,emit?}` | 批审批卡元素；`choice` 闭集为 `approveAll`、`oneByOne`、`deny`。 |
-| `cards/question.mjs` `renderQuestionCard(model={},deps={})` | `{question,options?,promptId?}`、`{t?,emit?,onAnswered?}` | 提问卡元素；选项、自由文本和取消均发 `questionResponse`，取消 `answer=null`，核不自行摘卡。 |
+| `cards/question.mjs` `renderQuestionCard(model={},deps={})` | `{question,options?,questions?,promptId?}`、`{t?,emit?,onAnswered?}` | 提问卡元素；支持单题与多题表单（`questions[]`，每题均带可选预设按钮与常驻自由文本输入，且提交按钮文案恒定以保宿主签名稳定），作答与取消均发 `questionResponse`（`answer: string|null`），核不自行摘卡。 |
 | `cards/panel.mjs` `taskPanelVisible(progress,shown=false)` | `{items?}`、当前显示位 | 空 items 为 false；全 done 且未显示为 false，其余为 true。 |
 | `cards/panel.mjs` `goalPanelVisible(goal)` | goal 或空值 | goal 真值即 true。 |
 | `cards/panel.mjs` `renderTaskPanel(progress,deps={})` / `renderGoalPanel(goal,deps={})` | 面板模型、`{shown?,t?}` | `{el:DocumentFragment|null,visible}`；不可见时 `el=null`，宿主只隐藏、不清旧内容。 |

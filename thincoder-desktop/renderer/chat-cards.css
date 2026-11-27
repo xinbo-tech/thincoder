@@ -133,6 +133,39 @@
 .question-input:focus {
   border-color: var(--accent);
 }
+.question-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.question-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.question-item-title {
+  color: var(--fg);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.question-card-multi .question-input {
+  width: 100%;
+  flex: none;
+  box-sizing: border-box;
+}
+.question-option.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-weight: 600;
+}
+.question-input.selected {
+  border-color: var(--accent);
+}
+.question-card .perm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 /* ── 计划卡（端壳包壳 + 核体；核体类名面归 `renderer/core.css` ⑤）────────────────────────────
    包壳 = 端挂载锚（`data-card="task"`）+ 卡片壳件（桌面卡族同形：内边距 / 圆角 / 卡间留白）。 */

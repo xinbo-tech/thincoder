@@ -59,7 +59,7 @@
 | `permissionRequest` | `{tool,args,diff,owner,promptId}` | 单项审批卡；diff 为 `{patch}` 或 `{old,new,path}`。 |
 | `batchPermissionRequest` | `{tools,count,promptId}` | 合并审批卡，与单项共用 id 序列。 |
 | `permissionWithdrawn` | `{promptId}` | 按 id 移除单项或合并卡；孤儿批响应也回此消息。 |
-| `question` | `{question,options,promptId}` | options 可为 null；内联提问卡。 |
+| `question` | `{question,options,questions?,promptId}` | options 可为 null，多题表单时附带 `questions`；内联提问卡（每题均支持自由输入）。 |
 | `questionCancelled` | `{promptId}` | 按 id 移除提问卡；旧 host 缺 id 时移除全部。 |
 | `secretInput` | `{payload,promptId}` | payload 为 `{kind,sessionId,host,user,port,fields,keys}`；fields 为 `{name,masked,required,prefill}[]`，秘密值不进入本消息。 |
 | `secretInputCancelled` | `{promptId}` | 按 id 移除凭据卡；旧 host 缺 id 时移除全部。 |

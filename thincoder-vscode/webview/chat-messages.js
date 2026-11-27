@@ -196,7 +196,7 @@ export function initMessageLoop(deps) {
         updateProxyTestResult(m.result || {})
         break
       case "question":
-        showQuestion(ctx, m.question, m.options, m.promptId)
+        showQuestion(ctx, m.question, m.options, m.promptId, m.questions)
         break
       case "questionCancelled": {
         // C1（SESSION-FLOW-C F-C1d——修 H-D）：extension 侧中止未答 question（Stop/abort——

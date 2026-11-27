@@ -394,8 +394,13 @@ export function createCoreRun({
           onFrame(frame)
           return turnHost.ask("batch", frame)
         },
-        onQuestion: (question, options) => {
-          const frame = askFrame("question", { promptId: promptIdOf(), question, options })
+        onQuestion: (question, options, meta) => {
+          const frame = askFrame("question", {
+            promptId: promptIdOf(),
+            question,
+            options,
+            ...(Array.isArray(meta?.questions) && meta.questions.length > 0 ? { questions: meta.questions } : {}),
+          })
           onFrame(frame)
           return turnHost.ask("question", frame)
         },

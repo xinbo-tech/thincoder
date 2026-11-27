@@ -7,10 +7,10 @@
 import { vscode } from "./state.js"
 import { renderQuestionCard } from "../node_modules/@thincoder/render-core/cards/question.mjs"
 
-/** 提问卡（inline question —— 非 VS Code 原生弹窗）：作答 ⇒ 端壳作答径摘卡 + `questionResponse`
- *  （取消 ⇒ `answer: null`）+ 回焦输入框。 */
-export function showQuestion(ctx, question, options, promptId) {
-  const el = renderQuestionCard({ question, options, promptId }, {
+/** 提问卡（inline question —— 非 VS Code 原生弹窗）：支持单题与多题表单（`questions`），作答 ⇒
+ *  端壳作答径摘卡 + `questionResponse`（取消 ⇒ `answer: null`）+ 回焦输入框。 */
+export function showQuestion(ctx, question, options, promptId, questions) {
+  const el = renderQuestionCard({ question, options, promptId, questions }, {
     // 核 `deps.emit` ⇒ 端协议：局部对象绑定（发面机检 §13 形态③——判别式字面量须在发射位可提取）
     emit: (type, payload) => {
       const msg = { type: "questionResponse", ...payload }

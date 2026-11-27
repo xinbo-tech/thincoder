@@ -419,6 +419,12 @@ dialog.modal.terminal-modal[open] { display: flex; flex-direction: column; } /* 
 .question-options { display: flex; flex-direction: column; gap: var(--sp-2); }
 .question-option { padding: var(--sp-2) var(--sp-4); border: var(--bw) solid var(--border); border-radius: var(--r-2); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .question-option:hover { background: var(--hover); }
+.question-option.selected { border-color: var(--accent); background: var(--hover); font-weight: 600; }
+.question-form { display: flex; flex-direction: column; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.question-item { display: flex; flex-direction: column; gap: var(--sp-2); }
+.question-item-title { color: var(--warn-ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+.question-input.selected { border-color: var(--accent); }
+.question-card .perm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .question-input, .secret-input { width: 100%; margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-4); border: var(--bw) solid var(--border); border-radius: var(--r-2); background: var(--input-bg); color: var(--input-fg); font: inherit; }
 .secret-title { margin-bottom: var(--sp-2); color: var(--accent); }
 .secret-prompt { margin-bottom: var(--sp-4); color: var(--muted); }

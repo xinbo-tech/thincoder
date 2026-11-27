@@ -70,12 +70,15 @@ export function createGates({ post, agents }) {
     return suspend(key, "approval", payload, promptId, "batch")
   }
 
-  /** 提问门（`question` 工具真作答面）：题干 + 给答项（核缺省 ⇒ 空数组 —— 载荷键集恒四项）⇒ 登记后自 post
+  /** 提问门（`question` 工具真作答面）：题干 + 给答项（核缺省 ⇒ 空数组；多题表单可选带 `questions`）⇒ 登记后自 post
    *  `ev:question`（`docs/desktop/design/IPC.md` §1）。解除 = `question:respond`（`answer` = 串原样 ∥
    *  `null` ⇒ 取消串）。 */
-  function askQuestion(key, question, options) {
+  function askQuestion(key, question, options, meta = null) {
     const promptId = randomUUID()
-    const payload = { key, promptId, question, options: options ?? [] }
+    const payload = {
+      key, promptId, question, options: options ?? [],
+      ...(Array.isArray(meta?.questions) && meta.questions.length > 0 ? { questions: meta.questions } : {}),
+    }
     return suspend(key, "question", payload, promptId)
   }
 

@@ -283,7 +283,7 @@ export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret
       onSubTurnBreak: () => at("ev:activity", { event: "turnBreak" }),
       // 作答门（`question` 工具 ⇒ 用户真作答）：转口 `askQuestion` ⇒ 返**悬起 Promise**（出站与结算住
       // `suspensions.mjs` —— 桥零文案）；工具结果 = 作答串 ∥ 取消串（`QUESTION_CANCELLED`）。
-      onQuestion: (question, options) => askQuestion(key, question, options),
+      onQuestion: (question, options, meta) => askQuestion(key, question, options, meta),
       // 凭据门（SSH 会话工具族 ⇒ 用户真输入 —— `ctx.onSecretInput` 缝，`docs/core/design/TOOLS.md` §6.22 ⑧）：
       // 转口 `askSecret` ⇒ 返**悬起 Promise**（出站与结算住 `suspensions.mjs` —— 桥零文案）；返回值 =
       // `{ <name>: <值> }`（窗内提交）∥ `null`（取消 / 打断）。**值只在返回路**：桥本面零转写 ∥ 零落盘 ∥ 零日志

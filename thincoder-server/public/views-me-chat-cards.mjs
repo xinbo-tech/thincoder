@@ -150,7 +150,12 @@ export function createAskCards(ctx, deps = {}) {
       return
     }
     if (kind === "question") {
-      const node = renderQuestionCard({ promptId: frame.promptId, question: String(frame.question ?? ""), options: Array.isArray(frame.options) ? frame.options : [] }, {
+      const node = renderQuestionCard({
+        promptId: frame.promptId,
+        question: String(frame.question ?? ""),
+        options: Array.isArray(frame.options) ? frame.options : [],
+        ...(Array.isArray(frame.questions) && frame.questions.length > 0 ? { questions: frame.questions } : {}),
+      }, {
         emit: (type, payload) => { if (type === "questionResponse") respond(frame, node, { answer: payload?.answer ?? null }) },
         onAnswered: () => deps.focusInput?.(),
       })
