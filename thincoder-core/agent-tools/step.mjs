@@ -241,6 +241,150 @@ function fallbackForkSummary(forkAgent, capturedText, note) {
   return parts.join("\n\n") || "[step finished with no text output]"
 }
 
+async function executeStep(args, ctx, { forceReadonly = false } = {}) {
+  const goal = typeof args?.goal === "string" ? args.goal.trim() : ""
+  if (!goal) return "Error: step requires a non-empty 'goal'."
+
+  const parent = ctx?.agent
+  if (!parent) return "Error: step requires an active agent context."
+  if ((ctx?.depth ?? 0) > 0 || parent._forkedStep) {
+    return "Error: nested step calls are not allowed (depth > 0)."
+  }
+
+  const engLocked = forceReadonly || parent.config?.agent?.engineering === true
+  if (engLocked) {
+    if (args?.readonly === false) {
+      return "Error: engineering mode step is read-only — writes are disabled inside step; use eng-coder for implementation."
+    }
+    if (typeof args?.verify === "string" && args.verify.trim()) {
+      return "Error: engineering mode step is read-only — command verification is disabled inside step; use verify or tester."
+    }
+  }
+
+  const activeCtx = parent._stepContext
+  if (!activeCtx?.systemPrompt || !Array.isArray(activeCtx.toolSchemas) || !activeCtx.toolByName) {
+    return "Error: step context snapshot unavailable — active turn loop context missing."
+  }
+
+  const readonly = engLocked ? true : args?.readonly === true
+  const verify = engLocked ? "" : (typeof args?.verify === "string" ? args.verify.trim() : "")
+  const maxTurns = clampMaxTurns(args?.maxTurns)
+
+  const forkAgent = buildForkedAgent(parent, {
+    toolCallId: ctx._toolCallId,
+    goal,
+    verify,
+    readonly,
+    maxTurns,
+  })
+  const forkToolByName = buildForkToolMap(activeCtx.toolByName, { readonly })
+
+  const relayPrefix = allocRelay(parent, readonly ? "step-ro" : "step")
+  const wrapped = wrapChildCallbacks(relayPrefix, ctx.callbacks)
+  let captured = ""
+  const forkCallbacks = {
+    ...ctx.callbacks,
+    onToken: (t) => {
+      captured = appendCappedText(captured, String(t), CAPTURE_CAP_OPTS)
+      wrapped.onToken?.(t)
+    },
+    onReasoning: wrapped.onReasoning,
+    onToolCall: wrapped.onToolCall,
+    onToolOutput: wrapped.onToolOutput,
+    onUsage: (u) => {
+      ctx.callbacks?.onUsage?.(u)
+    },
+    onAgentTurn: null,
+    onTurnEnd: null,
+  }
+
+  const syncKey = relayPrefix.replace(/\/$/, "")
+  // 透传给 dispatch-run.mjs → onToolResult 第 4 参 subKey，供 TUI/VSC 即时冻结对应 step 活动块
+  ctx._subagentKey = syncKey
+  const { ctrl, disarm } = armSyncChildAbort(
+    parent, syncKey, ctx.signal,
+    () => emitRelayModel(ctx.callbacks?.onToken, relayPrefix, forkAgent.provider?.model ?? ""),
+  )
+
+  let content = ""
+  let statusNote = ""
+  try {
+    content = await runTurnLoop(forkAgent, {
+      maxTurns,
+      threshold: activeCtx.threshold,
+      toolSchemas: activeCtx.toolSchemas, // 逐字节复用主会话 toolSchemas
+      toolByName: forkToolByName,
+      systemPrompt: activeCtx.systemPrompt, // 逐字节复用主会话 systemPrompt
+      depth: (ctx.depth ?? 0) + 1,
+      signal: ctrl.signal,
+      autoTurn: false,
+      upstreamTurn: false,
+      suspDriven: false,
+      streamOutput: true,
+      consumeInjected: null,
+      consumeQueuedInput: null,
+      callbacks: forkCallbacks,
+      distillSignal: null,
+    })
+    emitNestedChildEvent(ctx, relayPrefix, "done")
+  } catch (err) {
+    if (err instanceof ContinueError) {
+      statusNote = `${TURN_CAP_MARK} (${maxTurns})`
+      // 撞帽优雅收口：保留已攒全部上下文再调 1 次纯总结（沿用同一 toolSchemas/systemPrompt 命中前缀缓存，
+      // 通过 _pendingInject 要求立刻输出最终结论、不再调工具），防止前 25 轮探索白费。
+      let wrapUpText = ""
+      try {
+        forkAgent._pendingInject = [{
+          role: "user",
+          content: `[step turn budget (${maxTurns}) reached — do NOT call any tools. Immediately write your final concise summary of all concrete findings/changes (with file:line), verification results, and what remains.]`,
+        }]
+        const wrapResp = await callModelTurn(forkAgent, {
+          systemPrompt: activeCtx.systemPrompt,
+          toolSchemas: activeCtx.toolSchemas,
+          streamOutput: false,
+          callbacks: forkCallbacks,
+          signal: ctrl.signal,
+          streamRuleFired: new Set(),
+          autoTurn: false,
+          depth: (ctx.depth ?? 0) + 1,
+          turn: maxTurns,
+        })
+        if (wrapResp?.usage) {
+          forkAgent._cacheHitTokens = (forkAgent._cacheHitTokens ?? 0) + (wrapResp.usage.prompt_cache_hit_tokens ?? 0)
+          forkAgent._cacheMissTokens = (forkAgent._cacheMissTokens ?? 0) + (wrapResp.usage.prompt_cache_miss_tokens ?? 0)
+          forkAgent._usageTurns = (forkAgent._usageTurns ?? 0) + 1
+        }
+        wrapUpText = String(wrapResp?.content ?? "").trim()
+      } catch { /* 收口调用失败时静默回退到捕获摘要 */ }
+      content = wrapUpText
+        ? `[step ${statusNote}]\n\n${wrapUpText}${forkAgent._touchedFiles.length ? `\n\nModified files: ${forkAgent._touchedFiles.join(", ")}` : ""}`
+        : fallbackForkSummary(forkAgent, captured, statusNote)
+      emitNestedChildEvent(ctx, relayPrefix, "done")
+    } else {
+      const abortKind = classifySyncAbort(ctx.signal, ctx.signal, ctrl.signal, err)
+      if (abortKind === "targeted") {
+        statusNote = STOPPED_MARK
+        content = fallbackForkSummary(forkAgent, captured, statusNote)
+        emitNestedChildEvent(ctx, relayPrefix, "stopped")
+      } else {
+        throw err
+      }
+    }
+  } finally {
+    disarm()
+    // 合并磁盘写足迹与归属到主 agent（readonly 步通常为空，零副作用）
+    mergeChildMutations(parent, forkAgent)
+    // 把分叉的缓存统计累加到主 agent 的会话级统计
+    parent._cacheHitTokens = (parent._cacheHitTokens ?? 0) + (forkAgent._cacheHitTokens ?? 0)
+    parent._cacheMissTokens = (parent._cacheMissTokens ?? 0) + (forkAgent._cacheMissTokens ?? 0)
+    parent._usageTurns = (parent._usageTurns ?? 0) + (forkAgent._usageTurns ?? 0)
+  }
+
+  const cleanBody = stripEventTokensForCapture(content ?? "").trim() || fallbackForkSummary(forkAgent, captured, statusNote)
+  const meta = `[step ${readonly ? "readonly" : "exec"} | ${formatCacheTelemetry(forkAgent)}${forkAgent._touchedFiles.length ? ` | touched=${forkAgent._touchedFiles.length}` : ""}]`
+  return `${meta}\n${cleanBody}`
+}
+
 export const stepTool = {
   name: "step",
   description: DESC("step"),
@@ -268,138 +412,28 @@ export const stepTool = {
     },
     required: ["goal"],
   },
+  execute: (args, ctx) => executeStep(args, ctx, { forceReadonly: false }),
+}
 
-  async execute(args, ctx) {
-    const goal = typeof args?.goal === "string" ? args.goal.trim() : ""
-    if (!goal) return "Error: step requires a non-empty 'goal'."
-
-    const parent = ctx?.agent
-    if (!parent) return "Error: step requires an active agent context."
-    if ((ctx?.depth ?? 0) > 0 || parent._forkedStep) {
-      return "Error: nested step calls are not allowed (depth > 0)."
-    }
-
-    const activeCtx = parent._stepContext
-    if (!activeCtx?.systemPrompt || !Array.isArray(activeCtx.toolSchemas) || !activeCtx.toolByName) {
-      return "Error: step context snapshot unavailable — active turn loop context missing."
-    }
-
-    const readonly = args?.readonly === true
-    const verify = typeof args?.verify === "string" ? args.verify.trim() : ""
-    const maxTurns = clampMaxTurns(args?.maxTurns)
-
-    const forkAgent = buildForkedAgent(parent, {
-      toolCallId: ctx._toolCallId,
-      goal,
-      verify,
-      readonly,
-      maxTurns,
-    })
-    const forkToolByName = buildForkToolMap(activeCtx.toolByName, { readonly })
-
-    const relayPrefix = allocRelay(parent, readonly ? "step-ro" : "step")
-    const wrapped = wrapChildCallbacks(relayPrefix, ctx.callbacks)
-    let captured = ""
-    const forkCallbacks = {
-      ...ctx.callbacks,
-      onToken: (t) => {
-        captured = appendCappedText(captured, String(t), CAPTURE_CAP_OPTS)
-        wrapped.onToken?.(t)
+/** 工程模式主代理专用只读变体：schema 去除写参、机械强制 readonly=true，并发只读不绕写闸。 */
+export const stepReadTool = {
+  name: "step",
+  description: "Fork the current conversation (reusing prefix cache) to run an isolated, read-only multi-turn investigation (contact-surface survey, drift check, or closeout verification) instead of chaining 3+ read/grep/git turns in the main chat; runs concurrently and blocks all writes.",
+  readonly: true,
+  parallel: true,
+  parameters: {
+    type: "object",
+    properties: {
+      goal: {
+        type: "string",
+        description: "Concrete read-only investigation objective for this step (what contact surface, code/doc alignment, or delivery evidence to check).",
       },
-      onReasoning: wrapped.onReasoning,
-      onToolCall: wrapped.onToolCall,
-      onToolOutput: wrapped.onToolOutput,
-      onUsage: (u) => {
-        ctx.callbacks?.onUsage?.(u)
+      maxTurns: {
+        type: "integer",
+        description: "Optional internal turn cap for this read-only step (default 25, maximum 40).",
       },
-      onAgentTurn: null,
-      onTurnEnd: null,
-    }
-
-    const syncKey = relayPrefix.replace(/\/$/, "")
-    // 透传给 dispatch-run.mjs → onToolResult 第 4 参 subKey，供 TUI/VSC 即时冻结对应 step 活动块
-    ctx._subagentKey = syncKey
-    const { ctrl, disarm } = armSyncChildAbort(
-      parent, syncKey, ctx.signal,
-      () => emitRelayModel(ctx.callbacks?.onToken, relayPrefix, forkAgent.provider?.model ?? ""),
-    )
-
-    let content = ""
-    let statusNote = ""
-    try {
-      content = await runTurnLoop(forkAgent, {
-        maxTurns,
-        threshold: activeCtx.threshold,
-        toolSchemas: activeCtx.toolSchemas, // 逐字节复用主会话 toolSchemas
-        toolByName: forkToolByName,
-        systemPrompt: activeCtx.systemPrompt, // 逐字节复用主会话 systemPrompt
-        depth: (ctx.depth ?? 0) + 1,
-        signal: ctrl.signal,
-        autoTurn: false,
-        upstreamTurn: false,
-        suspDriven: false,
-        streamOutput: true,
-        consumeInjected: null,
-        consumeQueuedInput: null,
-        callbacks: forkCallbacks,
-        distillSignal: null,
-      })
-      emitNestedChildEvent(ctx, relayPrefix, "done")
-    } catch (err) {
-      if (err instanceof ContinueError) {
-        statusNote = `${TURN_CAP_MARK} (${maxTurns})`
-        // 撞帽优雅收口：保留已攒全部上下文再调 1 次纯总结（沿用同一 toolSchemas/systemPrompt 命中前缀缓存，
-        // 通过 _pendingInject 要求立刻输出最终结论、不再调工具），防止前 25 轮探索白费。
-        let wrapUpText = ""
-        try {
-          forkAgent._pendingInject = [{
-            role: "user",
-            content: `[step turn budget (${maxTurns}) reached — do NOT call any tools. Immediately write your final concise summary of all concrete findings/changes (with file:line), verification results, and what remains.]`,
-          }]
-          const wrapResp = await callModelTurn(forkAgent, {
-            systemPrompt: activeCtx.systemPrompt,
-            toolSchemas: activeCtx.toolSchemas,
-            streamOutput: false,
-            callbacks: forkCallbacks,
-            signal: ctrl.signal,
-            streamRuleFired: new Set(),
-            autoTurn: false,
-            depth: (ctx.depth ?? 0) + 1,
-            turn: maxTurns,
-          })
-          if (wrapResp?.usage) {
-            forkAgent._cacheHitTokens = (forkAgent._cacheHitTokens ?? 0) + (wrapResp.usage.prompt_cache_hit_tokens ?? 0)
-            forkAgent._cacheMissTokens = (forkAgent._cacheMissTokens ?? 0) + (wrapResp.usage.prompt_cache_miss_tokens ?? 0)
-            forkAgent._usageTurns = (forkAgent._usageTurns ?? 0) + 1
-          }
-          wrapUpText = String(wrapResp?.content ?? "").trim()
-        } catch { /* 收口调用失败时静默回退到捕获摘要 */ }
-        content = wrapUpText
-          ? `[step ${statusNote}]\n\n${wrapUpText}${forkAgent._touchedFiles.length ? `\n\nModified files: ${forkAgent._touchedFiles.join(", ")}` : ""}`
-          : fallbackForkSummary(forkAgent, captured, statusNote)
-        emitNestedChildEvent(ctx, relayPrefix, "done")
-      } else {
-        const abortKind = classifySyncAbort(ctx.signal, ctx.signal, ctrl.signal, err)
-        if (abortKind === "targeted") {
-          statusNote = STOPPED_MARK
-          content = fallbackForkSummary(forkAgent, captured, statusNote)
-          emitNestedChildEvent(ctx, relayPrefix, "stopped")
-        } else {
-          throw err
-        }
-      }
-    } finally {
-      disarm()
-      // 合并磁盘写足迹与归属到主 agent（readonly 步通常为空，零副作用）
-      mergeChildMutations(parent, forkAgent)
-      // 把分叉的缓存统计累加到主 agent 的会话级统计
-      parent._cacheHitTokens = (parent._cacheHitTokens ?? 0) + (forkAgent._cacheHitTokens ?? 0)
-      parent._cacheMissTokens = (parent._cacheMissTokens ?? 0) + (forkAgent._cacheMissTokens ?? 0)
-      parent._usageTurns = (parent._usageTurns ?? 0) + (forkAgent._usageTurns ?? 0)
-    }
-
-    const cleanBody = stripEventTokensForCapture(content ?? "").trim() || fallbackForkSummary(forkAgent, captured, statusNote)
-    const meta = `[step ${readonly ? "readonly" : "exec"} | ${formatCacheTelemetry(forkAgent)}${forkAgent._touchedFiles.length ? ` | touched=${forkAgent._touchedFiles.length}` : ""}]`
-    return `${meta}\n${cleanBody}`
+    },
+    required: ["goal"],
   },
+  execute: (args, ctx) => executeStep(args, ctx, { forceReadonly: true }),
 }

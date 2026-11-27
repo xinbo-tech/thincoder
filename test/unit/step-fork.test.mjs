@@ -23,6 +23,7 @@ import { formatToolSummary as formatRcSummary } from "../../thincoder-render-cor
 import { mergeChildMutations } from "../../thincoder-core/agent-tools/subagent-async.mjs"
 import {
   stepTool,
+  stepReadTool,
   buildForkedAgent,
   buildForkToolMap,
   STEP_DEFAULT_MAX_TURNS,
@@ -195,7 +196,7 @@ describe("step fork — runtime tool guards, concurrency & assembly", () => {
     assert.match(await roMap.get("batch").execute({ action: "append" }, {}), /Error: this step is readonly=true/)
   })
 
-  it("classifies readonly=true as readonly & parallel and mounts step only in normal depth-0", async () => {
+  it("classifies readonly=true as readonly & parallel and mounts stepTool in normal / stepReadTool in engineering depth-0", async () => {
     assert.equal(isReadonlyAction("step", { readonly: true }), true)
     assert.equal(isReadonlyAction("step", { readonly: false }), false)
     assert.equal(isReadonlyAction("step", {}), false)
@@ -206,10 +207,37 @@ describe("step fork — runtime tool guards, concurrency & assembly", () => {
     const normalMain = await assembleFamilyTools({ depth: 0, engineering: false })
     const engMain = await assembleFamilyTools({ depth: 0, engineering: true })
     const childCoder = await assembleFamilyTools({ depth: 1, role: "coder", engineering: false })
+    const childDesigner = await assembleFamilyTools({ depth: 1, role: "eng-designer", engineering: true })
+    const childEngCoder = await assembleFamilyTools({ depth: 1, role: "eng-coder", engineering: true })
 
-    assert.ok(normalMain.some((t) => t.name === "step"), "normal depth-0 should register step")
-    assert.ok(!engMain.some((t) => t.name === "step"), "engineering depth-0 must NOT register step")
-    assert.ok(!childCoder.some((t) => t.name === "step"), "depth>0 children must NOT register step")
+    const normalStep = normalMain.find((t) => t.name === "step")
+    const engStep = engMain.find((t) => t.name === "step")
+
+    assert.ok(normalStep, "normal depth-0 should register full stepTool")
+    assert.equal(normalStep.readonly, false)
+    assert.ok("readonly" in normalStep.parameters.properties)
+    assert.ok("verify" in normalStep.parameters.properties)
+
+    assert.ok(engStep, "engineering depth-0 should register read-only stepReadTool")
+    assert.equal(engStep, stepReadTool)
+    assert.equal(engStep.readonly, true)
+    assert.equal(engStep.parallel, true)
+    assert.deepEqual(Object.keys(engStep.parameters.properties).sort(), ["goal", "maxTurns"])
+
+    // 运行期硬锁：工程模式传 readonly=false 或 verify 一律拒绝（fail-closed）
+    const fakeEngParent = { config: { agent: { engineering: true } }, _stepContext: null }
+    assert.match(
+      await stepTool.execute({ goal: "try write", readonly: false }, { agent: fakeEngParent, depth: 0 }),
+      /Error: engineering mode step is read-only/,
+    )
+    assert.match(
+      await stepReadTool.execute({ goal: "try verify", verify: "npm test" }, { agent: fakeEngParent, depth: 0 }),
+      /Error: engineering mode step is read-only/,
+    )
+
+    assert.ok(!childCoder.some((t) => t.name === "step"), "normal depth>0 children must NOT register step")
+    assert.ok(!childDesigner.some((t) => t.name === "step"), "eng-designer must NOT register step")
+    assert.ok(!childEngCoder.some((t) => t.name === "step"), "eng-coder must NOT register step")
   })
 
   it("keeps CLI / VS Code / Desktop presentation contracts aligned for step and peek", () => {

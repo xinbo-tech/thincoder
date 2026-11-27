@@ -92,7 +92,7 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // DESIGN-TOKEN-SETTLEMENT D3（2026-09-08）：资格判据 = 权威槽"任一活槽存在"
     // （anyLiveDesignSlot——查内存 Map，miss 回读槽文件——单值镜像 `_engDesignToken`
     // 已退役，门禁不再读镜像——AC4）。
-    if (agent.config?.agent?.engineering && depth === 0
+    if (agent.config?.agent?.engineering && (depth === 0 || agent._forkedStep)
         && !anyLiveDesignSlot(agent)
         && FILE_MUTATORS.has(toolCall.name)) {
       const paths = toolTouchPaths(tool, args)

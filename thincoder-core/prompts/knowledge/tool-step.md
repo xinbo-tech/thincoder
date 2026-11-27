@@ -21,4 +21,5 @@
 - `readonly`（可选，默认 `false`）：`true` = 只读并发分叉，机械禁止一切写文件/写命令；`false` = 可写串行分叉，避免同轮多步写盘冲突。
 - `verify`（可选）：本步收尾前要跑的定向验证命令或检查项。
 - `maxTurns`（可选，默认 `25`，上限 `40`）：分叉内部最大轮次；到帽自动收敛汇报已完成的改动与剩余项。
+- 工程模式主代理（depth-0）仅挂载只读变体（schema 不含 `readonly`/`verify`，机械禁止写盘，并发只读）；产品面修改仍须走设计凭证与 `eng-coder`。
 - 分叉内不可嵌套调用 `step`、`subagent`、`question`、`advisor`、`plan` 及 `batch(create/close/supersede)`。

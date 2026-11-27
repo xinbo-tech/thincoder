@@ -1,7 +1,7 @@
 # `step` 分叉上下文微步执行器设计
 
 > 归属：ThinCoder Core（`thincoder-core/agent-tools/step.mjs`）。
-> 适用范围：普通模式（`depth === 0 && !engineering`）主会话；工程模式暂不装配（工程模式走既有的设计/评审/子代理门禁链）。
+> 适用范围：主会话（`depth === 0`）全模式可用，按模式互斥装配：`normal` 挂全量 `stepTool`（读写均可）；`engineering` 挂只读变体 `stepReadTool`（schema 去除写参、机械强制只读、并发无写盘，严守工程写闸）。子代理（`depth > 0`，含 `eng-designer` / `eng-coder` / `coder` / `explore` / `tester`）不装配 `step`。
 
 ## 1. 动机与定位
 
@@ -46,7 +46,7 @@
 ## 3. 并发、权限与变更回流
 
 - **只读分类**：`agent/dispatch-gates.mjs` 的 `isReadonlyAction("step", args)` 返回 `args?.readonly === true`。`readonly: true` 的 `step` 自动免外层写审批并在 `planMode` 放行。
-- **并发调度**：`stepTool.isParallelAction = (args) => args?.readonly === true`；`agent/dispatch.mjs` Phase 2 在判定串行/并行批时检查 `item.tool.isParallelAction?.(item.args)`。同轮多个 `step(readonly: true)` 并发执行且共享主会话前缀缓存；`step(readonly: false)` 自动串行执行，避免写盘冲突。
+- **并发调度与工程模式三层防绕闸**：`stepTool.isParallelAction = (args) => args?.readonly === true`；`agent/dispatch.mjs` Phase 2 在判定串行/并行批时检查 `item.tool.isParallelAction?.(item.args)`。同轮多个 `step(readonly: true)` 并发执行且共享主会话前缀缓存；`step(readonly: false)` 自动串行执行，避免写盘冲突。工程模式主代理挂 `stepReadTool`（`readonly: true, parallel: true`），三层 fail-closed 防绕过写闸：① schema 去除 `readonly`/`verify` 参数；② `executeStep` 在 `forceReadonly || engineering` 下拒收写参并硬锁 `readonly = true`；③ `agent/dispatch.mjs` 工程父席位产品面写闸同时覆盖 `depth === 0 || agent._forkedStep`。
 - **状态隔离与回流**：分叉拥有独立 `history` 拷贝、空 `_fullHistory` 与 `_recordStore = null`，过程历史绝不写入主会话记录文件。分叉结束后，在 `finally` 中调用 `mergeChildMutations(parent, forkAgent)` 回流 `_touchedFiles` / `_mutatedThisRun` / `_mutationSeq` / 归属记录，并把 `_cacheHitTokens` / `_cacheMissTokens` / `_usageTurns` 累加回主 agent。
 - **撞帽与定向中止**：分叉触达 `maxTurns`（抛出 `ContinueError`）时，复用同一 `systemPrompt` / `toolSchemas` 追加 1 次收口调用（`_pendingInject` 禁止继续调工具并要求立刻总结全部已发现证据与改动），避免前序轮次成果丢失；收口失败或被用户定向中止（`armSyncChildAbort`）时由 `fallbackForkSummary` 提取已产出正文与已修改文件清单返回主会话。
 - **三端呈现与停止门控（CLI / VS Code / Desktop）**：
@@ -58,5 +58,5 @@
 
 1. **字节级前缀等价**：`assembleRequestMessages(forkAgent, { systemPrompt, toolsDeclared })` 的前 `N` 条消息（含主会话末尾 `assistant(tool_calls)`）与主会话逐字节完全一致，且 `headAt`/`turnAt` 未偏移。
 2. **上下文与持久化隔离**：分叉内新增消息绝不进入 `parent.history` 或 `parent._fullHistory`；文件修改足迹经 `mergeChildMutations` 完整回流。
-3. **护栏与装配边界**：嵌套 `step` 被拒；`readonly: true` 拦截写工具且被判为只读/并行；工程模式不装配 `step`。
+3. **护栏与装配边界**：嵌套 `step` 被拒；`readonly: true` 拦截写工具且被判为只读/并行；工程模式主代理仅装配只读变体 `stepReadTool` 且运行期拒绝写参；工程/普通子代理（`depth > 0`）均不装配 `step`。
 4. **实测缓存命中**：在真实 DeepSeek 端点上，主会话累积数千 token 上下文后发起 `step`，分叉首轮实测 `prompt_cache_hit_tokens` 显著命中主会话前缀。
