@@ -42,8 +42,8 @@ export function describeToolArgs(name, args) {
     case "websearch": return String(a.query ?? "")
     case "step": {
       const tag = a.readonly === true ? "[ro] " : ""
-      const goal = String(a.goal ?? "").replace(/\s+/g, " ").trim()
-      const head = goal.slice(0, 64) + (goal.length > 64 ? "…" : "")
+      const label = String(a.title || a.goal || "").replace(/\s+/g, " ").trim()
+      const head = label.slice(0, 64) + (label.length > 64 ? "…" : "")
       const ver = a.verify ? ` · verify: ${String(a.verify).replace(/\s+/g, " ").trim().slice(0, 32)}` : ""
       return `${tag}${head}${ver}`.trim()
     }
@@ -78,6 +78,16 @@ export function describeToolArgs(name, args) {
     case "repo_outline": return a.path ? String(a.path) : ""
     case "checkpoint": return [a.checkpointAction ?? a.action, a.checkpointId, a.path].filter(Boolean).map(String).join(" ")
     case "git": return [a.action, a.ref, a.name, a.message].filter(Boolean).map(String).join(" ").slice(0, 60)
+    case "batch": {
+      const action = String(a.action ?? "")
+      if (action === "update" && Array.isArray(a.entries)) {
+        const segs = a.entries.map((e) => String(e?.segment ?? "?")).slice(0, 6).join(", ")
+        const more = a.entries.length > 6 ? ` +${a.entries.length - 6}` : ""
+        return `update (${segs}${more})`.slice(0, 64)
+      }
+      const extra = a.segment ? String(a.segment) : a.topic ? String(a.topic) : a.path ? String(a.path) : ""
+      return [action, extra].filter(Boolean).join(" ").slice(0, 64)
+    }
     default: {
       // MCP 工具 ∕ 未知工具：单行紧凑 JSON（与卡片头原始 JSON 截断口径同族）。硬上限 160：
       // 超大 arguments（如 execute 的千字符 code）绝不进单行头。截断 = 简版切片（见档头差额）。

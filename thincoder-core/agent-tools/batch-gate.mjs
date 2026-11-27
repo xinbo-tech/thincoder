@@ -87,15 +87,17 @@ export function gateReceiptLine(gate) {
  * 处置面不在这里：命中行说的是哪一处、为什么，改法归作者；本门只拒、不代改。
  */
 export function gateRefusalMessage(gate, action = "append") {
-  const writeFace = action === "append" || action === "edit"
+  const writeFace = action === "append" || action === "edit" || action === "update"
   const lead = action === "edit"
     ? "batch: 文档机检门拒写（doc-check gate）—— 本次段内就地改未落盘，档字节不变。"
-    : writeFace
-      ? "batch: 文档机检门拒写（doc-check gate）—— 本次段写入未落盘，档字节不变。"
-      : `batch: 文档机检门拒收口（doc-check gate）—— ${action === "close" ? "close" : "status → 已收口"} 被拒绝，§1 状态行字节不变。`
+    : action === "update"
+      ? "batch: 文档机检门拒写（doc-check gate）—— 本次批量段更新未落盘，档字节不变。"
+      : writeFace
+        ? "batch: 文档机检门拒写（doc-check gate）—— 本次段写入未落盘，档字节不变。"
+        : `batch: 文档机检门拒收口（doc-check gate）—— ${action === "close" ? "close" : "status → 已收口"} 被拒绝，§1 状态行字节不变。`
   const detail = gate.state === "error" ? String(gate.report ?? "").split("\n").slice(1) : gate.hitLines
   const noBytes = writeFace
-    ? action === "edit"
+    ? (action === "edit" || action === "update")
       ? "Nothing was written — the target range and every other byte of the record are unchanged."
       : "Nothing was written. Do NOT close the record after a refused append — nothing landed, and closing freezes the missing section for good (失败 ⇒ 勿 close)."
     : "Nothing was written."

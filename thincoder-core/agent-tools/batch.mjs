@@ -46,10 +46,10 @@ import { createBatchRecord, attachBatchRecord } from "./batch-ledger-bind.mjs"
 import { checkBatchRecord, closeBatchRecord, findInFlightBatch, statusBatchRecord } from "./batch-lifecycle.mjs"
 import { readBatchRecord } from "./batch-read.mjs"
 import { supersedeBatchRecord } from "./batch-supersede.mjs"
-import { appendBatchRecord, editBatchRecord } from "./batch-record-write.mjs"
+import { appendBatchRecord, editBatchRecord, updateBatchRecord } from "./batch-record-write.mjs"
 
 export { SEGMENT_BY_ROLE, batchDocBases, resolveBatchDocPath }
-export { MAX_TEXT_CHARS } from "./batch-record-write.mjs"
+export { MAX_TEXT_CHARS, MAX_UPDATE_ENTRIES } from "./batch-record-write.mjs"
 
 // ─── #84 记账面注入缝（「记账面按端注入」，形态参 §2.13.5 注入缝）───────────────
 /**
@@ -92,12 +92,12 @@ export function batchDocForReview(agent, documents, callbacks = null) {
  * 身份白名单裁决，本档只裁**动作面与参数面**）。
  * 描述取各自一份档——全量档 `batch.md` 通篇讲全量动作，子代理读到它就是读到做不到的事（B6）。
  */
-const PROFILE_ACTIONS = ["append", "edit", "status", "read"]
+const PROFILE_ACTIONS = ["append", "edit", "update", "status", "read"]
 const PROFILE_SEGMENTS = { "eng-designer": 2, "eng-coder": 5, coder: 5, review: 3 }
 const PROFILE_DOCS = { "eng-designer": "batch-eng-designer", "eng-coder": "batch-eng-coder", coder: "batch-eng-coder", review: "batch-review" }
 /** profile 面保留的参数（其余参数只服务 create / attach / close / path，profile 执行不到 ⇒ 不出现）。
- *  `offset` 只服务 `read` 的窗口形——profile 面同样要能取它。 */
-const PROFILE_PROPS = ["segment", "text", "oldText", "newText", "value", "note", "offset"]
+ *  `offset` 只服务 `read` 的窗口形，`entries` 服务 `update` 的批量同笔写——profile 面同样可用。 */
+const PROFILE_PROPS = ["segment", "text", "oldText", "newText", "entries", "value", "note", "offset"]
 /** profile 面的 `segment` 参数（只点名自己那段——全量档那句把六个身份的白名单一起列出来，
  *  子代理读到的是别的身份的写域）。 */
 function profileSegmentProp(profileKey) {
@@ -115,8 +115,8 @@ function fullParameters() {
     properties: {
       action: {
         type: "string",
-        enum: ["create", "attach", "append", "edit", "status", "close", "supersede", "check", "read"],
-        description: "Which lifecycle step to run: create (new record) / attach — hang a ledger row on an ALREADY EXISTING in-flight record (depth-0 only: a reopened record taking on a new piece of work; opens a new row, or takes over an unsettled one with ledger:\"#<id>\", and writes its number into the header 台账 line) / append (add text to the END of your section) / edit — replace one anchored range inside YOUR OWN section (§1–§6 alike; your identity decides which section) / status (your section's status line) / close (freeze the record — this settles the batch's ledger rows in the same action) / supersede — freeze a record whose object is gone and will never be implemented, naming what replaced it (supersededBy); it never writes §3/§4/§6, settles the 待核销 rows and returns the unnamed 在途 rows to 待讨论 with the conditional-resume trigger (depth-0 only) / check (depth-0 only, read-only: print this record's half-state readings — §1 open|closed, its ledger rows, and every record↔ledger inconsistency with the way out) / read (read-only, every seat that holds this tool: no `segment` ⇒ the record's section index — the header rows plus one line per section with its status word and body line count; `segment` + REQUIRED `offset` ⇒ one window of that section's body, 1-based, at most 200 lines, the receipt naming the next `offset`. A closed record reads the same — freezing is a write gate. The read domain is the whole record, not your pen: §1 carries the rulings, §3 the previous round, §5 the implementation record.)",
+        enum: ["create", "attach", "append", "edit", "update", "status", "close", "supersede", "check", "read"],
+        description: "Which lifecycle step to run: create (new record) / attach — hang a ledger row on an ALREADY EXISTING in-flight record (depth-0 only: a reopened record taking on a new piece of work; opens a new row, or takes over an unsettled one with ledger:\"#<id>\", and writes its number into the header 台账 line) / append (add text to the END of one section) / edit — replace one anchored range inside YOUR OWN section (§1–§6 alike; your identity decides which section) / update — atomically apply multiple section append/edit operations in ONE call via `entries` (all-or-nothing: every entry checks the same author whitelist and guards, runs one doc-check gate, and lands in one write; prefer this whenever updating 2+ sections or multiple ranges in one turn) / status (your section's status line) / close (freeze the record — this settles the batch's ledger rows in the same action) / supersede — freeze a record whose object is gone and will never be implemented, naming what replaced it (supersededBy); it never writes §3/§4/§6, settles the 待核销 rows and returns the unnamed 在途 rows to 待讨论 with the conditional-resume trigger (depth-0 only) / check (depth-0 only, read-only: print this record's half-state readings — §1 open|closed, its ledger rows, and every record↔ledger inconsistency with the way out) / read (read-only, every seat that holds this tool: no `segment` ⇒ the record's section index — the header rows plus one line per section with its status word and body line count; `segment` + REQUIRED `offset` ⇒ one window of that section's body, 1-based, at most 200 lines, the receipt naming the next `offset`. A closed record reads the same — freezing is a write gate. The read domain is the whole record, not your pen: §1 carries the rulings, §3 the previous round, §5 the implementation record.)",
       },
       path: {
         type: "string",
@@ -141,6 +141,37 @@ function fullParameters() {
       newText: {
         type: "string",
         description: "edit only — the replacement text for the anchored range; an empty string deletes the range. Limit 20000 characters per call (same cap as append); longer is refused — split it into several edits of one anchored range each. Credentials are stripped mechanically (same as append); a `## §N` heading line is refused (skeleton protection), and on §3 a `### 轮次 N（评审子代理）` line is dropped (the round stamp is tool-generated only).",
+      },
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            op: {
+              type: "string",
+              enum: ["append", "edit"],
+              description: "Operation for this entry: \"append\" (requires text) or \"edit\" (requires oldText + newText). May be omitted when unambiguous from its fields.",
+            },
+            segment: {
+              type: "string",
+              description: "Target section number (e.g. \"§1\", \"§4\", \"§6\"); obeys the same author-domain whitelist as append/edit.",
+            },
+            text: {
+              type: "string",
+              description: "For op:\"append\" — markdown to append to the end of that section (≤ 20000 chars).",
+            },
+            oldText: {
+              type: "string",
+              description: "For op:\"edit\" — exact unique anchor inside that section body.",
+            },
+            newText: {
+              type: "string",
+              description: "For op:\"edit\" — replacement text (empty string deletes; ≤ 20000 chars).",
+            },
+          },
+          required: ["segment"],
+        },
+        description: "update only — ordered non-empty list (up to 20) of section append/edit operations applied atomically to one batch record in a single call. Each entry runs the exact same author whitelist, anchor, status-line, and section gates as single append/edit; all entries are checked and validated against one doc-check gate before a single disk write (any failure writes nothing). Prefer update whenever writing/editing 2+ sections or multiple ranges in one turn.",
       },
       value: {
         type: "string",
@@ -222,7 +253,7 @@ export function batchTool(batchDoc = null, { review = false, role = null, review
           action: {
             type: "string",
             enum: PROFILE_ACTIONS,
-description: `Which step this face carries, inside your own section: add text to its END / replace one anchored range inside it / write its status line / read the record without writing anything (no \`segment\` ⇒ its section index; \`segment\` + \`offset\` ⇒ one window of that section).`,
+description: `Which step this face carries, inside your own section: add text to its END (append) / replace one anchored range inside it (edit) / apply multiple append or edit operations atomically in one call (update via \`entries\`) / write its status line (status) / read the record without writing anything (read: no \`segment\` ⇒ its section index; \`segment\` + \`offset\` ⇒ one window of that section).`,
           },
           ...Object.fromEntries(PROFILE_PROPS.map((k) => [k, k === "segment" ? profileSegmentProp(profileKey) : full.properties[k]])),
         },
@@ -272,6 +303,8 @@ description: `Which step this face carries, inside your own section: add text to
           return appendBatchRecord({ args, ctx, review, reviewTrack: reviewType, batchDoc, onWritten })
         case "edit":
           return editBatchRecord({ args, ctx, review, reviewTrack: reviewType, batchDoc, onWritten })
+        case "update":
+          return updateBatchRecord({ args, ctx, review, reviewTrack: reviewType, batchDoc, onWritten })
         case "status":
           return statusBatchRecord({ args, ctx, review, reviewTrack: reviewType, pickTarget, onWritten })
         case "close":
@@ -283,7 +316,7 @@ description: `Which step this face carries, inside your own section: add text to
         case "read":
           return readBatchRecord({ args, ctx, review, pickTarget })
         default:
-          throw new Error(`batch: unknown action ${JSON.stringify(args?.action ?? null)} — pass one of create / attach / append / edit / status / close / supersede / check / read.`)
+          throw new Error(`batch: unknown action ${JSON.stringify(args?.action ?? null)} — pass one of create / attach / append / edit / update / status / close / supersede / check / read.`)
       }
     },
   }

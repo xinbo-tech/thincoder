@@ -71,7 +71,7 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 
 ### 4.1 动作与段写权
 
-动作 = create、attach、append、edit、status、close、supersede、check、read。
+动作 = create、attach、append、edit、update、status、close、supersede、check、read。
 
 | 身份 | 可写段 |
 |---|---|
@@ -86,7 +86,7 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 
 create/attach/close/supersede 只由 depth-0 主 agent 执行。check 与 read 只读；read 与 append/edit 同一个绑定面，但不是写入——它对每个持有批工具的席位都开着（§4.25）。
 
-append/edit 使用同一身份段域。append 在段尾添加；edit 用 oldText/newText 精确替换自己段内区间，newText 空表示删除。
+append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 oldText/newText 精确替换自己段内区间，newText 空表示删除；update 经 `entries` 一次原子应用多条 append/edit（§4.26）。
 
 ### 4.2 档绑定
 
@@ -527,6 +527,14 @@ attach 给现有在途批次补挂新工作项。需要新 title，并更新档�
 **面**：全量面与三份 profile 描述档（`eng-designer` ∥ `eng-coder` ∥ `review`；普通模式 `coder` 与 `eng-coder` 共用同一份）都带这个动作。`PROFILE_ACTIONS` 是四个 profile 键共用的一枚常量（`thincoder-core/agent-tools/batch.mjs`），加一次即四键都有。只给写权而不给读权的席位，要先背下自己那一段才能对其余五段下有据的话。
 
 **描述面与 schema 同改**：动作与参数进了 schema，说明也得进描述——读者从 enum 看见 `read`，从描述才知道 `segment` 与 `offset` 怎么给。说明正文住知识档（`thincoder-core/prompts/knowledge/tool-batch.md` 与各 profile 的同名档）；`thincoder-core/tool-docs/batch*.md` 只是标题行加一条 `{{knowledge:…}}` 锚，正文由知识档内联，故 shell 不承载动作枚举。
+
+### 4.26 update（批量多段原子更新）
+
+`update` 通过 `entries`（1–20 条有序操作，每条 `{ op: "append"|"edit", segment, text | oldText+newText }`）在单次调用内按序更新同一份批次档的多个小节或同一小节的多处区间，避免连续写入多节时的多次工具往返。
+
+**同源与原子性**：每条条目与单笔 `append` / `edit` 共用同一套内存变换与全部守卫（身份段域白名单、冻结检查、死占位门、凭证剥除、骨架保护、状态行保护与提升拦截、§3 裁定闸、§5 工程段序门以及 §2/§5/§3 被动状态行置位）。全部条目先在内存按序合成候选全文，再过一次工程文档机检门，最后单次 `writeFileSync` 落盘；任一条目失败或被机检门拒绝均抛出并点名出错条目序号，文件零字节改写。
+
+**挂载与工具卡摘要**：`update` 与 `entries` 同时暴露给 depth-0 全量面与四类子代理/评审 profile 面（`PROFILE_ACTIONS` / `PROFILE_PROPS`）；子代理虽只写本段，仍可在单次调用内合并多处 `edit` 与 `append`。`thincoder-core/tool-args.mjs` 将 `batch(action:"update")` 摘要为 `update (§1, §4, …)`。
 
 ## 5. 行为与生命周期
 
