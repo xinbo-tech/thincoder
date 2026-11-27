@@ -42,6 +42,20 @@ const _lineSegCache = new WeakMap()
  *  ≠ 旧引用 → 失效），其余短字段（列宽/行数上限/颜色/种类/折行 id/lineId/foldEnabled/
  *  该段折叠展开态+offset/search）拼接——**不**把 l.text 全量拼进 sig（987 行 × KB 级
  *  字符串拼接实测 20ms，等于没优化）。 */
+function formatReasoningDuration(durationMs) {
+  const sec = Math.max(0.1, durationMs / 1000)
+  return sec >= 10 ? `${Math.round(sec)}s` : `${sec.toFixed(1)}s`
+}
+
+function reasoningBlockKindLabel(l) {
+  const isPlanning = l._phase === "planning"
+  if (typeof l._durationMs === "number" && Number.isFinite(l._durationMs) && l._durationMs >= 0) {
+    const dur = formatReasoningDuration(l._durationMs)
+    return isPlanning ? `planned next move · ${dur}` : `thought · ${dur}`
+  }
+  return isPlanning ? "planning next move" : "thinking"
+}
+
 function lineSegSig(state, l, i, cols, maxRows) {
   const longKey = `long-${l._lineId ?? i}`
   const expanded = state.expandedBlocks?.has(longKey) ? 1 : 0
@@ -52,7 +66,7 @@ function lineSegSig(state, l, i, cols, maxRows) {
   return {
     textRef: l.text,
     sig: [
-      cols, maxRows ?? 0, l.color ?? "", l._kind ?? "", l._foldId ?? "",
+      cols, maxRows ?? 0, l.color ?? "", l._kind ?? "", l._phase ?? "", l._durationMs ?? "", l._foldId ?? "",
       l._lineId ?? "", state.foldEnabled === false ? 0 : 1, expanded, offset, searchSig,
     ].join("|"),
   }
@@ -81,7 +95,7 @@ function buildLineSeg(state, l, i, cols, maxRows) {
     block.push({ text: wrapped, color: l.color, _foldId: l._foldId, _src: i })
   }
   if (folded && block.length > threshold) {
-    const kind = l.color === C.reason ? "thinking" : l.color === C.dim ? "tool output" : "message"
+    const kind = isReasoning ? reasoningBlockKindLabel(l) : l.color === C.dim ? "tool output" : "message"
     out.push(...renderFoldedHead({
       header: foldHintLine(`▶ ${kind} · ${block.length} lines — click to expand`, longKey, i),
       body: block, cols,
@@ -172,7 +186,7 @@ export function convCacheKey(state, maxRows) {
   // ——待发送块是**派生插槽**（零 state.lines 写入）⇒ 不入签即缓存命中出陈旧帧（块不现 / 不消）。
   const queuedItems = state.pendingInput ?? []
   const queuedPart = `${queuedItems.length}|${queuedItems.map((m) => `${String(m).length}:${String(m).slice(0, 8)}`).join(",")}`
-  return `${state.lines.length}|${lastLine?.text.length ?? 0}|${state.streaming.length}|${state.reasoning.length}|${blocksSig}|${frozenSig}|${toolSig}|${colorSig}|${state.foldEnabled !== false ? "f" : "u"}|${exp}|${capPart}|${searchPart}|${foldScrollSig}|${queuedPart}`
+  return `${state.lines.length}|${lastLine?.text.length ?? 0}|${state.streaming.length}|${state.reasoning.length}|${state._reasoningPhase ?? ""}|${blocksSig}|${frozenSig}|${toolSig}|${colorSig}|${state.foldEnabled !== false ? "f" : "u"}|${exp}|${capPart}|${searchPart}|${foldScrollSig}|${queuedPart}`
 }
 
 
@@ -310,11 +324,12 @@ function buildConvLines(state, cols, maxRows) {
       body.push({ text: wrapped, color: C.reason, _skipDimFold: true })
     }
     const expanded = isExpanded(state, liveKey)
+    const liveLabel = state._reasoningPhase === "planning" ? "planning next move" : "thinking"
     if (expanded) {
-      convLines.push(...renderExpandedBlock({ body, foldKey: liveKey, state, maxRows, cols, label: "thinking (streaming)" }))
+      convLines.push(...renderExpandedBlock({ body, foldKey: liveKey, state, maxRows, cols, label: `${liveLabel} (streaming)` }))
     } else {
       convLines.push(...renderFoldedHead({
-        header: foldHintLine(`▶ thinking · ${body.length} lines — click to expand`, liveKey),
+        header: foldHintLine(`▶ ${liveLabel} · ${body.length} lines — click to expand`, liveKey),
         body, cols,
       }))
     }

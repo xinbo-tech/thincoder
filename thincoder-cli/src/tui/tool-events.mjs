@@ -81,13 +81,24 @@ export function buildToolCallbacks(deps) {
   // dispatched inside executeToolCalls; onTurnEnd fires after the turn loop
   // resumes). If a future change calls flushStream mid-advisor-execution the
   // in-progress thinking WOULD be lost — keep the ordering, or flush here too.
-  const flushStream = () => {
-    if (state.reasoning) {
-      pushLine(state.reasoning, C.reason, "thinking")
-      // Reasoning folds IMMEDIATELY on flush (user ruling 2026-08-30): default-folded,
-      // named header + tail 3 — same shape as the restore path, zero exceptions.
-      state.reasoning = ""
+  const flushReasoning = () => {
+    if (!state.reasoning) return
+    const phase = state._reasoningPhase ?? "thinking"
+    const durationMs = typeof state._reasoningStartedAt === "number" ? Math.max(0, Date.now() - state._reasoningStartedAt) : null
+    pushLine(state.reasoning, C.reason, "thinking")
+    const flushed = state.lines[state.lines.length - 1]
+    if (flushed && flushed._kind === "thinking") {
+      flushed._phase = phase
+      if (durationMs !== null) flushed._durationMs = durationMs
     }
+    // Reasoning folds IMMEDIATELY on flush (user ruling 2026-08-30): default-folded,
+    // named header + tail 3 — same shape as the restore path, zero exceptions.
+    state.reasoning = ""
+    state._reasoningPhase = null
+    state._reasoningStartedAt = null
+  }
+  const flushStream = () => {
+    flushReasoning()
     if (state.streaming) {
       pushLine(state.streaming, C.text, "text")
       state.streaming = ""
@@ -101,6 +112,7 @@ export function buildToolCallbacks(deps) {
       // block (D4). Event tokens (⟦ev⟧…) update ONLY the header state — never the
       // block content, never the main stream (D1). Routing details in subagent-blocks.
       if (routeSubToken(state, t, scheduleRender)) return
+      flushReasoning()
       ensureAssistantLabel()
       state.streaming = appendCapped(state.streaming, t, STREAM_CAP_OPTS) // §5.1 STREAM_MAX_CHARS
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——主文本增量
@@ -111,6 +123,12 @@ export function buildToolCallbacks(deps) {
       // buffer as kind=think (F2: same treatment as the main reasoning stream).
       if (routeSubReasoning(state, t, scheduleRender)) return
       ensureAssistantLabel()
+      if (!state.reasoning) {
+        const phase = state._hadToolInTurn ? "planning" : "thinking"
+        state._reasoningPhase = phase
+        state._reasoningStartedAt = Date.now()
+        state.status = phase === "planning" ? "Planning next move…" : "Thinking…"
+      }
       state.reasoning = appendCapped(state.reasoning, t, STREAM_CAP_OPTS) // §5.1 STREAM_MAX_CHARS
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——推理增量
       scheduleRender()
@@ -129,6 +147,7 @@ export function buildToolCallbacks(deps) {
       // so a future flushStream change cannot leak advisor buffers into the next view.
       if (name === "advisor") { state._advisorBlocks = [] }
       flushStream()
+      state._hadToolInTurn = true
       ensureAssistantLabel()
       state.currentTool = name
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：②工具面——调用（标题行 ∕ 状态栏）

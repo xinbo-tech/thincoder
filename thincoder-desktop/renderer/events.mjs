@@ -69,7 +69,7 @@ import { expireStatusText, onCompress, onStatusText } from "./events-status.mjs"
 import { onDigest, onInbox, onSusp, onTimer } from "./events-wake.mjs"
 // 块面归约径出档（#510 留守拆档 · 2026-09-29）：块面五归约体 + 四原语（键门 / 游标 / 扇扫 / 工具块定位）——
 // 本档 `reduce` 分派 + `onActivity` ∕ `onError` 复用原语（无环：该档零反向 import）。
-import { clearCursor, forActive, onReasoning, onToken, onToolCall, onToolOutput, onToolResult, sweepRunningTools } from "./events-blocks.mjs"
+import { clearCursor, forActive, onReasoning, onToken, onToolCall, onToolOutput, onToolResult, settleReasoning, sweepRunningTools } from "./events-blocks.mjs"
 // 读数与切片归约径出档（同批）：读数槽族 + 目标 / 队列 / 台账切片——本档分派 + `onActivity` 复用 `withReading`。
 import { onGoal, onLedger, onQueue, onUsage, withReading } from "./events-slices.mjs"
 
@@ -188,7 +188,8 @@ function onActivity(state, ev, now) {
   // 回合尾 `stopped` ∧ 本键非挂起（挂起窗内回合尾不动池 —— children 持会话信号）⇒ 池子随回合死。
   const reset = ev.event === "stopped" && state.susp?.[ev.key]?.active !== true ? resetSubBlocks(tail, ev.key) : tail
   const swept = ev.event === "stopped" && forActive(state, ev) ? sweepRunningTools(reset) : reset
-  const cursor = forActive(state, ev) ? clearCursor(swept) : swept
+  const settled = forActive(state, ev) ? settleReasoning(swept, now) : swept
+  const cursor = forActive(state, ev) ? clearCursor(settled) : settled
   const marked0 = ev.event === "stopped" ? withStopMark(cursor, ev.key) : cursor
   const cleared = badgeStamps(marked0.tabBadges ?? {}, ev.key, "running", false)
   const marked = badgeStamps(cleared.badges, ev.key, "done", true)
@@ -198,11 +199,11 @@ function onActivity(state, ev, now) {
 
 /** `ev:error`——错误块入流（文本 = 载荷 `text` 原样；无槽位自造）+ **错误径 = 回合结算**（三径同判据 —— `docs/desktop/design/RENDERER.md` §1.1）：
  *  本键 `running` 清 + 位落 `done`（错误终局后输入区不再判忙 · 队首可 flush —— `ok` 假 ∥ 抛 ⇒ 留队 + 下次回合尾重触发）+ **游标清点**（错误径 ∈ 三径）；位标键源 = `ev.key`（任意键可写），块面仍守键门。 */
-function onError(state, ev) {
+function onError(state, ev, now) {
   // 「对齐第三批」项 9：载荷扩 `techInfo`（宿主 `err.stack`）—— 在场才落块键（缺 ⇒ 键缺席）；`details` 面归视图面
   const block = { kind: "error", text: ev.text }
   if (typeof ev.techInfo === "string" && ev.techInfo !== "") block.techInfo = ev.techInfo
-  const blocks = forActive(state, ev) ? clearCursor(appendBlock(state, block)) : state
+  const blocks = forActive(state, ev) ? clearCursor(appendBlock(settleReasoning(state, now), block)) : state
   const cleared = badgeStamps(blocks.tabBadges ?? {}, ev.key, "running", false)
   const marked = badgeStamps(cleared.badges, ev.key, "done", true)
   if (!cleared.changed && !marked.changed) return blocks
@@ -219,15 +220,15 @@ export function reduce(state, ev, now = Date.now()) {
   // 逐事件恒变：「无变化 ⇒ 原引用」对时间戳切片自然不适用）。
   if (OUTPUT_CHANNELS.has(channel)) state = withOutputAt(state, ev.key, now)
   switch (channel) {
-    case "ev:token": return onToken(state, ev)
-    case "ev:reasoning": return onReasoning(state, ev)
+    case "ev:token": return onToken(state, ev, now)
+    case "ev:reasoning": return onReasoning(state, ev, now)
     case "ev:subchunk": return onSubchunk(state, ev, now)
     case "ev:tool-call": return onToolCall(state, ev, now)
     case "ev:tool-output": return onToolOutput(state, ev)
     case "ev:tool-result": return onToolResult(state, ev, now)
     case "ev:approval": return onApproval(state, ev)
     case "ev:activity": return onActivity(state, ev, now)
-    case "ev:error": return onError(state, ev)
+    case "ev:error": return onError(state, ev, now)
     case "ev:question": return onQuestion(state, ev)
     case "ev:secret": return onSecretRequest(state, ev)
     case "ev:task": return onTask(state, ev)

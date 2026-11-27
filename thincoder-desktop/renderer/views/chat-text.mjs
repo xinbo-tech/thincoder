@@ -21,6 +21,7 @@ import { text } from "../dom.mjs"
 import { t } from "../i18n.mjs"
 import { md, mdInline } from "/rc/md.mjs"
 import { paintLabel } from "/rc/flow/queued-mark.mjs"
+import { reasoningSummaryText } from "/rc/flow/reasoning.mjs"
 import { paintReasoningTarget, paintStreamTarget } from "/rc/flow/stream.mjs"
 
 /** 块文本（`data-raw` 值源单源；复制面对齐批迁入 —— 自建复制面档整删，本函数随文本面留存）：`block.text` 非串
@@ -40,11 +41,18 @@ export function textFace(block, className = "block-text") {
   return { tag: "div", props: { class: className, "data-raw": raw, html }, children: [] }
 }
 
+function isSettledReasoning(block) {
+  return typeof block?.durationMs === "number" && Number.isFinite(block.durationMs) && block.durationMs >= 0
+}
+
 /** 推理块（核件结构同形 —— 核 `flow/reasoning.mjs` `renderReasoning`）：块壳 = 桌面五型锚（`data-block-id` /
  *  `data-block-kind` —— 窗限 / 对齐 / 游标三机制零改），内容 = 核类名面（`details.reasoning-block[open]` +
  *  `summary` + `.reasoning-content`）；默认展开（核件同形）；内容经核 `md`（转义闸同文本面）。
  *  `withLabel` 真 ⇒ 首子挂说话人标签容器（回合首块判据归 `renderer/views/chat.mjs` —— 本档只落形）。 */
 export function reasoningNode(block, key, handlers = {}, withLabel = false) {
+  const settled = isSettledReasoning(block)
+  const summaryProps = { class: "reasoning-summary" }
+  if (settled) summaryProps["data-settled"] = "true"
   return {
     tag: "div",
     props: { class: "block block-reasoning", "data-block-id": key, "data-block-kind": "reasoning" },
@@ -54,7 +62,7 @@ export function reasoningNode(block, key, handlers = {}, withLabel = false) {
         tag: "details",
         props: { class: "reasoning-block", open: true },
         children: [
-          { tag: "summary", props: { class: "reasoning-summary" }, children: [t("status.thinking")] },
+          { tag: "summary", props: summaryProps, children: [reasoningSummaryText(block, { t, ellipsis: false })] },
           textFace(block, "reasoning-content"),
         ],
       },
@@ -84,6 +92,16 @@ export function patchTextBlock(node, block, key, handlers = {}) {
       face.setAttribute("data-raw", raw)
       if (block?.kind === "reasoning") paintReasoningTarget(face, raw)
       else paintStreamTarget(face, raw)
+    }
+  }
+  if (block?.kind === "reasoning") {
+    const summary = node.querySelector(".reasoning-summary")
+    if (summary !== null) {
+      const nextText = reasoningSummaryText(block, { t, ellipsis: false })
+      if (summary.textContent !== nextText) summary.textContent = nextText
+      const settled = isSettledReasoning(block)
+      if (settled && summary.getAttribute("data-settled") !== "true") summary.setAttribute("data-settled", "true")
+      else if (!settled && summary.getAttribute("data-settled") === "true") summary.removeAttribute("data-settled")
     }
   }
   return node

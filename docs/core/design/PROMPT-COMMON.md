@@ -32,6 +32,7 @@
 | 6 | `## 成文规则沉默时的原则` | 常驻节 | 义务：八条公共三观 + 活规则（无「宁可多说」） | 同左 |
 | 7 | `{{knowledge:decision-quality}}` | 锚，无键 | 方法：选项冲突与成本次序；不重写清单里的三观 | 锚行原样 |
 | 8 | `## 指令优先级 —— 冲突时，按这个次序，从高到低` | 常驻节 | 五级次序 + 打架时怎么裁 | 同左 |
+| 8b | `## 动手前先想清下一步` | 常驻节 | 首轮与每次工具结果后先停一拍推演下一步（核对结果与证伪换向 / 独立只读信息并发查齐 / 写盘前先想清改点、影响面与验收命令；开思考落思考流，未开思考在调用前简述意图） | 同左 |
 | 9 | `## 每个断言都要核，否则标 \`unverified\`` | 常驻节 | 义务：四步与产物形态；数字同法 | 同左 |
 | 10 | `{{knowledge:evidence-discipline}}` | 锚，无键 | 方法：来源层级、路标、书面证据下限、检查细目；不重写四步 | 锚行原样 |
 | 11 | `## 停下并报告` | 常驻节 | 停下、不悄悄缩交付 | 同左 |
@@ -68,7 +69,7 @@
 | 41 | `{{knowledge:upstream-protocol expand=lazy}}` | 锚，lazy | 锚行原样 | 锚行原样 |
 | 42 | `## 系统接口 —— 各角色读到的提醒字段` | 常驻节 | 节正文 | 同左 |
 
-计数：组标题 4；常驻节 24；完整档内联锚 7；两档都原样的 lazy 锚 8（`tool-manifest`、`project-records`、`batch-cycle-register`、`tool-batch`、`tool-ledger`、`documentation-evaluation`、`tool-operations`、`upstream-protocol`）；tiny 下 15 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
+计数：组标题 4；常驻节 25；完整档内联锚 7；两档都原样的 lazy 锚 8（`tool-manifest`、`project-records`、`batch-cycle-register`、`tool-batch`、`tool-ledger`、`documentation-evaluation`、`tool-operations`、`upstream-protocol`）；tiny 下 15 条锚均原样。第一条真锚是 `decision-quality`，在知识锚节之后。
 
 行为准则四对按 `PROMPT-SYSTEM.md` §8.4 义务/方法分家：常驻 `##` 只宣告义务（tiny 也在场）；紧接的无键锚承载方法。主题不重写常驻已写的步骤或三观。
 

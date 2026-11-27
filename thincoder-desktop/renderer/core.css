@@ -46,8 +46,8 @@
 .reasoning-summary::-webkit-details-marker { display: none; }
 .reasoning-summary::before { content: "▸"; margin-right: 6px; color: var(--fg-muted); }
 .reasoning-block[open] > .reasoning-summary::before { content: "▼"; }
-/* 摘要尾缀（核件同形 = `t("status.thinking") + "..."`）—— 字形住样式档（视图档零字形字面）。 */
-.reasoning-summary::after {
+/* 摘要尾缀（核件同形 = `t("status.thinking") + "…"`；收束定格耗时后隐藏省略号）—— 字形住样式档（视图档零字形字面）。 */
+.reasoning-summary:not([data-settled="true"])::after {
   content: "…";
 }
 /* 面 19 推理内容区（`padding: 6px 10px` = VSC 逐值）；

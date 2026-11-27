@@ -141,6 +141,9 @@ async function runAgentTurnBody(ctx, text, opts) {
   }
   state.streaming = ""
   state.reasoning = ""
+  state._hadToolInTurn = false
+  state._reasoningPhase = null
+  state._reasoningStartedAt = null
   state._advisorBlocks = []
   // NOTE (docs/cli/design/TUI.md §6.8 D4): state.subTasks is intentionally NOT reset here — subagent
   // activity blocks persist across turns (the user can still expand a finished

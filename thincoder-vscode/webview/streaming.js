@@ -18,7 +18,7 @@ import { ensureBlock, resetActivity } from "./activity.js"
 import { traceSubOnce } from "./activity-diag.js"
 import { md } from "../node_modules/@thincoder/render-core/md.mjs"
 import { createStreamRenderer, attachCopyButtons } from "../node_modules/@thincoder/render-core/flow/stream.mjs"
-import { renderReasoning } from "../node_modules/@thincoder/render-core/flow/reasoning.mjs"
+import { renderReasoning, reasoningSummaryText } from "../node_modules/@thincoder/render-core/flow/reasoning.mjs"
 import { renderSubagentChunk, applyFrameFollow } from "../node_modules/@thincoder/render-core/subblocks/block.mjs"
 
 export { attachCopyButtons }
@@ -35,6 +35,22 @@ const renderer = createStreamRenderer({
   frameEnd: () => { maybeScrollDown(ctx); maybeScrollActivity(ctx) },
 })
 
+/** 收束当前活动推理块摘要为「已思考 / 已规划下一步 · Ns」（幂等；无活推理块 ⇒ 空操作）。 */
+export function settleReasoning() {
+  const meta = ctx._reasoningMeta
+  if (!meta) return
+  ctx._reasoningMeta = null
+  if (meta.summary) {
+    const durationMs = Math.max(0, Date.now() - meta.startedAt)
+    meta.summary.textContent = reasoningSummaryText({ phase: meta.phase, durationMs }, { t })
+    meta.summary.dataset.settled = "true"
+  }
+  if (S._phase === "planning") {
+    S._phase = "thinking"
+    renderStatusBar()
+  }
+}
+
 export function onReasoning(text) {
   // Start a new block if tool results arrived, if there are tools in the current
   // block, OR if content has already streamed into the current bubble. The last
@@ -43,23 +59,33 @@ export function onReasoning(text) {
   // so "reasoning arriving after content" is the only reliable signal of a new
   // provider turn. Within one stream reasoning ALWAYS precedes content, so a
   // reasoning chunk after a content bubble can only be a fresh sub-turn.
+  const sawTools = Boolean(ctx.hadToolResult || ctx.currentTools.length > 0 || ctx._hadToolsInTurn)
   if (ctx.hadToolResult || ctx.currentTools.length > 0 || ctx.currentBubble) {
+    settleReasoning()
     ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false
   }
+  if (sawTools) ctx._hadToolsInTurn = true
   if (!ctx.currentBlock) newBlock(ctx)
   if (!ctx.currentReasoning) {
-    const { el, content } = renderReasoning()
+    const phase = ctx._hadToolsInTurn ? "planning" : "thinking"
+    const { el, content, summary } = renderReasoning({ phase }, { t })
     ctx.currentBlock.appendChild(el)
     ctx.currentReasoning = content
     ctx.currentReasoningRaw = ""
+    ctx._reasoningMeta = { summary, phase, startedAt: Date.now() }
+    if (phase === "planning" && S._phase !== "planning") {
+      S._phase = "planning"
+      renderStatusBar()
+    }
   }
   ctx.currentReasoningRaw += text
   renderer.markReasoning()
 }
 
 export function onToken(text) {
+  settleReasoning()
   // Start a new block if tool results arrived or if there are tools in the current block
-  if (ctx.hadToolResult || ctx.currentTools.length > 0) { ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentRaw = ""; ctx.hadToolResult = false }
+  if (ctx.hadToolResult || ctx.currentTools.length > 0) { ctx._hadToolsInTurn = true; ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentRaw = ""; ctx.hadToolResult = false }
   if (!ctx.currentBlock) newBlock(ctx)
   if (!ctx.currentBubble) {
     ctx.currentBubble = document.createElement("div")
@@ -81,6 +107,7 @@ export function onTurnBreak() {
   // bubble pointers with unrendered tail would silently drop the last rendered
   // chunk (same guard as finish()).
   renderer.flush()
+  settleReasoning()
   ctx.currentBubble = null
   ctx.currentBlock = null
   ctx.currentReasoning = null
@@ -145,7 +172,8 @@ export function finish(aborted) {
     try { ctx.currentBubble.innerHTML = md(ctx.currentRaw) + indicator } catch { ctx.currentBubble.textContent = ctx.currentRaw + " " + t("status.stopped") }
   }
   if (ctx.currentBubble) attachCopyButtons(ctx.currentBubble)
-  ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentTools = []; ctx.currentRaw = ""; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false
+  settleReasoning()
+  ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentTools = []; ctx.currentRaw = ""; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false; ctx._hadToolsInTurn = false
   ctx._toolRefs = {}
   S._currentTool = null
   S._turnStart = null

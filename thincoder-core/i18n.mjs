@@ -74,6 +74,9 @@ export const CORE_MESSAGES = Object.freeze({
   // ── 思考 / 工具状态词 ──
   "status.stopped": { en: "[stopped]", zh: "[已停止]" },
   "status.thinking": { en: "Thinking", zh: "思考中" },
+  "status.planningNext": { en: "Planning next move", zh: "规划下一步" },
+  "status.thoughtFor": { en: "Thought · ${sec}s", zh: "已思考 · ${sec}s" },
+  "status.plannedNextFor": { en: "Planned next move · ${sec}s", zh: "已规划下一步 · ${sec}s" },
   "status.turn": { en: "turn ${n}/${m}", zh: "轮次 ${n}/${m}" },
   // ── 团队登录态（登录面补全批 · 2026-10-10 · 台账 #1231——TEAM.md §2.6：已失效段 ∥ 面板失效行；图形端经核字典投影直取）──
   "status.team.invalid": { en: "Session expired — log in again", zh: "已失效——重新登录" },

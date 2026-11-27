@@ -16,7 +16,7 @@ import { appendToolOutput } from "../node_modules/@thincoder/render-core/flow/st
 import { setStrings, t } from "./i18n.js"
 import { applyI18nToDOM } from "./i18n-dom.js"
 import { composer } from "./input.js"
-import { onToken, onReasoning, onTurnBreak, finish, subagentChunk } from "./streaming.js"
+import { onToken, onReasoning, onTurnBreak, finish, subagentChunk, settleReasoning } from "./streaming.js"
 import { resetActivity, applySubagentApproval } from "./activity.js"
 import { renderStatusBar, handleUsageMessage } from "./status-bar.js"
 import { clearPanels, handleTaskProgress, handleSubagentMessage, handleGoalMessage, handleSuspensionMessage, handleTurnStateMessage } from "./panels.js"
@@ -76,6 +76,8 @@ export function initMessageLoop(deps) {
       case "toolCall": {
         markOutput()
         clearStatusText()
+        settleReasoning()
+        ctx._hadToolsInTurn = true
         const roundTag = advisorRoundTag(m.round, m.model)
         S._currentTool = roundTag ? `advisor review ${roundTag}` : m.name
         addTool(ctx, m.name, m.args, m.id, roundTag)
