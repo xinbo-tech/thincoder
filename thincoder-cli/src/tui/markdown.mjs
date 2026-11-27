@@ -38,16 +38,24 @@ export function renderMarkdownInline(line) {
 
   // Split on backticks: even indexes are plain text (bold/strike processed),
   // odd indexes are code spans (styled as-is, markers inside untouched).
+  // An odd number of backticks leaves the trailing backtick unclosed — keep it literal (streaming safety).
   const parts = line.split("`")
+  const hasUnclosedBacktick = parts.length % 2 === 0
+  const formatPlain = (s) =>
+    s
+      .replace(/\*\*([^*\n]+)\*\*/g, `${BOLD}$1${BOLD_OFF}`)
+      .replace(/__([^_\n]+)__/g, `${BOLD}$1${BOLD_OFF}`)
+      .replace(/~~([^~\n]+)~~/g, `${STRIKE}$1${STRIKE_OFF}`)
   let out = ""
   for (let i = 0; i < parts.length; i++) {
     if (i % 2 === 1) {
-      out += UNDERLINE + parts[i] + UNDERLINE_OFF
+      if (hasUnclosedBacktick && i === parts.length - 1) {
+        out += "`" + formatPlain(parts[i])
+      } else {
+        out += UNDERLINE + parts[i] + UNDERLINE_OFF
+      }
     } else {
-      out += parts[i]
-        .replace(/\*\*([^*\n]+)\*\*/g, `${BOLD}$1${BOLD_OFF}`)
-        .replace(/__([^_\n]+)__/g, `${BOLD}$1${BOLD_OFF}`)
-        .replace(/~~([^~\n]+)~~/g, `${STRIKE}$1${STRIKE_OFF}`)
+      out += formatPlain(parts[i])
     }
   }
   return out

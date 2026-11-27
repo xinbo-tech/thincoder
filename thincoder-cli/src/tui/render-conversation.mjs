@@ -219,7 +219,7 @@ function wrapTextHead(text, width, firstDeduct) {
   const nl = text.indexOf("\n"), head = nl < 0 ? text : text.slice(0, nl), rest = nl < 0 ? null : text.slice(nl + 1)
   const budget = Math.max(1, width - firstDeduct)
   if (stringWidth(head) <= budget) return rest === null ? [head] : [head, ...wrapText(rest, width)]
-  const cut = sliceByWidth(head, budget), over = head.slice([...cut].length)
+  const cut = sliceByWidth(head, budget), over = head.slice(cut.length)
   return [cut, ...wrapText(rest === null ? over : `${over}\n${rest}`, width)]
 }
 

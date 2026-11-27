@@ -15,7 +15,7 @@
  * 保留各自语义；本组件统一展开态、封顶、控制行、tail 提取、blocks→行时间线。
  */
 import { C } from "./ansi.mjs"
-import { formatTables, sanitizeDisplay, sliceByWidth, stringWidth, wrapText } from "./render.mjs"
+import { closeOpenSgr, formatTables, sanitizeDisplay, sliceByWidth, stringWidth, wrapText } from "./render.mjs"
 import { renderMarkdownInline, renderMarkdownHeading } from "./markdown.mjs"
 import { renderMathInline, renderMathBlock } from "./math.mjs"
 
@@ -103,7 +103,7 @@ export function renderFoldedHead({ header, body, tailLines = 3, cols = 80 }) {
     .slice(-tailLines)
     .map((l) => ({
       ...l,
-      text: sliceByWidth(`│ ${l.text.replace(/^(?:│ ?| {2}│ ?| {2})/, "")}`, cols - 2),
+      text: closeOpenSgr(sliceByWidth(`│ ${l.text.replace(/^(?:│ ?| {2}│ ?| {2})/, "")}`, cols - 2)),
       color: C.dim,
       _skipDimFold: true,
     }))
@@ -210,7 +210,7 @@ export function renderExpandedBlock({ body, foldKey, state, maxRows, label, cols
     // paints the same column without introducing trailing whitespace.
     if (!l.text || !l.text.trim()) return { ...l, text: "│", _skipDimFold: true }
     const raw = l.text.replace(/^(?:│ ?| {2}│ ?| {2})/, "")
-    return { ...l, text: sliceByWidth(`│ ${raw}`, cols - 2) }
+    return { ...l, text: closeOpenSgr(sliceByWidth(`│ ${raw}`, cols - 2)) }
   })
   const out = [blankLine(), foldHintLine(`▼ … ${label} — click to collapse`, foldKey)]
   const cap = foldCapRows(maxRows)
