@@ -4,7 +4,6 @@
  * Each tool implementation lives in the agent-tools/ subdirectory.
  */
 export { planTool } from "./agent-tools/plan.mjs"
-export { planNextTool } from "./agent-tools/plan-next.mjs"
 export { subagentTool } from "./agent-tools/subagent.mjs"
 export { stepTool, stepReadTool } from "./agent-tools/step.mjs"
 export { taskTool } from "./agent-tools/task.mjs"

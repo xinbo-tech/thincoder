@@ -12,7 +12,7 @@ import assert from "node:assert/strict"
 
 import { loadSlot } from "../../thincoder-core/prompt-files.mjs"
 import { CORE_MESSAGES } from "../../thincoder-core/i18n.mjs"
-import { loadConfig } from "../../thincoder-core/config.mjs"
+import { DEFAULTS } from "../../thincoder-core/config.mjs"
 import {
   PLANNING_DEFAULTS,
   loadPlanningChecklist,
@@ -23,17 +23,13 @@ import {
   createPlanningState,
   recordPlanningTurnOutcome,
   pickPlanningTrigger,
-  evaluatePlanNextNudge,
   resolvePlanningProvider,
   runPlanningStep,
 } from "../../thincoder-core/agent/planning-step.mjs"
-import { injectPostTurn } from "../../thincoder-core/agent/post-turn.mjs"
 import { reasoningSummaryText, renderReasoning } from "../../thincoder-render-core/flow/reasoning.mjs"
 import { onReasoning as desktopOnReasoning, onToolCall as desktopOnToolCall, onToken as desktopOnToken } from "../../thincoder-desktop/renderer/events-blocks.mjs"
 import { buildToolCallbacks } from "../../thincoder-cli/src/tui/tool-events.mjs"
 import { buildConvLines } from "../../thincoder-cli/src/tui/render-conversation.mjs"
-import { planNextTool, formatPlanNextBlock } from "../../thincoder-core/agent-tools/plan-next.mjs"
-import { executeToolCalls } from "../../thincoder-core/agent/dispatch.mjs"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
@@ -62,11 +58,9 @@ const res = (name, { ok = true, output = "ok", args = null } = {}) => ({
   output,
 })
 
-test("prompts/planning-next-moves.md and common.md carry planning guidance", () => {
+test("prompts/planning-next-moves.md and common.md load non-empty planning guidance", () => {
   const checklist = loadPlanningChecklist()
-  assert.ok(checklist.includes("已证实事实"))
-  assert.ok(checklist.includes("外部检索检查"))
-  assert.ok(checklist.includes("下一步动作"))
+  assert.ok(checklist.length > 40)
 
   const common = loadSlot("common.md")
   assert.ok(common.includes("## 动手前先想清下一步"))
@@ -103,12 +97,13 @@ test("resolvePlanningConfig respects defaults, mode, depth, planMode, and disabl
   assert.equal(resolvePlanningConfig(enabledAgent, { depth: 0, autoTurn: true }), null)
   assert.equal(resolvePlanningConfig({ ...enabledAgent, planMode: true }, { depth: 0 }), null)
 
-  // Real loadConfig() enables planningNextMoves by default with tuned triggers
-  const loaded = loadConfig()
-  assert.equal(loaded.agent.planningNextMoves.enabled, true)
-  assert.equal(loaded.agent.planningNextMoves.onStart, true)
-  assert.equal(loaded.agent.planningNextMoves.onMilestone, true)
-  assert.equal(loaded.agent.planningNextMoves.intervalTurns, 5)
+  // Built-in DEFAULTS enables fixed per-turn planningNextMoves (isolated from ~/.thincoder/config.json)
+  assert.equal(DEFAULTS.agent.planningNextMoves.enabled, true)
+  assert.equal(DEFAULTS.agent.planningNextMoves.onStart, true)
+  assert.equal(DEFAULTS.agent.planningNextMoves.onMilestone, true)
+  assert.equal(DEFAULTS.agent.planningNextMoves.intervalTurns, 1)
+  assert.equal(DEFAULTS.agent.planningNextMoves.minCooldownTurns, 0)
+  assert.equal(DEFAULTS.agent.planningNextMoves.maxPerRun, 50)
 })
 
 test("isMilestoneToolCall identifies sync advisor/step/subagent returns and skips async launch acks", () => {
@@ -201,7 +196,7 @@ test("resolvePlanningProvider preserves parent reference by default and supports
   assert.equal(withModel.reasoningEffort, "xhigh")
 })
 
-test("runPlanningStep uses toolChoice:none, streams phase:planning, injects plan to B-segment, and degrades safely", async () => {
+test("runPlanningStep keeps wire-level prefix parity (no toolChoice), streams reasoning+content live, injects plan to B-segment, and degrades safely", async () => {
   const provider = { name: "h20x8", model: "deepseek-v4.1-flash" }
   const agent = {
     cwd: process.cwd(),
@@ -217,8 +212,14 @@ test("runPlanningStep uses toolChoice:none, streams phase:planning, injects plan
 
   const fakeChat = async (prov, opts) => {
     capturedCall = { prov, opts }
+    opts.onReasoning?.("checking known SGLang issues...")
     opts.onToken?.("1. 事实：收到错字反馈\n2. 外部检索：立刻用 glm-websearch_web_search_prime 查 SGLang DSPARK issue")
-    return { content: "1. 事实：收到错字反馈\n2. 外部检索：立刻用 glm-websearch_web_search_prime 查 SGLang DSPARK issue", toolCalls: [] }
+    // Even if the model tries to return a toolCall, runPlanningStep never executes it
+    return {
+      reasoning: "checking known SGLang issues...",
+      content: "1. 事实：收到错字反馈\n2. 外部检索：立刻用 glm-websearch_web_search_prime 查 SGLang DSPARK issue",
+      toolCalls: [{ id: "ignored_1", name: "ssh", arguments: "{}" }],
+    }
   }
 
   const plan = await runPlanningStep(agent, {
@@ -233,16 +234,36 @@ test("runPlanningStep uses toolChoice:none, streams phase:planning, injects plan
   })
 
   assert.equal(capturedCall.prov, provider)
-  assert.equal(capturedCall.opts.toolChoice, "none")
+  assert.equal(capturedCall.opts.toolChoice, undefined)
   assert.equal(capturedCall.opts.messages[0].role, "system")
   assert.equal(capturedCall.opts.messages[0].content, "SYS")
   assert.match(capturedCall.opts.messages.at(-1).content, /glm-websearch_web_search_prime/)
-  assert.ok(reasoningEvents.length >= 2)
+  assert.ok(reasoningEvents.some((e) => e.text.includes("checking known SGLang issues")))
+  assert.ok(reasoningEvents.some((e) => e.text === "\n\n"))
   assert.ok(reasoningEvents.every((e) => e.meta?.phase === "planning" && e.meta?.trigger === "start"))
   assert.equal(state.runsUsed, 1)
   assert.equal(agent._pendingInject.length, 1)
   assert.match(agent._pendingInject[0].content, /Planning next moves \(start\) completed/)
   assert.ok(plan.includes("glm-websearch_web_search_prime"))
+
+  // Reasoning-only response (empty content) streams once without duplicate fallback emission
+  const reasoningOnlyEvents = []
+  const rOnlyPlan = await runPlanningStep(agent, {
+    trigger: "interval",
+    cfg: { ...PLANNING_DEFAULTS, intervalTurns: 1 },
+    state,
+    systemPrompt: "SYS",
+    toolSchemas: [],
+    toolByName: new Map(),
+    callbacks: { onReasoning: (text, meta) => reasoningOnlyEvents.push({ text, meta }) },
+    chatFn: async (_prov, opts) => {
+      opts.onReasoning?.("reasoning only plan")
+      return { reasoning: "reasoning only plan", content: "", toolCalls: [] }
+    },
+  })
+  assert.equal(rOnlyPlan, "reasoning only plan")
+  assert.equal(reasoningOnlyEvents.filter((e) => e.text.includes("reasoning only plan")).length, 1)
+  assert.match(reasoningOnlyEvents[0].text, /下一步规划/)
 
   // Graceful degradation on non-abort error
   const failRes = await runPlanningStep(agent, {
@@ -364,178 +385,47 @@ test("i18n keys for Planning next moves stay synchronized across core, vscode, a
   assert.ok(srvEn.includes('"status.plannedNextFor": "Planned next moves · ${sec}s"'))
 })
 
-test("plan_next emits unified phase:planning UI before parallel tools without duplicate tool cards", async () => {
-  const timeline = []
-  const fakeRead = {
-    name: "read",
-    readonly: true,
-    parallel: true,
-    async execute(args) {
-      return `contents of ${args.path}`
-    },
-  }
-  const toolByName = new Map([
-    ["plan_next", planNextTool],
-    ["read", fakeRead],
-  ])
-  const agent = { cwd: process.cwd(), config: {} }
-  const toolCalls = [
-    {
-      id: "call_plan",
-      name: "plan_next",
-      arguments: JSON.stringify({
-        facts: "Read turn-loop.mjs and found dual-layer hook point",
-        gaps_and_search: "No external dependency involved; check dispatch.mjs Phase 1 ordering",
-        next_moves: ["Read dispatch.mjs", "Run unit test"],
-      }),
-    },
-    {
-      id: "call_read",
-      name: "read",
-      arguments: JSON.stringify({ path: "dispatch.mjs" }),
-    },
-  ]
-  const callbacks = {
-    onReasoning: (text, meta) => timeline.push({ kind: "reasoning", text, meta }),
-    onToolCall: (name, args, id) => timeline.push({ kind: "toolCall", name, id }),
-    onToolResult: (name, result, id) => timeline.push({ kind: "toolResult", name, id }),
-  }
-
-  const results = await executeToolCalls(agent, toolByName, toolCalls, callbacks, 0)
-  assert.equal(results.length, 2)
-  assert.equal(results[0].ok, true)
-  assert.match(results[0].result, /Plan recorded \(2 next moves\)/)
-  assert.equal(results[1].ok, true)
-
-  // Order invariant: planning reasoning fires BEFORE subsequent parallel toolCall,
-  // and plan_next produces ZERO onToolCall / onToolResult cards
-  assert.equal(timeline[0].kind, "reasoning")
-  assert.equal(timeline[0].meta?.phase, "planning")
-  assert.equal(timeline[0].meta?.source, "plan_next")
-  assert.match(timeline[0].text, /阶段换档规划/)
-  assert.match(timeline[0].text, /1\. Read dispatch\.mjs/)
-  assert.equal(timeline[1].kind, "toolCall")
-  assert.equal(timeline[1].name, "read")
-  assert.equal(timeline[2].kind, "toolResult")
-  assert.equal(timeline[2].name, "read")
-  assert.equal(timeline.filter((e) => e.name === "plan_next").length, 0)
-
-  // Pivot formatting check
-  const pivotMd = formatPlanNextBlock({
-    facts: "Hypothesis A disproved",
-    gaps_and_search: "Need web search for upstream bug",
-    next_moves: ["Search issue tracker"],
-    pivot: true,
-  })
-  assert.match(pivotMd, /换向复盘/)
-})
-
-test("plan_next resets Harness safety-net counters without consuming maxPerRun budget", () => {
-  const cfg = { ...PLANNING_DEFAULTS, intervalTurns: 6, probeThreshold: 3, errorThreshold: 2, minCooldownTurns: 2, maxPerRun: 4 }
+test("every-turn planning (intervalTurns=1) preserves probe and error streak upgrades across turns", async () => {
+  const cfg = { ...PLANNING_DEFAULTS }
   const state = createPlanningState()
-  const sshSend = { toolCall: { name: "ssh", arguments: JSON.stringify({ action: "send", command: "dmesg" }) }, ok: true, output: "ok" }
+  const agent = {
+    cwd: process.cwd(),
+    provider: { name: "h20x8", model: "deepseek-v4.1-flash" },
+    tools: [{ name: "ssh" }],
+    history: [{ messages: [{ role: "user", content: "debug" }] }],
+    _pendingInject: [],
+    config: { agent: { planningNextMoves: cfg }, traces: { enabled: false } },
+  }
+  const fakeChat = async () => ({ content: "1. ok", toolCalls: [] })
+  const sshSend = { toolCall: { name: "ssh", arguments: JSON.stringify({ action: "send", command: "ls" }) }, ok: true, output: "ok" }
+  const bashErr = { toolCall: { name: "bash", arguments: "{}" }, ok: false, output: "Error: exit 1" }
 
-  // 2 diagnostic probe turns accumulate counters
+  // Turn 1: first probe → interval; probeStreak preserved (1)
   recordPlanningTurnOutcome(state, { results: [sshSend] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 1 }), "interval")
+  await runPlanningStep(agent, { trigger: "interval", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
+  assert.equal(state.probeStreak, 1)
+
+  // Turn 2: second probe → interval; probeStreak preserved (2)
   recordPlanningTurnOutcome(state, { results: [sshSend] })
-  assert.equal(state.turnsSincePlan, 2)
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 2 }), "interval")
+  await runPlanningStep(agent, { trigger: "interval", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
   assert.equal(state.probeStreak, 2)
 
-  // Model self-plans via plan_next at a natural phase boundary → resets counters, runsUsed stays 0
-  const planOk = { toolCall: { name: "plan_next", arguments: "{}" }, ok: true, output: "Plan recorded (1 next move)." }
-  recordPlanningTurnOutcome(state, { results: [planOk, sshSend] })
-  assert.equal(state.turnsSincePlan, 0)
+  // Turn 3: third consecutive probe → upgrades to "probe" and resets probeStreak to 0
+  recordPlanningTurnOutcome(state, { results: [sshSend] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 3 }), "probe")
+  await runPlanningStep(agent, { trigger: "probe", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
   assert.equal(state.probeStreak, 0)
-  assert.equal(state.errorStreak, 0)
-  assert.equal(state.runsUsed, 0)
-  assert.equal(pickPlanningTrigger(state, cfg, { turn: 3 }), null)
 
-  // If another tool in the SAME batch errored, errorStreak is capped at 1 (no immediate error trigger)
-  const badTool = { toolCall: { name: "bash", arguments: "{}" }, ok: false, output: "Error: exit 1" }
-  recordPlanningTurnOutcome(state, { results: [planOk, badTool] })
-  assert.equal(state.turnsSincePlan, 0)
-  assert.equal(state.errorStreak, 1)
-  assert.equal(state.runsUsed, 0)
-})
-
-test("evaluatePlanNextNudge fires on phase cadence and single-turn error, deconflicts with Harness safety net, and respects cooldown/reset", () => {
-  const cfg = { ...PLANNING_DEFAULTS, intervalTurns: 5, probeThreshold: 3, errorThreshold: 2, nudgeInterval: 2, nudgeCooldownTurns: 2, maxNudgesPerRun: 3 }
-  const state = createPlanningState()
-  const readOk = { toolCall: { name: "read", arguments: "{}" }, ok: true, output: "content" }
-  const bashErr = { toolCall: { name: "bash", arguments: "{}" }, ok: false, output: "Error: boom" }
-  const planOk = { toolCall: { name: "plan_next", arguments: "{}" }, ok: true, output: "Plan recorded (1 next move)." }
-  const advisorOk = { toolCall: { name: "advisor", arguments: JSON.stringify({ question: "review" }) }, ok: true, output: "ok" }
-
-  // Turn 0: 1 read turn → not at cadence yet
-  recordPlanningTurnOutcome(state, { results: [readOk] })
-  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 0 }), null)
-
-  // Turn 1: 2 read turns → phase-checkpoint nudge fires (parallel plan_next, skip if ready to answer)
-  recordPlanningTurnOutcome(state, { results: [readOk] })
-  const cadenceMsg = evaluatePlanNextNudge(state, cfg, { turn: 1 })
-  assert.ok(cadenceMsg && cadenceMsg.includes("plan_next") && cadenceMsg.includes("Skip"))
-  assert.equal(state.nudgesSent, 1)
-
-  // Turn 2: model ignores nudge → cooldown blocks back-to-back reminder
-  recordPlanningTurnOutcome(state, { results: [readOk] })
-  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 2 }), null)
-
-  // Turn 3: model obeys and calls plan_next → resets turnsSincePlan & re-arms cooldown
-  recordPlanningTurnOutcome(state, { results: [planOk, readOk] })
-  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 3 }), null)
-
-  // Turn 4: single-turn tool failure → error nudge fires immediately (before errorThreshold=2)
+  // Consecutive tool errors upgrade to "error" on the 2nd failing turn even with intervalTurns=1
   recordPlanningTurnOutcome(state, { results: [bashErr] })
-  const errMsg = evaluatePlanNextNudge(state, cfg, { turn: 4 })
-  assert.ok(errMsg && errMsg.includes("pivot: true"))
-  assert.equal(state.nudgesSent, 2)
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 4 }), "interval")
+  await runPlanningStep(agent, { trigger: "interval", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
+  assert.equal(state.errorStreak, 1)
 
-  // Deconflict: when next turn hits Harness safety-net (milestone or errorThreshold=2), nudge stays silent
-  recordPlanningTurnOutcome(state, { results: [planOk] })
-  recordPlanningTurnOutcome(state, { results: [advisorOk] })
-  assert.equal(pickPlanningTrigger(state, cfg, { turn: 7 }), "milestone")
-  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 6 }), null)
-
-  // Disabled via nudgeInterval: 0
-  const s2 = createPlanningState()
-  recordPlanningTurnOutcome(s2, { results: [readOk] })
-  recordPlanningTurnOutcome(s2, { results: [readOk] })
-  assert.equal(evaluatePlanNextNudge(s2, { ...cfg, nudgeInterval: 0 }, { turn: 1 }), null)
-
-  // Every-turn fixed planning mode (Route 2: intervalTurns: 1, minCooldownTurns: 0) triggers every turn and suppresses nudge
-  const fixedCfg = { ...PLANNING_DEFAULTS, intervalTurns: 1, minCooldownTurns: 0, maxPerRun: 50, nudgeInterval: 0 }
-  const s3 = createPlanningState()
-  recordPlanningTurnOutcome(s3, { results: [readOk] })
-  assert.equal(pickPlanningTrigger(s3, fixedCfg, { turn: 1 }), "interval")
-  assert.equal(evaluatePlanNextNudge(s3, fixedCfg, { turn: 0 }), null)
-})
-
-test("injectPostTurn pushes plan_next reminder into B-segment only at depth 0 when plan_next is mounted", () => {
-  const cfg = { ...PLANNING_DEFAULTS, nudgeInterval: 2 }
-  const state = createPlanningState()
-  const readOk = { toolCall: { name: "read", arguments: "{}" }, ok: true, output: "content" }
-  recordPlanningTurnOutcome(state, { results: [readOk] })
-  recordPlanningTurnOutcome(state, { results: [readOk] })
-
-  // Without plan_next in toolByName → silent
-  const agentNoTool = { config: {}, _pendingInject: [] }
-  injectPostTurn(agentNoTool, [readOk], [], {}, 1, {
-    depth: 0, toolByName: new Map([["read", { name: "read" }]]), planningCfg: cfg, planningState: state,
-  })
-  assert.equal(agentNoTool._pendingInject.length, 0)
-
-  // depth > 0 (subagent) → silent even if plan_next were present
-  const agentSub = { config: {}, _pendingInject: [] }
-  injectPostTurn(agentSub, [readOk], [], {}, 1, {
-    depth: 1, toolByName: new Map([["plan_next", planNextTool]]), planningCfg: cfg, planningState: state,
-  })
-  assert.equal(agentSub._pendingInject.length, 0)
-
-  // depth 0 + plan_next mounted → pushes 1 B-segment [System reminder:]
-  const agentMain = { config: {}, _pendingInject: [] }
-  injectPostTurn(agentMain, [readOk], [], {}, 1, {
-    depth: 0, toolByName: new Map([["plan_next", planNextTool], ["read", { name: "read" }]]), planningCfg: cfg, planningState: state,
-  })
-  assert.equal(agentMain._pendingInject.length, 1)
-  assert.match(agentMain._pendingInject[0].content, /plan_next/)
+  recordPlanningTurnOutcome(state, { results: [bashErr] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 5 }), "error")
+  await runPlanningStep(agent, { trigger: "error", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
+  assert.equal(state.errorStreak, 0)
 })

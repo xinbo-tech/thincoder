@@ -6,7 +6,7 @@
 import { escapeXml, tryCanonicalize, DEFAULT_GOAL_TURNS, FILE_MUTATORS } from "./helpers.mjs"
 import { takeExpiredTimers, injectTimerReminders, timerWakeEnabled } from "./timers.mjs"
 import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
-import { DIAG_PROBE_TOOLS, isDiagnosticProbeCall, isToolResultError, evaluatePlanNextNudge } from "./planning-step.mjs"
+import { DIAG_PROBE_TOOLS, isDiagnosticProbeCall, isToolResultError } from "./planning-step.mjs"
 import { pushInject } from "../context.mjs"
 
 export const STALL_WINDOW_SIZE = 5
@@ -104,7 +104,7 @@ export function designTurnReminder({ role, turn, wrote, notices } = {}) {
  * Inject all post-turn events into agent history.
  * Must be called after every tool-execution turn within runAgent's loop.
  */
-export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven = false, depth = 0, toolByName = null, searchNudgeState = null, planningCfg = null, planningState = null } = {}) {
+export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven = false, depth = 0, toolByName = null, searchNudgeState = null } = {}) {
   // Expired timers — inject reminders when thinking budget is up
   // AGENT-LOOP-ASYNC-POOL.md §6.30.2：过滤 / 注入语义单源于 `agent/timers.mjs`（CLI 空闲闩 /
   // 挂起窗同读）；本处 = 回合边界轮询调用点。
@@ -161,11 +161,6 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
     const tools = toolByName ? [...toolByName.values()] : (agent?.tools ?? [])
     const searchNudge = evaluateWebSearchNudge(searchNudgeState, { depth, tools, toolByName, results })
     if (searchNudge) pushInject(agent, { role: "user", content: searchNudge })
-  }
-
-  if (planningCfg && planningState && depth === 0 && toolByName?.has?.("plan_next")) {
-    const planNudge = evaluatePlanNextNudge(planningState, planningCfg, { turn })
-    if (planNudge) pushInject(agent, { role: "user", content: planNudge })
   }
 
   callbacks.onTurnEnd?.(agent, turn)

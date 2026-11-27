@@ -415,10 +415,7 @@ async function runTurnLoopBody(agent, {
 
     if (planningCfg) recordPlanningTurnOutcome(planningState, { results, toolByName })
     injectPostTurn(agent, results, recentCallSigs, callbacks, turn, {
-      suspDriven, depth, toolByName,
-      searchNudgeState: planningCfg ? null : searchNudgeState,
-      planningCfg,
-      planningState,
+      suspDriven, depth, toolByName, searchNudgeState: planningCfg ? null : searchNudgeState,
     })
   }
 

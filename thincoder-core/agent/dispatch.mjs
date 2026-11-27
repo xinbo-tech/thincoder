@@ -192,11 +192,6 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
         prepared.push({ toolCall, tool, denied: true, reason: "blocked by PreToolUse hook" })
         continue
       }
-      if (tool.uiPhase === "planning" && typeof tool.emitUi === "function") {
-        tool.emitUi(args, callbacks)
-        prepared.push({ toolCall, tool, args, _uiEmitted: true })
-        continue
-      }
       // Panel area abolished — all tools now stream inline via onToolOutput.
       callbacks.onToolCall?.(toolCall.name, args, toolCall.id)
       prepared.push({ toolCall, tool, args })

@@ -3,10 +3,11 @@
  *
  * 目标：补齐轻量推理模型在长链路/复杂任务中容易隧道视野或潦草跳步的短板——由 Harness 在高价值节点
  * （复杂任务开局 / 连续排障探测 / 连续报错 / 长循环防跑偏 / 压缩后重定锚）主动插入 1 轮受控规划调用：
- *  - 经 `toolChoice: "none"` 机械禁调工具，强制按 `prompts/planning-next-moves.md` 检查单逐项作答；
+ *  - 请求参数与常规 `callModelTurn` 保持 100% 一致（同 `provider`、同 `tools`、不发 `tool_choice: "none"`，避免服务端切换模板分裂 KV 前缀缓存），
+ *    经 `prompts/planning-next-moves.md` 禁调工具并在代码层忽略任何返回的 `toolCalls`（零执行副作用）；
  *  - 默认复用当前会话 provider 与 `assembleRequestMessages` 完整前缀（KV Prefix Cache 高命中）；
  *  - 支持通过 `agent.planningNextMoves.model` / `reasoningEffort` 单独配置更强规划模型或更高思考力度；
- *  - 输出经 `onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立「Planning next moves」块，
+ *  - 输出（含思考流与最终规划正文）经 `onReasoning(chunk, { phase: "planning", trigger })` 实时流向三端独立「Planning next moves」块，
  *    并通过 B 段 `pushInject` 注入紧随其后的执行轮（不污染永久历史，失败时优雅降级不阻断主循环）。
  */
 import { readFileSync } from "node:fs"
@@ -23,15 +24,12 @@ export const PLANNING_DEFAULTS = Object.freeze({
   enabled: true,
   onStart: true,
   onMilestone: true,
-  intervalTurns: 5,
+  intervalTurns: 1,
   probeThreshold: 3,
   errorThreshold: 2,
   onCompaction: true,
-  maxPerRun: 4,
-  minCooldownTurns: 2,
-  nudgeInterval: 2,
-  nudgeCooldownTurns: 2,
-  maxNudgesPerRun: 6,
+  maxPerRun: 50,
+  minCooldownTurns: 0,
   model: null,
   reasoningEffort: null,
 })
@@ -150,34 +148,24 @@ export function createPlanningState() {
     searched: false,
     justCompacted: false,
     milestoneHit: false,
-    turnsSinceNudge: 99,
-    nudgesSent: 0,
   }
 }
 
-/** 每轮工具执行后更新规划步状态（模型主动调用 `plan_next` 成功时联动复位防跑偏/盲探/连错/拐点计数，不消耗 Harness 安全网 `maxPerRun` 额度）。 */
+/** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错与阶段拐点）。 */
 export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [] } = {}) {
   if (!state) return
   const list = Array.isArray(results) ? results : []
   if (list.length === 0) {
     state.turnsSincePlan += 1
-    state.turnsSinceNudge = (state.turnsSinceNudge ?? 99) + 1
     return
   }
 
   let allProbe = true
   let hadError = false
-  let usedPlanNext = false
   let hitMilestone = false
   for (const r of list) {
     const name = r?.toolCall?.name ?? ""
-    const err = isToolResultError(r)
-    if (err) hadError = true
-    if (name === "plan_next") {
-      allProbe = false
-      if (!err) usedPlanNext = true
-      continue
-    }
+    if (isToolResultError(r)) hadError = true
     if (isMilestoneToolCall(r)) hitMilestone = true
     const tool = toolByName?.get?.(name) ?? (Array.isArray(tools) ? tools.find((t) => t?.name === name) : null) ?? { name }
     if (isWebSearchTool(tool)) {
@@ -188,51 +176,10 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
     }
   }
 
-  if (usedPlanNext) {
-    state.turnsSincePlan = 0
-    state.probeStreak = 0
-    state.justCompacted = false
-    state.milestoneHit = false
-    state.errorStreak = hadError ? 1 : 0
-    state.turnsSinceNudge = 99
-    return
-  }
-
   state.turnsSincePlan += 1
-  state.turnsSinceNudge = (state.turnsSinceNudge ?? 99) + 1
   state.probeStreak = allProbe ? state.probeStreak + 1 : 0
   state.errorStreak = hadError ? state.errorStreak + 1 : 0
   if (hitMilestone) state.milestoneHit = true
-}
-
-/**
- * 评估本工具轮后是否注入 1 行轻量 `[System reminder:]` 唤醒 `plan_next`（零额外 LLM 轮次，B 段一次性投递）。
- * 与 Harness 独立规划步严格错峰：若下一轮（`turn + 1`）已命中 `pickPlanningTrigger`，直接静默避免双重提醒。
- */
-export function evaluatePlanNextNudge(state, cfg, { turn = 0 } = {}) {
-  if (!state || !cfg) return null
-  const interval = Number(cfg.nudgeInterval ?? PLANNING_DEFAULTS.nudgeInterval)
-  const cooldown = Number(cfg.nudgeCooldownTurns ?? PLANNING_DEFAULTS.nudgeCooldownTurns)
-  const maxNudges = Number(cfg.maxNudgesPerRun ?? PLANNING_DEFAULTS.maxNudgesPerRun)
-  if (!Number.isFinite(interval) || interval <= 0 || !Number.isFinite(maxNudges) || maxNudges <= 0) return null
-  if ((state.nudgesSent ?? 0) >= maxNudges) return null
-  if (state.turnsSincePlan <= 0) return null
-  if (pickPlanningTrigger(state, cfg, { turn: turn + 1 })) return null
-  if ((state.turnsSinceNudge ?? 99) < cooldown) return null
-
-  if (state.errorStreak === 1) {
-    state.turnsSinceNudge = 0
-    state.nudgesSent = (state.nudgesSent ?? 0) + 1
-    return "[System reminder: a tool failed or returned an error in the previous turn. Before retrying or switching approach, call `plan_next` (set `pivot: true` if changing direction) in parallel with your next tool calls to verify what failed, whether external docs/web search is needed, and your adjusted next move.]"
-  }
-
-  if (state.turnsSincePlan >= interval) {
-    state.turnsSinceNudge = 0
-    state.nudgesSent = (state.nudgesSent ?? 0) + 1
-    return `[System reminder: phase checkpoint (${state.turnsSincePlan} tool turns since last plan). If you are about to invoke more tools (for example switching from exploration to edits/commands, or moving to verification/next phase), call \`plan_next\` in parallel with your next tool calls (zero extra round-trip) to record confirmed facts, gaps/web-search need, and next 1-3 moves. Skip \`plan_next\` if you are ready to deliver the final answer directly.]`
-  }
-
-  return null
 }
 
 /** 判定当前轮头是否应触发一次规划步；返回触发键（`start|compaction|milestone|error|probe|interval`）或 `null`。 */
@@ -285,8 +232,9 @@ export function buildPlanningPromptMessage({ trigger, searched, preferredSearch,
 /**
  * 执行一次独立的 Harness「Planning next moves」规划步：
  * - 不修改 `agent.history`（只读现有上下文 + 尾部单条规划检查单）；
- * - 经 `toolChoice: "none"` 禁止本步调工具；
- * - 流式把结构化规划正文经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 送到三端；
+ * - 透传与 `callModelTurn` 100% 一致的 `tools`（不发 `toolChoice:"none"`，避免服务端切换模板击穿 KV 前缀缓存），
+ *   代码层不执行任何 `response.toolCalls`（零副作用）；
+ * - 实时流式把思考流与规划正文经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 送到三端（消除静默等待卡顿）；
  * - 完成后将规划结论经 B 段 `pushInject` 交给紧随其后的执行轮；
  * - 非用户中止异常优雅降级（不阻断主循环）。
  */
@@ -309,6 +257,8 @@ export async function runPlanningStep(agent, {
   const label = (trigger === "interval" && everyTurn) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
   const meta = { phase: "planning", trigger }
   let emittedHeader = false
+  let streamedReasoning = false
+  let streamedContent = false
   const emitPlanChunk = (chunk) => {
     if (!chunk) return
     if (!emittedHeader) {
@@ -318,7 +268,7 @@ export async function runPlanningStep(agent, {
     callbacks?.onReasoning?.(chunk, meta)
   }
 
-  // 立即点亮三端「Planning next moves…」态，不等首 token 到达（思考模型通常有 1–3s 静默推理期）
+  // 立即点亮三端「Planning next moves…」态，并实时透传思考流与正文，避免静默卡顿
   emittedHeader = true
   callbacks?.onReasoning?.(`**[${label}]**\n`, meta)
 
@@ -327,9 +277,17 @@ export async function runPlanningStep(agent, {
     response = await chatFn(provider, {
       messages,
       tools: toolSchemas,
-      toolChoice: "none",
-      onToken: (tok) => emitPlanChunk(tok),
-      onReasoning: () => {},
+      onToken: (tok) => {
+        if (!tok) return
+        if (streamedReasoning && !streamedContent) emitPlanChunk("\n\n")
+        streamedContent = true
+        emitPlanChunk(tok)
+      },
+      onReasoning: (r) => {
+        if (!r) return
+        streamedReasoning = true
+        emitPlanChunk(r)
+      },
       onWait: callbacks?.onWait,
       signal,
       logCtx: {
@@ -355,16 +313,15 @@ export async function runPlanningStep(agent, {
   let planText = typeof response?.content === "string" ? response.content.trim() : ""
   if (!planText && typeof response?.reasoning === "string" && response.reasoning.trim()) {
     planText = response.reasoning.trim()
-    emitPlanChunk(planText)
+    if (!streamedReasoning) emitPlanChunk(planText)
   }
 
   state.runsUsed += 1
   state.turnsSincePlan = 0
-  state.probeStreak = 0
-  state.errorStreak = 0
+  if (trigger === "probe") state.probeStreak = 0
+  if (trigger === "error") state.errorStreak = 0
   state.justCompacted = false
   state.milestoneHit = false
-  state.turnsSinceNudge = 99
 
   if (planText) {
     pushInject(agent, {
