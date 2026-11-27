@@ -68,7 +68,12 @@
   padding: 6px 12px;
   border-left: 3px solid var(--line);
   background: var(--hover-bg-strong);
-   border-radius: 0;
+  border-radius: 0;
+}
+.block-text blockquote blockquote,
+.reasoning-content blockquote blockquote,
+.advisor-md blockquote blockquote {
+  margin: 4px 0 0;
 }
 
 /* 面 6 行内码。 */
@@ -133,7 +138,14 @@
 .tk-class { color: var(--syn-type); }
 .tk-id { color: var(--syn-atrule); }
 
-/* 面 11 表格。 */
+/* 面 11 表格（宽表横滚壳 `.table-wrap`）。 */
+.block-text .table-wrap,
+.reasoning-content .table-wrap,
+.advisor-md .table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 8px 0;
+}
 .block-text table,
 .reasoning-content table,
 .advisor-md table {
@@ -141,6 +153,11 @@
   margin: 8px 0;
   font-size: 0.9em;
   width: 100%;
+}
+.block-text .table-wrap table,
+.reasoning-content .table-wrap table,
+.advisor-md .table-wrap table {
+  margin: 0;
 }
 
 /* 面 12 表头与单元格（表头底色 = `--hover-bg-strong`）。 */
@@ -153,6 +170,7 @@
   border: 1px solid var(--line);
   padding: 6px 10px;
   text-align: left;
+  overflow-wrap: break-word;
 }
 .block-text th,
 .reasoning-content th,

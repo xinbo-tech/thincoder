@@ -14,55 +14,84 @@
 
 // ─── 行内构造跳进（核 md 正则语义；limit = 冻结区上界，闭合须整体在区内）────────
 
-const WORD_RE = /[A-Za-z0-9_]/
-const BODY_RE = /[*`~\n]/
+const BODY_RE = /[*_`~\n]/
 
-/** 围栏（` ```(\w*)\n … ``` `）：>0 = 闭（跳进位）；-1 = 未证（开而未闭 ∕ 闭在区外 ∕ 词串到文末待定语）；0 = 非围栏。 */
+/** 围栏（3+ 反引号或波浪线 + 任意非换行 info + 等长或更长独立闭围栏）：
+ *  >0 = 闭（跳进位）；-1 = 未证（开而未闭 ∕ 闭在区外 ∕ 首行未终结）；0 = 非围栏。 */
 function fenceAt(text, i, limit) {
   const n = text.length
+  const ch = text[i]
+  if (ch !== "`" && ch !== "~") return 0
   let run = 0
-  while (i + run < n && text[i + run] === "`") run += 1
+  while (i + run < n && text[i + run] === ch) run += 1
   if (i + run >= n) return -1 // 串抵文末：未来一字可续长 ⇒ 围栏形态未定 ⇒ 未证
   if (run < 3) return 0
-  const open = i + run - 3
-  let k = open + 3
-  while (k < n && WORD_RE.test(text[k])) k += 1
-  if (k >= n) return -1 // 词串到文末：未来一 \n 即成围栏 ⇒ 未证
-  if (text[k] !== "\n") return 0
-  const close = text.indexOf("```", k + 1)
-  if (close < 0 || close + 3 > limit) return -1
-  return close + 3
+  // 围栏须居行首（至多 3 空格缩进）
+  let ls = i
+  while (ls > 0 && text[ls - 1] !== "\n") ls -= 1
+  for (let p = ls; p < i; p += 1) {
+    if (text[p] !== " " && text[p] !== "\t") return 0
+  }
+  if (i - ls > 3) return 0
+  const nl = text.indexOf("\n", i + run)
+  if (nl < 0) return -1 // 首行未终结：未来一 \n 即成围栏 ⇒ 未证
+  // 反引号围栏的 info 串不得含反引号（行内 ```code``` 非围栏）
+  if (ch === "`" && text.slice(i + run, nl).includes("`")) return 0
+  // 扫独立闭围栏行（同行仅允许 <=3 缩进 + >=run 枚同字符 + 尾空白）
+  let pos = nl + 1
+  while (pos < n) {
+    const nextNl = text.indexOf("\n", pos)
+    const lineEnd = nextNl < 0 ? n : nextNl
+    const trimmed = text.slice(pos, lineEnd).trim()
+    if (
+      trimmed.length >= run &&
+      trimmed[0] === ch &&
+      trimmed.split("").every((c) => c === ch) &&
+      /^[ \t]{0,3}[`~]+[ \t]*$/.test(text.slice(pos, lineEnd))
+    ) {
+      return lineEnd > limit ? -1 : lineEnd
+    }
+    if (nextNl < 0) break
+    pos = nextNl + 1
+  }
+  return -1
 }
 
-/** 代码段（`` `([^`]+)` ``）：>0 跳进；-1 = 未证（含闭在区外）；0 = 该位非开引（惰性跳一位）。 */
+/** 代码段（1+ 反引号等长配对，`` `a` `` / `` ``a ` b`` ``）：>0 跳进；-1 = 未证；0 = 非开引。 */
 function codeSpanAt(text, i, limit) {
   const n = text.length
-  if (i + 1 >= n) return -1 // 内容首字未定 ⇒ 未证
-  if (text[i + 1] === "`") return 0
-  let j = i + 1
-  while (j < n && text[j] !== "`") j += 1
-  if (j >= n || j + 1 > limit) return -1
-  let r2 = 0
-  while (j + r2 < n && text[j + r2] === "`") r2 += 1
-  if (r2 >= 3 || j + r2 >= n) return -1 // 闭引在围栏串内 ∕ 抵文末（串可续长）⇒ 未证
-  return j + 1
+  let ticks = 0
+  while (i + ticks < n && text[i + ticks] === "`") ticks += 1
+  if (i + ticks >= n) return -1 // 串抵文末 ⇒ 未证
+  let j = i + ticks
+  while (j < n) {
+    if (text[j] !== "`") { j += 1; continue }
+    let r2 = 0
+    while (j + r2 < n && text[j + r2] === "`") r2 += 1
+    if (j + r2 >= n && r2 <= ticks) return -1 // 抵文末可续长 ⇒ 未证
+    if (r2 === ticks) {
+      const end = j + r2
+      return end > limit ? -1 : end
+    }
+    j += r2
+  }
+  return -1
 }
 
-/** 星串（白名单：等长 1∕2∕3 串成对 ∧ 内容非空 ∕ 无星 ∕ 无换行；行界之后 = 死亡 ⇒ 按字面已闭）：
- *  >0 跳进；-1 = 未证；0 = 该串按字面闭（跳至串尾）。 */
-function starSpanAt(text, i, limit) {
+/** 星串 / 下划线串（等长 1∕2∕3 串成对 ∧ 行界后死亡）：>0 跳进；-1 = 未证；0 = 字面闭。 */
+function emphasisSpanAt(text, i, limit, ch, maxLen) {
   const n = text.length
   let len = 0
-  while (i + len < n && text[i + len] === "*") len += 1
+  while (i + len < n && text[i + len] === ch) len += 1
   const runEnd = i + len
-  if (len > 3) return -1 // 超长串：配对形态不可界 ⇒ 未证
+  if (len > maxLen) return -1
   let k = runEnd
-  while (k < n && text[k] !== "*" && text[k] !== "\n") k += 1
-  if (k >= n) return -1 // 行未终结：未来仍可能配对 ⇒ 未证
-  if (text[k] === "\n") return 0 // 行界死亡 ⇒ 字面闭
+  while (k < n && text[k] !== ch && text[k] !== "\n") k += 1
+  if (k >= n) return -1
+  if (text[k] === "\n") return 0
   let len2 = 0
-  while (k + len2 < n && text[k + len2] === "*") len2 += 1
-  if (len2 !== len) return -1 // 不等长：配对形态未定（未来可续）⇒ 未证
+  while (k + len2 < n && text[k + len2] === ch) len2 += 1
+  if (len2 !== len) return -1
   const end = k + len
   return end > limit ? -1 : end
 }
@@ -122,12 +151,21 @@ function firstUnresolved(text, from, limit) {
       continue
     }
     if (ch === "*") {
-      const end = starSpanAt(text, i, limit)
+      const end = emphasisSpanAt(text, i, limit, "*", 3)
       if (end === -1) return i
-      i = end > 0 ? end : i + starRunLen(text, i)
+      i = end > 0 ? end : i + charRunLen(text, i, "*")
+      continue
+    }
+    if (ch === "_") {
+      const end = emphasisSpanAt(text, i, limit, "_", 2)
+      if (end === -1) return i
+      i = end > 0 ? end : i + charRunLen(text, i, "_")
       continue
     }
     if (ch === "~") {
+      const fence = fenceAt(text, i, limit)
+      if (fence === -1) return i
+      if (fence > 0) { i = fence; continue }
       const end = tildeSpanAt(text, i, limit)
       if (end === -1) return i
       i = end > 0 ? end : i + 1
@@ -144,41 +182,49 @@ function firstUnresolved(text, from, limit) {
   return -1
 }
 
-/** 星串长度（`starSpanAt` 的字面闭跳进用）。 */
-function starRunLen(text, i) {
+/** 同字符连续串长度（`emphasisSpanAt` 的字面闭跳进用）。 */
+function charRunLen(text, i, ch) {
   let len = 0
-  while (i + len < text.length && text[i + len] === "*") len += 1
+  while (i + len < text.length && text[i + len] === ch) len += 1
   return len
 }
 
 // ─── 行性质 ∕ 段界 ∕ 块级构造扫描（字符级 —— 大行零分配）────────────────────
 
+/** 判断 [i, to) 是否仅含同字符 `c`（≥3 枚）与空白（水平分隔线 `---` / `***` / `___`）。 */
+function isHrLike(text, i, to, c) {
+  let count = 0
+  for (let j = i; j < to; j += 1) {
+    if (text[j] === c) count += 1
+    else if (text[j] !== " " && text[j] !== "\t") return false
+  }
+  return count >= 3
+}
+
 /** 行分类（保守三值）："block" = 已定块行 · "pending" = 未定型（今后可能成块）· "plain" = 续段行。
  *  `[from, to)` = 行体（不含换行）；`terminated` = 该行有换行终结。 */
 function lineClass(text, from, to, terminated) {
   if (to <= from) return "plain"
-  if (text[from] === ">") return "block"
   let i = from
   while (i < to && (text[i] === " " || text[i] === "\t")) i += 1
   if (i >= to) return "plain"
   const c = text[i]
+  if (c === ">" && i - from <= 3) return "block"
   if (c === "|") return "block"
-  if (c === "-" || c === "*" || c === "+") {
+  if (c === "-" || c === "*" || c === "+" || c === "_") {
+    if ((c === "-" || c === "*" || c === "_") && isHrLike(text, i, to, c)) {
+      return terminated ? "block" : "pending"
+    }
     let run = 0
     while (i + run < to && text[i + run] === c) run += 1
     const after = i + run
     if (after >= to) {
-      if (c === "-") return terminated && run >= 3 ? "block" : terminated && run === 1 ? "block" : terminated ? "plain" : "pending"
+      if (c === "_") return terminated ? "plain" : "pending"
+      if (c === "-" || c === "*") return terminated && run === 1 ? "block" : terminated ? "plain" : "pending"
       return terminated && run === 1 ? "block" : terminated ? "plain" : "pending"
     }
     const nxt = text[after]
-    if (nxt === " " || nxt === "\t") return "block"
-    if (c === "-") {
-      let j = after
-      while (j < to && text[j] === "-") j += 1
-      if (j >= to) return terminated && to - i >= 3 ? "block" : terminated ? "plain" : "pending"
-      return "plain"
-    }
+    if (c !== "_" && (nxt === " " || nxt === "\t")) return "block"
     return "plain"
   }
   if (c === "#") {
@@ -187,12 +233,12 @@ function lineClass(text, from, to, terminated) {
     if (run > 6) return "plain"
     const after = i + run
     if (after >= to) return terminated ? "plain" : "pending"
-    if (text[after] !== " ") return "plain"
+    if (text[after] !== " " && text[after] !== "\t") return "plain"
     return after + 1 >= to ? (terminated ? "plain" : "pending") : "block"
   }
-  if (c === "`") {
+  if (c === "`" || c === "~") {
     let run = 0
-    while (i + run < to && text[i + run] === "`") run += 1
+    while (i + run < to && text[i + run] === c) run += 1
     if (run < 3) return "plain"
     return "pending" // 围栏候选：settled 由整文围栏检查定（hazard），行级留热即可
   }
@@ -244,11 +290,13 @@ function regionScan(text, start) {
   while (i < n) {
     const ch = text[i]
     if (ch === "\\") { i += i + 1 < n ? 2 : 1; continue }
-    if (ch === "`") {
+    if (ch === "`" || ch === "~") {
       const fence = fenceAt(text, i, n)
       if (fence > 0) { if (hazard < 0) hazard = i; i = fence; continue }
-      const span = codeSpanAt(text, i, n)
-      if (span > 0) { i = span; continue }
+      if (ch === "`") {
+        const span = codeSpanAt(text, i, n)
+        if (span > 0) { i = span; continue }
+      }
       i += 1 // 未闭 ∕ 惰性：由闭合界（firstUnresolved）约束 —— 非块级构造，不标 hazard
       continue
     }
@@ -283,6 +331,7 @@ function boundaryOk(a, b) {
   if (a === undefined) return true
   if (a === "\\") return false
   if (a === "*" && (b === undefined || b === "*")) return false
+  if (a === "_" && (b === undefined || b === "_")) return false
   if (a === "~" && (b === undefined || b === "~")) return false
   if (a === "`" && (b === undefined || b === "`")) return false
   if (a === "\n" && (b === undefined || b === "\n")) return false
