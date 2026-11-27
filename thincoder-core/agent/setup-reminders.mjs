@@ -208,6 +208,40 @@ export async function sessionOutlineOf(agent) {
 // 网页搜索面（`docs/core/design/CONTEXT-COMPACTION.md`「网页搜索面那一行」）：判据全取这一趟的活工具表与配置，
 // 不读盘、不探网、不改任何工具的可用性。名称判据是启发式，行文因此是提示、不是门。
 const MCP_SEARCH_NAME_RE = /search|web|reader|crawl/i
+const MCP_SEARCH_PREFERRED_RE = /search/i
+
+/** 判定某工具是否属于联网检索/抓页工具（内置 `websearch`/`fetch` ∥ 命中 `MCP_SEARCH_NAME_RE` 的 MCP 工具）。 */
+export function isWebSearchTool(tool) {
+  const name = typeof tool === "string" ? tool : tool?.name
+  if (typeof name !== "string" || !name) return false
+  if (name === "websearch" || name === "fetch") return true
+  const hasMcp = typeof tool === "object" && typeof tool?._mcpName === "string" && tool._mcpName.trim() !== ""
+  return hasMcp && MCP_SEARCH_NAME_RE.test(name)
+}
+
+/**
+ * 从活工具表挑选推荐优先使用的联网搜索工具名（MCP 搜索工具优先于内置 `websearch`）：
+ * ① 首个带 `_mcpName` 且名含 `/search/i` 的工具（如 `glm-websearch_web_search_prime`）；
+ * ② 否则若挂有内置 `websearch`，返回 `"websearch"`；
+ * ③ 否则首个命中 `MCP_SEARCH_NAME_RE` 的 MCP 工具；
+ * ④ 都没有则返回 `null`（环境无可用联网检索工具）。
+ */
+export function preferredWebSearchTool(tools) {
+  const list = Array.isArray(tools) ? tools : []
+  let fallbackMcp = null
+  let hasBuiltin = false
+  for (const tool of list) {
+    const name = tool?.name
+    if (typeof name !== "string" || !name) continue
+    if (name === "websearch") { hasBuiltin = true; continue }
+    const hasMcp = typeof tool?._mcpName === "string" && tool._mcpName.trim() !== ""
+    if (!hasMcp) continue
+    if (MCP_SEARCH_PREFERRED_RE.test(name)) return name
+    if (!fallbackMcp && MCP_SEARCH_NAME_RE.test(name)) fallbackMcp = name
+  }
+  if (hasBuiltin) return "websearch"
+  return fallbackMcp
+}
 
 /**
  * `websearch` 后端的第二档（Tavily）：键的读法与 `tools/web.mjs` 的 `fetchTavily` 同一个（`resolveEnvRefs(config?.websearch?.apiKey)`，

@@ -17,7 +17,7 @@ function pushAssistantText(agent, response) {
 }
 // 归属表（收口取材的判据一）：中断分支的记账点与常路同笔——两处 `_touchedFiles.push` 都写归属。
 import { recordAttribution } from "./batch-attribution.mjs"
-import { injectPostTurn } from "./post-turn.mjs"
+import { injectPostTurn, createWebSearchNudgeState } from "./post-turn.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
@@ -76,6 +76,7 @@ async function runTurnLoopBody(agent, {
   let honestReminderInjected = false
   const recentCallSigs = []
   const streamRuleFired = new Set()
+  const searchNudgeState = createWebSearchNudgeState()
 
   // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `providers[].context`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是
@@ -381,7 +382,7 @@ async function runTurnLoopBody(agent, {
     // Commit tool results (pairing, multimodal deferral, mutation accounting, reindex)
     await recordToolResults(agent, toolByName, results)
 
-    injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven })
+    injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven, depth, toolByName, searchNudgeState })
   }
 
   // #417（撞帽载荷「本段零落盘轮数」）：收尾轮（撞帽轮）单结——与环内同一谓词（不另作 alert ∥ streak

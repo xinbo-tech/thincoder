@@ -25,7 +25,7 @@
 | agent/dispatch*.mjs | 预审、权限、执行、hooks 与结果 |
 | agent/completion.mjs | 零工具回合守卫 |
 | agent/run-stages.mjs | finally 收尾、Stop 与 guard 继承 |
-| agent/post-turn.mjs | 到期 timer、自主 goal 与设计轮轮数提醒（停滞检测块暂停注入） |
+| agent/post-turn.mjs | 到期 timer、自主 goal、设计轮轮数提醒与排障联网检索轻提醒（停滞检测块暂停注入） |
 | agent/suspension.mjs | 挂起驱动核 |
 
 ## 3. runAgent
@@ -308,7 +308,7 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
 
 ## 7. 回合后处理
 
-停滞检测块当下暂停：重复调用提醒不注入，该块的签名累积与判定一并停用，代码保留可恢复（同归 `docs/core/design/CONTEXT-COMPACTION.md` §1 的暂停表）。goal 注入当前目标和预算；设计角色的轮数提醒见 §7.1，零产出提醒归 `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6「零产出看门狗」。
+停滞检测块当下暂停：重复调用提醒不注入，该块的签名累积与判定一并停用，代码保留可恢复（同归 `docs/core/design/CONTEXT-COMPACTION.md` §1 的暂停表）。goal 注入当前目标和预算；设计角色的轮数提醒见 §7.1，排障联网检索轻提醒见 §7.2，零产出提醒归 `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6「零产出看门狗」。
 
 ### 7.1 设计轮轮数提醒
 
@@ -360,6 +360,16 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
   ```
 
 边界：判据回答「有没有落盘」，不回答「落得对不对」——机器看得见写过文件与写过批档，看不见写的内容是不是设计本体。
+
+### 7.2 排障联网检索轻提醒
+
+长会话排障场景下，模型常在手头具备 `ssh` / `bash` / `read_history` 时连续多轮打本地探针或遇错重试，却忘了先查社区已知 issue 与官方文档。本注入在 `agent/post-turn.mjs` 提供单次用户回合（run）内至多 1 条的一次性轻提醒。
+
+触发判据由 `evaluateWebSearchNudge` 判定，状态由 `runTurnLoopBody` 在每次用户回合开始时经 `createWebSearchNudgeState()` 重置：
+
+- **作用域与静默**：仅 `depth === 0` 生效；环境活工具表不含任何联网检索工具时静默；本 run 内任一联网检索/抓页工具（由 `setup-reminders.mjs` 的 `isWebSearchTool` 统一判定）一旦调用即永久静默本 run；每 run 至多发 1 条（`sent === true` 后静默）。
+- **两类触发阈值**：① 连续 `DIAG_PROBE_NUDGE_AT`（3）个工具轮全部只调诊断探针工具（`ssh` / `bash` / `read_history` / `process`），未写文件也未搜网（普通代码读改如 `read`/`peek`/`edit` 将连续计数清零）；② 连续 `DIAG_ERROR_NUDGE_AT`（2）个工具轮出现工具失败或 `Error:` 返回且尚未搜网。
+- **工具推荐与缓存纪律**：优先通过 `preferredWebSearchTool` 点名活工具表中的 MCP 搜索工具（名含 `/search/i`），无则回退 `websearch`；注入走 B 段 `pushInject` 一次性投递，不改 `systemPrompt` 前缀缓存，也不写入永久历史。
 
 ## 8. Stop 钩子
 

@@ -3,13 +3,75 @@
  * Injected after each tool-execution turn: timers, pending reminders,
  * stall detection, and goal status tracking.
  */
-import { escapeXml, tryCanonicalize, DEFAULT_GOAL_TURNS } from "./helpers.mjs"
+import { escapeXml, tryCanonicalize, DEFAULT_GOAL_TURNS, FILE_MUTATORS } from "./helpers.mjs"
 import { takeExpiredTimers, injectTimerReminders, timerWakeEnabled } from "./timers.mjs"
+import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
 import { pushInject } from "../context.mjs"
 
 export const STALL_WINDOW_SIZE = 5
 export const STALL_THRESHOLD = 3
 export const GOAL_BUDGET_WARN_RATIO = 0.75
+
+// 排障联网检索轻提醒（AGENT-LOOP.md §7.2）：每次用户回合（run）内至多触发 1 次，
+// 仅在 depth=0 且活工具表确有联网搜索工具时生效；通过 B 段 `pushInject` 一次性投递，不进永久历史、不破系统前缀缓存。
+export const DIAG_PROBE_NUDGE_AT = 3
+export const DIAG_ERROR_NUDGE_AT = 2
+export const DIAG_PROBE_TOOLS = new Set(["ssh", "bash", "read_history", "process"])
+
+/** 创建单次用户回合（run）内的排障联网提醒状态。 */
+export function createWebSearchNudgeState() {
+  return { probeStreak: 0, errorStreak: 0, searched: false, sent: false }
+}
+
+function isResultFailure(r) {
+  if (!r) return false
+  if (r.ok === false) return true
+  if (typeof r.output === "string" && /^Error:/i.test(r.output.trim())) return true
+  return false
+}
+
+/**
+ * 评估本工具轮后是否需要注入一次排障联网检索轻提醒（纯状态更新 + 返回注入串 | `null`）。
+ * 触发条件（任一满足即发，单次 run 至多发 1 条）：
+ *  1. 连续 `DIAG_PROBE_NUDGE_AT`（3）个工具轮全由诊断/探针类工具（`ssh`/`bash`/`read_history`/`process`）组成，未改文件也未搜网；
+ *  2. 连续 `DIAG_ERROR_NUDGE_AT`（2）个工具轮出现工具失败或 `Error:` 返回且本轮尚未搜网。
+ * 任一联网搜索/抓页工具一旦调用即永久静默本 run；普通代码读改（`read`/`peek`/`edit` 等）将 `probeStreak` 复位，不误报。
+ */
+export function evaluateWebSearchNudge(state, { depth = 0, tools = [], toolByName = null, results = [] } = {}) {
+  if (!state || state.sent || state.searched || depth !== 0) return null
+  const list = Array.isArray(results) ? results : []
+  if (list.length === 0) return null
+
+  let allProbe = true
+  let hadFailure = false
+  for (const r of list) {
+    const name = r?.toolCall?.name ?? ""
+    const tool = toolByName?.get?.(name) ?? (Array.isArray(tools) ? tools.find((t) => t?.name === name) : null) ?? { name }
+    if (isWebSearchTool(tool)) {
+      state.searched = true
+      state.probeStreak = 0
+      state.errorStreak = 0
+      return null
+    }
+    if (FILE_MUTATORS.has(name) || !DIAG_PROBE_TOOLS.has(name)) {
+      allProbe = false
+    }
+    if (isResultFailure(r)) hadFailure = true
+  }
+
+  state.probeStreak = allProbe ? state.probeStreak + 1 : 0
+  state.errorStreak = hadFailure ? state.errorStreak + 1 : 0
+
+  if (state.probeStreak < DIAG_PROBE_NUDGE_AT && state.errorStreak < DIAG_ERROR_NUDGE_AT) return null
+  const preferred = preferredWebSearchTool(tools)
+  if (!preferred) return null
+
+  state.sent = true
+  const reason = state.errorStreak >= DIAG_ERROR_NUDGE_AT
+    ? `hit errors in ${state.errorStreak} consecutive turns`
+    : `spent ${state.probeStreak} consecutive turns running probes/diagnostics`
+  return `[System reminder: you have ${reason} without searching the web. If this involves an external tool, framework, inference engine, model, driver, or behavior you cannot fully explain from local output, search for known issues or official docs now using \`${preferred}\` before running more local probes or concluding.]`
+}
 
 // 设计轮轮数注入阈值（AGENT-LOOP.md §7.1「设计轮轮数提醒」· 台账 #1661）：
 // 5 = 在 persona 判定点（过 7 轮未落盘 ⇒ 降级）之前 3 轮给出计数；8 = 与 persona 同一判定点；
@@ -48,7 +110,7 @@ export function designTurnReminder({ role, turn, wrote, notices } = {}) {
  * Inject all post-turn events into agent history.
  * Must be called after every tool-execution turn within runAgent's loop.
  */
-export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven = false } = {}) {
+export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven = false, depth = 0, toolByName = null, searchNudgeState = null } = {}) {
   // Expired timers — inject reminders when thinking budget is up
   // AGENT-LOOP-ASYNC-POOL.md §6.30.2：过滤 / 注入语义单源于 `agent/timers.mjs`（CLI 空闲闩 /
   // 挂起窗同读）；本处 = 回合边界轮询调用点。
@@ -99,6 +161,12 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
   if (designReminder) {
     pushInject(agent, { role: "user", content: designReminder })
     agent._designTurnNotices = (agent._designTurnNotices ?? 0) + 1
+  }
+
+  if (searchNudgeState) {
+    const tools = toolByName ? [...toolByName.values()] : (agent?.tools ?? [])
+    const searchNudge = evaluateWebSearchNudge(searchNudgeState, { depth, tools, toolByName, results })
+    if (searchNudge) pushInject(agent, { role: "user", content: searchNudge })
   }
 
   callbacks.onTurnEnd?.(agent, turn)
