@@ -16,7 +16,7 @@
  */
 import { C } from "./ansi.mjs"
 import { closeOpenSgr, formatTables, sanitizeDisplay, sliceByWidth, stringWidth, wrapText } from "./render.mjs"
-import { renderMarkdownInline, renderMarkdownHeading } from "./markdown.mjs"
+import { renderMarkdown, renderMarkdownInline, renderMarkdownHeading } from "./markdown.mjs"
 import { renderMathInline, renderMathBlock } from "./math.mjs"
 
 /** Expanded-section height cap: 60% of the terminal's row count (user ruled
@@ -128,11 +128,13 @@ export function renderMarkdownPreservingWidth(text) {
   }).join("\n")
 }
 
-// Math runs BEFORE markdown (TUI.md §9.1D): `$...$`/`$$...$$` are opaque to markdown
-// (so `x**2` inside a formula isn't misread as bold), and the Unicode approximation
-// is measured by renderMarkdownPreservingWidth's width-compensation math.
-export function renderMathAndMarkdown(text) {
-  return renderMarkdownPreservingWidth(renderMathInline(renderMathBlock(text)))
+// Math runs BEFORE markdown (TUI.md §9.1D) and ONLY outside fenced code blocks:
+// `$...$`/`$$...$$` are opaque to markdown, fenced code blocks are opaque to both math and markdown.
+export function renderMathAndMarkdown(text, width) {
+  return renderMarkdown(text, {
+    width,
+    transformText: (plain) => renderMathInline(renderMathBlock(plain)),
+  })
 }
 
 /**
@@ -165,7 +167,7 @@ export function renderMathAndMarkdown(text) {
     }
     const rows = block.kind === "think"
       ? source.split("\n")
-      : formatTables(block.kind === "text" ? renderMathAndMarkdown(source) : source, cols - pad)
+      : formatTables(block.kind === "text" ? renderMathAndMarkdown(source, cols - pad) : source, cols - pad)
     for (const line of rows) {
       for (const wrapped of wrapText(line, cols - pad)) {
         out.push({ text: `${gutter}${wrapped}`, color, _skipDimFold: true })

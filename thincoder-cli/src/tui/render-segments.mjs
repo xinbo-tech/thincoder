@@ -155,7 +155,7 @@ function buildFrozenAdvSeg(state, l, i, cols, maxRows) {
   const out = []
   if (isExpanded(state, frozenAdvKey)) {
     const body = []
-    const rendered = renderMathAndMarkdown(sanitizeDisplay(l._frozenAdvisor))
+    const rendered = renderMathAndMarkdown(sanitizeDisplay(l._frozenAdvisor), cols - 1)
     for (const line of formatTables(rendered, cols - 1)) {
       for (const wrapped of wrapText(line, cols - 1)) {
         body.push({ text: wrapped, color: C.reason, _skipDimFold: true })

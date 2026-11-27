@@ -126,7 +126,7 @@ const _wrapCache = new WeakMap()
 function wrapRowsCached(state, line, text, cols) {
   const hit = _wrapCache.get(line)
   if (hit && hit.cols === cols && hit.text === text && hit.color === line.color) return hit.rows
-  const renderedText = renderMathAndMarkdown(sanitizeDisplay(text))
+  const renderedText = renderMathAndMarkdown(sanitizeDisplay(text), cols - 1)
   const rows = []
   for (const l of formatTables(renderedText, cols - 1)) {
     for (const wrapped of wrapText(l, cols - 1)) rows.push(wrapped)
@@ -373,7 +373,7 @@ function buildConvLines(state, cols, maxRows) {
     // once flushed — mid-stream there is still content to come).
     if (convLines.at(-1)?.text !== "") convLines.push({ text: "", color: C.text })
     // Rendered BEFORE formatTables — see fold-block.mjs for the width contract.
-    const rendered = renderMathAndMarkdown(sanitizeDisplay(state.streaming))
+    const rendered = renderMathAndMarkdown(sanitizeDisplay(state.streaming), cols - 1)
     for (const line of formatTables(rendered, cols - 1)) {
       for (const wrapped of wrapText(line, cols - 1)) {
         convLines.push({ text: wrapped, color: C.text })

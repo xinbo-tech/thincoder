@@ -244,17 +244,28 @@ function convertInlineSegments(seg) {
       i += 2
       continue
     }
-    // Find a closing single $ (a $ adjacent to another $ is part of a $$ pair — skip).
+    // Pandoc/KaTeX inline `$...$` rule: opening `$` must not be followed by whitespace (avoids "$ 10")
+    if (i + 1 >= seg.length || /\s/.test(seg[i + 1])) {
+      out += "$"
+      i++
+      continue
+    }
+    // Find a closing single $ (unescaped $ cannot be skipped over; invalid closer aborts this opener
+    // so currency like "$10" never swallows across a real formula "$\alpha$" later on the line).
     let close = -1
     for (let j = i + 1; j < seg.length; j++) {
       if (seg[j] !== "$") continue
-      if (seg[j + 1] === "$" || seg[j - 1] === "$") continue
+      if (seg[j - 1] === "\\") continue
+      if (seg[j + 1] === "$" || seg[j - 1] === "$") break
+      if (/\s/.test(seg[j - 1])) break
+      if (j + 1 < seg.length && /[0-9]/.test(seg[j + 1])) break
       close = j
       break
     }
     if (close === -1) {
-      out += seg.slice(i) // unclosed — keep verbatim (streaming safety)
-      break
+      out += "$" // unclosed or non-math currency — keep literal and continue scanning rest of line
+      i++
+      continue
     }
     out += convertFormula(seg.slice(i + 1, close))
     i = close + 1
