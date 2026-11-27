@@ -25,6 +25,7 @@ export async function assembleFamilyTools({
   engineering = false,   // boolean  depth-0 role enum 注入用（工程模式）
   consultModels = [],    // array    consult 池（[] ⇒ consult 工具不注册）
   batchDoc = null,       // string   批次档绑定路径（eng 角色恒挂 ∥ 普通面 coder 携绑定挂——batchTool 绑定）
+  sync = false,          // boolean  同步阻塞子代理（async:false / 嵌套）不挂 notify_parent（父阻塞不可答）
   decorate = null,       // object   端差面：{ subagent?, consultStart?, consultStop?, settings? }
 } = {}) {
   // CORE-UNIFICATION TOOLS #83：consult 家族随统一登记册自 `../agent-tools.mjs` 取用（单一来源）
@@ -155,6 +156,9 @@ export async function assembleFamilyTools({
   // （三动作、无 `scan`：子代理段的台账是只读变体，扫由父侧做——D-DT1）。五段各写一遍字面就是五份会各自漂的
   // 单子（D-DT4）；并成一段又会抹掉各段真实差异。depth-0 段不展开本组：那边挂的是全量 `docGraphTool` + `docCheckTool`。
   const docTools = [docCheckTool, docGraphReadTool]
+  // 同步阻塞子代理（sync=true）期间父代理被 await 阻塞无法响应 send，不挂载 notify_parent
+  // （避免子代理白耗一轮发 ask 并污染 _childUpstream 触发幽灵唤醒）；待裁项随最终报告同步返回。
+  const upstreamTools = sync ? [] : [parentChannelTool]
 
   const depthOnly = depth === 0
     ? [decorate?.subagent ?? filteredSubagent, engineering ? stepReadTool : stepTool, skillTool, goalTool, engTool, verifyTool, recentChangesTool, readHistoryTool, contextTool, advisorTool, batchTool(null),
@@ -203,13 +207,13 @@ export async function assembleFamilyTools({
     // 团队台账只读变体（team-ledger 批）同律。
     // manifest 只读变体（MANIFEST.md §2.10.1 · 2026-10-22 · 台账 #1738）：同名 `manifest`、action 枚举只剩 `read`；
     // 与上两条只读先例同律挂在全部 depth>0 角色段（全量变体仅 depth-0——两变体互斥装配，同名不塌缩）。
-    : engChildRole === "eng-coder" ? [parentChannelTool, ledgerReadTool, teamLedgerReadTool, manifestReadTool, advisorTool, verifyTool, batchTool(batchDoc, { role: "eng-coder" }), ...docTools,
+    : engChildRole === "eng-coder" ? [...upstreamTools, ledgerReadTool, teamLedgerReadTool, manifestReadTool, advisorTool, verifyTool, batchTool(batchDoc, { role: "eng-coder" }), ...docTools,
       ...(engChildSubagent ? [engChildSubagent] : [])]
-    : engChildRole === "eng-designer" ? [parentChannelTool, ledgerReadTool, teamLedgerReadTool, manifestReadTool, batchTool(batchDoc, { role: "eng-designer" }), ...docTools,
+    : engChildRole === "eng-designer" ? [...upstreamTools, ledgerReadTool, teamLedgerReadTool, manifestReadTool, batchTool(batchDoc, { role: "eng-designer" }), ...docTools,
       ...(engChildSubagent ? [engChildSubagent] : [])]
-    : role === "coder" ? [parentChannelTool, ledgerReadTool, teamLedgerReadTool, manifestReadTool, verifyTool, advisorTool, ...docTools, ...(batchDoc ? [batchTool(batchDoc, { role: "coder" })] : [])]
+    : role === "coder" ? [...upstreamTools, ledgerReadTool, teamLedgerReadTool, manifestReadTool, verifyTool, advisorTool, ...docTools, ...(batchDoc ? [batchTool(batchDoc, { role: "coder" })] : [])]
     : role === "consult" ? [recentChangesTool, ledgerReadTool, teamLedgerReadTool, manifestReadTool, ...docTools]
-    : [parentChannelTool, ledgerReadTool, teamLedgerReadTool, manifestReadTool, ...docTools]
+    : [...upstreamTools, ledgerReadTool, teamLedgerReadTool, manifestReadTool, ...docTools]
 
   // 固定段（装配序 = agent.tools → 固定段 → 家族段 → extraTools）：timer ∥ knowledge 全模式全深度；
   // plan 只进普通模式——ENG-PLAN-EXCLUSION（FR31 ① · KD8 卸载而非「注册 + 报错」· KD11 全深度两端）；

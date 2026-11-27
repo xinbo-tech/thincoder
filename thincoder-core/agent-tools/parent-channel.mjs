@@ -59,11 +59,6 @@ const ASYNC_NOTE =
   "Keep working on the unaffected parts; a reply arrives as an ordinary instruction at your next turn boundary. " +
   "If your run ends first, report the unanswered part as not done."
 
-/** 工具返回注（同步形——`sync: true`：父阻塞在本次运行上 ⇒ **不给「答复到达」承诺**（F6））。 */
-const SYNC_NOTE =
-  "queued for your parent — but it spawned you synchronously and is blocked on this run, so no reply can reach you " +
-  "before you end. It reads this when its call returns and may re-spawn you; report the unanswered part as not done."
-
 /** 错误返回形（fail-closed——与 §6.7.2 / §6.25 的 status / observe / send 拒返回同款 JSON 对象形）。 */
 const refused = (error) => JSON.stringify({ status: "error", error })
 
@@ -225,6 +220,12 @@ export const parentChannelTool = {
       return refused(`notify_parent message exceeds ${UPSTREAM_MSG_MAX} chars — one short paragraph; details belong to your final report`)
     }
     const { parent, label, sync } = upstream
+    // 同步阻塞子代理（sync === true）防呆拒入队：父代理正阻塞等待本次调用返回，既无法在途响应
+    // subagent(action:'send')，若强行入队还会残留过期 ask 触发幽灵 upstreamTurn 唤醒；
+    // 正常装配面已卸载本工具，此处作为 fail-closed 防御兜底。
+    if (sync === true) {
+      return refused("notify_parent is unavailable for synchronous subagents — your parent is blocked waiting for your return and cannot reply in-flight; include any [上抛·待裁] or [上抛·知会] items directly in your final report instead")
+    }
     const queue = carrierField(parent, "_childUpstream")
     const pending = Array.isArray(queue) ? queue : []
     // 闸二（窗口 = 「未 drain」——§6.27.2 ③）：本子代理的 ask 仍在父队列中 ⇒ 拒（不投递）。
@@ -239,6 +240,6 @@ export const parentChannelTool = {
       return refused(`notify_parent: the parent's in-flight queue is full (${UPSTREAM_QUEUE_MAX}) — the parent has not consumed the pending messages yet; fold yours into your final report instead`)
     }
     const { position } = pushChildUpstream({ parent, from: label, kind, message })
-    return JSON.stringify({ status: "queued", kind, position, note: sync === true ? SYNC_NOTE : ASYNC_NOTE })
+    return JSON.stringify({ status: "queued", kind, position, note: ASYNC_NOTE })
   },
 }

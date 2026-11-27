@@ -6,7 +6,7 @@
 
 ## 1. 通道
 
-notify_parent 是 depth>0 的子到父在飞通道。consult 和 depth-0 不装配。
+notify_parent 是 depth>0 异步子代理（`sync !== true`）的子到父在飞通道。depth-0、consult 及同步阻塞子代理（`sync === true`，含 `async: false` 与嵌套 spawn）不装配。
 
 子调用立即返回，继续不受影响的工作。父在交付窗读取；答复复用 subagent send。
 
@@ -30,7 +30,7 @@ spawn/escalate 的子代理在创建时写 _upstream = `{parent, label, sync}`�
 
 无答复到终态时，受影响部分不做并报告。已 settle/cancel 子代理的队列消息仍投递，并附真实状态注脚。
 
-同步子代理只能单向通知；父被阻塞时 send 不可达，后续用新任务书重派。
+同步子代理期间父侧阻塞在调用上，`send` 不可达，因此不装配 `notify_parent` 且执行器对 `sync === true` fail-closed 拒绝入队（不写 `_childUpstream`、不唤醒）；待裁/知会项直接以 `[上抛·待裁]` / `[上抛·知会]` 写入最终报告同步交回父侧，父侧裁决后按需重派。
 
 ## 4. 射程与门
 
@@ -44,7 +44,7 @@ spawn/escalate 的子代理在创建时写 _upstream = `{parent, label, sync}`�
 - message 非空且不超过 UPSTREAM_MSG_MAX。
 - 同一子代理未 drain 的 ask 至多一条。
 - 父队列不超过 UPSTREAM_QUEUE_MAX。
-- depth-0 或无上游明确报错。
+- depth-0、无上游或 `sync === true` 明确报错且不入队不唤醒。
 
 未 drain 是队列窗口，不声称能机判“已答复”。
 

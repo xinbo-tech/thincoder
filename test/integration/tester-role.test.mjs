@@ -196,8 +196,9 @@ async function assertSameToolFace(endpoint, label) {
   assert.ok(testerReq, `${label}：没抓到 tester 的请求，取不到它实际拿到的工具表`)
   const bodyNames = (testerReq.body.tools ?? []).map((tool) => tool.name ?? tool?.function?.name)
   const input = parentToolTable()
-  // 家族段（同一处、核追加）——engineering 面 = 子代理继承父侧模式位（tester 不是工程角色 ⇒ 取父 config）
-  const family = new Set((await assembleFamilyTools({ depth: 1, role: "tester", engineering: true, consultModels: [], batchDoc: null })).map((t) => t.name))
+  // 家族段（同一处、核追加）——engineering 面 = 子代理继承父侧模式位（tester 不是工程角色 ⇒ 取父 config）；
+  // runTester 以同步（async: false）派生，核装配面对同步子代理不挂载 notify_parent（sync: true）。
+  const family = new Set((await assembleFamilyTools({ depth: 1, role: "tester", engineering: true, consultModels: [], batchDoc: null, sync: true })).map((t) => t.name))
   for (const name of family) {
     assert.ok(bodyNames.includes(name), `${label}：家族段的 ${name} 本该由核追加，实得表里没有：${JSON.stringify(bodyNames)}`)
   }

@@ -217,6 +217,7 @@ export async function prepareRun(agent, input, callbacks, {
     engineering: agent.config?.agent?.engineering === true,
     consultModels: agent.config?.agent?.consultModels ?? [],
     batchDoc: agent._batchDoc ?? null,
+    sync: agent._upstream?.sync === true,
     // 裁定①（P4-I · 父侧 2026-09-29）：端壳装饰体透传（`assembleFamilyTools` 既有 `decorate`
     // 参数面——缺省 undefined ⇒ 核默认形态逐字零变，CLI ∕ desktop 不传即零变）。
     decorate: toolDecorate,
