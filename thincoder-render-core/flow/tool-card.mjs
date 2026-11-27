@@ -50,6 +50,25 @@ export function linkifyPaths(bodyEl, links) {
   }
 }
 
+/** 卡头参数可读摘要：`step` 将原始 JSON 提取为 `[ro] <title||goal>`，其余工具维持原始前 80 字符。 */
+export function formatCardArgs(name, rawArgs) {
+  const s = rawArgs == null ? "" : String(rawArgs)
+  if (name === "step" && s.trim().startsWith("{")) {
+    try {
+      const a = JSON.parse(s)
+      if (a && typeof a === "object") {
+        const tag = a.readonly === true ? "[ro] " : ""
+        const label = String(a.title || a.goal || "").replace(/\s+/g, " ").trim()
+        const head = label.slice(0, 64) + (label.length > 64 ? "…" : "")
+        const ver = a.verify ? ` · verify: ${String(a.verify).replace(/\s+/g, " ").trim().slice(0, 32)}` : ""
+        const out = `${tag}${head}${ver}`.trim()
+        if (out) return out.slice(0, 80)
+      }
+    } catch { /* 非法 JSON 回落原串 */ }
+  }
+  return s.slice(0, 80)
+}
+
 /** 建工具卡（承 `ui.js` `addTool` 的 DOM 面；`roundTag`（X2，可选）= advisor 轮次标签
  *  ——非空才加一格 span）。返回 `{ el, ref }`：`el` = 卡元素（调用方 append 到 currentBlock），
  *  `ref` = 结算面簿记 `{ h, b, name, id, startTime, done:false }`（`done` = 已结算唯一写点）。 */
@@ -68,7 +87,7 @@ export function renderToolCard({ name, args, id, roundTag, t = coreT, now = Date
     `<span class="tool-call-icon"></span>` +
     `<span class="tool-call-name">${esc(name)}</span>` +
     (roundTag ? `<span class="tool-call-round">${esc(roundTag)}</span>` : "") +
-    `<span class="tool-call-args" title="${esc(args)}">${esc(args.slice(0, 80))}</span>` +
+    `<span class="tool-call-args" title="${esc(args)}">${esc(formatCardArgs(name, args))}</span>` +
     `<span class="tool-call-status">${t("tool.running")}</span>`
 
   const b = document.createElement("div")

@@ -15,15 +15,23 @@ import { injectTurnReminders } from "../../thincoder-core/agent/run-stages.mjs"
 import { isReadonlyAction } from "../../thincoder-core/agent/dispatch-gates.mjs"
 import { assembleFamilyTools } from "../../thincoder-core/agent/family-tools.mjs"
 import { describeToolArgs } from "../../thincoder-core/tool-args.mjs"
-import { SUBAGENT_ROLES } from "../../thincoder-cli/src/tui/subagent-blocks.mjs"
+import { emitRelayModel } from "../../thincoder-core/agent/spawn-child.mjs"
+import { SUBAGENT_ROLES, routeSubToken } from "../../thincoder-cli/src/tui/subagent-blocks.mjs"
+import { renderSubagentPanel } from "../../thincoder-cli/src/tui/subagent-panel.mjs"
+import { frozenSubSeg } from "../../thincoder-cli/src/tui/render-segments.mjs"
+import { subagentRecord, synthSubTask } from "../../thincoder-cli/src/tui/lifecycle-records.mjs"
 import { formatToolSummary as formatCliSummary } from "../../thincoder-cli/src/tui/tool-summaries.mjs"
 import { FAMILY_ROLES, CANCELABLE_ROLES } from "../../thincoder-render-core/subblocks/activity-view.mjs"
+import { createRelayScope, relayEventToSubPatch } from "../../thincoder-render-core/subblocks/relay.mjs"
+import { subBlocksReduce } from "../../thincoder-render-core/subblocks/state.mjs"
+import { formatCardArgs } from "../../thincoder-render-core/flow/tool-card.mjs"
 import { parseChannel } from "../../thincoder-render-core/subblocks/channel.mjs"
 import { formatToolSummary as formatRcSummary } from "../../thincoder-render-core/tool-summary.mjs"
 import { mergeChildMutations } from "../../thincoder-core/agent-tools/subagent-async.mjs"
 import {
   stepTool,
   stepReadTool,
+  normalizeStepTitle,
   buildForkedAgent,
   buildForkToolMap,
   STEP_DEFAULT_MAX_TURNS,
@@ -222,7 +230,7 @@ describe("step fork — runtime tool guards, concurrency & assembly", () => {
     assert.equal(engStep, stepReadTool)
     assert.equal(engStep.readonly, true)
     assert.equal(engStep.parallel, true)
-    assert.deepEqual(Object.keys(engStep.parameters.properties).sort(), ["goal", "maxTurns"])
+    assert.deepEqual(Object.keys(engStep.parameters.properties).sort(), ["goal", "maxTurns", "title"])
 
     // 运行期硬锁：工程模式传 readonly=false 或 verify 一律拒绝（fail-closed）
     const fakeEngParent = { config: { agent: { engineering: true } }, _stepContext: null }
@@ -250,19 +258,63 @@ describe("step fork — runtime tool guards, concurrency & assembly", () => {
     assert.deepEqual(parseChannel("sub:step-ro#1"), { channel: "sub:step-ro#1", label: "step-ro#1", role: "step-ro", id: 1, model: null })
     assert.deepEqual(parseChannel("sub:step#3"), { channel: "sub:step#3", label: "step#3", role: "step", id: 3, model: null })
 
-    // 2. tool-args 单行参数摘要（CLI + Desktop 共用单源）
+    // 2. tool-args 单行参数摘要（CLI + Desktop 共用单源）与 render-core 卡头格式（VSC + Desktop 恢复）
+    assert.deepEqual(stepTool.parameters.required, ["title", "goal"])
+    assert.deepEqual(stepReadTool.parameters.required, ["title", "goal"])
+    assert.equal(normalizeStepTitle("  检查配置解析  ", "long goal"), "检查配置解析")
+    assert.equal(normalizeStepTitle("", "First line goal\nSecond line"), "First line goal")
+    assert.equal(
+      describeToolArgs("step", { title: "检查配置解析", goal: "Read config.mjs and trace defaults", readonly: true }),
+      "[ro] 检查配置解析",
+    )
     assert.equal(
       describeToolArgs("step", { goal: "Inspect recent commits", readonly: true }),
       "[ro] Inspect recent commits",
     )
     assert.equal(
-      describeToolArgs("step", { goal: "Patch parser", verify: "node --test parser.test.mjs" }),
-      "Patch parser · verify: node --test parser.test.mjs",
+      describeToolArgs("step", { title: "修复解析器", goal: "Patch parser", verify: "node --test parser.test.mjs" }),
+      "修复解析器 · verify: node --test parser.test.mjs",
+    )
+    assert.equal(
+      formatCardArgs("step", JSON.stringify({ title: "检查配置解析", goal: "Read config.mjs", readonly: true }, null, 2)),
+      "[ro] 检查配置解析",
     )
     assert.equal(
       describeToolArgs("peek", { mode: "outline", glob: "src/**/*.mjs", query: "export" }),
       "outline src/**/*.mjs · /export/",
     )
+
+    // 2b. relay [model] 携带可选 \x1e<title> 在 CLI 与 render-core 两侧贯通，无 title 时逐字节不变
+    const emitted = []
+    emitRelayModel((t) => emitted.push(t), "explore#1/", "deepseek-chat")
+    emitRelayModel((t) => emitted.push(t), "step-ro#2/", "deepseek-chat", "检查配置解析")
+    assert.equal(emitted[0], "explore#1/[model]deepseek-chat")
+    assert.equal(emitted[1], "step-ro#2/[model]deepseek-chat\x1e检查配置解析")
+
+    const scope = createRelayScope()
+    const plainPatch = relayEventToSubPatch(emitted[0], scope, { now: () => 1000 })
+    assert.equal("title" in plainPatch, false)
+    const titledPatch = relayEventToSubPatch(emitted[1], scope, { now: () => 2000 })
+    assert.equal(titledPatch.model, "deepseek-chat")
+    assert.equal(titledPatch.title, "检查配置解析")
+
+    const rcList = []
+    subBlocksReduce(rcList, titledPatch, { now: () => 2000 })
+    assert.equal(rcList[0].title, "检查配置解析")
+
+    const cliState = { lines: [], subTasks: {} }
+    routeSubToken(cliState, emitted[1], () => {})
+    assert.equal(cliState.subTasks["step-ro#2"].model, "deepseek-chat")
+    assert.equal(cliState.subTasks["step-ro#2"].title, "检查配置解析")
+    const panelLines = renderSubagentPanel(cliState, 120, 10)
+    assert.ok(panelLines.some((l) => l.text.includes("step-ro#2 · 检查配置解析")), `CLI live panel should display step title: ${JSON.stringify(panelLines)}`)
+
+    const frozenRec = subagentRecord({ ...cliState.subTasks["step-ro#2"], done: true, doneAt: Date.now() })
+    assert.equal(frozenRec.meta.title, "检查配置解析")
+    const restoredSub = synthSubTask(frozenRec)
+    assert.equal(restoredSub.title, "检查配置解析")
+    const frozenRows = frozenSubSeg(cliState, { _frozenSubTask: restoredSub }, 0, 120, 20)
+    assert.ok(frozenRows.some((r) => r.text.includes("step-ro#2 · 检查配置解析")), `CLI frozen header should display step title: ${JSON.stringify(frozenRows)}`)
 
     // 3. formatToolSummary 三端逐字等值（CLI tool-summaries.mjs === render-core tool-summary.mjs）
     const cases = [

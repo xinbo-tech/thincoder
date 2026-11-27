@@ -183,6 +183,7 @@ export function subBlocksReduce(list, patch, deps = {}) {
       block.syncLive = m.syncLive === true
       if (m.startedAt) block.startedAt = m.startedAt
       if (m.model) block.model = m.model
+      if (m.title) block.title = m.title
       if (m.maxTurns != null) block.maxTurns = m.maxTurns
       if (m.turn != null) block.turn = m.turn
       refresh(block)

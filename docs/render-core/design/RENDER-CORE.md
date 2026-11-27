@@ -159,7 +159,7 @@
 | 输入 token | 产出 |
 |---|---|
 | `⟦ev⟧async` | 只登记 pendingAsync，返回 null。 |
-| `[model]<model>` | `{status:"started",role,id,pool,model,startedAt,syncLive}`；pool 来自 pendingAsync，syncLive 仅在非池且宿主命中时 true。 |
+| `[model]<model>[\x1e<title>]` | `{status:"started",role,id,pool,model,title?,startedAt,syncLive}`；pool 来自 pendingAsync，syncLive 仅在非池且宿主命中时 true；可选 `\x1e<title>` 为 `step` 短标题（无则不带 `title` 键）。 |
 | `⟦ev⟧queued` | `{status:"queued",role,id,kind,position,waiting,reason}`；slot 无 waiting/reason，depc 为 dependency-cancelled，其余为 waiting-deps。 |
 | `⟦ev⟧turn` | `{status:"turn",role,id,turn,maxTurns}`，非法数值归 0。 |
 | `⟦ev⟧cancelled` | `{status:"cancelled",was:"queued",role,id}`。 |

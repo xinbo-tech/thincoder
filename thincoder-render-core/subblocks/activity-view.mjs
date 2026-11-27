@@ -76,6 +76,7 @@ function headerText(meta, now) {
     if (meta.status !== "error" && meta.note) note = String(meta.note)
   }
   let head = `[${icon} ${meta.label}`
+  if (meta.title) head += " · " + meta.title
   // Mode word: family roles only（consult/escalate 无模式词——六员语义不动；模型段另行补携）。
   if (FAMILY_ROLES.includes(meta.role) && meta.pool != null && !meta.queued) {
     head += " · " + (meta.pool ? W.async() : W.sync())

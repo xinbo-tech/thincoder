@@ -97,13 +97,18 @@ export function relayEventToSubPatch(token, scope, deps = {}) {
   if (rest.startsWith("[model]")) {
     const pool = scope.pendingAsync.delete(path.head) === true
     scope.queued.delete(path.head) // #118 R1：已启动 ⇒ 排队信息作废
+    const raw = rest.slice("[model]".length)
+    const sep = raw.indexOf("\x1e")
+    const model = (sep >= 0 ? raw.slice(0, sep) : raw) || null
+    const title = sep >= 0 ? (raw.slice(sep + 1).replace(/\s+/g, " ").trim() || null) : null
     // X10：sync 出生面事实（pool=false 且 registry 命中 ⇒ `syncLive:true`）——async 块恒 false。
     return {
       status: "started",
       role,
       id,
       pool,
-      model: rest.slice("[model]".length) || null,
+      model,
+      ...(title ? { title } : {}),
       startedAt: (deps.now ?? Date.now)(),
       syncLive: !pool && deps.syncLiveOf?.(path.head) === true,
     }

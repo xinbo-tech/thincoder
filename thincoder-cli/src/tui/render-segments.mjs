@@ -92,6 +92,7 @@ function frozenSubTaskLines(state, sub, cols, maxRows) {
   const modePart = isSubRole
     ? ` · ${sub.queued ? "waiting" : (sub.async === true ? "async" : "sync")}`
     : ""
+  const titlePart = sub.title ? ` · ${sub.title}` : ""
   const modelPart = sub.model ? ` · ${sub.model}` : ""
   const turnPart = sub.maxTurns > 0 ? ` · turn ${sub.turn}/${sub.maxTurns}` : ""
   // 图标三态互斥（2026-09-20 端差·显示面消差批 M5）：修前 stopped 冻结头 `✓` 与 verb 相抵
@@ -100,7 +101,7 @@ function frozenSubTaskLines(state, sub, cols, maxRows) {
   const errored = sub.errored === true
   const icon = sub.approval ? "⏸" : (sub.stopped || errored) ? "⏹" : "✓"
   const verb = sub.stopped ? t("sub.stopped") : errored ? t("sub.error") : t("sub.done") // AGENT-LOOP-SUBAGENT.md §6.7.2: cancel 冻结标题 "stopped"（SESSION.md §6.26 词面单源——en 缺省逐字 = stopped/error/done）
-  const head = `[${icon} ${sub.key}${modePart}${modelPart} · ${verb} ${elapsed}s${turnPart}]`
+  const head = `[${icon} ${sub.key}${titlePart}${modePart}${modelPart} · ${verb} ${elapsed}s${turnPart}]`
   // 注记整形（#1175 ∥ #1188 · SESSION.md §6.26 注记整形单源；核件标尺 = `thincoder-render-core/subblocks/activity-view.mjs`）：
   // ① error 面 = 尾接 ` — <error>`（过 `noteSuffix`——空白折叠 + trim + 140 上限，随本批由「原串·零折叠零截断」收正）；
   // ② done 面 = 尾接 ` — <note>`（同过 `noteSuffix`——error ∥ done 两类注记同式）；
@@ -135,7 +136,7 @@ export function frozenSubSeg(state, l, i, cols, maxRows) {
   const fKey = `sub-${l._frozenSubTask.key}`
   const sub = l._frozenSubTask
   const fSig = [
-    cols, maxRows ?? 0, sub.key, sub.blocks?.length ?? 0,
+    cols, maxRows ?? 0, sub.key, sub.title ?? "", sub.blocks?.length ?? 0,
     sub.done ? 1 : 0, state.foldEnabled === false ? 0 : 1,
     state.expandedBlocks?.has(fKey) ? 1 : 0, state._foldScroll?.get(fKey) ?? 0,
   ].join("|")

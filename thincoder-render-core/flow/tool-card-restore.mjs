@@ -13,6 +13,7 @@ import { capText, isToolFailure } from "../lib.mjs"
 import { esc } from "../md.mjs"
 import { t } from "../i18n.mjs"
 import { formatToolSummary } from "../tool-summary.mjs"
+import { formatCardArgs } from "./tool-card.mjs"
 
 /** One restored tool card from a historyWindow tools[] entry ({ id, name, args, result }).
  *  - args（评审 #5 槽位定）：header 恒 raw slice 80 + title 全（live :209 对齐——live 显示
@@ -48,7 +49,7 @@ export function buildFinishedToolCard(tc) {
   h.innerHTML =
     `<span class="tool-call-icon"></span>` +
     `<span class="tool-call-name">${esc(name)}</span>` +
-    `<span class="tool-call-args" title="${esc(rawArgs)}">${esc(rawArgs.slice(0, 80))}</span>` +
+    `<span class="tool-call-args" title="${esc(rawArgs)}">${esc(formatCardArgs(name, rawArgs))}</span>` +
     `<span class="tool-call-status" style="color:${isError ? "#f14c4c" : "#4ec9b0"}">${isError ? t("tool.error") : t("tool.done")}</span>` +
     summaryHtml
 

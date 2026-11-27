@@ -165,8 +165,8 @@ export function buildToolCallbacks(deps) {
         state.status = `glob: ${args.pattern}`
       } else if (name === "websearch" && args.query) {
         state.status = `search: ${args.query.length > 40 ? args.query.slice(0, 40) + "…" : args.query}`
-      } else if (name === "step" && args.goal) {
-        const g = String(args.goal).replace(/\s+/g, " ").trim()
+      } else if (name === "step" && (args.title || args.goal)) {
+        const g = String(args.title || args.goal).replace(/\s+/g, " ").trim()
         state.status = `step${args.readonly ? "(ro)" : ""}: ${g.length > 45 ? g.slice(0, 45) + "…" : g}`
       } else if (name === "advisor") {
         state.status = `advisor review (round ${(agent._advisorRound || 0) + 1}${advModel ? " · " + advModel : ""})`

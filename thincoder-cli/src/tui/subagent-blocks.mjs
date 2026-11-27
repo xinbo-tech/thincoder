@@ -287,15 +287,21 @@ export function routeSubToken(state, t, scheduleRender) {
   // SUBAGENT-TAIL：内层 [model] 记到守护载体（类目 B 字面量——不渲染、无正读者；
   // docs/design/TUI.md §6）；单层规则不变。
   if (payload.startsWith("[model]") && (nested || sub.model === undefined)) {
+    const raw = payload.slice(7)
+    const sep = raw.indexOf("\x1e")
+    const modelName = sep >= 0 ? raw.slice(0, sep) : raw
+    const titleText = sep >= 0 ? raw.slice(sep + 1).replace(/\s+/g, " ").trim() : ""
     if (nested) {
       const leaf = descendSubChild(sub, path.inner)
       // F2: done 子块完全定格——迟到 [model] 不写定格块头
       if (!leaf.done && leaf.model === undefined) {
-        leaf.model = payload.slice(7)
+        leaf.model = modelName
+        if (titleText) leaf.title = titleText
         scheduleRender()
       }
     } else if (sub.model === undefined) {
-      sub.model = payload.slice(7)
+      sub.model = modelName
+      if (titleText) sub.title = titleText
       scheduleRender()
     }
     return true

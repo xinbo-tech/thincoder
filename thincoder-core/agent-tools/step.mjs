@@ -28,6 +28,20 @@ const FORK_BLOCKED_TOOLS = new Set(["step", "question", "subagent", "advisor", "
 /** 分叉内禁调的 `batch` 生命周期动作（批档建/关/替归主会话）。 */
 const FORK_BLOCKED_BATCH_ACTIONS = new Set(["create", "close", "supersede"])
 
+const STEP_TITLE_MAX = 60
+
+/**
+ * 归一 `step` 展示标题：优先取模型提供的 `title`，缺失/空白时从 `goal` 首行截取简短标题，
+ * 保证三端工具卡与活动块头栏始终可读（不再只显示裸 `step` / `step-ro#N`）。
+ */
+export function normalizeStepTitle(rawTitle, goal = "") {
+  const explicit = typeof rawTitle === "string" ? rawTitle.replace(/\s+/g, " ").trim() : ""
+  if (explicit) return explicit.length > STEP_TITLE_MAX ? explicit.slice(0, STEP_TITLE_MAX - 1) + "…" : explicit
+  const firstLine = String(goal ?? "").split(/\r?\n/, 1)[0].replace(/\s+/g, " ").trim()
+  if (!firstLine) return ""
+  return firstLine.length > 48 ? firstLine.slice(0, 47) + "…" : firstLine
+}
+
 function clampMaxTurns(raw) {
   const n = Number(raw)
   if (!Number.isFinite(n) || n < 1) return STEP_DEFAULT_MAX_TURNS
@@ -269,6 +283,7 @@ async function executeStep(args, ctx, { forceReadonly = false } = {}) {
   const readonly = engLocked ? true : args?.readonly === true
   const verify = engLocked ? "" : (typeof args?.verify === "string" ? args.verify.trim() : "")
   const maxTurns = clampMaxTurns(args?.maxTurns)
+  const title = normalizeStepTitle(args?.title, goal)
 
   const forkAgent = buildForkedAgent(parent, {
     toolCallId: ctx._toolCallId,
@@ -303,7 +318,7 @@ async function executeStep(args, ctx, { forceReadonly = false } = {}) {
   ctx._subagentKey = syncKey
   const { ctrl, disarm } = armSyncChildAbort(
     parent, syncKey, ctx.signal,
-    () => emitRelayModel(ctx.callbacks?.onToken, relayPrefix, forkAgent.provider?.model ?? ""),
+    () => emitRelayModel(ctx.callbacks?.onToken, relayPrefix, forkAgent.provider?.model ?? "", title),
   )
 
   let content = ""
@@ -393,6 +408,10 @@ export const stepTool = {
   parameters: {
     type: "object",
     properties: {
+      title: {
+        type: "string",
+        description: "Short human-readable title (3–8 words, e.g. 'Inspect config parsing' or '检查配置解析链路') displayed in the UI header bar so the user sees what this step is doing at a glance.",
+      },
       goal: {
         type: "string",
         description: "Concrete objective for this single micro-step (what to inspect, change, or verify).",
@@ -410,7 +429,7 @@ export const stepTool = {
         description: "Optional internal turn cap for this step (default 25, maximum 40).",
       },
     },
-    required: ["goal"],
+    required: ["title", "goal"],
   },
   execute: (args, ctx) => executeStep(args, ctx, { forceReadonly: false }),
 }
@@ -424,6 +443,10 @@ export const stepReadTool = {
   parameters: {
     type: "object",
     properties: {
+      title: {
+        type: "string",
+        description: "Short human-readable title (3–8 words, e.g. 'Survey render-core callers' or '摸排渲染核调用点') displayed in the UI header bar so the user sees what this step is doing at a glance.",
+      },
       goal: {
         type: "string",
         description: "Concrete read-only investigation objective for this step (what contact surface, code/doc alignment, or delivery evidence to check).",
@@ -433,7 +456,7 @@ export const stepReadTool = {
         description: "Optional internal turn cap for this read-only step (default 25, maximum 40).",
       },
     },
-    required: ["goal"],
+    required: ["title", "goal"],
   },
   execute: (args, ctx) => executeStep(args, ctx, { forceReadonly: true }),
 }

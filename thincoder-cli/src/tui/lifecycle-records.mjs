@@ -60,6 +60,7 @@ export function subagentRecord(sub) {
     maxTurns: sub.maxTurns ?? null,
     status: sub.stopped ? "stopped" : sub.lastError ? "error" : "done",
   }
+  if (sub.title) meta.title = sub.title
   if (sub.queued) meta.queued = true // 排队（未启动）⇒ 重建面 waiting 标注（`pool` 不写——未知）
   else meta.pool = sub.async === true // 非排队显式两写（VSC 头段在场性判据 = `pool != null`——缺省会藏段）
   if (sub.lastError) meta.error = sub.lastError // §6.26 meta `error?`（真异常块头事实——重建面还原冻结头 errPart）
@@ -167,6 +168,7 @@ export function synthSubTask(rec) {
     key: String(meta.key ?? "").replace(/^sub:/, ""), // #790：读面容旧形——剥离判别（折叠键 ∥ 显示 = 本地无前缀形）
     role: meta.role ?? null,
     model: meta.model ?? null,
+    ...(meta.title ? { title: meta.title } : {}),
     started,
     done: true,
     doneAt: doneAt ?? started,

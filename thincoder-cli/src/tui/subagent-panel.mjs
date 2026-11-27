@@ -78,11 +78,14 @@ export function renderSubagentPanel(state, cols, maxRows) {
     // 再量括号前缀实际显示宽度，状态区按 cols - bracketWidth - 2 截断——整行
     // ≤ cols 铁律（TUI 布局纪律：任何写入帧的行 ≤ cols）。极端窄终端下括号
     // 前缀自身也按 cols-2 截断兜底（状态区宁可让位也不撑破帧）。
+    const titlePart = sub.title
+      ? ` · ${sliceByWidth(sub.title, Math.max(12, Math.floor(cols / 3)))}`
+      : ""
     const modelPart = sub.model
       ? ` · ${sliceByWidth(sub.model, Math.max(8, Math.floor(cols / 3)))}`
       : ""
     const turnPart = sub.maxTurns > 0 ? ` · turn ${sub.turn}/${sub.maxTurns}` : ""
-    const bracketRaw = `[${icon} ${sub.key}${modePart}${modelPart} · ${elapsed}s${turnPart}]`
+    const bracketRaw = `[${icon} ${sub.key}${titlePart}${modePart}${modelPart} · ${elapsed}s${turnPart}]`
     let bracket = sliceByWidth(bracketRaw, Math.max(1, cols - 2))
     if (modeWord) {
       const painted = bracket.replace(` · ${modeWord}`, ` · ${ansi.dim}${modeWord}${C.tool}`)

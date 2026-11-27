@@ -30,6 +30,7 @@ import { clearDigest } from "./views/chat-digest-rows.mjs"
 import { onDigest } from "./events-wake.mjs"
 // 频道键解析（#794 残项批 —— 归一 helper 派生 label/role/id，单源 = 核判据族）。
 import { parseChannel } from "/rc/subblocks/channel.mjs"
+import { formatCardArgs } from "/rc/flow/tool-card.mjs"
 
 /** 会话级三值字段白名单（判据：非串 / 空串 ⇒ 不落键 —— 数据面原样，非词表）——
  *  **三值**（状态栏对齐批：两模式位撤出本投影 —— 呈现面单源 = 状态行 banner 段，供面 = 回执 `flags`）。 */
@@ -73,7 +74,8 @@ function atOf(msg) {
 function toolBlock(tool) {
   const block = { kind: "tool", name: tool?.name ?? null }
   if (tool?.id !== undefined) block.id = tool.id
-  block.argsSummary = textOf(tool?.args)
+  const rawArgs = textOf(tool?.args)
+  block.argsSummary = block.name === "step" && rawArgs !== null ? formatCardArgs("step", rawArgs) : rawArgs
   block.result = tool?.result !== undefined ? textOf(tool.result) : textOf(tool?.text)
   return block
 }

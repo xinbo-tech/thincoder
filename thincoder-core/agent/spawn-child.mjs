@@ -118,9 +118,13 @@ export function allocRelay(parent, label) {
 /**
  * relay **出生声明段**：`[model]` 元数据 token 发射（显示层据此更新区块头部，不进内容流）。
  * `[model]` 文法单源本函数——异步支同形字面在 `subagent-run.mjs`（观察项，未并）。
+ * 可选第 4 参 `title`（`step` 分叉微步短标题）：非空时以 `\x1e` 尾附（`[model]<model>\x1e<title>`）；
+ * 缺省或为空时逐字节保持原形 `[model]<model>`（既有消费面零变）。
  */
-export function emitRelayModel(emit, relayPrefix, model) {
-  emit?.(relayPrefix + "[model]" + (model ?? ""))
+export function emitRelayModel(emit, relayPrefix, model, title = "") {
+  const cleanTitle = typeof title === "string" ? title.replace(/\s+/g, " ").trim() : ""
+  const suffix = cleanTitle ? `\x1e${cleanTitle}` : ""
+  emit?.(relayPrefix + "[model]" + (model ?? "") + suffix)
 }
 
 /**

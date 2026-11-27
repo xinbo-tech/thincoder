@@ -38,7 +38,7 @@ const SUB_STATUS = ["started", "queued", "turn", "done", "settled", "cancelled",
  *  `note`〔R5 增 —— X6 注记载荷；核态机活态载体 `meta.note` 单源，块头 `— <note>` 渲染 = 核件
  *  `subblocks/activity-view.mjs` 直出〕）。 */
 const SUB_KEYS = [
-  "status", "role", "id", "model", "pool", "syncLive", "startedAt", "turn", "maxTurns",
+  "status", "role", "id", "model", "title", "pool", "syncLive", "startedAt", "turn", "maxTurns",
   "kind", "position", "waiting", "reason", "was", "tool", "note",
 ]
 /** `ev:subchunk` 载荷键白名单（零新键 —— 内容面六；身份二 `role` / `id` = 块定位，不入行模型 ——

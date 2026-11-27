@@ -138,6 +138,7 @@ function subagentSnapshotOf(block) {
   const meta = block?._subMeta ?? {}
   const out = { key: meta.key ?? "", role: meta.role ?? null }
   if (meta.model != null) out.model = meta.model
+  if (meta.title != null) out.title = meta.title
   if (meta.startedAt != null) out.startedAt = meta.startedAt
   if (meta.doneAt != null) out.doneAt = meta.doneAt
   if (meta.turn != null) out.turn = meta.turn
