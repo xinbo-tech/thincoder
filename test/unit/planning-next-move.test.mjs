@@ -20,6 +20,7 @@ import {
   loadPlanningChecklist,
   isDiagnosticProbeCall,
   isMilestoneToolCall,
+  isTimerSetCall,
   resolvePlanningConfig,
   shouldPlanOnStart,
   createPlanningState,
@@ -482,4 +483,54 @@ test("capPlanTextForInject bounds long content from head and empty-content reaso
   })
   assert.ok(injected.endsWith("FINAL_CONCLUSION"))
   assert.ok(agent._pendingInject[0].content.length < 1300)
+})
+
+test("setting a non-blocking timer suppresses the immediate next planning step and pending timers add anti-sleep guard", () => {
+  assert.equal(isTimerSetCall({ ok: true, toolCall: { name: "timer", arguments: JSON.stringify({ seconds: 600, message: "check" }) } }), true)
+  assert.equal(isTimerSetCall({ ok: true, toolCall: { name: "timer", arguments: JSON.stringify({ list: true }) } }), false)
+  assert.equal(isTimerSetCall({ ok: true, toolCall: { name: "timer", arguments: JSON.stringify({ cancel: "t1" }) } }), false)
+  assert.equal(isTimerSetCall({ ok: false, toolCall: { name: "timer", arguments: JSON.stringify({ seconds: 600 }) } }), false)
+
+  const cfg = { ...PLANNING_DEFAULTS, intervalTurns: 2, minCooldownTurns: 0 }
+  const state = createPlanningState()
+  // Turn 1: normal read
+  recordPlanningTurnOutcome(state, { results: [{ ok: true, toolCall: { name: "read", arguments: "{}" } }] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 1 }), null)
+  // Turn 2: sets a non-blocking timer (would otherwise hit intervalTurns=2!)
+  recordPlanningTurnOutcome(state, {
+    results: [{ ok: true, toolCall: { name: "timer", arguments: JSON.stringify({ seconds: 700, message: "read log" }) } }],
+  })
+  assert.equal(state.justSetTimer, true)
+  assert.equal(state.turnsSincePlan, 0)
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 2 }), null)
+
+  // Subsequent non-timer turns resume normal cadence
+  recordPlanningTurnOutcome(state, { results: [{ ok: true, toolCall: { name: "read", arguments: "{}" } }] })
+  assert.equal(state.justSetTimer, false)
+  recordPlanningTurnOutcome(state, { results: [{ ok: true, toolCall: { name: "read", arguments: "{}" } }] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 4 }), "interval")
+
+  // Pending timers inject anti-sleep guardrail; strict delta wording bans repeating old discoveries
+  const checklist = loadPlanningChecklist()
+  const msgWithTimer = buildPlanningPromptMessage({
+    trigger: "interval",
+    searched: true,
+    preferredSearch: null,
+    pendingTimerCount: 1,
+    checklist,
+    shortCadence: true,
+  })
+  assert.match(msgWithTimer, /严禁用 `sleep`/)
+  assert.match(msgWithTimer, /无新增/)
+  assert.match(msgWithTimer, /禁止复述前几轮规划已提过的旧发现/)
+
+  const msgNoTimer = buildPlanningPromptMessage({
+    trigger: "interval",
+    searched: true,
+    preferredSearch: null,
+    pendingTimerCount: 0,
+    checklist,
+    shortCadence: true,
+  })
+  assert.doesNotMatch(msgNoTimer, /当前已有 .* 个在途 `timer`/)
 })

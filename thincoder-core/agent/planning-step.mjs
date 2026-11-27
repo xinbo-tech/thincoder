@@ -142,6 +142,19 @@ export function shouldPlanOnStart(input, { hasHistory = false } = {}) {
   return false
 }
 
+/** 判定单条工具执行结果是否属于「设置定时唤醒」（`timer` 非 `list`/`cancel` 且成功）。 */
+export function isTimerSetCall(result) {
+  if (!result || isToolResultError(result)) return false
+  if ((result?.toolCall?.name ?? "") !== "timer") return false
+  const rawArgs = result?.toolCall?.arguments
+  let parsed = rawArgs
+  if (typeof rawArgs === "string") {
+    try { parsed = JSON.parse(rawArgs) } catch { parsed = null }
+  }
+  if (parsed && (parsed.list === true || parsed.cancel !== undefined)) return false
+  return true
+}
+
 /** 创建单次用户回合（run）内的规划步追踪状态。 */
 export function createPlanningState() {
   return {
@@ -152,25 +165,29 @@ export function createPlanningState() {
     searched: false,
     justCompacted: false,
     milestoneHit: false,
+    justSetTimer: false,
   }
 }
 
-/** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错与阶段拐点）。 */
+/** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错、阶段拐点与定时唤醒让出）。 */
 export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [] } = {}) {
   if (!state) return
   const list = Array.isArray(results) ? results : []
   if (list.length === 0) {
     state.turnsSincePlan += 1
+    state.justSetTimer = false
     return
   }
 
   let allProbe = true
   let hadError = false
   let hitMilestone = false
+  let setTimer = false
   for (const r of list) {
     const name = r?.toolCall?.name ?? ""
     if (isToolResultError(r)) hadError = true
     if (isMilestoneToolCall(r)) hitMilestone = true
+    if (isTimerSetCall(r)) setTimer = true
     const tool = toolByName?.get?.(name) ?? (Array.isArray(tools) ? tools.find((t) => t?.name === name) : null) ?? { name }
     if (isWebSearchTool(tool)) {
       state.searched = true
@@ -180,7 +197,8 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
     }
   }
 
-  state.turnsSincePlan += 1
+  state.justSetTimer = setTimer
+  state.turnsSincePlan = setTimer ? 0 : state.turnsSincePlan + 1
   state.probeStreak = allProbe ? state.probeStreak + 1 : 0
   state.errorStreak = hadError ? state.errorStreak + 1 : 0
   if (hitMilestone) state.milestoneHit = true
@@ -194,6 +212,8 @@ export function pickPlanningTrigger(state, cfg, { turn = 0, input = "", hasHisto
   if (turn === 0) {
     return cfg.onStart && shouldPlanOnStart(input, { hasHistory }) ? "start" : null
   }
+  // 刚设完非阻塞 timer 唤醒时让出本轮收口机会，不插入规划步打断等待态（防诱导模型 sleep 阻塞轮询）
+  if (state.justSetTimer) return null
   if (state.justCompacted && cfg.onCompaction) return "compaction"
   if (state.milestoneHit && cfg.onMilestone) return "milestone"
   if (state.turnsSincePlan < cfg.minCooldownTurns) return null
@@ -223,9 +243,11 @@ export function resolvePlanningProvider(agent, cfg) {
 }
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
-export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, canAskUser = false, checklist, everyTurn = false, shortCadence = false }) {
+export function buildPlanningPromptMessage({
+  trigger, searched, preferredSearch, canAskUser = false, pendingTimerCount = 0, checklist, everyTurn = false, shortCadence = false,
+}) {
   const reason = (trigger === "interval" && (everyTurn || shortCadence))
-    ? "近期工具结果已返回：只抓新增的反常信号、尚未核对的项目文档或外部一手依据，只补会直接影响结论或改盘的关键缺口，定好下一步高杠杆并行动作。"
+    ? "只看自上次规划之后这 1–2 轮刚返回的工具结果：严禁复述前几次规划已记过的旧发现或重列已读文档清单；无新异常直接写「无新增」，只补会直接改变结论或改盘的关键缺口。"
     : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
@@ -233,7 +255,10 @@ export function buildPlanningPromptMessage({ trigger, searched, preferredSearch,
   const askHint = canAskUser
     ? "\n当前为交互会话且 `question` 工具可用：若缺关键用户业务约束或互斥路线取舍（且仓内文档与联网都无法确定、猜错会让后续多轮空转），可在下一步直接调 `question` 一次表单问清 1–3 个高杠杆分叉问题（每题均自带自由输入），不必盲跑完再反问。"
     : ""
-  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}${askHint}\n\n${checklist}`
+  const timerHint = pendingTimerCount > 0
+    ? `\n当前已有 ${pendingTimerCount} 个在途 \`timer\` 定时唤醒：等待长任务结果时应直接以等待态文字收尾让定时器唤醒，严禁用 \`sleep\` 或超长 \`ssh\`/\`bash\` 命令阻塞干等。`
+    : ""
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}${askHint}${timerHint}\n\n${checklist}`
 }
 
 /** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
@@ -272,8 +297,11 @@ export async function runPlanningStep(agent, {
     (toolByName?.has?.("question") || tools.some((t) => t?.name === "question"))
     && typeof callbacks?.onQuestion === "function",
   )
+  const pendingTimerCount = Array.isArray(agent?._pendingTimers) ? agent._pendingTimers.length : 0
   const guide = checklist ?? loadPlanningChecklist()
-  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, canAskUser, checklist: guide, shortCadence })
+  const promptMsg = buildPlanningPromptMessage({
+    trigger, searched: state.searched, preferredSearch, canAskUser, pendingTimerCount, checklist: guide, shortCadence,
+  })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
   const messages = [...baseMessages, { role: "user", content: promptMsg }]
