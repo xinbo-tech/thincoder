@@ -52,12 +52,12 @@ const TRIGGER_LABELS = Object.freeze({
 })
 
 const TRIGGER_REASONS = Object.freeze({
-  start: "新任务/长会话续跑开局：先在动工具前理清已知事实、外部查证需求、仓内边界与首批并行动作。",
-  milestone: "上一轮刚完成评审/子代理/分叉微步等阶段性工作：先吸收返回结果、判断需要修正还是收口，再定下一步动作。",
-  error: "已连续多轮出现工具报错或失败：先停下来判断原假设是否已证伪、是否该上网查已知 bug/文档，再换向执行。",
-  probe: "已连续多轮执行本地探测/排障且尚未改文件或上网检索：先跳出来核对是否属于外部软件/框架/引擎已知问题，避免盲打探针。",
-  compaction: "上下文刚刚完成压缩：重新对齐当前目标、已证实事实与接下来 1–3 步最关键的动作。",
-  interval: "本回合已连续执行多轮工具：短暂抬头核对进展、检查是否偏离目标，再收敛下一步。",
+  start: "动手前先拆清用户的真正目标与隐含约束：凡涉及本项目规则/设计/部署先查项目文档，凡涉及外部软硬件/框架/模型/引擎问题首轮即并行上网查官方文档与社区一手 issue（不要靠记忆猜），再把独立只读取证合并并行发出。",
+  milestone: "上一轮刚收回评审/子代理/分叉调研的结果：不要照单全收也不要草率略过，先对照原目标、项目文档与实盘核验关键结论、挑出尚未闭环的分歧或遗漏，再定下一步是修偏还是推进。",
+  error: "同一方向已连续失败：禁止微调参数盲目重试——先从报错原文判断是前提错了、状态变了还是用法不对；需要时立刻查项目文档核对约束或上网查该报错/工具的一手文档与已知 bug，再换路径推进。",
+  probe: "已连续多轮跑本地探针却仍未定根因或改盘——警惕隧道视野！先跳出当前命令链做两件事：① 立刻查本项目相关文档核对前置约定，并上网搜外部软件/引擎/硬件/驱动的已知 issue 与官方文档（不要从零硬猜）；② 设计能一次区分两个竞争假设的对照实验，而不是继续打同类探针。",
+  compaction: "上下文刚经过压缩，细节可能已被折叠：先重新对齐用户原始目标、已证伪的死路（避免重踩）以及尚未核查的项目文档或未落盘/未验证挂账，再定接下来最关键的推进动作。",
+  interval: "本回合已连续执行多轮工具：短暂抬头核对有没有漏掉反常信号、未查的项目文档或外部一手依据，避免顺着惯性走偏。",
 })
 
 let _cachedChecklist = null
@@ -221,12 +221,12 @@ export function resolvePlanningProvider(agent, cfg) {
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
 export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist, everyTurn = false }) {
   const reason = (trigger === "interval" && everyTurn)
-    ? "上一轮工具已返回结果：快速核对刚拿到的新事实、是否还缺外部检索，并收敛下一步动作；若证据已齐直接写「停止探测，直接组织最终答复」。"
+    ? "上一轮工具结果已返回：先看有没有意料之外的信号、隐含漏洞或尚未排除的干扰变量；碰上解释不了的现象或拿不准的约定，立刻先查项目文档或上网查一手来源，想想怎么用更有决定性的并行动作推进下一步。"
     : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
-  return `[Planning next moves checkpoint — trigger: ${trigger}]\n触发原因：${reason}${searchHint}\n\n${checklist}`
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}\n\n${checklist}`
 }
 
 /**
@@ -326,7 +326,7 @@ export async function runPlanningStep(agent, {
   if (planText) {
     pushInject(agent, {
       role: "user",
-      content: `[System reminder: Planning next moves (${trigger}) completed — execute the concrete next moves below directly (do not repeat the planning preamble to the user):\n${planText}]`,
+      content: `[System reminder: Planning next moves (${trigger}) completed — follow the concrete next moves below directly (do not mention any checkpoint/planning step or repeat the preamble to the user):\n${planText}]`,
     })
   }
   return planText || null

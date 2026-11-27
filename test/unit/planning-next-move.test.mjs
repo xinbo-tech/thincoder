@@ -23,6 +23,7 @@ import {
   createPlanningState,
   recordPlanningTurnOutcome,
   pickPlanningTrigger,
+  buildPlanningPromptMessage,
   resolvePlanningProvider,
   runPlanningStep,
 } from "../../thincoder-core/agent/planning-step.mjs"
@@ -428,4 +429,17 @@ test("every-turn planning (intervalTurns=1) preserves probe and error streak upg
   assert.equal(pickPlanningTrigger(state, cfg, { turn: 5 }), "error")
   await runPlanningStep(agent, { trigger: "error", cfg, state, systemPrompt: "S", toolSchemas: [], toolByName: new Map(), callbacks: {}, chatFn: fakeChat })
   assert.equal(state.errorStreak, 0)
+})
+
+test("buildPlanningPromptMessage tailors per-trigger guidance without premature-stop slogans", () => {
+  const checklist = loadPlanningChecklist()
+  const everyTurnMsg = buildPlanningPromptMessage({ trigger: "interval", searched: false, preferredSearch: "glm-websearch_web_search_prime", checklist, everyTurn: true })
+  const probeMsg = buildPlanningPromptMessage({ trigger: "probe", searched: false, preferredSearch: "glm-websearch_web_search_prime", checklist, everyTurn: true })
+  const errorMsg = buildPlanningPromptMessage({ trigger: "error", searched: true, preferredSearch: null, checklist, everyTurn: true })
+
+  assert.notEqual(everyTurnMsg, probeMsg)
+  assert.notEqual(probeMsg, errorMsg)
+  assert.equal(everyTurnMsg.includes("停止探测，直接"), false)
+  assert.ok(everyTurnMsg.includes("glm-websearch_web_search_prime"))
+  assert.equal(errorMsg.includes("首选联网搜索工具"), false)
 })
