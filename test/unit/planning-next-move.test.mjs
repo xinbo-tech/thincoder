@@ -15,6 +15,8 @@ import { CORE_MESSAGES } from "../../thincoder-core/i18n.mjs"
 import { DEFAULTS } from "../../thincoder-core/config.mjs"
 import {
   PLANNING_DEFAULTS,
+  PLAN_INJECT_MAX_CHARS,
+  PLAN_REASONING_FALLBACK_MAX_CHARS,
   loadPlanningChecklist,
   isDiagnosticProbeCall,
   isMilestoneToolCall,
@@ -24,6 +26,7 @@ import {
   recordPlanningTurnOutcome,
   pickPlanningTrigger,
   buildPlanningPromptMessage,
+  capPlanTextForInject,
   resolvePlanningProvider,
   runPlanningStep,
 } from "../../thincoder-core/agent/planning-step.mjs"
@@ -98,11 +101,11 @@ test("resolvePlanningConfig respects defaults, mode, depth, planMode, and disabl
   assert.equal(resolvePlanningConfig(enabledAgent, { depth: 0, autoTurn: true }), null)
   assert.equal(resolvePlanningConfig({ ...enabledAgent, planMode: true }, { depth: 0 }), null)
 
-  // Built-in DEFAULTS enables fixed per-turn planningNextMoves (isolated from ~/.thincoder/config.json)
+  // Built-in DEFAULTS enables 2-turn cadence planningNextMoves (isolated from ~/.thincoder/config.json)
   assert.equal(DEFAULTS.agent.planningNextMoves.enabled, true)
   assert.equal(DEFAULTS.agent.planningNextMoves.onStart, true)
   assert.equal(DEFAULTS.agent.planningNextMoves.onMilestone, true)
-  assert.equal(DEFAULTS.agent.planningNextMoves.intervalTurns, 1)
+  assert.equal(DEFAULTS.agent.planningNextMoves.intervalTurns, 2)
   assert.equal(DEFAULTS.agent.planningNextMoves.minCooldownTurns, 0)
   assert.equal(DEFAULTS.agent.planningNextMoves.maxPerRun, 50)
 })
@@ -386,8 +389,8 @@ test("i18n keys for Planning next moves stay synchronized across core, vscode, a
   assert.ok(srvEn.includes('"status.plannedNextFor": "Planned next moves · ${sec}s"'))
 })
 
-test("every-turn planning (intervalTurns=1) preserves probe and error streak upgrades across turns", async () => {
-  const cfg = { ...PLANNING_DEFAULTS }
+test("short-cadence planning (intervalTurns=1) preserves probe and error streak upgrades across turns", async () => {
+  const cfg = { ...PLANNING_DEFAULTS, intervalTurns: 1 }
   const state = createPlanningState()
   const agent = {
     cwd: process.cwd(),
@@ -442,4 +445,41 @@ test("buildPlanningPromptMessage tailors per-trigger guidance without premature-
   assert.equal(everyTurnMsg.includes("停止探测，直接"), false)
   assert.ok(everyTurnMsg.includes("glm-websearch_web_search_prime"))
   assert.equal(errorMsg.includes("首选联网搜索工具"), false)
+})
+
+test("capPlanTextForInject bounds long content from head and empty-content reasoning fallback from tail", async () => {
+  const longPlan = "HEAD_MARK " + "a".repeat(PLAN_INJECT_MAX_CHARS + 500) + " TAIL_MARK"
+  const cappedContent = capPlanTextForInject(longPlan, { fromReasoning: false })
+  assert.ok(cappedContent.startsWith("HEAD_MARK "))
+  assert.ok(!cappedContent.includes("TAIL_MARK"))
+  assert.ok(cappedContent.length <= PLAN_INJECT_MAX_CHARS + 20)
+
+  const longReasoning = "EARLY_DRAFT " + "r".repeat(8000) + " FINAL_CONCLUSION"
+  const cappedReasoning = capPlanTextForInject(longReasoning, { fromReasoning: true })
+  assert.ok(cappedReasoning.endsWith("FINAL_CONCLUSION"))
+  assert.ok(!cappedReasoning.includes("EARLY_DRAFT"))
+  assert.ok(cappedReasoning.length <= PLAN_REASONING_FALLBACK_MAX_CHARS + 30)
+
+  // Integration through runPlanningStep: empty content + 8000-char reasoning never dumps full draft into B-segment
+  const agent = {
+    cwd: process.cwd(),
+    provider: { name: "h20x8", model: "deepseek-v4.1-flash" },
+    tools: [],
+    history: [{ messages: [{ role: "user", content: "q" }] }],
+    _pendingInject: [],
+    config: { agent: { planningNextMoves: { ...PLANNING_DEFAULTS } }, traces: { enabled: false } },
+  }
+  const state = createPlanningState()
+  const injected = await runPlanningStep(agent, {
+    trigger: "interval",
+    cfg: { ...PLANNING_DEFAULTS },
+    state,
+    systemPrompt: "SYS",
+    toolSchemas: [],
+    toolByName: new Map(),
+    callbacks: {},
+    chatFn: async () => ({ content: "", reasoning: longReasoning, toolCalls: [] }),
+  })
+  assert.ok(injected.endsWith("FINAL_CONCLUSION"))
+  assert.ok(agent._pendingInject[0].content.length < 1300)
 })

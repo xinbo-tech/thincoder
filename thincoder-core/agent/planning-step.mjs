@@ -24,7 +24,7 @@ export const PLANNING_DEFAULTS = Object.freeze({
   enabled: true,
   onStart: true,
   onMilestone: true,
-  intervalTurns: 1,
+  intervalTurns: 2,
   probeThreshold: 3,
   errorThreshold: 2,
   onCompaction: true,
@@ -33,6 +33,10 @@ export const PLANNING_DEFAULTS = Object.freeze({
   model: null,
   reasoningEffort: null,
 })
+
+/** B 段注入规划结论的最大字符数（以及空正文回退原始思考流时的尾部截断上限，防止数千字草稿灌爆下轮上下文）。 */
+export const PLAN_INJECT_MAX_CHARS = 1200
+export const PLAN_REASONING_FALLBACK_MAX_CHARS = 900
 
 /** 诊断/探针类工具集合（`ssh` 仅 `send`/`read`/缺省算探针，`connect`/`put`/`get`/`disconnect` 不计入）。 */
 export const DIAG_PROBE_TOOLS = new Set(["ssh", "bash", "read_history", "process"])
@@ -219,14 +223,26 @@ export function resolvePlanningProvider(agent, cfg) {
 }
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
-export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist, everyTurn = false }) {
-  const reason = (trigger === "interval" && everyTurn)
-    ? "上一轮工具结果已返回：先看有没有意料之外的信号、隐含漏洞或尚未排除的干扰变量；碰上解释不了的现象或拿不准的约定，立刻先查项目文档或上网查一手来源，想想怎么用更有决定性的并行动作推进下一步。"
+export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist, everyTurn = false, shortCadence = false }) {
+  const reason = (trigger === "interval" && (everyTurn || shortCadence))
+    ? "近期工具结果已返回：只抓新增的反常信号、尚未核对的项目文档或外部一手依据，只补会直接影响结论或改盘的关键缺口，定好下一步高杠杆并行动作。"
     : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
   return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}\n\n${checklist}`
+}
+
+/** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
+export function capPlanTextForInject(text, { fromReasoning = false, maxChars = PLAN_INJECT_MAX_CHARS } = {}) {
+  const clean = typeof text === "string" ? text.trim() : ""
+  if (!clean) return ""
+  const limit = fromReasoning ? Math.min(maxChars, PLAN_REASONING_FALLBACK_MAX_CHARS) : maxChars
+  if (clean.length <= limit) return clean
+  // 原始思考流保留尾部（结论通常在尾段），正式规划正文保留头部核心条目
+  return fromReasoning
+    ? `…（已截断前段思考）\n${clean.slice(-limit)}`
+    : `${clean.slice(0, limit)}\n…（已截断）`
 }
 
 /**
@@ -245,16 +261,17 @@ export async function runPlanningStep(agent, {
   const provider = resolvePlanningProvider(agent, cfg)
   if (!provider) return null
 
-  const everyTurn = Number(cfg?.intervalTurns) === 1
+  const intervalNum = Number(cfg?.intervalTurns)
+  const shortCadence = Number.isFinite(intervalNum) && intervalNum > 0 && intervalNum <= 2
   const tools = toolByName ? [...toolByName.values()] : (agent?.tools ?? [])
   const preferredSearch = preferredWebSearchTool(tools)
   const guide = checklist ?? loadPlanningChecklist()
-  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, checklist: guide, everyTurn })
+  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, checklist: guide, shortCadence })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
   const messages = [...baseMessages, { role: "user", content: promptMsg }]
 
-  const label = (trigger === "interval" && everyTurn) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
+  const label = (trigger === "interval" && shortCadence) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
   const meta = { phase: "planning", trigger }
   let emittedHeader = false
   let streamedReasoning = false
@@ -311,7 +328,9 @@ export async function runPlanningStep(agent, {
   }
 
   let planText = typeof response?.content === "string" ? response.content.trim() : ""
+  let fromReasoning = false
   if (!planText && typeof response?.reasoning === "string" && response.reasoning.trim()) {
+    fromReasoning = true
     planText = response.reasoning.trim()
     if (!streamedReasoning) emitPlanChunk(planText)
   }
@@ -323,11 +342,12 @@ export async function runPlanningStep(agent, {
   state.justCompacted = false
   state.milestoneHit = false
 
-  if (planText) {
+  const injectText = capPlanTextForInject(planText, { fromReasoning })
+  if (injectText) {
     pushInject(agent, {
       role: "user",
-      content: `[System reminder: Planning next moves (${trigger}) completed — follow the concrete next moves below directly (do not mention any checkpoint/planning step or repeat the preamble to the user):\n${planText}]`,
+      content: `[System reminder: Planning next moves (${trigger}) completed — follow the concrete next moves below directly (do not mention any checkpoint/planning step or repeat the preamble to the user):\n${injectText}]`,
     })
   }
-  return planText || null
+  return injectText || null
 }

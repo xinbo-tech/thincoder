@@ -72,7 +72,7 @@ export const DEFAULTS = {
       enabled: true,
       onStart: true,
       onMilestone: true,
-      intervalTurns: 1,
+      intervalTurns: 2,
       probeThreshold: 3,
       errorThreshold: 2,
       onCompaction: true,
