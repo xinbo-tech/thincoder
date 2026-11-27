@@ -49,7 +49,7 @@ test("fires once after DIAG_PROBE_NUDGE_AT consecutive probing turns and names p
   assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [res("ssh")] }), null)
 })
 
-test("normal coding turns (read/edit) reset probe streak and never false-trigger", () => {
+test("normal coding turns (read/edit) and ssh connect/put/get reset probe streak and never false-trigger", () => {
   const state = createWebSearchNudgeState()
   const tools = [SSH_TOOL, READ_TOOL, BUILTIN_SEARCH]
   const toolByName = new Map(tools.map((t) => [t.name, t]))
@@ -59,8 +59,11 @@ test("normal coding turns (read/edit) reset probe streak and never false-trigger
   // Reading or editing code resets probeStreak
   assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [res("read"), res("edit")] }), null)
   assert.equal(state.probeStreak, 0)
-  assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [res("bash")] }), null)
-  assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [res("bash")] }), null)
+  // ssh connect / put / get are transport actions, not diagnostic probes
+  assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [{ toolCall: { name: "ssh", arguments: JSON.stringify({ action: "connect" }) }, ok: true, output: "ok" }] }), null)
+  assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [{ toolCall: { name: "ssh", arguments: JSON.stringify({ action: "put" }) }, ok: true, output: "ok" }] }), null)
+  assert.equal(evaluateWebSearchNudge(state, { depth: 0, tools, toolByName, results: [{ toolCall: { name: "ssh", arguments: JSON.stringify({ action: "get" }) }, ok: true, output: "ok" }] }), null)
+  assert.equal(state.probeStreak, 0)
   assert.equal(state.sent, false)
 })
 

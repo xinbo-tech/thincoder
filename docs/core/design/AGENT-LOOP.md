@@ -363,13 +363,22 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
 
 ### 7.2 排障联网检索轻提醒
 
-长会话排障场景下，模型常在手头具备 `ssh` / `bash` / `read_history` 时连续多轮打本地探针或遇错重试，却忘了先查社区已知 issue 与官方文档。本注入在 `agent/post-turn.mjs` 提供单次用户回合（run）内至多 1 条的一次性轻提醒。
+长会话排障场景下，模型常在手头具备 `ssh` / `bash` / `read_history` 时连续多轮打本地探针或遇错重试，却忘了先查社区已知 issue 与官方文档。当独立规划步（§7.3）关闭时，本注入在 `agent/post-turn.mjs` 提供单次用户回合（run）内至多 1 条的兜底轻提醒（规划步开启时由 §7.3 统一承接，不重复提醒）。
 
 触发判据由 `evaluateWebSearchNudge` 判定，状态由 `runTurnLoopBody` 在每次用户回合开始时经 `createWebSearchNudgeState()` 重置：
 
 - **作用域与静默**：仅 `depth === 0` 生效；环境活工具表不含任何联网检索工具时静默；本 run 内任一联网检索/抓页工具（由 `setup-reminders.mjs` 的 `isWebSearchTool` 统一判定）一旦调用即永久静默本 run；每 run 至多发 1 条（`sent === true` 后静默）。
-- **两类触发阈值**：① 连续 `DIAG_PROBE_NUDGE_AT`（3）个工具轮全部只调诊断探针工具（`ssh` / `bash` / `read_history` / `process`），未写文件也未搜网（普通代码读改如 `read`/`peek`/`edit` 将连续计数清零）；② 连续 `DIAG_ERROR_NUDGE_AT`（2）个工具轮出现工具失败或 `Error:` 返回且尚未搜网。
+- **两类触发阈值**：① 连续 `DIAG_PROBE_NUDGE_AT`（3）个工具轮全部只调诊断探针工具（`ssh` 的 `send`/`read`、`bash` / `read_history` / `process`；`ssh` 的 `connect`/`put`/`get`/`disconnect` 与普通代码读改均清零计数），未写文件也未搜网；② 连续 `DIAG_ERROR_NUDGE_AT`（2）个工具轮出现工具失败或 `Error:` 返回且尚未搜网。
 - **工具推荐与缓存纪律**：优先通过 `preferredWebSearchTool` 点名活工具表中的 MCP 搜索工具（名含 `/search/i`），无则回退 `websearch`；注入走 B 段 `pushInject` 一次性投递，不改 `systemPrompt` 前缀缓存，也不写入永久历史。
+
+### 7.3 独立规划步（Planning next moves）
+
+为弥补轻量推理模型在长链路排障与复杂任务中容易隧道视野或潦草跳步的短板，`agent/planning-step.mjs` 在 `turn-loop.mjs` 的高价值节点主动插入 1 轮受控规划调用，并把结构化规划结论流向三端独立的 `Planning next moves` 块与下一执行轮。
+
+- **配置面与作用范围**：配置项归 `agent.planningNextMoves`（`config-defaults.mjs` 默认 `enabled: true, onStart: true, intervalTurns: 8, probeThreshold: 3, errorThreshold: 2, onCompaction: true, maxPerRun: 4, minCooldownTurns: 2, model: null, reasoningEffort: null`）；仅在 `depth === 0`、非 `tiny`、非 `planMode`、非 `autoTurn` 时生效。
+- **五类触发节点**：① `start`——复杂任务开局前（`shouldPlanOnStart` 自动跳过问候、短确认与单字母选项）；② `compaction`——上下文刚完成压缩后重定锚（不受冷却限制）；③ `error`——连续 `errorThreshold` 轮工具报错；④ `probe`——未搜网且连续 `probeThreshold` 轮纯诊断探针（与 §7.2 共享 `isDiagnosticProbeCall`，排除 `ssh` 连接/传输动作）；⑤ `interval`——距上次规划满 `intervalTurns` 个工具轮防跑偏。每 run 受 `maxPerRun` 与 `minCooldownTurns` 双重约束。
+- **独立检查单与缓存纪律**：规划指令单源在 `thincoder-core/prompts/planning-next-moves.md`（强制逐项回答事实与假设、外部检索检查、仓内边界、下一步 1–3 步动作）。默认复用当前会话 `provider`、原 `systemPrompt` 与 `toolSchemas` 并传 `toolChoice: "none"` 机械禁调工具，以保 KV Prefix Cache 高命中；亦可通过 `model` / `reasoningEffort` 单独指定更强规划模型或更高思考力度。
+- **流式呈现与降级**：规划正文经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立 `Planning next moves` 块，完成后经 B 段 `pushInject` 交给紧随其后的执行轮（不写永久历史）；非中止异常优雅降级，不阻断主循环。
 
 ## 8. Stop 钩子
 

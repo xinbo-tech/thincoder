@@ -67,7 +67,7 @@ export function initMessageLoop(deps) {
       case "i18n":           setStrings(m.strings); applyI18nToDOM(); composer.applyWords(); break
       case "userMessage":      addUser(ctx, m.text, m.timestamp, m.idx); break
       case "token":            markOutput(); clearStatusText(); onToken(m.text); break
-      case "reasoning":        markOutput(); clearStatusText(); onReasoning(m.text); break
+      case "reasoning":        markOutput(); clearStatusText(); onReasoning(m.text, m.phase); break
       case "turnBreak":        onTurnBreak(); break
       // X2（显示面消差批 §2.1）：advisor 卡头携轮次标签 + 状态行字面 = CLI `buildToolCallbacks`
       // 逐字（`advisor review (round N · model)`）；无 round 字段（非 advisor / 旧载荷）⇒ 逐字节同修前。
@@ -77,7 +77,6 @@ export function initMessageLoop(deps) {
         markOutput()
         clearStatusText()
         settleReasoning()
-        ctx._hadToolsInTurn = true
         const roundTag = advisorRoundTag(m.round, m.model)
         S._currentTool = roundTag ? `advisor review ${roundTag}` : m.name
         addTool(ctx, m.name, m.args, m.id, roundTag)

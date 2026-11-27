@@ -118,16 +118,19 @@ export function buildToolCallbacks(deps) {
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——主文本增量
       scheduleRender()
     },
-    onReasoning: (t) => {
+    onReasoning: (t, meta) => {
       // Subagent reasoning tokens also carry role#id/ prefix — appended into the block
       // buffer as kind=think (F2: same treatment as the main reasoning stream).
       if (routeSubReasoning(state, t, scheduleRender)) return
       ensureAssistantLabel()
+      const phase = meta?.phase === "planning" ? "planning" : "thinking"
+      if (state.reasoning && state._reasoningPhase && state._reasoningPhase !== phase) {
+        flushReasoning()
+      }
       if (!state.reasoning) {
-        const phase = state._hadToolInTurn ? "planning" : "thinking"
         state._reasoningPhase = phase
         state._reasoningStartedAt = Date.now()
-        state.status = phase === "planning" ? "Planning next move…" : "Thinking…"
+        state.status = phase === "planning" ? "Planning next moves…" : "Thinking…"
       }
       state.reasoning = appendCapped(state.reasoning, t, STREAM_CAP_OPTS) // §5.1 STREAM_MAX_CHARS
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——推理增量
@@ -147,7 +150,6 @@ export function buildToolCallbacks(deps) {
       // so a future flushStream change cannot leak advisor buffers into the next view.
       if (name === "advisor") { state._advisorBlocks = [] }
       flushStream()
-      state._hadToolInTurn = true
       ensureAssistantLabel()
       state.currentTool = name
       state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：②工具面——调用（标题行 ∕ 状态栏）

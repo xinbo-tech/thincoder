@@ -66,6 +66,20 @@ export const DEFAULTS = {
     injectDocs: true,
     injectProjectRules: true,
     injectMemories: true,
+    // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：默认开（normal/engineering 生效，tiny/子代理自动跳过）；
+    // model / reasoningEffort 为空时复用当前会话 provider 与 KV 前缀缓存，可单独配强模型或更高思考力度。
+    planningNextMoves: {
+      enabled: true,
+      onStart: true,
+      intervalTurns: 8,
+      probeThreshold: 3,
+      errorThreshold: 2,
+      onCompaction: true,
+      maxPerRun: 4,
+      minCooldownTurns: 2,
+      model: null,
+      reasoningEffort: null,
+    },
   },
   memory: {
     dbPath: join(configDir, "memory.db"),

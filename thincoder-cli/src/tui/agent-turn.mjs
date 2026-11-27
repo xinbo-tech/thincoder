@@ -141,7 +141,6 @@ async function runAgentTurnBody(ctx, text, opts) {
   }
   state.streaming = ""
   state.reasoning = ""
-  state._hadToolInTurn = false
   state._reasoningPhase = null
   state._reasoningStartedAt = null
   state._advisorBlocks = []

@@ -1,36 +1,38 @@
 /**
- * planning-next-move.test.mjs — 行为层「动手前先想清下一步」+ 三端规划态（Planning next move）与推理耗时定格单测。
+ * planning-next-move.test.mjs — Harness 独立「Planning next moves」规划步 + 三端诚实渲染与复数文案单测。
  *
  * 覆盖：
- *  1. 共享单源 `formatReasoningSecs` / `reasoningSummaryText` / `renderReasoning`（中英、首轮 vs 工具后、live vs 终态耗时、默认展开）。
- *  2. 桌面事件归约 `thincoder-desktop/renderer/events.mjs`：首轮 thinking → 工具调用定格耗时 → 工具后 planning → 正文/回合尾定格耗时 → 新 user 块重置回 thinking。
- *  3. CLI TUI `tool-events.mjs` + `render-conversation.mjs`：首轮 thinking 态 → 工具后切换 planning next move 状态词与活框头 → onToken 即时收束为 planned next move · Ns。
- *  4. 核 i18n（CORE_MESSAGES）与 VSC/WebUI 字典中英键完整对称。
+ *  1. `shouldPlanOnStart` / `resolvePlanningConfig` / `isDiagnosticProbeCall`：复杂任务开局门、琐碎输入跳过、ssh 连接/传输不误计探针；
+ *  2. `pickPlanningTrigger` / `recordPlanningTurnOutcome`：start / compaction / error / probe / interval、冷却、每 run 上限、搜网后静默探针触发；
+ *  3. `resolvePlanningProvider` & `runPlanningStep`：默认复用父 provider（保前缀缓存）+ `toolChoice: "none"` + 独立模型/思考力度覆写 + 流式 `phase:"planning"` + B 段注入 + 非中止异常优雅降级；
+ *  4. 三端诚实呈现 + 复数文案（render-core / Desktop / CLI / i18n）：普通工具后思考保持 `thinking` / `Thought`，仅 Harness 显式 `phase: "planning"` 才显示 `Planning next moves` / `Planned next moves · Ns`，相位切换自动独立收束。
  */
 import test from "node:test"
 import assert from "node:assert/strict"
+
+import { loadSlot } from "../../thincoder-core/prompt-files.mjs"
+import { CORE_MESSAGES } from "../../thincoder-core/i18n.mjs"
+import { loadConfig } from "../../thincoder-core/config.mjs"
+import {
+  PLANNING_DEFAULTS,
+  loadPlanningChecklist,
+  isDiagnosticProbeCall,
+  resolvePlanningConfig,
+  shouldPlanOnStart,
+  createPlanningState,
+  recordPlanningTurnOutcome,
+  pickPlanningTrigger,
+  resolvePlanningProvider,
+  runPlanningStep,
+} from "../../thincoder-core/agent/planning-step.mjs"
+import { reasoningSummaryText, renderReasoning } from "../../thincoder-render-core/flow/reasoning.mjs"
+import { onReasoning as desktopOnReasoning, onToolCall as desktopOnToolCall, onToken as desktopOnToken } from "../../thincoder-desktop/renderer/events-blocks.mjs"
+import { buildToolCallbacks } from "../../thincoder-cli/src/tui/tool-events.mjs"
+import { buildConvLines } from "../../thincoder-cli/src/tui/render-conversation.mjs"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-import { CORE_MESSAGES, projectDictionary } from "../../thincoder-core/i18n.mjs"
-import { formatReasoningSecs, reasoningSummaryText, renderReasoning } from "../../thincoder-render-core/flow/reasoning.mjs"
-import { onReasoning as desktopOnReasoning, onToken as desktopOnToken, onToolCall as desktopOnToolCall, onToolResult as desktopOnToolResult, settleReasoning as desktopSettleReasoning } from "../../thincoder-desktop/renderer/events-blocks.mjs"
-import { buildToolCallbacks } from "../../thincoder-cli/src/tui/tool-events.mjs"
-import { buildConvLines } from "../../thincoder-cli/src/tui/render-conversation.mjs"
-import { C } from "../../thincoder-cli/src/tui/ansi.mjs"
-
-const ROOT = resolve(import.meta.dirname, "../..")
-
-function makeDictT(locale) {
-  const dict = projectDictionary(locale)
-  return (key, vars = {}) => {
-    let val = dict[key] ?? key
-    for (const [k, v] of Object.entries(vars)) val = val.replace("${" + k + "}", String(v))
-    return val
-  }
-}
-
-function installMiniDom() {
+function makeFakeDom() {
   const prev = globalThis.document
   globalThis.document = {
     createElement(tag) {
@@ -49,160 +51,280 @@ function installMiniDom() {
   return () => { globalThis.document = prev }
 }
 
-test("formatReasoningSecs formats sub-second, <10s, and >=10s cleanly", () => {
-  assert.equal(formatReasoningSecs(0), "0.1")
-  assert.equal(formatReasoningSecs(500), "0.5")
-  assert.equal(formatReasoningSecs(2430), "2.4")
-  assert.equal(formatReasoningSecs(9940), "9.9")
-  assert.equal(formatReasoningSecs(10000), "10")
-  assert.equal(formatReasoningSecs(12600), "13")
+const res = (name, { ok = true, output = "ok", args = null } = {}) => ({
+  toolCall: { name, arguments: args ? JSON.stringify(args) : "{}" },
+  ok,
+  output,
 })
 
-test("reasoningSummaryText & renderReasoning cover thinking vs planning and live vs settled (en + zh)", () => {
-  const tEn = makeDictT("en")
-  const tZh = makeDictT("zh")
+test("prompts/planning-next-moves.md and common.md carry planning guidance", () => {
+  const checklist = loadPlanningChecklist()
+  assert.ok(checklist.includes("已证实事实"))
+  assert.ok(checklist.includes("外部检索检查"))
+  assert.ok(checklist.includes("下一步动作"))
 
+  const common = loadSlot("common.md")
+  assert.ok(common.includes("## 动手前先想清下一步"))
+})
+
+test("shouldPlanOnStart skips trivial confirmations and triggers on complex tasks", () => {
+  for (const trivial of ["", "你好", "ok", "继续", "A", "A+b", "你先签入", "谢谢"]) {
+    assert.equal(shouldPlanOnStart(trivial), false, `expected skip for ${JSON.stringify(trivial)}`)
+  }
+  assert.equal(shouldPlanOnStart("Read note.txt and tell me what it says."), false)
+  assert.equal(shouldPlanOnStart("h20上的deepseek还是会输出错字，排查一下为什么"), true)
+  assert.equal(shouldPlanOnStart("请帮我重构登录鉴权模块并补齐所有调用方的单元测试和文档说明"), true)
+  assert.equal(shouldPlanOnStart("修复报错：\nError: ECONNRESET"), true)
+})
+
+test("resolvePlanningConfig respects defaults, mode, depth, planMode, and disables on bare test configs", () => {
+  assert.equal(resolvePlanningConfig({ config: { agent: { maxTurns: 10 } } }), null)
+  assert.equal(resolvePlanningConfig({ config: { agent: { planningNextMoves: { enabled: false } } } }), null)
+  assert.equal(resolvePlanningConfig({ config: { agent: { planningNextMoves: false } } }), null)
+
+  const enabledAgent = { config: { agent: { planningNextMoves: { ...PLANNING_DEFAULTS } } } }
+  assert.ok(resolvePlanningConfig(enabledAgent, { depth: 0, mode: "normal" }))
+  assert.ok(resolvePlanningConfig(enabledAgent, { depth: 0, mode: "engineering" }))
+  assert.equal(resolvePlanningConfig(enabledAgent, { depth: 0, mode: "tiny" }), null)
+  assert.equal(resolvePlanningConfig(enabledAgent, { depth: 1, mode: "normal" }), null)
+  assert.equal(resolvePlanningConfig(enabledAgent, { depth: 0, autoTurn: true }), null)
+  assert.equal(resolvePlanningConfig({ ...enabledAgent, planMode: true }, { depth: 0 }), null)
+
+  // Real loadConfig() enables planningNextMoves by default
+  const loaded = loadConfig()
+  assert.equal(loaded.agent.planningNextMoves.enabled, true)
+  assert.equal(loaded.agent.planningNextMoves.onStart, true)
+})
+
+test("isDiagnosticProbeCall filters ssh connect/put/get/disconnect from diagnostic probes", () => {
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "send", data: "ps aux" } })), true)
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "read", id: "ssh#1" } })), true)
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "connect", host: "10.0.1.1" } })), false)
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "put", localPath: "a", remotePath: "b" } })), false)
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "get", remotePath: "a", localPath: "b" } })), false)
+  assert.equal(isDiagnosticProbeCall(res("ssh", { args: { action: "disconnect", id: "ssh#1" } })), false)
+  assert.equal(isDiagnosticProbeCall(res("bash")), true)
+  assert.equal(isDiagnosticProbeCall(res("read_history")), true)
+  assert.equal(isDiagnosticProbeCall(res("read")), false)
+})
+
+test("pickPlanningTrigger handles start, probe, error, compaction, interval, cooldown, and maxPerRun", () => {
+  const cfg = { ...PLANNING_DEFAULTS, probeThreshold: 3, errorThreshold: 2, intervalTurns: 6, minCooldownTurns: 2, maxPerRun: 3 }
+  const state = createPlanningState()
+
+  // Turn 0 complex start
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 0, input: "排查 SGLang 静默中止的原因" }), "start")
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 0, input: "继续" }), null)
+
+  // ssh connect + send + send = only 2 probes (not 3)
+  recordPlanningTurnOutcome(state, { results: [res("ssh", { args: { action: "connect" } })] })
+  recordPlanningTurnOutcome(state, { results: [res("ssh", { args: { action: "send" } })] })
+  recordPlanningTurnOutcome(state, { results: [res("ssh", { args: { action: "send" } })] })
+  assert.equal(state.probeStreak, 2)
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 3 }), null)
+
+  // 3rd probe triggers "probe"
+  recordPlanningTurnOutcome(state, { results: [res("ssh", { args: { action: "send" } })] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 4 }), "probe")
+
+  // Once a web search runs, probe trigger is suppressed
+  recordPlanningTurnOutcome(state, { results: [res("glm-websearch_web_search_prime")], tools: [{ name: "glm-websearch_web_search_prime", _mcpName: "glm-websearch" }] })
+  assert.equal(state.searched, true)
+  state.probeStreak = 5
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 5 }), null)
+
+  // Consecutive errors trigger "error"
+  recordPlanningTurnOutcome(state, { results: [res("bash", { ok: false, output: "Error: fail 1" })] })
+  recordPlanningTurnOutcome(state, { results: [res("bash", { ok: false, output: "Error: fail 2" })] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 7 }), "error")
+
+  // Compaction bypasses cooldown
+  state.turnsSincePlan = 0
+  state.justCompacted = true
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 8 }), "compaction")
+
+  // Cap at maxPerRun
+  state.runsUsed = cfg.maxPerRun
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 9 }), null)
+})
+
+test("resolvePlanningProvider preserves parent reference by default and supports model/effort override", () => {
+  const parentProvider = { name: "h20x8", model: "deepseek-v4.1-flash", baseURL: "http://10.0.1.162:8000/v1" }
+  const strongProvider = { name: "anthropic", model: "claude-opus-4-6", apiKey: "k" }
+  const agent = { provider: parentProvider, providers: [parentProvider, strongProvider], config: {} }
+
+  assert.equal(resolvePlanningProvider(agent, { ...PLANNING_DEFAULTS }), parentProvider)
+
+  const withEffort = resolvePlanningProvider(agent, { ...PLANNING_DEFAULTS, reasoningEffort: "high" })
+  assert.notEqual(withEffort, parentProvider)
+  assert.equal(withEffort.model, "deepseek-v4.1-flash")
+  assert.equal(withEffort.reasoningEffort, "high")
+
+  const withModel = resolvePlanningProvider(agent, { ...PLANNING_DEFAULTS, model: "anthropic:claude-opus-4-6", reasoningEffort: "xhigh" })
+  assert.equal(withModel.name, "anthropic")
+  assert.equal(withModel.model, "claude-opus-4-6")
+  assert.equal(withModel.reasoningEffort, "xhigh")
+})
+
+test("runPlanningStep uses toolChoice:none, streams phase:planning, injects plan to B-segment, and degrades safely", async () => {
+  const provider = { name: "h20x8", model: "deepseek-v4.1-flash" }
+  const agent = {
+    cwd: process.cwd(),
+    provider,
+    tools: [{ name: "glm-websearch_web_search_prime", _mcpName: "glm-websearch" }, { name: "ssh" }],
+    history: [{ messages: [{ role: "user", content: "排查 SGLang 错字问题" }] }],
+    _pendingInject: [],
+    config: { agent: { planningNextMoves: { ...PLANNING_DEFAULTS } }, traces: { enabled: false } },
+  }
+  const state = createPlanningState()
+  const reasoningEvents = []
+  let capturedCall = null
+
+  const fakeChat = async (prov, opts) => {
+    capturedCall = { prov, opts }
+    opts.onToken?.("1. 事实：收到错字反馈\n2. 外部检索：立刻用 glm-websearch_web_search_prime 查 SGLang DSPARK issue")
+    return { content: "1. 事实：收到错字反馈\n2. 外部检索：立刻用 glm-websearch_web_search_prime 查 SGLang DSPARK issue", toolCalls: [] }
+  }
+
+  const plan = await runPlanningStep(agent, {
+    trigger: "start",
+    cfg: { ...PLANNING_DEFAULTS },
+    state,
+    systemPrompt: "SYS",
+    toolSchemas: [{ type: "function", function: { name: "ssh" } }],
+    toolByName: new Map(agent.tools.map((t) => [t.name, t])),
+    callbacks: { onReasoning: (text, meta) => reasoningEvents.push({ text, meta }) },
+    chatFn: fakeChat,
+  })
+
+  assert.equal(capturedCall.prov, provider)
+  assert.equal(capturedCall.opts.toolChoice, "none")
+  assert.equal(capturedCall.opts.messages[0].role, "system")
+  assert.equal(capturedCall.opts.messages[0].content, "SYS")
+  assert.match(capturedCall.opts.messages.at(-1).content, /glm-websearch_web_search_prime/)
+  assert.ok(reasoningEvents.length >= 2)
+  assert.ok(reasoningEvents.every((e) => e.meta?.phase === "planning" && e.meta?.trigger === "start"))
+  assert.equal(state.runsUsed, 1)
+  assert.equal(agent._pendingInject.length, 1)
+  assert.match(agent._pendingInject[0].content, /Planning next moves \(start\) completed/)
+  assert.ok(plan.includes("glm-websearch_web_search_prime"))
+
+  // Graceful degradation on non-abort error
+  const failRes = await runPlanningStep(agent, {
+    trigger: "error",
+    cfg: { ...PLANNING_DEFAULTS },
+    state,
+    systemPrompt: "SYS",
+    toolSchemas: [],
+    toolByName: new Map(),
+    callbacks: {},
+    chatFn: async () => { throw new Error("transient network error") },
+  })
+  assert.equal(failRes, null)
+})
+
+test("render-core uses plural Planning next moves / Planned next moves", () => {
+  const tEn = (k, vars = {}) => {
+    let s = CORE_MESSAGES[k]?.en ?? k
+    for (const [vk, vv] of Object.entries(vars)) s = s.replaceAll(`\${${vk}}`, String(vv))
+    return s
+  }
   assert.equal(reasoningSummaryText({ phase: "thinking" }, { t: tEn }), "Thinking…")
-  assert.equal(reasoningSummaryText({ phase: "planning" }, { t: tEn }), "Planning next move…")
-  assert.equal(reasoningSummaryText({ phase: "planning" }, { t: tEn, ellipsis: false }), "Planning next move")
-  assert.equal(reasoningSummaryText({ phase: "thinking", durationMs: 3200 }, { t: tEn }), "Thought · 3.2s")
-  assert.equal(reasoningSummaryText({ phase: "planning", durationMs: 2400 }, { t: tEn }), "Planned next move · 2.4s")
+  assert.equal(reasoningSummaryText({ phase: "planning" }, { t: tEn }), "Planning next moves…")
+  assert.equal(reasoningSummaryText({ phase: "planning" }, { t: tEn, ellipsis: false }), "Planning next moves")
+  assert.equal(reasoningSummaryText({ phase: "thinking", durationMs: 1400 }, { t: tEn }), "Thought · 1.4s")
+  assert.equal(reasoningSummaryText({ phase: "planning", durationMs: 2600 }, { t: tEn }), "Planned next moves · 2.6s")
 
-  assert.equal(reasoningSummaryText({ phase: "thinking" }, { t: tZh }), "思考中…")
-  assert.equal(reasoningSummaryText({ phase: "planning" }, { t: tZh }), "规划下一步…")
-  assert.equal(reasoningSummaryText({ phase: "thinking", durationMs: 3200 }, { t: tZh }), "已思考 · 3.2s")
-  assert.equal(reasoningSummaryText({ phase: "planning", durationMs: 2400 }, { t: tZh }), "已规划下一步 · 2.4s")
-
-  const restore = installMiniDom()
+  const restoreDom = makeFakeDom()
   try {
     const live = renderReasoning({ phase: "planning" }, { t: tEn })
-    assert.equal(live.el.open, true, "reasoning block remains open by default")
-    assert.equal(live.summary.textContent, "Planning next move…")
-    assert.equal(live.summary.dataset.settled, undefined)
-
-    const settled = renderReasoning({ phase: "planning", durationMs: 1500 }, { t: tEn })
-    assert.equal(settled.el.open, true)
-    assert.equal(settled.summary.textContent, "Planned next move · 1.5s")
-    assert.equal(settled.summary.dataset.settled, "true")
+    assert.equal(live.summary.textContent, "Planning next moves…")
+    const done = renderReasoning({ phase: "planning", durationMs: 2600 }, { t: tEn })
+    assert.equal(done.summary.textContent, "Planned next moves · 2.6s")
+    assert.equal(done.summary.dataset.settled, "true")
   } finally {
-    restore()
+    restoreDom()
   }
 })
 
-test("Desktop reducer switches reasoning phase from thinking to planning after tools and settles durationMs", () => {
+test("Desktop events-blocks only marks explicit phase:planning as planning and splits cleanly from thinking", () => {
   const key = "s1"
-  let state = {
-    activeSession: key,
-    blocks: [{ kind: "user", id: "u1", text: "fix bug" }],
-    tabBadges: {},
-    lastOutputAt: {},
-  }
+  let state = { activeSession: key, blocks: [{ kind: "user", id: "u1", text: "debug" }] }
 
-  // First reasoning before any tool in this turn → thinking
-  state = desktopOnReasoning(state, { key, text: "check layout" }, 1000)
-  const r1Live = state.blocks.at(-1)
-  assert.equal(r1Live.kind, "reasoning")
-  assert.equal(r1Live.phase, "thinking")
-  assert.equal(r1Live.startedAt, 1000)
-  assert.equal(r1Live.durationMs, undefined)
+  // Explicit planning step
+  state = desktopOnReasoning(state, { key, text: "**[复杂任务开局规划]**\n1. 先查外网", phase: "planning" }, 1000)
+  assert.equal(state.blocks.at(-1).phase, "planning")
+  assert.equal(state.blocks.at(-1).durationMs, undefined)
 
-  // Tool call settles first reasoning block with elapsed duration
-  state = desktopOnToolCall(state, { key, id: "t1", name: "read", argsSummary: "a.mjs" }, 3200)
-  assert.equal(state.blocks[1].durationMs, 2200)
+  // Switching to normal thinking settles the planning block and starts a separate thinking block
+  state = desktopOnReasoning(state, { key, text: "Calling search..." }, 2500)
+  assert.equal(state.blocks.length, 3)
+  assert.equal(state.blocks[1].phase, "planning")
+  assert.equal(state.blocks[1].durationMs, 1500)
+  assert.equal(state.blocks[2].phase, "thinking")
 
-  state = desktopOnToolResult(state, { key, id: "t1", ok: true, result: "ok" }, 4000)
+  // Tool call settles thinking block
+  state = desktopOnToolCall(state, { key, id: "t1", name: "ssh", argsSummary: "ls" }, 3000)
+  assert.equal(state.blocks[2].durationMs, 500)
 
-  // Reasoning after tool result in the same turn → planning
-  state = desktopOnReasoning(state, { key, text: "now edit line 10" }, 5000)
-  const r2Live = state.blocks.at(-1)
-  assert.equal(r2Live.kind, "reasoning")
-  assert.equal(r2Live.phase, "planning")
-  assert.equal(r2Live.startedAt, 5000)
-  assert.equal(r2Live.durationMs, undefined)
-
-  // Token arrival settles planning block with elapsed duration
-  state = desktopOnToken(state, { key, text: "Done." }, 7400)
-  const r2Settled = state.blocks.find((b) => b.id === r2Live.id)
-  assert.equal(r2Settled.durationMs, 2400)
-
-  // settleReasoning is idempotent (returns same reference when nothing unsettled)
-  assert.equal(desktopSettleReasoning(state, 8000), state)
-
-  // Next user turn resets phase derivation back to thinking
-  state = { ...state, blocks: [...state.blocks, { kind: "user", id: "u2", text: "next question" }] }
-  state = desktopOnReasoning(state, { key, text: "fresh thought" }, 9000)
+  // Reasoning after a tool call stays honest "thinking" unless Harness explicitly runs a planning step
+  state = desktopOnReasoning(state, { key, text: "Let me write the answer." }, 4000)
   assert.equal(state.blocks.at(-1).phase, "thinking")
+
+  state = desktopOnToken(state, { key, text: "Done." }, 5200)
+  assert.equal(state.blocks[4].durationMs, 1200)
 })
 
-test("CLI tool-events and render-conversation switch to planning next move after tools and settle on token", () => {
+test("CLI tool-events renders Planning next moves only on explicit phase:planning and splits cleanly", () => {
   const state = {
     lines: [],
     streaming: "",
     reasoning: "",
-    status: "Processing...",
+    status: "Thinking…",
     currentTool: null,
-    _hadToolInTurn: false,
-    _reasoningPhase: null,
-    _reasoningStartedAt: null,
-    foldEnabled: true,
+    lastOutputAt: 0,
     expandedBlocks: new Set(),
-    scrollOffset: 0,
+    foldEnabled: true,
+    _nextLineId: 1,
   }
   const pushLine = (text, color, kind) => {
-    state.lines.push({ text, color, _kind: kind, _lineId: state.lines.length })
+    state.lines.push({ text, color, _kind: kind, _lineId: state._nextLineId++ })
   }
-  const { callbacks } = buildToolCallbacks({
-    agent: {},
+  const { callbacks: cb } = buildToolCallbacks({
     state,
+    agent: { config: {} },
     pushLine,
-    render: () => {},
-    scheduleRender: () => {},
     ensureAssistantLabel: () => {},
-    askPermission: async () => true,
-    askBatchPermission: async () => [],
-    askQuestion: async () => ({}),
-    askSecretInput: async () => null,
-    saveSessionImpl: () => {},
+    scheduleRender: () => {},
   })
 
-  // Before any tool call → thinking
-  callbacks.onReasoning("first pass")
-  assert.equal(state._reasoningPhase, "thinking")
+  // Explicit Harness planning step
+  cb.onReasoning("**[复杂任务开局规划]**\n1. 先查 issue\n2. 再打探针\n3. 核验\n4. 收口", { phase: "planning", trigger: "start" })
+  assert.equal(state.status, "Planning next moves…")
+  const livePlan = buildConvLines(state, 100, 40).map((s) => s.text).join("\n")
+  assert.ok(livePlan.includes("▶ planning next moves · "), `expected plural planning header, got:\n${livePlan}`)
+
+  // Switching to normal thinking flushes the planning block with settled duration and starts a fresh thinking block
+  cb.onReasoning("normal thinking line 1\nline 2\nline 3\nline 4\nline 5")
   assert.equal(state.status, "Thinking…")
-  const liveThink = buildConvLines(state, 80, 20).map((r) => r.text).join("\n")
-  assert.ok(liveThink.includes("▶ thinking · "), `expected thinking header, got:\n${liveThink}`)
+  const settledPlanLine = state.lines.find((l) => l._kind === "thinking" && l._phase === "planning")
+  assert.ok(settledPlanLine, "planning block should be flushed on phase switch")
+  assert.equal(typeof settledPlanLine._durationMs, "number")
 
-  // Tool call flushes first reasoning block and marks turn as post-tool
-  callbacks.onToolCall("read", { path: "foo.mjs" }, "call-1")
-  assert.equal(state._hadToolInTurn, true)
-  const firstFlushed = state.lines.find((l) => l._kind === "thinking")
-  assert.equal(firstFlushed._phase, "thinking")
-  assert.equal(typeof firstFlushed._durationMs, "number")
-
-  // Next reasoning chunk after tool → planning next move
-  callbacks.onReasoning("plan edit carefully")
-  assert.equal(state._reasoningPhase, "planning")
-  assert.equal(state.status, "Planning next move…")
-  const livePlan = buildConvLines(state, 80, 20).map((r) => r.text).join("\n")
-  assert.ok(livePlan.includes("▶ planning next move · "), `expected planning header, got:\n${livePlan}`)
-
-  // Token flushes planning block immediately with settled duration label
-  callbacks.onToken("Applying fix.")
-  assert.equal(state.reasoning, "")
-  const planFlushed = state.lines.filter((l) => l._kind === "thinking").at(-1)
-  assert.equal(planFlushed._phase, "planning")
-  assert.equal(typeof planFlushed._durationMs, "number")
-  const settledRender = buildConvLines(state, 80, 20).map((r) => r.text).join("\n")
-  assert.ok(settledRender.includes("▶ planned next move · "), `expected planned header, got:\n${settledRender}`)
+  // After a tool call, ordinary reasoning stays "Thinking…" (never falsely labeled Planning next moves)
+  cb.onToolCall("read", { path: "a.mjs" }, "c1")
+  cb.onReasoning("post-tool thinking")
+  assert.equal(state.status, "Thinking…")
+  assert.equal(state._reasoningPhase, "thinking")
 })
 
-test("i18n keys for planning-next-move stay synchronized across core, vscode, and server dictionaries", () => {
-  const keys = ["status.planningNext", "status.thoughtFor", "status.plannedNextFor"]
-  const vscEn = JSON.parse(readFileSync(resolve(ROOT, "thincoder-vscode/locales/en.json"), "utf8"))
-  const vscZh = JSON.parse(readFileSync(resolve(ROOT, "thincoder-vscode/locales/zh.json"), "utf8"))
-  for (const k of keys) {
-    assert.ok(CORE_MESSAGES[k]?.en && CORE_MESSAGES[k]?.zh, `CORE_MESSAGES missing ${k}`)
-    assert.equal(vscEn[k], CORE_MESSAGES[k].en, `vscode en.json drift on ${k}`)
-    assert.equal(vscZh[k], CORE_MESSAGES[k].zh, `vscode zh.json drift on ${k}`)
-  }
+test("i18n keys for Planning next moves stay synchronized across core, vscode, and server dictionaries", () => {
+  const vscEn = JSON.parse(readFileSync(resolve("thincoder-vscode/locales/en.json"), "utf8"))
+  const srvEn = readFileSync(resolve("thincoder-server/public/i18n-en-core.mjs"), "utf8")
+  assert.equal(CORE_MESSAGES["status.planningNext"].en, "Planning next moves")
+  assert.equal(CORE_MESSAGES["status.plannedNextFor"].en, "Planned next moves · ${sec}s")
+  assert.equal(vscEn["status.planningNext"], "Planning next moves")
+  assert.equal(vscEn["status.plannedNextFor"], "Planned next moves · ${sec}s")
+  assert.ok(srvEn.includes('"status.planningNext": "Planning next moves"'))
+  assert.ok(srvEn.includes('"status.plannedNextFor": "Planned next moves · ${sec}s"'))
 })

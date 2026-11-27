@@ -51,23 +51,18 @@ export function settleReasoning() {
   }
 }
 
-export function onReasoning(text) {
+export function onReasoning(text, rawPhase) {
   // Start a new block if tool results arrived, if there are tools in the current
-  // block, OR if content has already streamed into the current bubble. The last
-  // case closes the sub-turn boundary for machine-only pushbacks (advisor/verify
-  // guard `[System reminder]` + continue): the webview never sees that boundary,
-  // so "reasoning arriving after content" is the only reliable signal of a new
-  // provider turn. Within one stream reasoning ALWAYS precedes content, so a
-  // reasoning chunk after a content bubble can only be a fresh sub-turn.
-  const sawTools = Boolean(ctx.hadToolResult || ctx.currentTools.length > 0 || ctx._hadToolsInTurn)
-  if (ctx.hadToolResult || ctx.currentTools.length > 0 || ctx.currentBubble) {
+  // block, if content has already streamed into the current bubble, OR if the
+  // phase switched between Harness planning step ("planning") and normal thinking ("thinking").
+  const phase = rawPhase === "planning" ? "planning" : "thinking"
+  const phaseChanged = Boolean(ctx._reasoningMeta && ctx._reasoningMeta.phase !== phase)
+  if (ctx.hadToolResult || ctx.currentTools.length > 0 || ctx.currentBubble || phaseChanged) {
     settleReasoning()
     ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false
   }
-  if (sawTools) ctx._hadToolsInTurn = true
   if (!ctx.currentBlock) newBlock(ctx)
   if (!ctx.currentReasoning) {
-    const phase = ctx._hadToolsInTurn ? "planning" : "thinking"
     const { el, content, summary } = renderReasoning({ phase }, { t })
     ctx.currentBlock.appendChild(el)
     ctx.currentReasoning = content
@@ -85,7 +80,7 @@ export function onReasoning(text) {
 export function onToken(text) {
   settleReasoning()
   // Start a new block if tool results arrived or if there are tools in the current block
-  if (ctx.hadToolResult || ctx.currentTools.length > 0) { ctx._hadToolsInTurn = true; ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentRaw = ""; ctx.hadToolResult = false }
+  if (ctx.hadToolResult || ctx.currentTools.length > 0) { ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentRaw = ""; ctx.hadToolResult = false }
   if (!ctx.currentBlock) newBlock(ctx)
   if (!ctx.currentBubble) {
     ctx.currentBubble = document.createElement("div")
@@ -173,7 +168,7 @@ export function finish(aborted) {
   }
   if (ctx.currentBubble) attachCopyButtons(ctx.currentBubble)
   settleReasoning()
-  ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentTools = []; ctx.currentRaw = ""; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false; ctx._hadToolsInTurn = false
+  ctx.currentBubble = null; ctx.currentBlock = null; ctx.currentTools = []; ctx.currentRaw = ""; ctx.currentReasoning = null; ctx.currentReasoningRaw = ""; ctx.hadToolResult = false
   ctx._toolRefs = {}
   S._currentTool = null
   S._turnStart = null

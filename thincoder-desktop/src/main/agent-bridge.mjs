@@ -207,9 +207,11 @@ export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret
       // **relay 前缀分流**（**与 `onToken` 同律**）：子代理 / advisor 的 think chunk 带 `role#id/` 前缀
       // （核 `wrapChildCallbacks` · `cancelAsyncAdvisor` —— 且核对 `onReasoning` **无**流式门）
       // ⇒ `ev:subchunk` 的 think 面（「对齐第二批」项 3 收正：内容回显 = 核件 tail-3 / 展开）。
-      onReasoning: (text) => {
+      onReasoning: (text, meta) => {
         const piece = subChunkOf("think", text)
-        return piece !== null ? chunkOut(piece) : at("ev:reasoning", { text })
+        return piece !== null
+          ? chunkOut(piece)
+          : at("ev:reasoning", meta?.phase === "planning" ? { text, phase: "planning" } : { text })
       },
       onAgentTurn: (n, max) => at("ev:activity", { event: "turn", turn: n, maxTurns: max }),
       onToolCall: (name, args, id) => {

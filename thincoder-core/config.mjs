@@ -224,6 +224,13 @@ export function loadConfig() {
   // only when mode is absent. The old boolean remains a derived runtime view, never a second authority.
   merged.agent.mode = resolveWorkMode(config.agent)
   merged.agent.engineering = merged.agent.mode === "engineering"
+  // 独立「Planning next moves」规划步配置归一：支持布尔 false 简写或局部字段覆写（未写字段继承 DEFAULTS）。
+  const rawPlan = config.agent?.planningNextMoves
+  merged.agent.planningNextMoves = rawPlan === false
+    ? { ...DEFAULTS.agent.planningNextMoves, enabled: false }
+    : rawPlan && typeof rawPlan === "object" && !Array.isArray(rawPlan)
+      ? { ...DEFAULTS.agent.planningNextMoves, ...rawPlan }
+      : { ...DEFAULTS.agent.planningNextMoves }
 
   // 丢弃要看得见（同节「丢弃要看得见 · 数据面载体」）：载体只在有丢弃时有值（无丢弃 ⇒ undefined，
   // 与 `[]` 同义）。一条一句挂数据层；出词归消费面——本批唯一消费方 = `/model` L1 列表首行

@@ -49,7 +49,7 @@
 | `flow/block.mjs` `renderBlock({idx,withLabel=false}={})` | 可选 idx、回合标签位 | 空助手消息元素。 |
 | `flow/block.mjs` `buildHistoryMessage(msg)` | 历史项 | user/assistant/tool 对应元素；其他 kind 或空输入返回 `null`。 |
 | `flow/block.mjs` `renderErrorBanner(text,techInfo,deps={})` | 主因、技术详情、`{t?,emit?}` | 错误横幅元素；重试经 `emit("retry",{})`。 |
-| `flow/reasoning.mjs` `formatReasoningSecs(durationMs)` / `reasoningSummaryText(model={},deps={})` / `renderReasoning(model={},deps={})` | 毫秒耗时 / `{phase?,durationMs?}`、`{t?,ellipsis?}` / `{text?,phase?,durationMs?}`、`{t?,ellipsis?}` | 单源推导推理块摘要（首轮 `thinking` vs 工具后 `planning` 下一步；live 态附 `…`、终态写入 `status.thoughtFor` / `status.plannedNextFor` 耗时并置 `data-settled="true"`）。`renderReasoning` 返回 `{el,content,summary}`；`details` 默认展开，text 存在时经 `md` 渲染。 |
+| `flow/reasoning.mjs` `formatReasoningSecs(durationMs)` / `reasoningSummaryText(model={},deps={})` / `renderReasoning(model={},deps={})` | 毫秒耗时 / `{phase?,durationMs?}`、`{t?,ellipsis?}` / `{text?,phase?,durationMs?}`、`{t?,ellipsis?}` | 单源推导推理块摘要（普通推理 `thinking` vs Harness 独立规划步显式传入的 `planning`——`Planning next moves` / `Planned next moves · Ns`；live 态附 `…`、终态写入 `status.thoughtFor` / `status.plannedNextFor` 耗时并置 `data-settled="true"`）。`renderReasoning` 返回 `{el,content,summary}`；`details` 默认展开，text 存在时经 `md` 渲染。 |
 | `flow/tool-card.mjs` `linkifyPaths(bodyEl,links)` | 容器、`{raw,path,line?}[]` | 无返回值；每个文本节点最多包裹最早命中的一条链接。 |
 | `flow/tool-card.mjs` `renderToolCard({name,args,id,roundTag,t,now}={})` | 工具头字段、词函数、时钟 | `{el,ref}`；ref 为 `{h,b,name,id,startTime,done:false}`，参数显示前 80 字符。 |
 | `flow/tool-card.mjs` `finishToolCard(ref,name,text,links,truncated,deps={})` | 上行 ref、结果、链接、切片旗标、`{t?,now?}` | 无返回值；置 `done=true`，成功折叠、失败展开并显示耗时和摘要。 |

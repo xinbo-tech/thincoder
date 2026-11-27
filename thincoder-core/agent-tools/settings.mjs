@@ -40,6 +40,8 @@ export function isSensitiveKey(path) {
 const _NULL_LEAF_SHAPES = {
   defaultModel: { kind: "nonEmptyString", providerModel: true, expects: 'non-empty string ("provider:model" composite)' },
   "agent.subagentModel": { kind: "nonEmptyString", expects: "non-empty string" },
+  "agent.planningNextMoves.model": { kind: "nonEmptyString", expects: 'non-empty string ("provider:model" or model name)' },
+  "agent.planningNextMoves.reasoningEffort": { kind: "nonEmptyString", expects: "non-empty string (low|medium|high|xhigh)" },
   shell: { kind: "nonEmptyString", expects: "non-empty string" },
   "memory.team": { kind: "team", expects: "object { repo: string, name?, dir? }" },
 }

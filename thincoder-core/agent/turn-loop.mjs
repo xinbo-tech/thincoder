@@ -18,6 +18,13 @@ function pushAssistantText(agent, response) {
 // 归属表（收口取材的判据一）：中断分支的记账点与常路同笔——两处 `_touchedFiles.push` 都写归属。
 import { recordAttribution } from "./batch-attribution.mjs"
 import { injectPostTurn, createWebSearchNudgeState } from "./post-turn.mjs"
+import {
+  resolvePlanningConfig,
+  createPlanningState,
+  pickPlanningTrigger,
+  recordPlanningTurnOutcome,
+  runPlanningStep,
+} from "./planning-step.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
@@ -77,6 +84,18 @@ async function runTurnLoopBody(agent, {
   const recentCallSigs = []
   const streamRuleFired = new Set()
   const searchNudgeState = createWebSearchNudgeState()
+  const planningCfg = resolvePlanningConfig(agent, {
+    depth, autoTurn, upstreamTurn, mode: agent.config?.agent?.mode ?? "normal",
+  })
+  const planningState = createPlanningState()
+  const lastInitial = flattenHistory(agent.history).at(-1)
+  const initialUserInput = lastInitial?.role === "user"
+    ? (typeof lastInitial.content === "string"
+      ? lastInitial.content
+      : Array.isArray(lastInitial.content)
+        ? lastInitial.content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n")
+        : "")
+    : ""
 
   // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `providers[].context`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是
@@ -186,11 +205,22 @@ async function runTurnLoopBody(agent, {
     if (lastRole === "user" || lastRole === "tool") {
       // 2026-09-05 实践轮：压缩检查/降级计数提为 runCompactionCheck（agent/run-stages.mjs——
       // CLI 对位 VS run-stages）——循环骨架此处只剩检查调用（recentCallSigs 对象引用回流）。
-      await runCompactionCheck(agent, { threshold, callbacks, compactionOverhead, signal, recentCallSigs })
+      const compacted = await runCompactionCheck(agent, { threshold, callbacks, compactionOverhead, signal, recentCallSigs })
+      if (compacted) planningState.justCompacted = true
     }
 
     // 2026-09-05 实践轮：plan cadence + eng 状态注入提为 injectTurnReminders（run-stages）
     await injectTurnReminders(agent, { depth })
+
+    // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：按触发节点插入 1 轮受控规划，
+    // 默认复用前缀缓存 + toolChoice:"none"，输出流向三端 Planning next moves 块并经 B 段注入下轮执行。
+    const planTrigger = pickPlanningTrigger(planningState, planningCfg, { turn, input: initialUserInput })
+    if (planTrigger) {
+      await runPlanningStep(agent, {
+        trigger: planTrigger, cfg: planningCfg, state: planningState,
+        systemPrompt, toolSchemas, toolByName, callbacks, signal, depth, turn,
+      })
+    }
 
     const response = await callTurn({
       systemPrompt, toolSchemas, streamOutput, callbacks, signal, streamRuleFired, autoTurn, depth, turn,
@@ -382,7 +412,10 @@ async function runTurnLoopBody(agent, {
     // Commit tool results (pairing, multimodal deferral, mutation accounting, reindex)
     await recordToolResults(agent, toolByName, results)
 
-    injectPostTurn(agent, results, recentCallSigs, callbacks, turn, { suspDriven, depth, toolByName, searchNudgeState })
+    if (planningCfg) recordPlanningTurnOutcome(planningState, { results, toolByName })
+    injectPostTurn(agent, results, recentCallSigs, callbacks, turn, {
+      suspDriven, depth, toolByName, searchNudgeState: planningCfg ? null : searchNudgeState,
+    })
   }
 
   // #417（撞帽载荷「本段零落盘轮数」）：收尾轮（撞帽轮）单结——与环内同一谓词（不另作 alert ∥ streak

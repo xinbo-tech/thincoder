@@ -180,9 +180,11 @@ export function buildPanelCallbacks(panel, deps) {
       if (relaySubagentContentChunk(panel, "text", tok)) return
       panel._panel?.webview.postMessage({ type: "token", text: tok })
     },
-    onReasoning: (r) => {
+    onReasoning: (r, meta) => {
       if (relaySubagentContentChunk(panel, "think", r)) return
-      panel._panel?.webview.postMessage({ type: "reasoning", text: r })
+      panel._panel?.webview.postMessage(
+        meta?.phase === "planning" ? { type: "reasoning", text: r, phase: "planning" } : { type: "reasoning", text: r },
+      )
     },
     // Machine-only sub-turn boundary (advisor/verify guard pushback + continue):
     // the webview resets its block pointers so the next reasoning/

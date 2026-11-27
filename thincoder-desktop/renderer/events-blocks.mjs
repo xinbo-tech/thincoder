@@ -39,16 +39,6 @@ export function clearCursor(state) {
   return hit ? { ...state, blocks: next } : state
 }
 
-/** 当前助手回合内是否已出现工具块（倒扫至最近 user 块；纯推导，零额外状态槽位）。 */
-function hasPriorToolInTurn(blocks) {
-  for (let i = blocks.length - 1; i >= 0; i -= 1) {
-    const kind = blocks[i]?.kind
-    if (kind === "user") return false
-    if (kind === "tool") return true
-  }
-  return false
-}
-
 /** 推理块收束：将尚未定格耗时的 live 推理块写入 `durationMs`；无命中 ⇒ 原引用（零通知）。 */
 export function settleReasoning(state, now = Date.now()) {
   const list = Array.isArray(state.blocks) ? state.blocks : []
@@ -61,18 +51,20 @@ export function settleReasoning(state, now = Date.now()) {
   return hit ? { ...state, blocks: next } : state
 }
 
-/** `ev:reasoning`——推理块增量（R3c · D19 · `docs/desktop/design/IPC.md` §1 该行）：续写判据 = **尾块 `kind === "reasoning"`**（与正文同形）；
- *  否则起新推理块（回合内已有工具块 ⇒ `phase: "planning"`，否则 `"thinking"`，并记 `startedAt` 供收束算耗时）；
+/** `ev:reasoning`——推理块增量（R3c · D19 · `docs/desktop/design/IPC.md` §1 该行）：续写判据 = **尾块 `kind === "reasoning"` 且 `phase` 相同**；
+ *  `phase` 只来自核显式标记（`"planning"` = Harness 独立规划步，其余一律 `"thinking"`）；相位切换时先收束旧块再起新块；
  *  键门同 `onToken`（非活动会话零落）。 */
 export function onReasoning(state, ev, now = Date.now()) {
   if (!forActive(state, ev)) return state
   const text = typeof ev.text === "string" ? ev.text : ""
   if (text === "") return state
+  const phase = ev.phase === "planning" ? "planning" : "thinking"
   const blocks = state.blocks ?? []
   const tail = blocks[blocks.length - 1]
-  if (!tail || tail.kind !== "reasoning") {
-    const phase = hasPriorToolInTurn(blocks) ? "planning" : "thinking"
-    return appendBlock(state, { kind: "reasoning", id: `${LIVE_ID}${blocks.length}`, text, phase, startedAt: now })
+  if (!tail || tail.kind !== "reasoning" || (tail.phase ?? "thinking") !== phase) {
+    const settled = settleReasoning(state, now)
+    const nextBlocks = settled.blocks ?? []
+    return appendBlock(settled, { kind: "reasoning", id: `${LIVE_ID}${nextBlocks.length}`, text, phase, startedAt: now })
   }
   const head = typeof tail.text === "string" ? tail.text : ""
   return { ...state, blocks: [...blocks.slice(0, -1), { ...tail, text: head + text }] }

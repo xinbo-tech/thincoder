@@ -138,6 +138,7 @@ export async function runCompactionCheck(agent, ctx) {
       compacted = await compressIfNeeded(agent, threshold, callbacks, compactionOverhead, signal)
     }
     if (compacted) bookkeepCompaction(agent, ctx)
+    return Boolean(compacted)
   } catch (compressError) {
     noteCompressFailure(agent, ctx, compressError)
     if (pending) {
@@ -145,6 +146,7 @@ export async function runCompactionCheck(agent, ctx) {
       const { compactFailureNote } = await import("../agent-tools/context.mjs")
       pushInject(agent, { role: "user", content: compactFailureNote(errText(compressError), agent._compressFailures) })
     }
+    return false
   }
 
   // 溢出守卫（CONTEXT-COMPACTION.md §6.17 / D-CC32——兜底，非主修；本缝 = catch 闭合后、返回前）。

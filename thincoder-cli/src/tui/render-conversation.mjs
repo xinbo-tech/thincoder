@@ -51,9 +51,9 @@ function reasoningBlockKindLabel(l) {
   const isPlanning = l._phase === "planning"
   if (typeof l._durationMs === "number" && Number.isFinite(l._durationMs) && l._durationMs >= 0) {
     const dur = formatReasoningDuration(l._durationMs)
-    return isPlanning ? `planned next move · ${dur}` : `thought · ${dur}`
+    return isPlanning ? `planned next moves · ${dur}` : `thought · ${dur}`
   }
-  return isPlanning ? "planning next move" : "thinking"
+  return isPlanning ? "planning next moves" : "thinking"
 }
 
 function lineSegSig(state, l, i, cols, maxRows) {
@@ -324,7 +324,7 @@ function buildConvLines(state, cols, maxRows) {
       body.push({ text: wrapped, color: C.reason, _skipDimFold: true })
     }
     const expanded = isExpanded(state, liveKey)
-    const liveLabel = state._reasoningPhase === "planning" ? "planning next move" : "thinking"
+    const liveLabel = state._reasoningPhase === "planning" ? "planning next moves" : "thinking"
     if (expanded) {
       convLines.push(...renderExpandedBlock({ body, foldKey: liveKey, state, maxRows, cols, label: `${liveLabel} (streaming)` }))
     } else {
