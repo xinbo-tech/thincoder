@@ -300,10 +300,10 @@ function renderTable(block, width) {
   const clip = (line) =>
     stringWidth(line) > width ? closeOpenSgr(sliceByWidth(line, Math.max(1, width - 1))) + "…" : line
 
-  // separator line
-  const separator = "├" + widths.map((w) => "─".repeat(w + 2)).join("┼") + "┤"
+  const hRule = (l, m, r) => clip(l + widths.map((w) => "─".repeat(w + 2)).join(m) + r)
+  const midRule = hRule("├", "┼", "┤")
 
-  const out = []
+  const out = [hRule("┌", "┬", "┐")]
   const pushWrappedRow = (row) => {
     const wrapped = row.map((cell, ci) => wrapText(cell, widths[ci]))
     const height = Math.max(1, ...wrapped.map((lines) => lines.length))
@@ -312,15 +312,13 @@ function renderTable(block, width) {
     }
   }
 
-  // Header: wraps cleanly when narrower than label width (short headers still take 1 line)
+  // Header + row gridlines (top/mid/bottom borders so multi-line rows stay visually separated)
   pushWrappedRow(rows[0])
-  out.push(clip(separator))
-
-  // Data rows: over-long cells wrap by column width; one logical row may produce multiple display lines
   for (let r = 2; r < rows.length; r++) {
+    out.push(midRule)
     pushWrappedRow(rows[r])
   }
-
+  out.push(hRule("└", "┴", "┘"))
   return out
 }
 

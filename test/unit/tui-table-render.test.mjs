@@ -58,23 +58,30 @@ test("formatTables keeps escaped pipes and inline-code pipes inside their cell (
   const rendered = renderMathAndMarkdown(md)
   const lines = formatTables(rendered, 110)
 
-  // Every visual row must have exactly 4 columns (5 vertical borders `│`, or 4 `┼` / `├` / `┤` on separator)
-  const sepIdx = lines.findIndex((l) => l.startsWith("├"))
-  assert.ok(sepIdx >= 1, "table must emit header separator")
-  assert.equal((lines[sepIdx].match(/┼/g) ?? []).length, 3, "4 columns must have exactly 3 column junctions")
+  // Top border, row separators (header->row1, row1->row2), and bottom border must all align to 4 columns
+  assert.ok(lines[0].startsWith("┌") && lines[0].endsWith("┐"), "table must start with top border")
+  assert.equal((lines[0].match(/┬/g) ?? []).length, 3, "top border must have 3 junctions for 4 columns")
+  const sepIndices = lines.flatMap((l, idx) => (l.startsWith("├") ? [idx] : []))
+  assert.equal(sepIndices.length, 2, "2 data rows must have 2 horizontal dividers (after header and between rows)")
+  for (const idx of sepIndices) {
+    assert.equal((lines[idx].match(/┼/g) ?? []).length, 3, "mid separator must have 3 junctions")
+  }
+  const lastLine = lines[lines.length - 1]
+  assert.ok(lastLine.startsWith("└") && lastLine.endsWith("┘"), "table must end with bottom border")
+  assert.equal((lastLine.match(/┴/g) ?? []).length, 3, "bottom border must have 3 junctions")
 
+  const isBorderLine = (l) => l.startsWith("┌") || l.startsWith("├") || l.startsWith("└")
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     assert.ok(stringWidth(line) <= 110, `line ${i} exceeds width 110: ${stringWidth(line)}`)
-    if (i === sepIdx) continue
-    assertNoSgrBleedAcrossBorders(line)
-    // All non-separator lines must have identical display width (straight right border)
-    assert.equal(stringWidth(line), stringWidth(lines[0]), `row ${i} misaligned with header`)
+    assert.equal(stringWidth(line), stringWidth(lines[0]), `row ${i} misaligned with top border`)
+    if (!isBorderLine(line)) assertNoSgrBleedAcrossBorders(line)
   }
 
   // Row 2's escaped pipe expression must stay intact inside column 3 (never split into extra columns)
   const col3Text = lines
-    .slice(sepIdx + 1)
+    .filter((l) => !isBorderLine(l))
+    .slice(1)
     .map((l) => stripAnsi(l).split("│")[3]?.trim() ?? "")
     .join("")
   assert.match(col3Text, /\| # \| Action \| Detail \|/)
@@ -93,7 +100,7 @@ test("formatTables keeps unescaped pipes inside inline code spans (both raw and 
     const sep = lines.find((l) => l.startsWith("├"))
     assert.equal((sep.match(/┼/g) ?? []).length, 2, "3 columns must stay 3 columns")
     for (const l of lines) {
-      if (!l.startsWith("├")) assertNoSgrBleedAcrossBorders(l)
+      if (!l.startsWith("┌") && !l.startsWith("├") && !l.startsWith("└")) assertNoSgrBleedAcrossBorders(l)
     }
     assert.match(lines.map(stripAnsi).join("\n"), /"normal" \| "engineering" \| "tiny"/)
   }
@@ -120,17 +127,24 @@ test("wrapText handles emoji surrogate pairs without slicing mid-codepoint and t
   assert.equal(cjkWrapped[1], "\x1b[4m文\x1b[24m")
 })
 
-test("formatTables ignores markdown separator dash lengths when sizing narrow columns", () => {
+test("formatTables ignores markdown separator dash lengths and emits top/mid/bottom gridlines", () => {
   const md = [
     "| # | Name |",
     "|--------------------|----|",
     "| 1 | ok |",
+    "| 2 | done |",
   ].join("\n")
   const lines = formatTables(md, 40)
-  // Column 0 should be sized to content width 1 ("#" / "1"), NOT inflated to 20 by the dashes
-  assert.equal(lines[0], "│ # │ Name │")
-  assert.equal(lines[1], "├───┼──────┤")
-  assert.equal(lines[2], "│ 1 │ ok   │")
+  // Column 0 should be sized to content width 1 ("#" / "1" / "2"), NOT inflated to 20 by the dashes
+  assert.deepEqual(lines, [
+    "┌───┬──────┐",
+    "│ # │ Name │",
+    "├───┼──────┤",
+    "│ 1 │ ok   │",
+    "├───┼──────┤",
+    "│ 2 │ done │",
+    "└───┴──────┘",
+  ])
 })
 
 test("renderMarkdownInline leaves unclosed trailing backtick literal and closeOpenSgr balances sliced text", () => {
