@@ -103,7 +103,7 @@ consult 与 advisor 的独立基底不经过极简槽替换。工具面同一口
 
 ## 5. 装配入口
 
-assemblePrompt 接收场景和当前互斥 mode。场景继续表达主代理或子代理角色，mode 只决定完整或极简资源组合。
+assemblePrompt 接收场景、当前互斥 mode 与可选的 `{ tools }` 工具集。场景继续表达主代理或子代理角色，mode 只决定完整或极简资源组合；主链（`prepareRun`）传入当轮已装配的 `toolByName` 时，装配出口会通过 `filterToolRouting` 裁剪 `## 工具路由` 中本角色未挂载的工具子句，并在工程模式挂只读 `stepReadTool` 时切换为只读分叉路由句，避免向模型提示不可用工具或写参数。
 mode 是必填参数：取 tiny / normal / engineering 之一，产品主链的装配调用点把会话现读的 mode 显式传给 `assemblePrompt`（`thincoder-core/agent/setup.mjs` 的 `prepareRun`）；`expandKnowledgeTopics` 的 `tiny` 标记同样由调用点显式给出。
 
 工具面入口在边界校验：`expandToolDescription(text, mode)` 与 `toOpenAISchema(tool, mode)` 缺 mode 或取值不在三者之内即抛错并点名 `mode`（`docs/core/design/TOOLS.md` §1「装配」）。

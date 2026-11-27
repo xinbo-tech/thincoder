@@ -77,7 +77,8 @@ function advisorToolsFor(agent, reviewType, batchDoc = null) {
   // 就靠这一条）。未绑定 → 不挂载（fail-closed）。
   if (reviewHoldsBatchWrite(agent, reviewType, batchDoc)) tools.push(batchTool(batchDoc, { review: true, reviewType }))
   // 工具描述取完整档（设计 TOOLS §1）：评审是独立基底，不随会话 mode 变化（requirements §9.1）。
-  return { schemas: tools.map((tool) => toOpenAISchema(tool, "normal")), byName: new Map(tools.map((t) => [t.name, t])) }
+  const ordered = [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return { schemas: ordered.map((tool) => toOpenAISchema(tool, "normal")), byName: new Map(ordered.map((t) => [t.name, t])) }
 }
 // Test seam: the tool set is pure（恒在六工具 + 批次档绑定條件）。
 export { advisorToolsFor, advisorToolsFor as _advisorToolsFor }

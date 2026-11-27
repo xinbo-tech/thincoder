@@ -60,7 +60,7 @@
 | `compaction-summary` | `thincoder-core/context.mjs` 的压缩 | 压缩摘要正文（§6.1） |
 | `tasks` ∥ `plan` ∥ `work-state` | 同档 `reinjectAfterCompaction` 的三段（`context.mjs` 的 `TASK_REINJECT_PREFIX` 支 ∥ `planMode` 支 ∥ `workState` 支） | 任务表回注、plan 模式提示、工作状态块，各占一格 |
 | `peer` | `agent/setup-reminders.mjs` 的 `pushPeerReminder` | 同目录活跃实例行（无同伴则清空该格） |
-| `time` | `agent/setup-reminders.mjs` 的 `pushTimeReminder`（`agent/setup.mjs` 的 run 起点与 `agent/run-stages.mjs` 的回合头各调一次） | 每回合一次：每请求读到的是这一请求的时间 |
+| `time` | `agent/setup-reminders.mjs` 的 `pushTimeReminder`（`agent/setup.mjs` 的 run 起点无条件写入；`agent/run-stages.mjs` 的回合头传 `{ ifMissing: true }` 仅在格空时补齐） | 每 run 起点一次（分钟精度）；同一 run 内多轮工具调用保持冻结不覆写，避免改动位于工具轨迹之前的末尾 user 消息而击穿 KV Prefix Cache |
 | `mode` | `agent/helpers.mjs` 的 `ensureAutoReminder` | AUTO 行（格名指 AUTO 模式，不指工作模式——工作模式在会话头块里）；翻转是事件不是状态，归 B |
 | `turn-domain` | `agent/run-start.mjs` 的域文本注入（取基座的门 = `(autoTurn \|\| upstreamTurn) && !resume`，`setInject` 无条件执行）；回合头由 `agent/turn-domain-text.mjs` 的 `clearTurnDomainIfEmpty` 收口 | 一请求快照；无域文本写空值清掉上一轮；续跑段显式写 `null`——轮首在链起点给过，且判据一按段内 `turn` 判，不写会继承上一段的基座（`AGENT-LOOP-ASYNC-POOL.md` §8.6「起跑期的门」）；域文本与它的投递同寿——三族一律 `turn ≥ 1` 即清，上行族第一个请求另由 drain 投 0 件清（`AGENT-LOOP-ASYNC-POOL.md` §8.6） |
 | `run-overlay` | `agent/run-start.mjs` 的同一写入步（`pushTurnDomainText`），`setInject` 无条件执行；取值 = 端给的 `turnOverlayText`，空串或缺省 ⇒ `null` | run 级快照；端 overlay（端自持文本）的存活期是整个 run，无清格方——只被下一次 run 起点的写入覆盖；续跑段照写端逐段携带的同一串；端不供（用户回合、CLI、桌面）写 `null`（`AGENT-LOOP-ASYNC-POOL.md` §8.6「两格：域文本与端 overlay」） |

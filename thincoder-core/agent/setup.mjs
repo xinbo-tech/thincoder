@@ -76,6 +76,11 @@ function authorityLayersOf(origins) {
   return out
 }
 
+/** 按工具名码点（UTF-16 code-unit）确定性排序：消除插件/MCP 注册顺序抖动导致的 KV Prefix Cache 失效。 */
+export function sortToolsByName(tools) {
+  return [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
+
 /**
  * Prepare an agent run: inject context, build system prompt, inject tools.
  * Returns all state needed by the main loop, and writes initialization messages into agent.history.
@@ -216,8 +221,8 @@ export async function prepareRun(agent, input, callbacks, {
     // 参数面——缺省 undefined ⇒ 核默认形态逐字零变，CLI ∕ desktop 不传即零变）。
     decorate: toolDecorate,
   })
-  // 两段式：绑定值（基础集）→ 家族段 → caller 注入面（§2.3F 不相交义务在注入方）。
-  const tools = [...agent.tools, ...familyTools, ...(Array.isArray(extraTools) ? extraTools : [])]
+  // 两段式：绑定值（基础集）→ 家族段 → caller 注入面（§2.3F 不相交义务在注入方），再按名码点排序保前缀缓存稳定。
+  const tools = sortToolsByName([...agent.tools, ...familyTools, ...(Array.isArray(extraTools) ? extraTools : [])])
   // 工具描述按档装配（设计 TOOLS §1）：主链取会话现读的 mode；`agent._role === "consult"` 取完整档
   // ——consult 与主链共用这处装配，取会话档就等于把 requirements §9.1「独立基底不被极简装配改写」撤掉。
   const toolMode = agent._role === "consult" ? "normal" : mode
@@ -244,6 +249,7 @@ export async function prepareRun(agent, input, callbacks, {
         ? (engChildRole ?? "engineering")
         : (depth === 0 ? "normal" : agent._role ?? "normal"),
     mode,
+    { tools: toolByName },
   )
   // D2 警告通道 = 既有 setup 警告通道（history 注入）——不新增机制。深度 0 才注入
   // （子代理警告不打扰主会话历史——旧工程警告块同款深度门）。

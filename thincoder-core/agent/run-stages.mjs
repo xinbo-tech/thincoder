@@ -273,11 +273,11 @@ export async function injectTurnReminders(agent, ctx) {
   // 在 run 起点与压缩后刷新，不再每回合重写。
   if (depth === 0) injectEngineeringReminder(agent)
 
-  // `time` 格每回合覆写（`CONTEXT-COMPACTION.md` §1.1 格位表「每回合一次」）：本格对每个
-  // 深度都写——「当前时间」对子代理同样是这一回合的事实（`prepareRun` 的 run 起点那一笔已给了首份）。
-  // 例外：`step` 分叉（`_forkedStep === true`，`STEP-FORK.md` §2.4）冻结父会话当刻时间槽，
-  // 避免跨分钟覆写 `time` 格改写主会话末尾 user 消息而击穿 KV Prefix Cache。
-  if (!agent._forkedStep) pushTimeReminder(agent)
+  // `time` 格节拍（`CONTEXT-COMPACTION.md` §1.1 格位表）：`prepareRun` 在每次新用户 run 起点
+  // 已写入当前时间；同一次 run 内第 2..N 轮工具调用时，末尾 user 消息位于本轮全部工具轨迹之前，
+  // 原地改写 `time` 会每轮击穿 KV Prefix Cache，故此处仅在格为空时补齐（`ifMissing: true`）。
+  // `step` 分叉（`_forkedStep === true`，`STEP-FORK.md` §2.4）维持完全冻结。
+  if (!agent._forkedStep) pushTimeReminder(agent, { ifMissing: true })
 }
 
 /**

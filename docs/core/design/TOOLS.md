@@ -4,7 +4,7 @@
 
 ## 1. 装配
 
-tools/index.mjs 与 agent-tools.mjs 提供核注册；family-tools.mjs 按 depth/mode/role 组合；宿主 extraTools 提供 ide 等结构差异。
+tools/index.mjs 与 agent-tools.mjs 提供核注册；family-tools.mjs 按 depth/mode/role 组合；宿主 extraTools 提供 ide 等结构差异。主链（`agent/setup.mjs`）与评审环（`advisor/loop.mjs`）在调用 `toOpenAISchema` 前按工具名 UTF-16 码点确定性排序（`sortToolsByName`），消除插件/MCP 注册顺序抖动导致的 KV Prefix Cache 失效。
 
 DESC(name) 从 tool-docs 加载唯一描述。schema 与描述按当前只读变体收窄。
 

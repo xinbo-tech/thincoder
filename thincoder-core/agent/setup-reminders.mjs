@@ -44,21 +44,24 @@ import { backendMode, deepseekChannel } from "../tools/web-deepseek.mjs"
 import { resolveEnvRefs } from "../env-ref.mjs"
 // A 段当前状态的唯一写入口与会话头块的唯一写入口都住 `context-push.mjs`（`CONTEXT-COMPACTION.md`「注入的三段：按存活期分」∥「会话头块」）：本档写 `time` ∥ `peer`
 // ∥ `editor` 三格与 `_sessionHead` 一段，写即覆盖——不再扫 `agent.history` 摘旧行 / 按内容比同文。
-import { setInject, setSessionHead } from "../context-push.mjs"
+import { INJECT_SLOTS, setInject, setSessionHead } from "../context-push.mjs"
 
-/** Local time, second precision, for the per-turn transient reminder. */
+const TIME_SLOT_INDEX = INJECT_SLOTS.indexOf("time")
+
+/** Local time, minute precision, for the per-run transient reminder (avoids sub-minute cache churn). */
 function timeNowLocal() {
-  return new Date().toLocaleString("sv-SE")
+  return new Date().toLocaleString("sv-SE").slice(0, 16)
 }
 
 /**
  * `time` 格的写入方（一格一个写入方；写入节拍单源 = `docs/core/design/CONTEXT-COMPACTION.md` §1.1 格位表
- * 「每回合一次：每请求读到的是这一请求的时间」）。两个调用点都走本函数：
- * `agent/setup.mjs` 的 `prepareRun`（run 起点——只调 `prepareRun` 的路径仍有时间行）∥
- * `agent/run-stages.mjs` 的 `injectTurnReminders`（回合头——覆盖为这一回合的时间）。
- * 成本：`assembleRequestMessages` 每请求按格现取，本格并进请求尾部那一块 ⇒ 每回合换值不破前缀缓存。
+ * 「每 run 起点一次；同 run 内多轮工具调用保持冻结以保 KV Prefix Cache，仅格空时由回合头兜底补齐」）。
+ * 两个调用点都走本函数：`agent/setup.mjs` 的 `prepareRun`（run 起点无条件写最新时间）∥
+ * `agent/run-stages.mjs` 的 `injectTurnReminders`（传 `{ ifMissing: true }`，仅在格为空时补齐，
+ * 避免同一 run 内第 2..N 轮工具调用反复改写末尾 user 消息而击穿整段工具轨迹前缀缓存）。
  */
-export function pushTimeReminder(agent) {
+export function pushTimeReminder(agent, { ifMissing = false } = {}) {
+  if (ifMissing && agent?._inject?.[TIME_SLOT_INDEX]?.content) return
   setInject(agent, "time", `[System reminder: current time is ${timeNowLocal()} (local; timezone ${Intl.DateTimeFormat().resolvedOptions().timeZone || "local"})].`)
 }
 
