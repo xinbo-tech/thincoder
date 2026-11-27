@@ -22,7 +22,8 @@ import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
 export const PLANNING_DEFAULTS = Object.freeze({
   enabled: true,
   onStart: true,
-  intervalTurns: 8,
+  onMilestone: true,
+  intervalTurns: 5,
   probeThreshold: 3,
   errorThreshold: 2,
   onCompaction: true,
@@ -36,11 +37,13 @@ export const PLANNING_DEFAULTS = Object.freeze({
 export const DIAG_PROBE_TOOLS = new Set(["ssh", "bash", "read_history", "process"])
 const SSH_NON_PROBE_ACTIONS = new Set(["connect", "put", "get", "disconnect", "close", "list"])
 
+const CONTINUE_INPUT_RE = /^(continue|go|go\s+on|next|proceed|继续|继续吧|接着|接着做|往下|下一步)[。！!？?.…\s]*$/i
 const TRIVIAL_INPUT_RE = /^(ok|okay|yes|no|y|n|thanks|thx|hi|hello|continue|go|done|好|好的|行|可以|继续|继续吧|确认|是的|对|谢谢|你好|您好|签入|提交|先签入|你先签入|[a-d1-4](\s*[+/&,，、]\s*[a-d1-4])?)[。！!？?.…\s]*$/i
 const COMPLEX_START_CUE_RE = /(排查|报错|错误|异常|失败|为什么|怎么解决|怎么回事|原因|慢|卡|超时|静默|错字|bug|error|exception|crash|fail|slow|timeout|hang|设计|方案|架构|重构|实现|新增|改造|迁移|优化|部署|调优|分析|对比|调研|检查一下|看一下|review|refactor|design|deploy|investigate|debug)/i
 
 const TRIGGER_LABELS = Object.freeze({
   start: "复杂任务开局规划",
+  milestone: "阶段结果复盘",
   error: "连续报错换向复盘",
   probe: "连续排障探测复盘",
   compaction: "上下文压缩后重定锚",
@@ -48,7 +51,8 @@ const TRIGGER_LABELS = Object.freeze({
 })
 
 const TRIGGER_REASONS = Object.freeze({
-  start: "新任务开局：先在动工具前理清已知事实、外部查证需求、仓内边界与首批并行动作。",
+  start: "新任务/长会话续跑开局：先在动工具前理清已知事实、外部查证需求、仓内边界与首批并行动作。",
+  milestone: "上一轮刚完成评审/子代理/分叉微步等阶段性工作：先吸收返回结果、判断需要修正还是收口，再定下一步动作。",
   error: "已连续多轮出现工具报错或失败：先停下来判断原假设是否已证伪、是否该上网查已知 bug/文档，再换向执行。",
   probe: "已连续多轮执行本地探测/排障且尚未改文件或上网检索：先跳出来核对是否属于外部软件/框架/引擎已知问题，避免盲打探针。",
   compaction: "上下文刚刚完成压缩：重新对齐当前目标、已证实事实与接下来 1–3 步最关键的动作。",
@@ -87,6 +91,22 @@ export function isToolResultError(result) {
   return false
 }
 
+/** 判定单条工具执行结果是否属于重量级阶段拐点（同步 `advisor` / `step` / 同步阻塞 `subagent` 返回结论；异步启动 ack 不算）。 */
+export function isMilestoneToolCall(result) {
+  if (!result || isToolResultError(result)) return false
+  const name = result?.toolCall?.name ?? ""
+  if (name === "step") return true
+  if (name !== "advisor" && name !== "subagent") return false
+  const rawArgs = result?.toolCall?.arguments
+  let parsed = rawArgs
+  if (typeof rawArgs === "string") {
+    try { parsed = JSON.parse(rawArgs) } catch { parsed = null }
+  }
+  if (name === "advisor") return parsed?.async !== true
+  const action = typeof parsed?.action === "string" && parsed.action.trim() ? parsed.action.trim().toLowerCase() : "spawn"
+  return (action === "spawn" || action === "escalate") && parsed?.async === false
+}
+
 /**
  * 解析当前回合生效的规划步配置；不适用（未显式配置、已禁用、子代理、tiny 模式、自动回合、plan 模式）返回 `null`。
  * 注意：真实会话经 `loadConfig()` 合并 `DEFAULTS.agent.planningNextMoves`（默认 `enabled: true`）；
@@ -103,10 +123,11 @@ export function resolvePlanningConfig(agent, { depth = 0, autoTurn = false, upst
   return merged
 }
 
-/** 复杂任务开局判据（跳过问候、短确认、单字母选项与简单单步请求；命中复杂任务/排障/设计/多步需求才在首轮前触发）。 */
-export function shouldPlanOnStart(input) {
+/** 复杂任务开局判据（跳过问候、短确认、单字母选项与简单单步请求；长会话里说「继续/continue」视作开启下一批任务，命中复杂任务/排障/设计/多步需求在首轮前触发）。 */
+export function shouldPlanOnStart(input, { hasHistory = false } = {}) {
   const text = typeof input === "string" ? input.trim() : ""
   if (!text) return false
+  if (hasHistory && CONTINUE_INPUT_RE.test(text)) return true
   if (TRIVIAL_INPUT_RE.test(text)) return false
   if (text.length >= 12 && COMPLEX_START_CUE_RE.test(text)) return true
   if (text.includes("\n") && text.length >= 24) return true
@@ -125,20 +146,33 @@ export function createPlanningState() {
     errorStreak: 0,
     searched: false,
     justCompacted: false,
+    milestoneHit: false,
   }
 }
 
-/** 每轮工具执行后更新规划步状态。 */
+/** 每轮工具执行后更新规划步状态（模型主动调用 `plan_next` 成功时联动复位防跑偏/盲探/连错/拐点计数，不消耗 Harness 安全网 `maxPerRun` 额度）。 */
 export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [] } = {}) {
   if (!state) return
   const list = Array.isArray(results) ? results : []
-  state.turnsSincePlan += 1
-  if (list.length === 0) return
+  if (list.length === 0) {
+    state.turnsSincePlan += 1
+    return
+  }
 
   let allProbe = true
   let hadError = false
+  let usedPlanNext = false
+  let hitMilestone = false
   for (const r of list) {
     const name = r?.toolCall?.name ?? ""
+    const err = isToolResultError(r)
+    if (err) hadError = true
+    if (name === "plan_next") {
+      allProbe = false
+      if (!err) usedPlanNext = true
+      continue
+    }
+    if (isMilestoneToolCall(r)) hitMilestone = true
     const tool = toolByName?.get?.(name) ?? (Array.isArray(tools) ? tools.find((t) => t?.name === name) : null) ?? { name }
     if (isWebSearchTool(tool)) {
       state.searched = true
@@ -146,22 +180,33 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
     } else if (FILE_MUTATORS.has(name) || !isDiagnosticProbeCall(r)) {
       allProbe = false
     }
-    if (isToolResultError(r)) hadError = true
   }
 
+  if (usedPlanNext) {
+    state.turnsSincePlan = 0
+    state.probeStreak = 0
+    state.justCompacted = false
+    state.milestoneHit = false
+    state.errorStreak = hadError ? 1 : 0
+    return
+  }
+
+  state.turnsSincePlan += 1
   state.probeStreak = allProbe ? state.probeStreak + 1 : 0
   state.errorStreak = hadError ? state.errorStreak + 1 : 0
+  if (hitMilestone) state.milestoneHit = true
 }
 
-/** 判定当前轮头是否应触发一次规划步；返回触发键（`start|compaction|error|probe|interval`）或 `null`。 */
-export function pickPlanningTrigger(state, cfg, { turn = 0, input = "" } = {}) {
+/** 判定当前轮头是否应触发一次规划步；返回触发键（`start|compaction|milestone|error|probe|interval`）或 `null`。 */
+export function pickPlanningTrigger(state, cfg, { turn = 0, input = "", hasHistory = false } = {}) {
   if (!state || !cfg) return null
   if (state.runsUsed >= cfg.maxPerRun) return null
 
   if (turn === 0) {
-    return cfg.onStart && shouldPlanOnStart(input) ? "start" : null
+    return cfg.onStart && shouldPlanOnStart(input, { hasHistory }) ? "start" : null
   }
   if (state.justCompacted && cfg.onCompaction) return "compaction"
+  if (state.milestoneHit && cfg.onMilestone) return "milestone"
   if (state.turnsSincePlan < cfg.minCooldownTurns) return null
   if (cfg.errorThreshold > 0 && state.errorStreak >= cfg.errorThreshold) return "error"
   if (cfg.probeThreshold > 0 && !state.searched && state.probeStreak >= cfg.probeThreshold) return "probe"
@@ -262,6 +307,7 @@ export async function runPlanningStep(agent, {
     // 规划步自身非中止异常优雅降级，不阻断主任务执行
     state.turnsSincePlan = 0
     state.justCompacted = false
+    state.milestoneHit = false
     return null
   }
 
@@ -276,6 +322,7 @@ export async function runPlanningStep(agent, {
   state.probeStreak = 0
   state.errorStreak = 0
   state.justCompacted = false
+  state.milestoneHit = false
 
   if (planText) {
     pushInject(agent, {

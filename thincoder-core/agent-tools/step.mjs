@@ -410,7 +410,7 @@ export const stepTool = {
     properties: {
       title: {
         type: "string",
-        description: "Short human-readable title (3–8 words, e.g. 'Inspect config parsing' or '检查配置解析链路') displayed in the UI header bar so the user sees what this step is doing at a glance.",
+        description: "Short human-readable title (3-8 words, e.g. 'Inspect config parsing', written in the user's language) displayed in the UI header bar so the user sees what this step is doing at a glance.",
       },
       goal: {
         type: "string",
@@ -445,7 +445,7 @@ export const stepReadTool = {
     properties: {
       title: {
         type: "string",
-        description: "Short human-readable title (3–8 words, e.g. 'Survey render-core callers' or '摸排渲染核调用点') displayed in the UI header bar so the user sees what this step is doing at a glance.",
+        description: "Short human-readable title (3-8 words, e.g. 'Survey render-core callers', written in the user's language) displayed in the UI header bar so the user sees what this step is doing at a glance.",
       },
       goal: {
         type: "string",

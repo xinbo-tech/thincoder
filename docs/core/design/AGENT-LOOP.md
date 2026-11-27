@@ -371,14 +371,17 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
 - **两类触发阈值**：① 连续 `DIAG_PROBE_NUDGE_AT`（3）个工具轮全部只调诊断探针工具（`ssh` 的 `send`/`read`、`bash` / `read_history` / `process`；`ssh` 的 `connect`/`put`/`get`/`disconnect` 与普通代码读改均清零计数），未写文件也未搜网；② 连续 `DIAG_ERROR_NUDGE_AT`（2）个工具轮出现工具失败或 `Error:` 返回且尚未搜网。
 - **工具推荐与缓存纪律**：优先通过 `preferredWebSearchTool` 点名活工具表中的 MCP 搜索工具（名含 `/search/i`），无则回退 `websearch`；注入走 B 段 `pushInject` 一次性投递，不改 `systemPrompt` 前缀缓存，也不写入永久历史。
 
-### 7.3 独立规划步（Planning next moves）
+### 7.3 独立规划步与结构化换档融合（Planning next moves）
 
-为弥补轻量推理模型在长链路排障与复杂任务中容易隧道视野或潦草跳步的短板，`agent/planning-step.mjs` 在 `turn-loop.mjs` 的高价值节点主动插入 1 轮受控规划调用，并把结构化规划结论流向三端独立的 `Planning next moves` 块与下一执行轮。
+为弥补轻量推理模型在长链路排障与复杂任务中容易隧道视野或潦草跳步的短板，规划机制采用**双层融合**并统一呈现到三端独立的 `Planning next moves` 块：
 
-- **配置面与作用范围**：配置项归 `agent.planningNextMoves`（`config-defaults.mjs` 默认 `enabled: true, onStart: true, intervalTurns: 8, probeThreshold: 3, errorThreshold: 2, onCompaction: true, maxPerRun: 4, minCooldownTurns: 2, model: null, reasoningEffort: null`）；仅在 `depth === 0`、非 `tiny`、非 `planMode`、非 `autoTurn` 时生效。
-- **五类触发节点**：① `start`——复杂任务开局前（`shouldPlanOnStart` 自动跳过问候、短确认与单字母选项）；② `compaction`——上下文刚完成压缩后重定锚（不受冷却限制）；③ `error`——连续 `errorThreshold` 轮工具报错；④ `probe`——未搜网且连续 `probeThreshold` 轮纯诊断探针（与 §7.2 共享 `isDiagnosticProbeCall`，排除 `ssh` 连接/传输动作）；⑤ `interval`——距上次规划满 `intervalTurns` 个工具轮防跑偏。每 run 受 `maxPerRun` 与 `minCooldownTurns` 双重约束。
-- **独立检查单与缓存纪律**：规划指令单源在 `thincoder-core/prompts/planning-next-moves.md`（强制逐项回答事实与假设、外部检索检查、仓内边界、下一步 1–3 步动作）。默认复用当前会话 `provider`、原 `systemPrompt` 与 `toolSchemas` 并传 `toolChoice: "none"` 机械禁调工具，以保 KV Prefix Cache 高命中；亦可通过 `model` / `reasoningEffort` 单独指定更强规划模型或更高思考力度。
-- **流式呈现与降级**：规划正文经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立 `Planning next moves` 块，完成后经 B 段 `pushInject` 交给紧随其后的执行轮（不写永久历史）；非中止异常优雅降级，不阻断主循环。
+- **常态主动换档层（`plan_next` 工具，`agent-tools/plan-next.mjs`）**：挂载于 `depth === 0` 主会话（只读、可并行、零副作用），以必填 JSON Schema（`facts`、`gaps_and_search`、`next_moves` 及可选 `pivot`）约束模型在每个自然阶段切换点（完成一串工具、准备输出阶段进展并切入下一批动作或换向时）按检查单结构化思考，可单调或与下一批工具并行发出。`plan_next` 声明 `uiPhase: "planning"`，`dispatch.mjs` 在 Phase 1 按调用序将其格式化内容直接写入 `callbacks.onReasoning(..., { phase: "planning" })` 并跳过冗余工具卡（`dispatch-run.mjs` 同步跳过 `onToolResult`），使 `Planning next moves` 块自然落在同批后续工具之前。
+- **Harness 兜底安全网层（`agent/planning-step.mjs`）**：当模型未主动调用 `plan_next` 或出现异常信号时，由 `turn-loop.mjs` 在高价值节点插入 1 轮受控规划调用并经 B 段 `pushInject` 交给下一执行轮。
+  - **联动复位**：模型任一轮成功调用 `plan_next` 后，`recordPlanningTurnOutcome` 立即将 `turnsSincePlan`、`probeStreak`、`justCompacted` 归零（同批有其他报错工具时 `errorStreak` 记 1，否则归零），且**不消耗** Harness 安全网的 `maxPerRun` 额度；正常节奏下 Harness 不画蛇添足地硬插。
+  - **配置面与作用范围**：配置项归 `agent.planningNextMoves`（`config-defaults.mjs` 默认 `enabled: true, onStart: true, onMilestone: true, intervalTurns: 5, probeThreshold: 3, errorThreshold: 2, onCompaction: true, maxPerRun: 4, minCooldownTurns: 2, model: null, reasoningEffort: null`）；仅在 `depth === 0`、非 `tiny`、非 `planMode`、非 `autoTurn` 时生效。
+  - **六类安全网触发节点**：① `start`——复杂任务开局前，以及已有历史的长会话收到「继续 / continue」续跑指令时（`shouldPlanOnStart` 跳过新会话问候、短确认、签入与单字母选项）；② `compaction`——上下文刚完成压缩后重定锚（不受冷却限制）；③ `milestone`——同步重量级阶段工具（同步 `advisor`、`step`、同步阻塞 `subagent`）返回结论后复盘（异步启动 ack 与 `status`/`observe` 等不误触，不受冷却限制）；④ `error`——连续 `errorThreshold` 轮工具报错；⑤ `probe`——未搜网且连续 `probeThreshold` 轮纯诊断探针（与 §7.2 共享 `isDiagnosticProbeCall`，排除 `ssh` 连接/传输动作）；⑥ `interval`——距上次规划（含 `plan_next` 与 Harness 规划步）满 `intervalTurns`（默认 5）个工具轮防跑偏。每 run 受 `maxPerRun` 与 `minCooldownTurns` 约束。
+  - **独立检查单与缓存纪律**：安全网规划指令单源在 `thincoder-core/prompts/planning-next-moves.md`（强制逐项回答事实与假设、外部检索检查、仓内边界、下一步 1–3 步动作）。默认复用当前会话 `provider`、原 `systemPrompt` 与 `toolSchemas` 并传 `toolChoice: "none"` 机械禁调工具，以保 KV Prefix Cache 高命中；亦可通过 `model` / `reasoningEffort` 单独指定更强规划模型或更高思考力度。
+  - **流式呈现与降级**：安全网规划正文同样经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立 `Planning next moves` 块，完成后经 B 段 `pushInject` 注入下一执行轮（不写永久历史）；非中止异常优雅降级，不阻断主循环。
 
 ## 8. Stop 钩子
 

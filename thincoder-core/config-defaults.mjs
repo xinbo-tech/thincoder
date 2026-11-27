@@ -71,7 +71,8 @@ export const DEFAULTS = {
     planningNextMoves: {
       enabled: true,
       onStart: true,
-      intervalTurns: 8,
+      onMilestone: true,
+      intervalTurns: 5,
       probeThreshold: 3,
       errorThreshold: 2,
       onCompaction: true,

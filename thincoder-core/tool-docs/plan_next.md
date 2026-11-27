@@ -1,0 +1,1 @@
+Record a concise structured plan before switching to the next batch of tool calls or pivoting away from a disproved hypothesis. Use at natural phase boundaries (when summarizing a completed group of tool calls and deciding the next 1-3 actions). Read-only and zero side effects; may be called alone or alongside the next tool calls.

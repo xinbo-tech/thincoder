@@ -103,6 +103,7 @@ export async function runPreparedItem(item, agent, depth, signal, callbacks) {
       // AGENT-LOOP-ASYNC-POOL.md §6.10 D-24b: per-call id — the advisor tool marker-keys its launch so
       // recordToolResults can split async-ack accounting from sync settles.
       _toolCallId: item.toolCall.id,
+      _uiEmitted: item._uiEmitted === true,
       onOutput: (chunk) => callbacks.onToolOutput?.(item.toolCall.name, chunk, item.toolCall.id),
       onQuestion: callbacks.onQuestion,
       onSecretInput: callbacks.onSecretInput,
@@ -152,7 +153,9 @@ export async function runPreparedItem(item, agent, depth, signal, callbacks) {
     const resultForModel = notedOk
       ? `${result}\n${peerNote.text}`
       : result
-    callbacks.onToolResult?.(item.toolCall.name, resultForModel, item.toolCall.id, toolCtx._subagentKey)
+    if (item.tool?.uiPhase !== "planning") {
+      callbacks.onToolResult?.(item.toolCall.name, resultForModel, item.toolCall.id, toolCtx._subagentKey)
+    }
     // PostToolUse hooks: fire-and-forget (result not awaited on hook failure)
     runHooks("PostToolUse", { agent, toolName: item.toolCall.name, toolArgs: item.args, result: raw }).catch(() => {})
     logEvent("tool:done", { tool: toolName, ms: Date.now() - toolT0, head: headText(resultForModel, 200), child: agent?._logId })

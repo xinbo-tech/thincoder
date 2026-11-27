@@ -214,7 +214,8 @@ async function runTurnLoopBody(agent, {
 
     // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：按触发节点插入 1 轮受控规划，
     // 默认复用前缀缓存 + toolChoice:"none"，输出流向三端 Planning next moves 块并经 B 段注入下轮执行。
-    const planTrigger = pickPlanningTrigger(planningState, planningCfg, { turn, input: initialUserInput })
+    const hasPriorHistory = turn === 0 && flattenHistory(agent.history).some((m) => m?.role === "assistant")
+    const planTrigger = pickPlanningTrigger(planningState, planningCfg, { turn, input: initialUserInput, hasHistory: hasPriorHistory })
     if (planTrigger) {
       await runPlanningStep(agent, {
         trigger: planTrigger, cfg: planningCfg, state: planningState,
