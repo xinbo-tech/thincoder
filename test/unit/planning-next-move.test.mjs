@@ -23,9 +23,11 @@ import {
   createPlanningState,
   recordPlanningTurnOutcome,
   pickPlanningTrigger,
+  evaluatePlanNextNudge,
   resolvePlanningProvider,
   runPlanningStep,
 } from "../../thincoder-core/agent/planning-step.mjs"
+import { injectPostTurn } from "../../thincoder-core/agent/post-turn.mjs"
 import { reasoningSummaryText, renderReasoning } from "../../thincoder-render-core/flow/reasoning.mjs"
 import { onReasoning as desktopOnReasoning, onToolCall as desktopOnToolCall, onToken as desktopOnToken } from "../../thincoder-desktop/renderer/events-blocks.mjs"
 import { buildToolCallbacks } from "../../thincoder-cli/src/tui/tool-events.mjs"
@@ -454,4 +456,86 @@ test("plan_next resets Harness safety-net counters without consuming maxPerRun b
   assert.equal(state.turnsSincePlan, 0)
   assert.equal(state.errorStreak, 1)
   assert.equal(state.runsUsed, 0)
+})
+
+test("evaluatePlanNextNudge fires on phase cadence and single-turn error, deconflicts with Harness safety net, and respects cooldown/reset", () => {
+  const cfg = { ...PLANNING_DEFAULTS, intervalTurns: 5, probeThreshold: 3, errorThreshold: 2, nudgeInterval: 2, nudgeCooldownTurns: 2, maxNudgesPerRun: 3 }
+  const state = createPlanningState()
+  const readOk = { toolCall: { name: "read", arguments: "{}" }, ok: true, output: "content" }
+  const bashErr = { toolCall: { name: "bash", arguments: "{}" }, ok: false, output: "Error: boom" }
+  const planOk = { toolCall: { name: "plan_next", arguments: "{}" }, ok: true, output: "Plan recorded (1 next move)." }
+  const advisorOk = { toolCall: { name: "advisor", arguments: JSON.stringify({ question: "review" }) }, ok: true, output: "ok" }
+
+  // Turn 0: 1 read turn → not at cadence yet
+  recordPlanningTurnOutcome(state, { results: [readOk] })
+  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 0 }), null)
+
+  // Turn 1: 2 read turns → phase-checkpoint nudge fires (parallel plan_next, skip if ready to answer)
+  recordPlanningTurnOutcome(state, { results: [readOk] })
+  const cadenceMsg = evaluatePlanNextNudge(state, cfg, { turn: 1 })
+  assert.ok(cadenceMsg && cadenceMsg.includes("plan_next") && cadenceMsg.includes("Skip"))
+  assert.equal(state.nudgesSent, 1)
+
+  // Turn 2: model ignores nudge → cooldown blocks back-to-back reminder
+  recordPlanningTurnOutcome(state, { results: [readOk] })
+  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 2 }), null)
+
+  // Turn 3: model obeys and calls plan_next → resets turnsSincePlan & re-arms cooldown
+  recordPlanningTurnOutcome(state, { results: [planOk, readOk] })
+  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 3 }), null)
+
+  // Turn 4: single-turn tool failure → error nudge fires immediately (before errorThreshold=2)
+  recordPlanningTurnOutcome(state, { results: [bashErr] })
+  const errMsg = evaluatePlanNextNudge(state, cfg, { turn: 4 })
+  assert.ok(errMsg && errMsg.includes("pivot: true"))
+  assert.equal(state.nudgesSent, 2)
+
+  // Deconflict: when next turn hits Harness safety-net (milestone or errorThreshold=2), nudge stays silent
+  recordPlanningTurnOutcome(state, { results: [planOk] })
+  recordPlanningTurnOutcome(state, { results: [advisorOk] })
+  assert.equal(pickPlanningTrigger(state, cfg, { turn: 7 }), "milestone")
+  assert.equal(evaluatePlanNextNudge(state, cfg, { turn: 6 }), null)
+
+  // Disabled via nudgeInterval: 0
+  const s2 = createPlanningState()
+  recordPlanningTurnOutcome(s2, { results: [readOk] })
+  recordPlanningTurnOutcome(s2, { results: [readOk] })
+  assert.equal(evaluatePlanNextNudge(s2, { ...cfg, nudgeInterval: 0 }, { turn: 1 }), null)
+
+  // Every-turn fixed planning mode (Route 2: intervalTurns: 1, minCooldownTurns: 0) triggers every turn and suppresses nudge
+  const fixedCfg = { ...PLANNING_DEFAULTS, intervalTurns: 1, minCooldownTurns: 0, maxPerRun: 50, nudgeInterval: 0 }
+  const s3 = createPlanningState()
+  recordPlanningTurnOutcome(s3, { results: [readOk] })
+  assert.equal(pickPlanningTrigger(s3, fixedCfg, { turn: 1 }), "interval")
+  assert.equal(evaluatePlanNextNudge(s3, fixedCfg, { turn: 0 }), null)
+})
+
+test("injectPostTurn pushes plan_next reminder into B-segment only at depth 0 when plan_next is mounted", () => {
+  const cfg = { ...PLANNING_DEFAULTS, nudgeInterval: 2 }
+  const state = createPlanningState()
+  const readOk = { toolCall: { name: "read", arguments: "{}" }, ok: true, output: "content" }
+  recordPlanningTurnOutcome(state, { results: [readOk] })
+  recordPlanningTurnOutcome(state, { results: [readOk] })
+
+  // Without plan_next in toolByName → silent
+  const agentNoTool = { config: {}, _pendingInject: [] }
+  injectPostTurn(agentNoTool, [readOk], [], {}, 1, {
+    depth: 0, toolByName: new Map([["read", { name: "read" }]]), planningCfg: cfg, planningState: state,
+  })
+  assert.equal(agentNoTool._pendingInject.length, 0)
+
+  // depth > 0 (subagent) → silent even if plan_next were present
+  const agentSub = { config: {}, _pendingInject: [] }
+  injectPostTurn(agentSub, [readOk], [], {}, 1, {
+    depth: 1, toolByName: new Map([["plan_next", planNextTool]]), planningCfg: cfg, planningState: state,
+  })
+  assert.equal(agentSub._pendingInject.length, 0)
+
+  // depth 0 + plan_next mounted → pushes 1 B-segment [System reminder:]
+  const agentMain = { config: {}, _pendingInject: [] }
+  injectPostTurn(agentMain, [readOk], [], {}, 1, {
+    depth: 0, toolByName: new Map([["plan_next", planNextTool], ["read", { name: "read" }]]), planningCfg: cfg, planningState: state,
+  })
+  assert.equal(agentMain._pendingInject.length, 1)
+  assert.match(agentMain._pendingInject[0].content, /plan_next/)
 })

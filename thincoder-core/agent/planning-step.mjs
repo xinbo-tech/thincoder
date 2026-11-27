@@ -29,6 +29,9 @@ export const PLANNING_DEFAULTS = Object.freeze({
   onCompaction: true,
   maxPerRun: 4,
   minCooldownTurns: 2,
+  nudgeInterval: 2,
+  nudgeCooldownTurns: 2,
+  maxNudgesPerRun: 6,
   model: null,
   reasoningEffort: null,
 })
@@ -147,6 +150,8 @@ export function createPlanningState() {
     searched: false,
     justCompacted: false,
     milestoneHit: false,
+    turnsSinceNudge: 99,
+    nudgesSent: 0,
   }
 }
 
@@ -156,6 +161,7 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
   const list = Array.isArray(results) ? results : []
   if (list.length === 0) {
     state.turnsSincePlan += 1
+    state.turnsSinceNudge = (state.turnsSinceNudge ?? 99) + 1
     return
   }
 
@@ -188,13 +194,45 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
     state.justCompacted = false
     state.milestoneHit = false
     state.errorStreak = hadError ? 1 : 0
+    state.turnsSinceNudge = 99
     return
   }
 
   state.turnsSincePlan += 1
+  state.turnsSinceNudge = (state.turnsSinceNudge ?? 99) + 1
   state.probeStreak = allProbe ? state.probeStreak + 1 : 0
   state.errorStreak = hadError ? state.errorStreak + 1 : 0
   if (hitMilestone) state.milestoneHit = true
+}
+
+/**
+ * 评估本工具轮后是否注入 1 行轻量 `[System reminder:]` 唤醒 `plan_next`（零额外 LLM 轮次，B 段一次性投递）。
+ * 与 Harness 独立规划步严格错峰：若下一轮（`turn + 1`）已命中 `pickPlanningTrigger`，直接静默避免双重提醒。
+ */
+export function evaluatePlanNextNudge(state, cfg, { turn = 0 } = {}) {
+  if (!state || !cfg) return null
+  const interval = Number(cfg.nudgeInterval ?? PLANNING_DEFAULTS.nudgeInterval)
+  const cooldown = Number(cfg.nudgeCooldownTurns ?? PLANNING_DEFAULTS.nudgeCooldownTurns)
+  const maxNudges = Number(cfg.maxNudgesPerRun ?? PLANNING_DEFAULTS.maxNudgesPerRun)
+  if (!Number.isFinite(interval) || interval <= 0 || !Number.isFinite(maxNudges) || maxNudges <= 0) return null
+  if ((state.nudgesSent ?? 0) >= maxNudges) return null
+  if (state.turnsSincePlan <= 0) return null
+  if (pickPlanningTrigger(state, cfg, { turn: turn + 1 })) return null
+  if ((state.turnsSinceNudge ?? 99) < cooldown) return null
+
+  if (state.errorStreak === 1) {
+    state.turnsSinceNudge = 0
+    state.nudgesSent = (state.nudgesSent ?? 0) + 1
+    return "[System reminder: a tool failed or returned an error in the previous turn. Before retrying or switching approach, call `plan_next` (set `pivot: true` if changing direction) in parallel with your next tool calls to verify what failed, whether external docs/web search is needed, and your adjusted next move.]"
+  }
+
+  if (state.turnsSincePlan >= interval) {
+    state.turnsSinceNudge = 0
+    state.nudgesSent = (state.nudgesSent ?? 0) + 1
+    return `[System reminder: phase checkpoint (${state.turnsSincePlan} tool turns since last plan). If you are about to invoke more tools (for example switching from exploration to edits/commands, or moving to verification/next phase), call \`plan_next\` in parallel with your next tool calls (zero extra round-trip) to record confirmed facts, gaps/web-search need, and next 1-3 moves. Skip \`plan_next\` if you are ready to deliver the final answer directly.]`
+  }
+
+  return null
 }
 
 /** 判定当前轮头是否应触发一次规划步；返回触发键（`start|compaction|milestone|error|probe|interval`）或 `null`。 */
@@ -234,8 +272,10 @@ export function resolvePlanningProvider(agent, cfg) {
 }
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
-export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist }) {
-  const reason = TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval
+export function buildPlanningPromptMessage({ trigger, searched, preferredSearch, checklist, everyTurn = false }) {
+  const reason = (trigger === "interval" && everyTurn)
+    ? "上一轮工具已返回结果：快速核对刚拿到的新事实、是否还缺外部检索，并收敛下一步动作；若证据已齐直接写「停止探测，直接组织最终答复」。"
+    : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
@@ -257,15 +297,16 @@ export async function runPlanningStep(agent, {
   const provider = resolvePlanningProvider(agent, cfg)
   if (!provider) return null
 
+  const everyTurn = Number(cfg?.intervalTurns) === 1
   const tools = toolByName ? [...toolByName.values()] : (agent?.tools ?? [])
   const preferredSearch = preferredWebSearchTool(tools)
   const guide = checklist ?? loadPlanningChecklist()
-  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, checklist: guide })
+  const promptMsg = buildPlanningPromptMessage({ trigger, searched: state.searched, preferredSearch, checklist: guide, everyTurn })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
   const messages = [...baseMessages, { role: "user", content: promptMsg }]
 
-  const label = TRIGGER_LABELS[trigger] ?? trigger
+  const label = (trigger === "interval" && everyTurn) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
   const meta = { phase: "planning", trigger }
   let emittedHeader = false
   const emitPlanChunk = (chunk) => {
@@ -323,6 +364,7 @@ export async function runPlanningStep(agent, {
   state.errorStreak = 0
   state.justCompacted = false
   state.milestoneHit = false
+  state.turnsSinceNudge = 99
 
   if (planText) {
     pushInject(agent, {
