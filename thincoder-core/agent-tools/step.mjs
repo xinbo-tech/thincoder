@@ -110,7 +110,7 @@ export function buildForkedAgent(parent, { toolCallId, goal, verify = "", readon
     tools: parent.tools,
     autoApprove: parent.autoApprove,
     sessionId: parent.sessionId,
-    // 不借用 planMode（否则 injectTurnReminders 会周期注入 plan 提醒改写前缀）；
+    // 不借用 planMode（只读由 tools/dispatch 强制，避免与主会话 plan 槽位状态耦合）；
     // readonly 约束由 buildForkToolMap 在运行期机械强制。
     planMode: false,
 

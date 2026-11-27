@@ -58,7 +58,8 @@
 | 格 | 写入方 | 写什么 |
 |---|---|---|
 | `compaction-summary` | `thincoder-core/context.mjs` 的压缩 | 压缩摘要正文（§6.1） |
-| `tasks` ∥ `plan` ∥ `work-state` | 同档 `reinjectAfterCompaction` 的三段（`context.mjs` 的 `TASK_REINJECT_PREFIX` 支 ∥ `planMode` 支 ∥ `workState` 支） | 任务表回注、plan 模式提示、工作状态块，各占一格 |
+| `tasks` ∥ `work-state` | 同档 `reinjectAfterCompaction` 的两段（`context.mjs` 的 `TASK_REINJECT_PREFIX` 支 ∥ `workState` 支） | 任务表回注与工作状态块，各占一格 |
+| `plan` | `agent-tools/plan.mjs` 的 `syncPlanSlot`（由 `plan` 工具、`agent/run-stages.mjs` 回合头与 `context.mjs` 压缩回注共用单源；`clearPlanMode` 清槽） | 规划态稳态策略 `PLAN_MODE_POLICY`（开启在位且幂等不击穿前缀缓存，关闭写 `null` 清格） |
 | `peer` | `agent/setup-reminders.mjs` 的 `pushPeerReminder` | 同目录活跃实例行（无同伴则清空该格） |
 | `time` | `agent/setup-reminders.mjs` 的 `pushTimeReminder`（`agent/setup.mjs` 的 run 起点无条件写入；`agent/run-stages.mjs` 的回合头传 `{ ifMissing: true }` 仅在格空时补齐） | 每 run 起点一次（分钟精度）；同一 run 内多轮工具调用保持冻结不覆写，避免改动位于工具轨迹之前的末尾 user 消息而击穿 KV Prefix Cache |
 | `mode` | `agent/helpers.mjs` 的 `ensureAutoReminder` | AUTO 行（格名指 AUTO 模式，不指工作模式——工作模式在会话头块里）；翻转是事件不是状态，归 B |

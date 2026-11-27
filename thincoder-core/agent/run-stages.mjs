@@ -8,17 +8,7 @@
  * agent.mjs 迁入，agent.mjs 内无其他引用）。verbatim 迁移 + 签名化，语义零变。
  */
 
-import { compressIfNeeded } from "../context.mjs"
-// 写面单点（CONTEXT-COMPACTION §1.1）：B 段一次性事件一律 `pushInject`（不落机读线）；
-// 计划提醒 cadence 的跨调用水位换位置 `{ turn, msg }`。
-import { pushInject, flattenHistory, flatIndexOf } from "../context.mjs"
-
-/** 线尾位置（外层最后一个轮元素 + 它内层的长度）——跨调用水位的写法；空线 ⇒ 线头。 */
-function endPositionOf(history) {
-  const last = Array.isArray(history) ? history.at(-1) : null
-  if (!last) return { turn: 0, msg: 0 }
-  return { turn: history.length - 1, msg: Array.isArray(last.messages) ? last.messages.length : 0 }
-}
+import { compressIfNeeded, pushInject } from "../context.mjs"
 // §6.17/D-CC32 溢出守卫（兜底，非主修）：预算面单源 `policyBudget`（有效窗口）∥ 再估面 contextUsage（与压缩判定同一函数）
 import { policyBudget } from "../config.mjs"
 import { contextUsage } from "../token-window.mjs"
@@ -246,25 +236,11 @@ export async function preflightWindowFit(agent, ctx) {
  */
 export async function injectTurnReminders(agent, ctx) {
   const { depth } = ctx
-  // Plan-mode reminder cadence: re-inject constraint reminders while plan mode is active
-  // (sparse every 2 turns, full every 5 / on new user message) so the restriction never fades.
-  if (agent.planMode) {
-    // 注入不在线上 ⇒ 「最后一条是用户输入」与改前同义（拍平视图的最后一条）。
-    const flat = flattenHistory(agent.history)
-    const lastMsg = flat.at(-1)
-    const realUserMsg = lastMsg?.role === "user"
-      && typeof lastMsg.content === "string"
-      && !lastMsg.content.startsWith("[System reminder:")
-      && !lastMsg.content.startsWith("[User interrupt:")
-    // 水位 = 位置 `{ turn, msg }`（上一次提醒落线处）；与当前线尾比拍平序。
-    const since = agent._planReminderAtLen ? flatIndexOf(agent.history, agent._planReminderAtLen) : 0
-    const newUserSince = realUserMsg && flat.length > since
-    const { planReminderForTurn } = await import("../agent-tools/plan.mjs")
-    const reminder = planReminderForTurn(agent, newUserSince)
-    if (reminder) {
-      agent._planReminderAtLen = endPositionOf(agent.history)
-      pushInject(agent, { role: "user", content: reminder })
-    }
+  // 稳态 `plan` 槽同步（单源 = `agent-tools/plan.mjs` `syncPlanSlot`）：开启时写入 `PLAN_MODE_POLICY`
+  // （幂等，不再每 2/5 轮往消息流刷 reminder 击穿前缀缓存），关闭时清槽；分叉 `step` 维持冻结。
+  if (!agent._forkedStep) {
+    const { syncPlanSlot } = await import("../agent-tools/plan.mjs")
+    syncPlanSlot(agent)
   }
 
   // Engineering-mode status injection on every new user message (design-before-code

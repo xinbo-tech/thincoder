@@ -133,7 +133,7 @@ function subChunkOf(face, a, b) {
  *  ⇒ 零载波；`null` = goal 缺席（取消）——两义不可合）。
  *  relay 面 per-键 scope（`pendingAsync` / `queued` 缓存——核 `createRelayScope`；**多会话互不串味**：
  *  各键 `role#id` 可同名，缓存不得跨键共享）。 */
-export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret, tokensOf, syncLiveOf, now, advisorOf, extractLinks, persistDistilled, goalOf }) {
+export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret, tokensOf, syncLiveOf, now, advisorOf, extractLinks, persistDistilled, goalOf, flagsOf }) {
   const scopes = new Map() // 会话键 → relay scope（懒建 · 随键存活）
   const scopeOf = (key) => {
     if (!scopes.has(key)) scopes.set(key, createRelayScope())
@@ -253,6 +253,11 @@ export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret
         if (name === "goal" && typeof goalOf === "function" && !isToolFailure(result)) {
           const goal = goalOf(key)
           if (goal !== undefined) at("ev:goal", goalInfoOf(goal))
+        }
+        // plan / eng 工具结果时点同步旗标（与 VSC `panel-turn-loop.mjs` 同义：模型自行开关 planMode / eng 后即时刷新工具栏徽标）
+        if ((name === "plan" || name === "eng") && typeof flagsOf === "function" && !isToolFailure(result)) {
+          const flags = flagsOf(key)
+          if (flags) at("ev:flags", { flags })
         }
         return out
       },

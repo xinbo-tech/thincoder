@@ -150,6 +150,7 @@ export function createAgentHost({ emit, run = runAgent, assemble = assembleFor, 
     extractLinks: (text) => extractFileLinks(projects?.currentCwd(), text),
     persistDistilled: (key) => { const agent = agents.get(key); if (agent) saveDistilledSlot(agent) },
     goalOf: (key) => { const agent = agents.get(key); return agent === undefined ? undefined : (agent.goal ?? null) },
+    flagsOf,
   })
 
   /** 计时读数（R3a 载荷扩 `timers` —— 核 `_pendingTimers` 活读投影 `{count, expired}`；新鲜度 = 本回合尾时点

@@ -20,6 +20,7 @@ import { flattenHistory, flatIndexOf, positionOf, setInject } from "./context-pu
 // 大纲正文 = `sessionOutlineOf`。压缩是本批的第二个刷新点——切走第一条真实用户消息所在轮之后重算一次，
 // 下一次装配就贴到压缩边界后的新锚点上。
 import { pushSessionHeadBlock, sessionOutlineOf } from "./agent/setup-reminders.mjs"
+import { syncPlanSlot } from "./agent-tools/plan.mjs"
 // 降级留痕（头块写入失败那一支）——核日志单一通道。
 import { logEvent } from "./log.mjs"
 // 压缩后回注的工作状态块（§6.1「工作状态的找回」）：块怎么生成住 `compaction-work-state.mjs`；
@@ -113,9 +114,7 @@ function reinjectAfterCompaction(agent, workState) {
   setInject(agent, "tasks", agent.tasks.length > 0
     ? `${TASK_REINJECT_PREFIX}\n${agent.tasks.map((t) => `- [${t.status}] ${t.title}`).join("\n")}\nContinue from where you left off.]`
     : null)
-  setInject(agent, "plan", agent.planMode
-    ? "[System reminder: plan mode is active. Explore the codebase read-only, design your solution, then call plan with action='exit' to present it for user approval.]"
-    : null)
+  syncPlanSlot(agent)
   setInject(agent, "work-state", workState)
 }
 

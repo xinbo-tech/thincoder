@@ -40,7 +40,7 @@ consult 子代理与主链共用 prepareRun（`thincoder-core/agent-tools/consul
 
 守卫按 `engineering` 模式位判、不按深度判：工程子代理的该位同为真（`thincoder-core/agent-tools/subagent-spawn.mjs` 落 `engineering: true`，`thincoder-core/agent/setup.mjs` 原样交给 `assembleFamilyTools`），判模式位一次就覆盖两个深度。
 
-plan 留在工程模式之外：工程模式的计划面就是批次记录 §2 与设计档，表内再来一份计划，同一个问题就有两个答案。
+plan 留在工程模式之外：工程模式的计划面就是批次记录 §2 与设计档，表内再来一份计划，同一个问题就有两个答案。普通模式下的 `plan` 工具（`thincoder-core/agent-tools/plan.mjs`）提供结构化审批闭环：`action="enter"` 开启只读规划态并经 `syncPlanSlot` 写入 A 段 `plan` 稳态槽（`PLAN_MODE_POLICY`，不再每 2/5 轮往消息流刷 reminder，且工具 schema 保持不变以护住 KV Prefix Cache）；`action="exit"` 须携带以 `# <Title>` 起头的完整 Markdown `plan`，先经 `ctx.onOutput` 流式输出全文再走三端共用的 `ctx.onQuestion` 审批卡（`Approve & implement` / `Keep planning (revise)` / 自由修订意见 / 取消），仅用户明确批准时退出 `planMode` 并清空 `plan` 槽，退回修改、取消或无交互 UI 均保持只读不放行；Desktop `agent-bridge.mjs` 与 VSC `panel-turn-loop.mjs` 在工具结算后同步推送旗标刷新工具栏徽标。
 
 task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一份会话内的轻量进度清单，追踪权威是批次记录与台账，pending 项既不触发完成回推也不延长回合。工程模式已有批次记录 §2／§5 与台账三套权威记录，task 是第四套且没有强制维护点——忘更新与忘清空是它的常态而不是事故；第四本账不添追踪能力，只多一份会漂的状态。
 

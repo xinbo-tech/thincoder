@@ -41,7 +41,7 @@
 **关键根因**：`context-push.mjs` 的 `assembleRequestMessages` 会把 A 段其余 9 格（`turnBlock`）附加在 `line.findLastIndex(m => m?.role === "user")` 处。若分叉在尾部追加一条新的 `role: "user"` 消息，`turnAt` 会后移，导致原主会话最后一条 user 消息的文本发生变化，从而提前击穿整条前缀缓存。以 `role: "tool"` 承载分叉指令使 `headAt` 与 `turnAt` 索引恒定不变。
 
 ### 2.4 冻结三段注入且跨分钟不覆写 `time` 格
-分叉浅拷贝主会话当刻的 `_sessionHead`、`_retained`、`_inject`，并置 `_forkedStep = true` 与空 `_pendingInject`。`agent/run-stages.mjs` 的 `injectTurnReminders` 在 `agent._forkedStep === true` 时跳过 `pushTimeReminder(agent)`，避免分叉运行跨分钟时修改 `_inject["time"]` 槽位而击穿前缀缓存。同时分叉不借用 `planMode: true`，避免触发 `planReminderForTurn` 周期注入。
+分叉浅拷贝主会话当刻的 `_sessionHead`、`_retained`、`_inject`，并置 `_forkedStep = true` 与空 `_pendingInject`。`agent/run-stages.mjs` 的 `injectTurnReminders` 在 `agent._forkedStep === true` 时跳过 `syncPlanSlot(agent)` 与 `pushTimeReminder(agent)`，避免分叉运行修改 `_inject["plan"]` 或 `_inject["time"]` 槽位而击穿前缀缓存；同时分叉不借用 `planMode: true`。
 
 ## 3. 并发、权限与变更回流
 
