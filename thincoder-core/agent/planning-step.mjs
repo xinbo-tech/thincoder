@@ -37,6 +37,15 @@ export const PLANNING_DEFAULTS = Object.freeze({
 /** B 段注入规划结论的最大字符数（以及空正文回退原始思考流时的尾部截断上限，防止数千字草稿灌爆下轮上下文）。 */
 export const PLAN_INJECT_MAX_CHARS = 1200
 export const PLAN_REASONING_FALLBACK_MAX_CHARS = 900
+/** 单回合执行满该工具轮数后，规划步追加显式偏航核对提醒（防陷入支线技术细节忘掉主任务）。 */
+export const PLAN_DRIFT_WARN_TURN = 8
+
+/** 将用户本回合原始诉求压成单行主任务锚点（用于长回合中后段防偏航）。 */
+export function summarizeGoalForAnchor(input, maxChars = 160) {
+  const clean = typeof input === "string" ? input.replace(/\s+/g, " ").trim() : ""
+  if (!clean) return ""
+  return clean.length <= maxChars ? clean : `${clean.slice(0, maxChars - 1)}…`
+}
 
 /** 诊断/探针类工具集合（`ssh` 仅 `send`/`read`/缺省算探针，`connect`/`put`/`get`/`disconnect` 不计入）。 */
 export const DIAG_PROBE_TOOLS = new Set(["ssh", "bash", "read_history", "process"])
@@ -61,7 +70,7 @@ const TRIGGER_REASONS = Object.freeze({
   error: "同一方向已连续失败：禁止微调参数盲目重试——先从报错原文判断是前提错了、状态变了还是用法不对；需要时立刻查项目文档核对约束或上网查该报错/工具的一手文档与已知 bug，再换路径推进。",
   probe: "已连续多轮跑本地探针却仍未定根因或改盘——警惕隧道视野！先跳出当前命令链做两件事：① 立刻查本项目相关文档核对前置约定，并上网搜外部软件/引擎/硬件/驱动的已知 issue 与官方文档（不要从零硬猜）；② 设计能一次区分两个竞争假设的对照实验，而不是继续打同类探针。",
   compaction: "上下文刚经过压缩，细节可能已被折叠：先重新对齐用户原始目标、已证伪的死路（避免重踩）以及尚未核查的项目文档或未落盘/未验证挂账，再定接下来最关键的推进动作。",
-  interval: "本回合已连续执行多轮工具：短暂抬头核对有没有漏掉反常信号、未查的项目文档或外部一手依据，避免顺着惯性走偏。",
+  interval: "本回合已连续执行多轮工具：先对照用户原始任务检查有没有被支线技术细节带偏，只补会直接推进核心交付的关键缺口，非阻塞旁枝只记备忘不深挖。",
 })
 
 let _cachedChecklist = null
@@ -244,21 +253,26 @@ export function resolvePlanningProvider(agent, cfg) {
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
 export function buildPlanningPromptMessage({
-  trigger, searched, preferredSearch, canAskUser = false, pendingTimerCount = 0, checklist, everyTurn = false, shortCadence = false,
+  trigger, searched, preferredSearch, canAskUser = false, pendingTimerCount = 0,
+  goal = "", turn = 0, checklist, everyTurn = false, shortCadence = false,
 }) {
   const reason = (trigger === "interval" && (everyTurn || shortCadence))
-    ? "只看自上次规划之后这 1–2 轮刚返回的工具结果：严禁复述前几次规划已记过的旧发现或重列已读文档清单；无新异常直接写「无新增」，只补会直接改变结论或改盘的关键缺口。"
+    ? "先对照主任务检查自己是在推进核心交付还是被支线细节吸引走；只看自上次规划之后这 1–2 轮刚返回的新结果（严禁复述旧发现或重列已核文档清单），非阻塞旁枝只记备忘，基线/侦察够用即切入实质行动。"
     : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
+  const cleanGoal = summarizeGoalForAnchor(goal)
+  const goalHint = turn > 0 && cleanGoal
+    ? `\n主任务锚点（本回合已执行 ${turn} 轮工具）：「${cleanGoal}」${turn >= PLAN_DRIFT_WARN_TURN ? "——已运行较多轮，请优先核对是否仍停留在基线复核或支线技术细节里而尚未推进核心交付；非阻塞旁枝只记备忘，立刻回到主线，或用 `question` 让用户决定是否改道。" : ""}`
+    : ""
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
   const askHint = canAskUser
-    ? "\n当前为交互会话且 `question` 工具可用：若缺关键用户业务约束或互斥路线取舍（且仓内文档与联网都无法确定、猜错会让后续多轮空转），可在下一步直接调 `question` 一次表单问清 1–3 个高杠杆分叉问题（每题均自带自由输入），不必盲跑完再反问。"
+    ? "\n当前为交互会话且 `question` 工具可用：若缺关键用户业务约束或互斥路线取舍，或发现值得深挖但会明显偏离原目标/耗时较长的支线需要用户拍板要不要切换，可在下一步直接调 `question` 一次表单问清 1–3 个高杠杆分叉问题（每题均自带自由输入），不必盲跑完再反问。"
     : ""
   const timerHint = pendingTimerCount > 0
     ? `\n当前已有 ${pendingTimerCount} 个在途 \`timer\` 定时唤醒：等待长任务结果时应直接以等待态文字收尾让定时器唤醒，严禁用 \`sleep\` 或超长 \`ssh\`/\`bash\` 命令阻塞干等。`
     : ""
-  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${searchHint}${askHint}${timerHint}\n\n${checklist}`
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${goalHint}${searchHint}${askHint}${timerHint}\n\n${checklist}`
 }
 
 /** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
@@ -283,7 +297,7 @@ export function capPlanTextForInject(text, { fromReasoning = false, maxChars = P
  * - 非用户中止异常优雅降级（不阻断主循环）。
  */
 export async function runPlanningStep(agent, {
-  trigger, cfg, state, systemPrompt, toolSchemas, toolByName, callbacks, signal, depth = 0, turn = 0,
+  trigger, cfg, state, systemPrompt, toolSchemas, toolByName, callbacks, signal, depth = 0, turn = 0, input = "",
   chatFn = chat, checklist = null,
 }) {
   const provider = resolvePlanningProvider(agent, cfg)
@@ -298,9 +312,11 @@ export async function runPlanningStep(agent, {
     && typeof callbacks?.onQuestion === "function",
   )
   const pendingTimerCount = Array.isArray(agent?._pendingTimers) ? agent._pendingTimers.length : 0
+  const goal = summarizeGoalForAnchor(input || agent?._goal?.objective || "")
   const guide = checklist ?? loadPlanningChecklist()
   const promptMsg = buildPlanningPromptMessage({
-    trigger, searched: state.searched, preferredSearch, canAskUser, pendingTimerCount, checklist: guide, shortCadence,
+    trigger, searched: state.searched, preferredSearch, canAskUser, pendingTimerCount,
+    goal, turn, checklist: guide, shortCadence,
   })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })

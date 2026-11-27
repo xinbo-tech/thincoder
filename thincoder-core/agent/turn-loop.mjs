@@ -219,7 +219,7 @@ async function runTurnLoopBody(agent, {
     if (planTrigger) {
       await runPlanningStep(agent, {
         trigger: planTrigger, cfg: planningCfg, state: planningState,
-        systemPrompt, toolSchemas, toolByName, callbacks, signal, depth, turn,
+        systemPrompt, toolSchemas, toolByName, callbacks, signal, depth, turn, input: initialUserInput,
       })
     }
 

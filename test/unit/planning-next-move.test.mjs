@@ -17,6 +17,8 @@ import {
   PLANNING_DEFAULTS,
   PLAN_INJECT_MAX_CHARS,
   PLAN_REASONING_FALLBACK_MAX_CHARS,
+  PLAN_DRIFT_WARN_TURN,
+  summarizeGoalForAnchor,
   loadPlanningChecklist,
   isDiagnosticProbeCall,
   isMilestoneToolCall,
@@ -522,7 +524,7 @@ test("setting a non-blocking timer suppresses the immediate next planning step a
   })
   assert.match(msgWithTimer, /严禁用 `sleep`/)
   assert.match(msgWithTimer, /无新增/)
-  assert.match(msgWithTimer, /禁止复述前几轮规划已提过的旧发现/)
+  assert.match(msgWithTimer, /禁复述旧发现/)
 
   const msgNoTimer = buildPlanningPromptMessage({
     trigger: "interval",
@@ -533,4 +535,78 @@ test("setting a non-blocking timer suppresses the immediate next planning step a
     shortCadence: true,
   })
   assert.doesNotMatch(msgNoTimer, /当前已有 .* 个在途 `timer`/)
+})
+
+test("mid-run planning anchors the user's primary goal and warns against side-quest drift", async () => {
+  const checklist = loadPlanningChecklist()
+  assert.match(checklist, /主目标对齐与防偏航/)
+  assert.match(checklist, /非阻塞旁枝/)
+
+  assert.equal(summarizeGoalForAnchor("  做岛1\n性能调优  "), "做岛1 性能调优")
+  assert.equal(summarizeGoalForAnchor("a".repeat(200), 20).length, 20)
+
+  // turn === 0 does not redundantly echo goal anchor (user message is immediately above)
+  const startMsg = buildPlanningPromptMessage({
+    trigger: "start",
+    searched: false,
+    preferredSearch: null,
+    goal: "做岛1性能调优",
+    turn: 0,
+    checklist,
+  })
+  assert.doesNotMatch(startMsg, /主任务锚点/)
+
+  // turn > 0 (< PLAN_DRIFT_WARN_TURN) injects concise goal anchor without heavy drift warning
+  const earlyMidMsg = buildPlanningPromptMessage({
+    trigger: "interval",
+    searched: true,
+    preferredSearch: null,
+    goal: "做岛1性能调优",
+    turn: 4,
+    checklist,
+    shortCadence: true,
+  })
+  assert.match(earlyMidMsg, /主任务锚点（本回合已执行 4 轮工具）：「做岛1性能调优」/)
+  assert.doesNotMatch(earlyMidMsg, /已运行较多轮/)
+
+  // turn >= PLAN_DRIFT_WARN_TURN adds explicit anti-drift warning
+  const lateMidMsg = buildPlanningPromptMessage({
+    trigger: "interval",
+    searched: true,
+    preferredSearch: null,
+    goal: "做岛1性能调优",
+    turn: PLAN_DRIFT_WARN_TURN,
+    checklist,
+    shortCadence: true,
+  })
+  assert.match(lateMidMsg, /已运行较多轮/)
+  assert.match(lateMidMsg, /支线技术细节/)
+
+  // End-to-end runPlanningStep passes `input` through as the goal anchor
+  let seenTail = ""
+  const agent = {
+    cwd: process.cwd(),
+    provider: { name: "h20x8", model: "deepseek-v4.1-flash" },
+    tools: [],
+    history: [{ messages: [{ role: "user", content: "做岛1性能调优" }] }],
+    _pendingInject: [],
+    config: { agent: { planningNextMoves: { ...PLANNING_DEFAULTS } }, traces: { enabled: false } },
+  }
+  await runPlanningStep(agent, {
+    trigger: "interval",
+    cfg: { ...PLANNING_DEFAULTS },
+    state: createPlanningState(),
+    systemPrompt: "SYS",
+    toolSchemas: [],
+    toolByName: new Map(),
+    callbacks: {},
+    turn: 10,
+    input: "做岛1性能调优",
+    chatFn: async (_p, req) => {
+      seenTail = req.messages.at(-1)?.content ?? ""
+      return { content: "1. 回到主目标", toolCalls: [] }
+    },
+  })
+  assert.match(seenTail, /主任务锚点（本回合已执行 10 轮工具）：「做岛1性能调优」/)
+  assert.match(seenTail, /已运行较多轮/)
 })
