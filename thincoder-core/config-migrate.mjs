@@ -30,17 +30,20 @@ const LEGACY_MODE_ALIASES = Object.freeze({ minimal: "tiny" })
  *  给“读到旧字面要就地归一”的快照/写回面用（如 VSC 端槽写前的 mode 归一），不改变回退语义。 */
 export const normalizeWorkMode = (mode) => (typeof mode === "string" && Object.hasOwn(LEGACY_MODE_ALIASES, mode) ? LEGACY_MODE_ALIASES[mode] : mode)
 
-/** The only work-mode authority. A present but invalid mode falls back to normal; legacy
- * engineering is consulted only when the mode key is absent. */
+/** The only work-mode authority. A present but invalid mode falls back to normal, and so does a
+ * config with no mode key: the legacy `engineering` boolean is a derived runtime view, never a mode
+ * (SESSION.md §8, CONFIG.md §5.4 — a new session starts from its slot, not from config.json). */
 export function resolveWorkMode(agentConfig = {}) {
   if (agentConfig && typeof agentConfig === "object" && Object.hasOwn(agentConfig, "mode")) {
     const mode = normalizeWorkMode(agentConfig.mode)
     return WORK_MODES.includes(mode) ? mode : "normal"
   }
-  return agentConfig?.engineering === true ? "engineering" : "normal"
+  return "normal"
 }
 
-/** Restore prefers a valid slot mode, then migrates the legacy slot boolean, then uses config. */
+/** Restore prefers a valid slot mode, then the slot's legacy boolean; a slot with neither is normal.
+ * Config `agent.mode` is not a restore authority, and `agentConfig` is accepted only for call-site
+ * compatibility (SESSION.md §8, CONFIG.md §5.4: neither side takes a config default). */
 export function resolveSessionWorkMode(data, agentConfig = {}) {
   if (data && typeof data === "object") {
     const mode = normalizeWorkMode(data.mode)
@@ -49,7 +52,7 @@ export function resolveSessionWorkMode(data, agentConfig = {}) {
   if (data && typeof data === "object" && data.engineering !== undefined) {
     return data.engineering === true ? "engineering" : "normal"
   }
-  return resolveWorkMode(agentConfig)
+  return "normal"
 }
 
 /** Update the sole mode and derive the compatibility boolean for old runtime consumers. */

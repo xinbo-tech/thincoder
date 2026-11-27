@@ -16,7 +16,7 @@ layoutInput 是纯函数，返回可视行、光标与行首；宽度、最大�
 
 字符、退格/删除、左右/Home/End、Ctrl+U、Tab、Ctrl+V、Alt+V、PgUp/PgDn 按当前编辑表。
 
-Shift+Enter、Alt+Enter 与 Ctrl+J 按终端能力插入换行；普通 Enter 提交或 busy 入队。
+Shift+Enter、Alt+Enter（含小键盘 Enter 与 NumLock/CapsLock 锁键位变体）与 Ctrl+J 按终端能力插入换行；普通 Enter（含小键盘 Enter）提交或 busy 入队。数字小键盘经 `keyboard-protocol.mjs` 统一还原：NumLock 开时映射为 `0`–`9` 与运算符字符，NumLock 关时映射为标准方向/翻页/编辑键，不泄露 CSI-u 尾部片段。
 
 ↑↓ 规则：历史导航中始终翻历史；否则优先按显示列竖移；上边界可进入历史，下边界无动作。processing 禁止历史切换但允许编辑。
 

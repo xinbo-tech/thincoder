@@ -193,8 +193,9 @@ export function applySession(agent, data, opts = {}) {
   agent._sessionStart = data.sessionStart ?? null
   // R16 token 字段恢复（过期过滤——见 token-ttl.mjs restoreEngTokens）；返回值 = 离开集计数（§3.2）
   const restored = restoreEngTokens(agent, data)
-  // The slot's valid mode is authoritative. Legacy slots migrate their engineering boolean on
-  // read; slots with neither field keep the new-session default seeded from config.json.
+  // The slot's valid mode is authoritative; a legacy slot's engineering boolean is migrated on read,
+  // and a slot with neither field restores normal — config `agent.mode` is never a restore authority
+  // (SESSION.md §8, CONFIG.md §5.4).
   setConfigWorkMode(agent.config, resolveSessionWorkMode(data, agent.config.agent))
   // ENG-PLAN-EXCLUSION（FR31 ③ / KD10——恢复点①·CLI `applySession`）：工程模式 ⇒ planMode 恒
   // false（内存位 + 未注入的 plan 提示语）——防「工程纪律 × plan 只读」半状态随槽恢复复活。

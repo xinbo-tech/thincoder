@@ -119,24 +119,7 @@ export function insertPastedText(state, rawText, activeQuestion = null) {
   state.cursor += chars.length
 }
 
-/** Translate Shift+Enter sequences from keyboard-enhanced terminals into the Alt+Enter path.
- *  kitty/CSI-u: \x1b[13;2u; xterm modifyOtherKeys: \x1b[27;2;13~. Both become \x1b\r,
- *  which readline parses reliably as meta+return (the multiline branch in key-handler).
- *  Terminals without enhancement send a bare \r for Shift+Enter — nothing to translate
- *  (degrades to a normal submit; Alt+Enter remains the fallback). */
-export function translateShiftEnter(text) {
-  // 有意为之：控制字符协议/转义序列剥离正则（ANSI/⟦ev⟧/SGR/history 双线分隔）
-  return text.replace(/\x1b\[13;2u/g, "\x1b\r").replace(/\x1b\[27;2;13~/g, "\x1b\r")
-}
-
-/** Strip keyboard protocol CSI sequences that readline in raw mode does not recognize.
- *  Kitty CSI u:     \x1b[key;modu     — regular keys (e.g. Ctrl+C → \x1b[99;5u)
- *  modifyOtherKeys: \x1b[27;mod;key~  — function keys
- *  Call AFTER translateShiftEnter (which already handles Shift+Enter). */
-export function stripKeyboardProtocol(text) {
-  // 有意为之：控制字符协议/转义序列剥离正则（ANSI/⟦ev⟧/SGR/history 双线分隔）
-  return text.replace(/\x1b\[\d+;\d+u/g, "").replace(/\x1b\[27;\d+;\d+~/g, "")
-}
+export { translateShiftEnter, translateKeyboardProtocol, stripKeyboardProtocol } from "./keyboard-protocol.mjs"
 
 /** 平台剪贴板图像捕获（缺省实现——写 staging ∥ 无图抛）：Windows = PowerShell
  *  System.Windows.Forms（无图 ⇒ exit 1 ⇒ 抛）；macOS = osascript PNGf；其余 = xclip → wl-paste 回退。

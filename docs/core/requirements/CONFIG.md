@@ -51,9 +51,9 @@
 
 ## 6. 工作模式配置
 
-agent.mode 是新会话默认工作模式的唯一配置来源。三个值分别对应极简、普通和工程，不由模型大小自动猜测切换。
+agent.mode 是配置里的工作模式默认值，取值范围 tiny / normal / engineering，不由模型大小自动猜测切换。它不作为新会话起点：恢复会话取会话历史（槽 mode），`/new` 取当前会话槽，启动无可恢复会话时 normal。
 
-旧配置只有 agent.engineering 时，装载器仅在读取兼容层迁移：true 对应 engineering，false 或缺省对应 normal。该旧字段不进入通用 settings 写面，不与 agent.mode 同时作为两份权威状态。
+旧配置只有 agent.engineering 时，装载器读取该旧键不得出工程模式：键逗留时取 normal。该旧字段不进入通用 settings 写面，不与 agent.mode 同时作为两份权威状态。
 
 枚举值取名 tiny 之前写下的 `minimal` 是同一档的历史写法：装载器与各端读取口把它归一为 `tiny`，老配置与老会话打开后仍是极简档，不回落 normal。写入面只产 `tiny`，不再把 `minimal` 当合法值。
 
@@ -64,7 +64,7 @@ CLI、VSC 与 Desktop 使用固定三选项。修改全局默认模式不改变�
 ### 验收
 
 - 三个合法值均可保存和读取，非法值、空值和布尔值明确拒绝。
-- 缺省为 normal；旧 engineering=true/false 配置分别恢复为 engineering/normal。
+- 缺省为 normal；启动与配置回退面读到旧 engineering=true/false 配置均为 normal（恢复会话的模式只看会话槽）。
 - 旧值 `minimal` 在配置文件与会话槽里都恢复为 `tiny`；写入面拒绝 `minimal`。
 - settings 列表和界面不把派生 engineering 显示为第二个可写配置项。
-- 新会话采用配置默认，既有会话采用槽内 mode，两者不会互相覆盖。
+- 新会话起点 = 当前会话槽 mode（`/new` 取当前会话）；启动无可恢复会话时 normal；既有会话恢复采用槽内 mode。

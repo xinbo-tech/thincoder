@@ -6,7 +6,7 @@
 
 ## 1. 管线
 
-stdin 经 input-face 做 UTF-8 流式解码、鼠标剥离、bracketed paste 与 Shift+Enter 翻译；key-handler 按当前模态优先级分派。
+stdin 经 input-face 做 UTF-8 流式解码、鼠标剥离、bracketed paste、跨片 CSI 尾部暂存与键盘协议翻译（`keyboard-protocol.mjs`：Kitty CSI-u 小键盘/功能键/快捷键、xterm modifyOtherKeys、锁键位 CSI 与 SS3 小键盘，未识别 CSI-u 兜底剥离）；key-handler 按当前模态优先级分派。
 
 状态由 tui-state 创建；render-frame 装配 header、会话、子代理、task、输入和状态栏；render-loop 做节流与行 diff。
 

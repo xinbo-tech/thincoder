@@ -49,7 +49,7 @@
 
 ## 6. 偏好与标题
 
-provider、activeModel、effort 与互斥 mode 随槽保存和恢复；老槽缺 effort 时回退配置，缺 mode 时按旧 engineering 布尔值迁移，二者都缺时使用 normal。
+provider、activeModel、effort 与互斥 mode 随槽保存和恢复；老槽缺 effort 时回退配置，缺 mode 时按槽内旧 engineering 布尔值迁移，二者都缺时使用 normal。启动无可恢复会话时工作模式为 normal；`/new` 从当前会话槽取模式，不取配置默认。
 
 标题来自首条真实用户消息，经 core 生成并随整档保存。列表和状态栏使用同一标题/回退语义。
 

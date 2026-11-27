@@ -92,7 +92,7 @@ team 段由 `team.mjs` 的登录和退出流程写入。通用 settings 不写�
 
 ### 5.4 互斥工作模式
 
-DEFAULTS.agent.mode = normal。装载器先读取合法 agent.mode；只有该键缺席时，才把旧 agent.engineering 布尔值迁移为 engineering 或 normal。
+DEFAULTS.agent.mode = normal。装载器读取合法 agent.mode；该键缺席时取 normal，不再把旧 agent.engineering 布尔读成 engineering。恢复会话时模式取会话历史（槽 mode），`/new` 从当前会话槽取，两者都不取配置默认。旧布尔只作运行期派生视图，读取面忽略。
 
 旧值 `minimal` 是 `tiny` 的历史写法：`resolveWorkMode` 与 `resolveSessionWorkMode` 读到它返回 `tiny`，不因为不在枚举内而回落 `normal`。写入面只产 `tiny`，不再把 `minimal` 当合法值。
 

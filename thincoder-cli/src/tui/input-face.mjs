@@ -2,7 +2,8 @@ import { PassThrough } from "node:stream"
 import { readFileSync } from "node:fs"
 import { emitKeypressEvents } from "node:readline"
 import { C } from "./ansi.mjs"
-import { insertPastedText, translateShiftEnter, stripKeyboardProtocol } from "./clipboard.mjs"
+import { insertPastedText } from "./clipboard.mjs"
+import { splitIncompleteProtocolTail, translateKeyboardProtocol, stripKeyboardProtocol } from "./keyboard-protocol.mjs"
 import { parseMouseClicks, handleWheel, createMouseDispatch, mouseOob } from "./mouse.mjs"
 import { createKeyHandler, convMaxScroll, clearAttention } from "./key-handler.mjs"
 import { writeStartupSequence, writeLoadingLine, setTuiActive } from "./tui-lifecycle.mjs"
@@ -28,14 +29,14 @@ export function createInputFace(ctx) {
   // stripped clean before passing to keypress parsing, preventing sequence fragments (e.g. "64;72;42M")
   // from leaking into the input box
   const keyStream = new PassThrough()
-  let mousePending = "" // incomplete mouse sequence tail spanning chunks
+  let mousePending = "" // incomplete mouse / CSI-u / modifyOtherKeys sequence tail spanning chunks
   let lastRenderedScroll = 0
   emitKeypressEvents(keyStream)
   process.stdin.setRawMode(true)
   // Keyboard enhancement — enable BOTH protocols (unsupported terminals ignore them):
-  // kitty push (\x1b[>1u): Shift+Enter → \x1b[13;2u (Windows Terminal 1.19+, VS Code, kitty, iTerm2)
+  // kitty push (\x1b[>1u): Shift+Enter → \x1b[13;2u, numpad → \x1b[57399..57427u (WT 1.19+, VS Code, kitty, iTerm2)
   // modifyOtherKeys lvl 2 (\x1b[>4;2m): Shift+Enter → \x1b[27;2;13~ (mintty / Git Bash)
-  // translateShiftEnter (stdin layer) maps both to \x1b\r → meta+return → multiline branch.
+  // translateKeyboardProtocol (stdin layer) translates numpad, Shift/Alt+Enter, Esc, and Ctrl/Alt shortcuts for readline.
   writeStartupSequence()
   // 启动加载画面（2026-09-21 用户）：冷启动剩余期（memory 同步 / 索引扫描）非黑。
   // 静态读（render-frame 先例——module-load 一次 ✗ 首帧 render 覆盖本行 ✗ 无需清除逻辑）。
@@ -139,16 +140,16 @@ export function createInputFace(ctx) {
       }
     }
 
-    // Strip complete mouse sequences; keep incomplete tail for reassembly with next chunk
+    // Strip complete mouse sequences; keep incomplete CSI tail (mouse / CSI-u / modifyOtherKeys)
+    // for reassembly with next chunk (bare \x1b is never held so Escape stays immediate)
     text = text.replace(/\x1b\[<\d+;\d+;\d+[Mm]/g, "")
-    const tail = text.match(/\x1b\[<[\d;]*$/)
-    if (tail) {
-      mousePending = tail[0]
-      text = text.slice(0, -tail[0].length)
-    }
+    const split = splitIncompleteProtocolTail(text)
+    mousePending = split.pending
+    text = split.complete
 
-    // Shift+Enter (keyboard-enhanced terminals) → Alt+Enter path (\x1b\r = meta+return)
-    text = translateShiftEnter(text)
+    // Translate Kitty CSI-u (numpad, Shift/Alt+Enter, Esc, Ctrl/Alt shortcuts), xterm
+    // modifyOtherKeys, lock-modified cursor CSI, and SS3 keypad; strip any remaining unknown CSI-u
+    text = translateKeyboardProtocol(text)
     text = stripKeyboardProtocol(text)
 
     if (state.scroll !== lastRenderedScroll) {
