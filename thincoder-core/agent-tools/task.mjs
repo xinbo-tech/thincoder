@@ -25,8 +25,14 @@ function normalizeStatus(raw) {
   return STATUS_ALIASES[key] ?? STATUS_ALIASES[raw] ?? null
 }
 
+function normalizeTargets(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((t) => String(t ?? "").trim()).filter(Boolean).slice(0, 12)
+}
+
 /**
- * task tool: multi-step task planning and progress tracking (Claude Code's todo mode).
+ * task tool: micro-step planning and progress tracking (Claude Code's todo mode +
+ * lightweight per-slice targets/evidence/verify/result fields; zero write gates, zero reminders).
  * 描述面 = `tool-docs/task.md`（DESC() 加载）；仅改 agent 内部状态（readonly）；ctx.agent 由 runAgent 注入。
  */
 export const taskTool = {
@@ -40,8 +46,25 @@ export const taskTool = {
         items: {
           type: "object",
           properties: {
-            title: { type: "string" },
+            title: { type: "string", description: "Short summary of this micro-step." },
             status: { type: "string", enum: ["pending", "in_progress", "done"] },
+            targets: {
+              type: "array",
+              items: { type: "string" },
+              description: "Optional file paths touched in this micro-step slice (ideally 1-3).",
+            },
+            evidence: {
+              type: "string",
+              description: "Optional verified facts or anchors read before editing this step.",
+            },
+            verify: {
+              type: "string",
+              description: "Optional targeted check to run right after completing this step.",
+            },
+            result: {
+              type: "string",
+              description: "Optional observed verification reading recorded when marking this step done.",
+            },
           },
           required: ["title", "status"],
         },
@@ -64,10 +87,19 @@ export const taskTool = {
       if (!title) {
         warnings.push(`empty title skipped (item was: ${JSON.stringify(it).slice(0, 100)})`)
       }
-      return {
+      const entry = {
         title,
         status: normalized ?? "pending",
       }
+      const targets = normalizeTargets(it.targets)
+      if (targets.length > 0) entry.targets = targets
+      const evidence = typeof it.evidence === "string" ? it.evidence.trim() : ""
+      if (evidence) entry.evidence = evidence.slice(0, 300)
+      const verify = typeof it.verify === "string" ? it.verify.trim() : ""
+      if (verify) entry.verify = verify.slice(0, 240)
+      const result = typeof it.result === "string" ? it.result.trim() : ""
+      if (result) entry.result = result.slice(0, 240)
+      return entry
     }).filter((t) => t.title.length > 0)
     const pending = raw.filter((t) => t.status !== "done")
     const recentDone = raw.filter((t) => t.status === "done").slice(-3)
@@ -77,8 +109,21 @@ export const taskTool = {
     if (ctx.depth === 0) pushContextNudge(ctx.agent) // F-CC4 轻推（§6.16.5——depth-0 门：子代理拿不到 context 工具）
     const done = items.filter((i) => i.status === "done").length
     const open = items.length - done
+    const active = items.filter((i) => i.status === "in_progress")
+    if (active.length > 1) {
+      warnings.push(`${active.length} items are in_progress — prefer 1 micro-step slice at a time`)
+    }
+    const activeLine = active.length === 1
+      ? (() => {
+          const cur = active[0]
+          const parts = [`Active step: ${cur.title}`]
+          if (cur.targets?.length) parts.push(`targets: ${cur.targets.join(", ")}`)
+          if (cur.verify) parts.push(`verify: ${cur.verify}`)
+          return `\n${parts.join(" | ")}`
+        })()
+      : ""
     const warningText = warnings.length > 0 ? ` ⚠️ ${warnings.join("; ")}` : ""
     return `Task list updated: ${done}/${items.length} done` +
-      (open > 0 ? ` — ${open} item(s) still open.` : " — all done.") + warningText
+      (open > 0 ? ` — ${open} item(s) still open.` : " — all done.") + warningText + activeLine
   },
 }

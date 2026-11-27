@@ -1,0 +1,62 @@
+# `step` 分叉上下文微步执行器设计
+
+> 归属：ThinCoder Core（`thincoder-core/agent-tools/step.mjs`）。
+> 适用范围：普通模式（`depth === 0 && !engineering`）主会话；工程模式暂不装配（工程模式走既有的设计/评审/子代理门禁链）。
+
+## 1. 动机与定位
+
+普通机械工具（`read`/`grep`/`edit`/`bash`）每次调用只走一轮，细碎排查与多次试错会把大量中间输出永久堆进主会话上下文。独立子代理（`subagent`）虽然隔离了上下文，但必须从零起会话、重拼角色系统提示词与独立工具表，既丢失主会话刚读过的热上下文，也无法命中主会话的 LLM KV Prefix Cache。
+
+`step` 处于两者之间：
+
+| 维度 | 普通工具 | `step`（分叉微步） | `subagent`（独立子代理） |
+|---|---|---|---|
+| 多轮内部循环 | 无 | 有（默认 25 轮，上限 40） | 有（独立回合环） |
+| 上下文来源 | 共享主会话 | **分叉主会话当刻实时上下文** | 从零构造独立上下文 |
+| KV Prefix Cache | 同会话命中 | **直接复用主会话前缀缓存** | 独立前缀（冷启动） |
+| 过程历史去向 | 留在主会话 | **仅留在分叉，结束即弃** | 仅留在子代理，结束即弃 |
+| 返回进主会话 | 单次工具输出 | 单条精炼结果 + 缓存统计 | 独立结构化报告 |
+| 并发与隔离 | 只读并行 / 写串行 | `readonly=true` 并发 / 默认串行 | 支持同步与异步后台池 |
+
+## 2. KV Prefix Cache 四条铁律
+
+要让模型服务端（如 DeepSeek、Anthropic、OpenAI 兼容接口）在分叉首轮及后续各轮稳定命中主会话前缀，分叉构造（`buildForkedAgent`）机械执行以下四条不变量：
+
+### 2.1 `systemPrompt` 逐字节复用
+`runTurnLoop` 在进入循环前于 `agent._stepContext` 挂出当轮的 `{ systemPrompt, toolSchemas, toolByName, threshold }` 引用（`try/finally` 恢复）。`step` 不调用 `prepareRun`，直接把同一份 `systemPrompt` 传给分叉的 `runTurnLoop`。
+
+### 2.2 `toolSchemas` 逐字节复用 + 运行期护栏
+不从 `toolSchemas` 中删除或改写 `step`/`question`/`subagent` 等工具定义（删改任意工具声明都会破坏服务端对 `tools` 段的前缀缓存）。所有分叉禁调约束统一在 `buildForkToolMap` 中以运行期包装器拦截：
+
+- 始终禁止递归 `step`，以及父会话专属控制/交互工具：`question`、`subagent`、`advisor`、`eng`、`plan`。
+- 禁止 `batch` 的生命周期写动作：`create`、`close`、`supersede`（保留只读与记录追加）。
+- 当 `readonly: true` 时，对一切 `!tool.readonly && !isReadonlyAction(name, args)` 的调用返回明确拒绝信息。
+
+### 2.3 悬空 `tool_calls` 以 `role: "tool"` 闭合，绝不追加 `role: "user"`
+主会话 `turn-loop.mjs` 在调用 `executeToolCalls` 前，已把当轮含 `tool_calls` 的 `assistant` 消息写入 `parent.history.at(-1).messages`。分叉克隆 `parent.history` 后，对这条悬空 `assistant` 消息中的每一个 `tool_call_id` 补齐对应的 `role: "tool"` 消息：
+
+- 命中当前 `ctx._toolCallId` 的条目写入 `[step fork active]` 执行指令（含 `goal`、`readonly`、`verify`、`maxTurns`）。
+- 同轮并列的其他 `tool_call_id` 写入简短占位 `[deferred to parent turn — focus only on your active step]`，保证严格配对校验的 Provider 合法通过。
+
+**关键根因**：`context-push.mjs` 的 `assembleRequestMessages` 会把 A 段其余 9 格（`turnBlock`）附加在 `line.findLastIndex(m => m?.role === "user")` 处。若分叉在尾部追加一条新的 `role: "user"` 消息，`turnAt` 会后移，导致原主会话最后一条 user 消息的文本发生变化，从而提前击穿整条前缀缓存。以 `role: "tool"` 承载分叉指令使 `headAt` 与 `turnAt` 索引恒定不变。
+
+### 2.4 冻结三段注入且跨分钟不覆写 `time` 格
+分叉浅拷贝主会话当刻的 `_sessionHead`、`_retained`、`_inject`，并置 `_forkedStep = true` 与空 `_pendingInject`。`agent/run-stages.mjs` 的 `injectTurnReminders` 在 `agent._forkedStep === true` 时跳过 `pushTimeReminder(agent)`，避免分叉运行跨分钟时修改 `_inject["time"]` 槽位而击穿前缀缓存。同时分叉不借用 `planMode: true`，避免触发 `planReminderForTurn` 周期注入。
+
+## 3. 并发、权限与变更回流
+
+- **只读分类**：`agent/dispatch-gates.mjs` 的 `isReadonlyAction("step", args)` 返回 `args?.readonly === true`。`readonly: true` 的 `step` 自动免外层写审批并在 `planMode` 放行。
+- **并发调度**：`stepTool.isParallelAction = (args) => args?.readonly === true`；`agent/dispatch.mjs` Phase 2 在判定串行/并行批时检查 `item.tool.isParallelAction?.(item.args)`。同轮多个 `step(readonly: true)` 并发执行且共享主会话前缀缓存；`step(readonly: false)` 自动串行执行，避免写盘冲突。
+- **状态隔离与回流**：分叉拥有独立 `history` 拷贝、空 `_fullHistory` 与 `_recordStore = null`，过程历史绝不写入主会话记录文件。分叉结束后，在 `finally` 中调用 `mergeChildMutations(parent, forkAgent)` 回流 `_touchedFiles` / `_mutatedThisRun` / `_mutationSeq` / 归属记录，并把 `_cacheHitTokens` / `_cacheMissTokens` / `_usageTurns` 累加回主 agent。
+- **撞帽与定向中止**：分叉触达 `maxTurns`（抛出 `ContinueError`）时，复用同一 `systemPrompt` / `toolSchemas` 追加 1 次收口调用（`_pendingInject` 禁止继续调工具并要求立刻总结全部已发现证据与改动），避免前序轮次成果丢失；收口失败或被用户定向中止（`armSyncChildAbort`）时由 `fallbackForkSummary` 提取已产出正文与已修改文件清单返回主会话。
+- **三端呈现与停止门控（CLI / VS Code / Desktop）**：
+  - 核单源：`step.mjs` 通过 `ctx._subagentKey = syncKey` 透传 `step#N` / `step-ro#N`，`thincoder-core/tool-args.mjs` 统一产出单行可读参数摘要（`[ro] <goal>`）。
+  - CLI：`subagent-blocks.mjs`（`SUBAGENT_ROLES` 含 `step` / `step-ro`）、`tool-events.mjs`（状态栏提示 + `finishSubTaskKey` / `freezeDoneSubTasks` 即时折叠）与 `tool-summaries.mjs`（`step(ro): N turns · cache P%` 摘要）。
+  - VS Code 与 Desktop（共用 `@thincoder/render-core`）：`subblocks/activity-view.mjs`（`FAMILY_ROLES` 含 `step` / `step-ro`，`CANCELABLE_ROLES` 自动继承以启用 `sync` 头标与 `⏹` 定向取消钮）、`subblocks/channel.mjs`（`parseChannel`）与 `tool-summary.mjs`（与 CLI 逐字对齐的一行式摘要）；两端的宿主桥（VSC `panel-callbacks.mjs` / `panel-messages-turn.mjs`、Desktop `agent-bridge.mjs` / `subagent-face.mjs`）已通过 `subKey` 与 `_syncChildAborts` 自动完成即时冻结与 `⏹` 中止。
+
+## 4. 验收判据
+
+1. **字节级前缀等价**：`assembleRequestMessages(forkAgent, { systemPrompt, toolsDeclared })` 的前 `N` 条消息（含主会话末尾 `assistant(tool_calls)`）与主会话逐字节完全一致，且 `headAt`/`turnAt` 未偏移。
+2. **上下文与持久化隔离**：分叉内新增消息绝不进入 `parent.history` 或 `parent._fullHistory`；文件修改足迹经 `mergeChildMutations` 完整回流。
+3. **护栏与装配边界**：嵌套 `step` 被拒；`readonly: true` 拦截写工具且被判为只读/并行；工程模式不装配 `step`。
+4. **实测缓存命中**：在真实 DeepSeek 端点上，主会话累积数千 token 上下文后发起 `step`，分叉首轮实测 `prompt_cache_hit_tokens` 显著命中主会话前缀。

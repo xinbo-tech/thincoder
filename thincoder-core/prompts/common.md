@@ -231,7 +231,8 @@
 
 ## 工具路由
 有专用工具就用专用工具，不走 bash：
-- **读写与查找**：读用 `read`，改用 `edit` / `write` / `apply_patch` / `hashline_edit`，删改移用 `delete` / `file_ops`，找文件与内容用 `ls` / `glob` / `grep` / `tree` / `doc_search` / `code_search` / `repo_outline`。
+- **读写与查找**：读用 `read`，批量扫文档/代码骨架或按节/按符号抽取优先用 `peek`（毫秒级、低 token），改用 `edit` / `write` / `apply_patch` / `hashline_edit`，删改移用 `delete` / `file_ops`，找文件与内容用 `ls` / `glob` / `grep` / `tree` / `doc_search` / `code_search` / `repo_outline`。
+- **分叉微步隔离（工具表带 `step` 时）**：跨 2+ 独立区域/来源深度调研，或开放式调研（如查最近新功能/多端变化）摸清线索后还需读 3+ 份文件或连续跑 `read`/`grep`/`git`/`edit`/`bash` 时，**直接派 `step`（纯调研并发派 1–3 个 `step(readonly=true)`；改码+验跑派 `step(goal=..., verify=...)`）**——分叉复用主会话 KV 前缀缓存、过程噪音留在分叉内，不要在主会话连滚 5–10 轮把主上下文撑爆。
 - **执行与版本**：所有 git 操作走 `git` 工具（自动打快照），JS 执行走 `execute`，其余 CLI/包管理才走 `bash`。
 - **联网与并行**：外网核实优先 MCP 搜索工具，其次 `websearch` / `fetch`（追第一手官方来源，不手工 `curl` 刮取）。独立只读调用并行发出；异步子代理完成后会自动回传，不用 `wait_for` 轮询。
 - **删除与不可逆**：删除走 `delete` / `git rm`，不可逆动作前先确认；诊断只读、写入不静默吞错。

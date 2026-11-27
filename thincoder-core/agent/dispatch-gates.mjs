@@ -87,6 +87,8 @@ export function isReadonlyAction(toolName, args) {
   // #9（TOOLS.md §6.19）：process 动作分级——list 保持只读分类（planMode 放行/免审批/可批并行）；
   // kill 是破坏性动作（审批门 + planMode 拒）。
   if (toolName === "process") return args?.action !== "kill"
+  // `step` 分叉微步（`STEP-FORK.md` §3）：readonly=true 为只读动作（planMode 放行 / 免审批 / 同轮并行）
+  if (toolName === "step") return args?.readonly === true
   if (toolName !== "subagent" || !args || typeof args !== "object") return false
   const action = args.action
   // AGENT-LOOP-SUBAGENT.md §6.7.5: check 动作已删除——只读面仅剩 status（planMode 放行/免权限审批/可批并行）

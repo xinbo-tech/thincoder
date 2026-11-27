@@ -40,6 +40,21 @@ export function describeToolArgs(name, args) {
       return a.filter ? `${p}  (filter: ${String(a.filter)})` : p
     }
     case "websearch": return String(a.query ?? "")
+    case "step": {
+      const tag = a.readonly === true ? "[ro] " : ""
+      const goal = String(a.goal ?? "").replace(/\s+/g, " ").trim()
+      const head = goal.slice(0, 64) + (goal.length > 64 ? "…" : "")
+      const ver = a.verify ? ` · verify: ${String(a.verify).replace(/\s+/g, " ").trim().slice(0, 32)}` : ""
+      return `${tag}${head}${ver}`.trim()
+    }
+    case "peek": {
+      const mode = a.mode ? String(a.mode) : "outline"
+      const target = a.glob
+        ? String(a.glob)
+        : Array.isArray(a.paths) ? a.paths.slice(0, 2).join(", ") + (a.paths.length > 2 ? ` (+${a.paths.length - 2})` : "") : ""
+      const q = a.query ? ` · /${String(a.query)}/` : ""
+      return `${mode}${target ? " " + target : ""}${q}`.slice(0, 80)
+    }
     case "subagent": case "coder": case "explore": case "plan": case "eng-coder": case "eng-designer": {
       const task = String(a.task ?? "").replace(/\s+/g, " ").trim()
       if (task) return task.slice(0, 60) + (task.length > 60 ? "…" : "")

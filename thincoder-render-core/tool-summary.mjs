@@ -35,6 +35,8 @@ const BASH_MARKER = /^\[(?:stdout|stderr)\]:$|^\((?:exit code|killed)/
 export function formatToolSummary(name, text) {
   const s = String(text ?? "")
   if (name === "advisor") return _advisorSummary(s)
+  if (name === "step") return _stepSummary(s)
+  if (name === "peek") return _peekSummary(s)
   if (name === "read" || name === "read_file") return _readSummary(s)
   if (name === "write" || name === "write_file") return _writeSummary(s)
   if (name === "grep" || name === "search") return _grepSummary(s)
@@ -136,4 +138,37 @@ function _advisorSummary(text) {
   if (style) parts.push(`${style} style`)
   if (parts.length === 0) return null
   return `advisor: ${parts.join(", ")}`
+}
+
+/**
+ * `step` 分叉微步摘要（三端同规，CLI `tool-summaries.mjs` 逐字一致）：
+ * 匹配首行 `[step readonly|exec | turns=N(, cache=P% ...) (| touched=M)]`。
+ */
+function _stepSummary(text) {
+  const first = text.split("\n").find((l) => l.trim())?.trim() ?? ""
+  if (!first) return null
+  const m = first.match(/^\[step\s+(readonly|exec)\s*\|\s*turns=(\d+)(?:,\s*cache=(\d+)%[^|\]]*)?(?:\s*\|\s*touched=(\d+))?\]/)
+  if (!m) return `step: ${first.slice(0, 100)}`
+  const label = m[1] === "readonly" ? "step(ro)" : "step"
+  const turns = Number(m[2])
+  const parts = [`${turns} ${turns === 1 ? "turn" : "turns"}`]
+  if (m[3] !== undefined) parts.push(`cache ${m[3]}%`)
+  if (m[4] !== undefined) {
+    const touched = Number(m[4])
+    parts.push(`${touched} ${touched === 1 ? "file" : "files"}`)
+  }
+  return `${label}: ${parts.join(" · ")}`
+}
+
+/**
+ * `peek` 探查摘要（三端同规，CLI `tool-summaries.mjs` 逐字一致）：
+ * 匹配首行 `peek(<mode>): scanned N file(s)`。
+ */
+function _peekSummary(text) {
+  const first = text.split("\n").find((l) => l.trim())?.trim() ?? ""
+  if (!first) return null
+  const m = first.match(/^peek\(([^)]+)\):\s*scanned\s+(\d+)\s+file\(s\)/)
+  if (!m) return `peek: ${first.slice(0, 100)}`
+  const count = Number(m[2])
+  return `peek(${m[1]}): ${count} ${count === 1 ? "file" : "files"}`
 }

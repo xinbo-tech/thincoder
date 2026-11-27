@@ -5,6 +5,7 @@
  */
 export { planTool } from "./agent-tools/plan.mjs"
 export { subagentTool } from "./agent-tools/subagent.mjs"
+export { stepTool } from "./agent-tools/step.mjs"
 export { taskTool } from "./agent-tools/task.mjs"
 export { skillTool } from "./agent-tools/skill.mjs"
 export { goalTool } from "./agent-tools/goal.mjs"

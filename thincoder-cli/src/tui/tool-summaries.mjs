@@ -8,6 +8,8 @@ export function formatToolSummary(name, result) {
   if (name === "verify") return _verifySummary(result)
   if (name === "bash") return _bashSummary(result)
   if (name === "advisor") return _advisorSummary(result)
+  if (name === "step") return _stepSummary(result)
+  if (name === "peek") return _peekSummary(result)
   if (name === "read" || name === "read_file") return _readSummary(result)
   if (name === "write" || name === "write_file") return _writeSummary(result)
   if (name === "grep" || name === "search") return _grepSummary(result)
@@ -110,4 +112,29 @@ function _verifySummary(result) {
   const taskLine = lines.find((l) => l.startsWith("Task list:"))
   if (taskLine) summary.push(taskLine)
   return summary.length > 0 ? `verify: ${summary.join(" — ")}` : ""
+}
+
+function _stepSummary(result) {
+  const first = result.split("\n").find((l) => l.trim())?.trim() ?? ""
+  if (!first) return null
+  const m = first.match(/^\[step\s+(readonly|exec)\s*\|\s*turns=(\d+)(?:,\s*cache=(\d+)%[^|\]]*)?(?:\s*\|\s*touched=(\d+))?\]/)
+  if (!m) return `step: ${first.slice(0, 100)}`
+  const label = m[1] === "readonly" ? "step(ro)" : "step"
+  const turns = Number(m[2])
+  const parts = [`${turns} ${turns === 1 ? "turn" : "turns"}`]
+  if (m[3] !== undefined) parts.push(`cache ${m[3]}%`)
+  if (m[4] !== undefined) {
+    const touched = Number(m[4])
+    parts.push(`${touched} ${touched === 1 ? "file" : "files"}`)
+  }
+  return `${label}: ${parts.join(" · ")}`
+}
+
+function _peekSummary(result) {
+  const first = result.split("\n").find((l) => l.trim())?.trim() ?? ""
+  if (!first) return null
+  const m = first.match(/^peek\(([^)]+)\):\s*scanned\s+(\d+)\s+file\(s\)/)
+  if (!m) return `peek: ${first.slice(0, 100)}`
+  const count = Number(m[2])
+  return `peek(${m[1]}): ${count} ${count === 1 ? "file" : "files"}`
 }

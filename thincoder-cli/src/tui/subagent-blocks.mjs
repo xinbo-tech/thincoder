@@ -52,8 +52,8 @@ export const SUB_EVENT_RE = /^⟦ev⟧(turn|approval|done|settled|stopped|queued
 
 /** N1: render-layer throttle for child tool-output appends (generation relays verbatim). */
 export const SUB_RELAY_THROTTLE_MS = 250
-/** Roles a subagent tool child can take（⏹ 门控/渲染角色判据）. */
-export const SUBAGENT_ROLES = ["sub", "explore", "plan", "coder", "eng-coder", "eng-designer"]
+/** Roles a subagent tool child can take（⏹ 门控/渲染角色判据；含 `step` 分叉微步）. */
+export const SUBAGENT_ROLES = ["sub", "explore", "plan", "coder", "eng-coder", "eng-designer", "step", "step-ro"]
 
 let _subRenderLast = 0
 let _subRenderTimer = null

@@ -277,7 +277,7 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // parallel flag): it flushes the batch and runs alone in call order (AGENT-LOOP-SUBAGENT.md §6.7 —
     // spawn stays parallel; status classifies as readonly and batch freely).
     if (item.tool && !item.tool.readonly
-        && (!item.tool.parallel || isSubagentEscalateAction(item.tool.name, item.args))) {
+        && (!(item.tool.parallel || item.tool.isParallelAction?.(item.args)) || isSubagentEscalateAction(item.tool.name, item.args))) {
       await flush()
       results.push(await runPreparedItem(item, agent, depth, signal, callbacks))
     } else {

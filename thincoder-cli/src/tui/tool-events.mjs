@@ -146,6 +146,9 @@ export function buildToolCallbacks(deps) {
         state.status = `glob: ${args.pattern}`
       } else if (name === "websearch" && args.query) {
         state.status = `search: ${args.query.length > 40 ? args.query.slice(0, 40) + "…" : args.query}`
+      } else if (name === "step" && args.goal) {
+        const g = String(args.goal).replace(/\s+/g, " ").trim()
+        state.status = `step${args.readonly ? "(ro)" : ""}: ${g.length > 45 ? g.slice(0, 45) + "…" : g}`
       } else if (name === "advisor") {
         state.status = `advisor review (round ${(agent._advisorRound || 0) + 1}${advModel ? " · " + advModel : ""})`
       } else {
@@ -256,6 +259,14 @@ export function buildToolCallbacks(deps) {
           } else {
             finishSubTask(state, ["escalate"], note)
           }
+          freezeDoneSubTasks(state)
+        }
+      } else if (name === "step") {
+        // `step` 分叉微步（STEP-FORK.md §3）：通过 ctx._subagentKey（subKey = step#N / step-ro#N）
+        // 即时冻结对应活动区块；外层 `❯ step` 工具块继续走下方通用分支保留精炼返回摘要。
+        const note = result.includes(TURN_CAP_MARK) ? "turn cap reached — work may be partial" : result.includes(STOPPED_MARK) ? "stopped by user — work may be partial" : null
+        if (subKey !== undefined && subKey !== null && subKey !== "") {
+          finishSubTaskKey(state, String(subKey), note)
           freezeDoneSubTasks(state)
         }
       } else if (name === "consult_stop") {

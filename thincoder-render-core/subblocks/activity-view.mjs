@@ -13,8 +13,8 @@ import { t } from "../i18n.mjs"
 import { flushAdvisorPaint } from "../flow/block.mjs"
 
 // Roles whose header carries the sync/async mode word (CLI SUBAGENT_ROLES +
-// advisor parity — consult/escalate 无模式词；模型段 = headerText 单点补携).
-export const FAMILY_ROLES = ["explore", "plan", "coder", "eng-coder", "eng-designer", "advisor"]
+// advisor + step fork parity — consult/escalate 无模式词；模型段 = headerText 单点补携).
+export const FAMILY_ROLES = ["explore", "plan", "coder", "eng-coder", "eng-designer", "advisor", "step", "step-ro"]
 // Cancelable role set = FAMILY_ROLES ∪ consult/escalate (#673 · 2026-09-29): the ⏹ gate.
 // FAMILY_ROLES itself stays untouched — the header-word face keeps its six-role semantics.
 export const CANCELABLE_ROLES = Object.freeze([...FAMILY_ROLES, "consult", "escalate"])

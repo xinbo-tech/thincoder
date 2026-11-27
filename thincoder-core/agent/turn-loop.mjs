@@ -35,14 +35,6 @@ export async function runTurnLoop(agent, {
   depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
   consumeInjected, consumeQueuedInput, callbacks, distillSignal,
 }) {
-  let guardPushbacks = 0
-  let advisorPushbacks = 0
-  let honestReminderInjected = false
-  const recentCallSigs = []
-  // "once" stream rules fire at most once per runAgent call; the set survives across
-  // chat() calls (rule abort-retry, tool loop) within the turn.
-  const streamRuleFired = new Set()
-
   // Compaction overhead for the pure-estimation path: system prompt + tools schema are
   // in every request but not in history — without them the first-turn/just-compacted
   // estimate under-counts and may never trigger. Measured path already includes both.
@@ -56,6 +48,34 @@ export async function runTurnLoop(agent, {
   // F-CC1（§6.16.4 阈值单源接线）：本回合压缩判定所用的阈值 + 固定开销面暂存——
   // `context` 工具的 stats 报**同一口径**（不自行重算第二口径；VSC checkAndCompact 同款暂存）。
   agent._ctxBasis = { threshold, overhead: compactionOverhead }
+
+  // `step` 分叉微步上下文快照（`STEP-FORK.md` §2.1）：在环运行期间暴露当轮字节级一致的
+  // `systemPrompt` / `toolSchemas` / `toolByName` / `threshold` 引用，环退出时无条件还原。
+  const prevStepCtx = agent._stepContext
+  agent._stepContext = { systemPrompt, toolSchemas, toolByName, threshold }
+  try {
+    return await runTurnLoopBody(agent, {
+      maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
+      depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
+      consumeInjected, consumeQueuedInput, callbacks, distillSignal,
+      compactionOverhead,
+    })
+  } finally {
+    agent._stepContext = prevStepCtx
+  }
+}
+
+async function runTurnLoopBody(agent, {
+  maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
+  depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
+  consumeInjected, consumeQueuedInput, callbacks, distillSignal,
+  compactionOverhead,
+}) {
+  let guardPushbacks = 0
+  let advisorPushbacks = 0
+  let honestReminderInjected = false
+  const recentCallSigs = []
+  const streamRuleFired = new Set()
 
   // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `providers[].context`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是

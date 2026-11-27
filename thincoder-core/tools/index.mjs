@@ -13,6 +13,7 @@ import { lspTool } from "./lsp.mjs";
 import { executeTool } from "./execute.mjs";
 import { fileOpsTool, processTool, getCurrentTimeTool, waitForTool } from "./ops.mjs";
 import { treeTool } from "./tree.mjs";
+import { peekTool } from "./peek.mjs";
 import { browserTool } from "./browser.mjs";
 import { sshTool } from "./ssh.mjs";
 
@@ -25,7 +26,7 @@ export const builtinTools = [
   gitTool, questionTool,
   lintTool, lspTool, executeTool,
   fileOpsTool, processTool, getCurrentTimeTool, waitForTool,
-  treeTool,
+  treeTool, peekTool,
   browserTool,
   sshTool,
 ];
@@ -37,7 +38,7 @@ export {
   gitTool, questionTool,
   lintTool, lspTool, executeTool,
   fileOpsTool, processTool, getCurrentTimeTool, waitForTool,
-  treeTool,
+  treeTool, peekTool,
   browserTool,
   sshTool,
 };

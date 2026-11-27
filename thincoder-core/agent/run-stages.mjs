@@ -275,8 +275,9 @@ export async function injectTurnReminders(agent, ctx) {
 
   // `time` 格每回合覆写（`CONTEXT-COMPACTION.md` §1.1 格位表「每回合一次」）：本格对每个
   // 深度都写——「当前时间」对子代理同样是这一回合的事实（`prepareRun` 的 run 起点那一笔已给了首份）。
-  // 写入方单点 = `setup-reminders.mjs` 的 `pushTimeReminder`。
-  pushTimeReminder(agent)
+  // 例外：`step` 分叉（`_forkedStep === true`，`STEP-FORK.md` §2.4）冻结父会话当刻时间槽，
+  // 避免跨分钟覆写 `time` 格改写主会话末尾 user 消息而击穿 KV Prefix Cache。
+  if (!agent._forkedStep) pushTimeReminder(agent)
 }
 
 /**

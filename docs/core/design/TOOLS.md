@@ -276,7 +276,7 @@ VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、DOC-G
 
 ### 7.1 检索与浏览类工具的过程层默认排除
 
-`grep` · `glob` · `ls` · `tree` 四个检索与浏览工具带 `includeProcessDocs`；`doc_search` 与 `read` 不带。规则与语义（判据、取回、两处不排除）住 `docs/core/design/DOC-SYSTEM.md` §3.2，本节只定工具面的形态。
+`grep` · `glob` · `ls` · `tree` · `peek` 五个检索与浏览工具带 `includeProcessDocs`；`doc_search` 与 `read` 不带。规则与语义（判据、取回、两处不排除）住 `docs/core/design/DOC-SYSTEM.md` §3.2，本节只定工具面的形态。
 
 grep 结果只供定位路径和行号。显示文本不是字节原文：特殊字符会显示成 `??`，不得当作 `edit` 的 `old_string`。要改的原文从 `read` 抄。
 
@@ -292,6 +292,14 @@ grep 结果只供定位路径和行号。显示文本不是字节原文：特殊
 - `read` 带层标识、不带该参数，理由见 `docs/core/design/DOC-SYSTEM.md` §3.2「两处不参与默认排除」。
 
 模型面的文字分两处：工具 schema 的参数 `description` 与知识主题 `tool-<tool>` 的展开面。两处的职责划分、不得相反与何时必须同轮改，见本档 §1.4。
+
+### 7.2 轻量微循环工具面（`peek`、`task` 与 `step`）
+
+普通模式日常微循环跑在主会话内，不靠机械写盘拦截、也不靠轮次 `[System reminder]` 唠叨，而是由三件轻量工具托住节拍：
+
+- **`peek`（只读内置工具，单源 = `thincoder-core/tools/peek.mjs`，CLI 与 VSC 共装）**：纯本地毫秒级多文件探查工具，覆盖三种形态——默认结构骨架（Markdown 提取 H1–H4 标题树、行数、表头与首句；代码提取顶注与导出/顶层声明签名）、按标题关键词跨档抽取 Markdown 章节正文、按符号名跨档抽取代码定义体。遵循 §7.1 过程层默认排除与层标识，用于快速探路而不灌入多份全文。
+- **`task`（普通模式微步清单，单源 = `thincoder-core/agent-tools/task.mjs`）**：在既有必填 `title` / `status` 基础上向后兼容新增四个可选微步字段——`targets`（本切片 1–3 个文件）、`evidence`（已读查证锚点）、`verify`（本步定向验证）、`result`（结单实测读数）。回执紧凑回显当前活跃微步，多个 `in_progress` 时只给温和提示；工程模式照 §1 仍不入表。
+- **`step`（分叉上下文微步执行器，单源 = `thincoder-core/agent-tools/step.mjs`，设计详见 `docs/core/design/STEP-FORK.md`）**：仅装配于普通模式主会话（`depth === 0 && !engineering`）。从主会话实时上下文分叉独立多轮微循环（默认 25 轮，上限 40），通过逐字节复用 `systemPrompt` / `toolSchemas`、以 `role: "tool"` 闭合悬空调用及冻结 `time` 槽保住 KV Prefix Cache；过程历史仅留分叉内，仅返回最终结果并回流磁盘写足迹。`readonly: true` 时免写审批并支持同轮并行，默认 `false` 串行写盘。
 
 ## 8. 验证
 

@@ -105,6 +105,7 @@
 | agent 主循环 | `core/requirements/AGENT-LOOP.md` | `core/design/AGENT-LOOP.md` |
 | 异步代理池 | — | `core/design/AGENT-LOOP-ASYNC-POOL.md` |
 | 子代理 | — | `core/design/AGENT-LOOP-SUBAGENT.md` |
+| 分叉微步（`step`） | — | `core/design/STEP-FORK.md` |
 | 上游请求循环 | — | `core/design/AGENT-LOOP-UPSTREAM.md` |
 | agent 参数 | `core/requirements/AGENT-PARAMS.md` | `core/design/AGENT-PARAMS.md` |
 | 上下文压缩 | `core/requirements/CONTEXT-COMPACTION.md` | `core/design/CONTEXT-COMPACTION.md` |

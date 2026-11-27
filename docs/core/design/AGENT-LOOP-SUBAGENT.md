@@ -69,7 +69,7 @@ batchDoc 与 round 必填。eng-coder 另需匹配 designId/designToken。
 
 非工程角色任务书按读写分层：
 
-- 只读轻派单角色（`explore` / `plan`）：`goal`、`scope` 必填且为非空白字符串；`knownFacts`、`acceptance`、`reportFormat` 为可选补充（传入时按固定序拼入任务书）；`explore` 另支持可选 `thoroughness`（`quick` / `medium` / `thorough`）拼入任务书。
+- 只读轻派单角色（`explore`）：`goal`、`scope` 必填且为非空白字符串；`knownFacts`、`acceptance`、`reportFormat` 为可选补充（传入时按固定序拼入任务书）；另支持可选 `thoroughness`（`quick` / `medium` / `thorough`）拼入任务书。普通模式开放 `explore` / `coder` / `tester`——`plan` 子代理角色已退役，普通模式规划在主会话通过 `peek` + `task` 微步轻量完成（或通过 `plan` 工具进入只读规划态）；需要继承主会话上下文并复用 KV Prefix Cache 的隔离微循环改由 `step` 工具承担（见 `docs/core/design/STEP-FORK.md`）。
 - 写盘/执行角色（`coder` / `tester`）：`goal`、`knownFacts`、`scope`、`acceptance`、`reportFormat` 五项必填且为非空白字符串。
 
 `task`/`context` 均为可选补充。
