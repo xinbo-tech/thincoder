@@ -115,7 +115,7 @@ export function buildToolCallbacks(deps) {
       flushReasoning()
       ensureAssistantLabel()
       state.streaming = appendCapped(state.streaming, t, STREAM_CAP_OPTS) // §5.1 STREAM_MAX_CHARS
-      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——主文本增量
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：①流式——主文本增量
       scheduleRender()
     },
     onReasoning: (t, meta) => {
@@ -133,7 +133,7 @@ export function buildToolCallbacks(deps) {
         state.status = phase === "planning" ? "Planning next moves…" : "Thinking…"
       }
       state.reasoning = appendCapped(state.reasoning, t, STREAM_CAP_OPTS) // §5.1 STREAM_MAX_CHARS
-      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：①流式——推理增量
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：①流式——推理增量
       scheduleRender()
     },
     onToolCall: (name, args, toolId) => {
@@ -152,7 +152,7 @@ export function buildToolCallbacks(deps) {
       flushStream()
       ensureAssistantLabel()
       state.currentTool = name
-      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：②工具面——调用（标题行 ∕ 状态栏）
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：②工具面——调用（标题行 ∕ 状态栏）
       // Advisor's effective model (resolved once for the status line + inline title below).
       const advModel = name === "advisor" ? (() => { try { return resolveAdvisorProvider(agent).model } catch { return null } })() : null
       // Update status bar with current tool and key arguments for user visibility
@@ -203,12 +203,12 @@ export function buildToolCallbacks(deps) {
       budgetSync()
       tickStart(name, toolId)
     },
-    // docs/cli/design/TUI.md §6.8（方案 e）：dispatch runOne 把工具 ctx 上的 _subagentKey（sync spawn/
+    // docs/cli/design/TUI-TOOL-OUTPUT.md §3 分流（方案 e）：dispatch runOne 把工具 ctx 上的 _subagentKey（sync spawn/
     // escalate 成功路径设置——relayPrefix 去尾）作为第 4 参传来——undefined 兼容既有
     // 签名（普通工具/老回调/错误路径不带 key）。
     onToolResult: (name, result, toolId, subKey) => {
       state.currentTool = null
-      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：②工具面——结果（含子代理 ∕ escalate ∕ advisor 面同刻）
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：②工具面——结果（含子代理 ∕ escalate ∕ advisor 面同刻）
       // AGENT-LOOP-SUBAGENT.md §6.7 merged family: route per the action recorded at onToolCall (no record = default spawn).
       let subAction = null
       if (name === "subagent") {
@@ -231,9 +231,9 @@ export function buildToolCallbacks(deps) {
         settleToolBlock(state, name, toolId, "completed")
         // Async spawn (AGENT-LOOP-SUBAGENT.md §6.7.3 D-A1): the result is a status JSON, not a report — the
         // child KEEPS running; skip the freeze (it would tombstone a live block and
-        // drop its relay stream). 块保 live——settle 发 ⟦ev⟧settled；冻结落消费窗（#746 · ASYNC-POOL §6.8）。
+        // drop its relay stream). 块保 live——settle 发 ⟦ev⟧settled；冻结落消费窗（#746 · ASYNC-POOL §1 挂起与 digest）。
         if (!isAsyncSpawnResult(result)) {
-          // §6.8 sync spawn 完成精确冻结：结果按 key 归属三支——
+          // TUI.md §2 渲染 sync spawn 完成精确冻结：结果按 key 归属三支——
           // ① dispatch 同步成功路径带 subKey（ctx._subagentKey = relayPrefix 去尾）：
           //    finishSubTaskKey 按 key 精确冻——不再落 finishSubTask 的"最早 started"
           //    启发式（async eng-coder 先启动时 explore 完成会误冻其块——7.2.3.1/T-F2）；
@@ -266,10 +266,10 @@ export function buildToolCallbacks(deps) {
         settleToolBlock(state, name, toolId, "completed")
         // ESCALATE.md §5 D-R17b (R17): async escalate ack ({id, role:"escalate", status:
         // running|queued}) — the child KEEPS running — skip the freeze like the
-        // async spawn path (settle ⇒ ⟦ev⟧settled 驻留；冻结落消费窗——#746 · ASYNC-POOL §6.8；
+        // async spawn path (settle ⇒ ⟦ev⟧settled 驻留；冻结落消费窗——#746 · ASYNC-POOL §1 挂起与 digest；
         // cancel 径 ⟦ev⟧stopped 即冻——照旧). Sync results (async:false) freeze below.
         if (!isAsyncSpawnResult(result)) {
-          // §6.8（round1 #2）：escalate 成功返回带 subKey（escalate#N）→ 精确冻；
+          // §4 统一 settle（round1 #2）：escalate 成功返回带 subKey（escalate#N）→ 精确冻；
           // 失败/老回调无 subKey → 不冻结任何块（F-2 收窄——finishSubTask 恒 no-op，
           // 块由回合尾 freezeAllSubTasks 兜底清场）。
           // SYNC-CANCEL（R6）：同上——escalate 路径同款扩展（sync escalate 无 registry——
@@ -366,7 +366,7 @@ export function buildToolCallbacks(deps) {
       }
       if (!part.text) return
       if (routeSubToolOutput(state, name, part, scheduleRender)) return
-      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §7.7）：②工具面——输出流（含 advisor 输出）
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：②工具面——输出流（含 advisor 输出）
       if (name === "advisor") {
         // Accumulate to buffer — formatTables + wrapText in render-conversation
         // handles markdown formatting, same as main agent response.
@@ -458,11 +458,16 @@ export function buildToolCallbacks(deps) {
       render()
     },
     onTaskUpdate: (items) => {
+      const prevLen = Array.isArray(state.tasks) ? state.tasks.length : 0
       state.tasks = items
-      const done = items.filter((i) => i.status === "done").length
-      // Leave trace with current task title: reviewing history shows what was in progress
-      const current = items.find((i) => i.status === "in_progress")
-      pushLine(`  [task] ${done}/${items.length}${current ? ` ▶ ${current.title}` : ""}`, C.dim)
+      if (items.length === 0) {
+        if (prevLen > 0) pushLine("  [task] cleared", C.dim)
+      } else {
+        const done = items.filter((i) => i.status === "done").length
+        // Leave trace with current task title: reviewing history shows what was in progress
+        const current = items.find((i) => i.status === "in_progress")
+        pushLine(`  [task] ${done}/${items.length}${current ? ` ▶ ${current.title}` : ""}`, C.dim)
+      }
       render()
     },
     // Incremental save: flush to disk every 5 tool turns — mid-crash loss window shrinks from an entire round to a few turns

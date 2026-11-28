@@ -1,5 +1,5 @@
 /**
- * subagent-children.mjs — 嵌套子代理子块载体数据层（显示契约：docs/design/TUI.md §6
+ * subagent-children.mjs — 嵌套子代理子块载体数据层（显示契约：docs/cli/design/TUI.md §2 渲染
  * 「内层活动并入外层流（SUBAGENT-TAIL）」节——2026-09-11 批）。
  *
  * 子块 = 外层 state.subTasks 块内的嵌套载体（外层 .children[]——每层一子块——D-R23d）：
@@ -215,7 +215,7 @@ export function closeSubChild(root, child, stopped, innerPath) {
 
 /** R23 D-R23c2 收尾语义（T-R23c.2a）：外层先冻结而内层未收尾（外层 abort/中断）→
  *  内层子块随外层冻结时定格 stopped——不悬空。SUBAGENT-TAIL：② 语义照旧保留（防御性
- *  写路径——定格后无正读者、不设断言；见 docs/design/TUI.md §6 守护字段类目 A）。
+ *  写路径——定格后无正读者、不设断言；见 docs/cli/design/TUI.md §2 渲染 守护字段类目 A）。
  *  freezeSubTaskLines 冻结前调用。 */
 export function closeOpenSubChildren(sub) {
   const walk = (carrier) => {

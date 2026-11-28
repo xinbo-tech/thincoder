@@ -30,7 +30,7 @@ export function spawnTuiWrapped({ dir = crashReportsDir(), script = fileURLToPat
   const note = (s) => { try { appendFileSync(logPath, s) } catch { /* 落盘尽力面——不阻断 tee */ } }
   let exitCode = null, exitSignal = null, settled = false
   const finish = (code) => { if (!settled) { settled = true; exitImpl(code) } }
-  // TUI-OOM-ROOTCAUSE（CRASH-REPORTS.md §9.3）：子异常退出（V8 fatal——不走 JS 钩子）→
+  // TUI-OOM-ROOTCAUSE（CRASH-REPORTS.md §2 TUI 包装）：子异常退出（V8 fatal——不走 JS 钩子）→
   // 包装父补发恢复序列（唯一存活方；序列单一来源 = tui-lifecycle.RECOVERY_SEQUENCE）。
   // 守卫落点 = exit/close 处置内（**不在共享 finish**——spawn error 路径经 error→finish(1)，
   // 字面挂 finish 会在子未启动时补发 clearScreen 序列，违 F5③）；按 exitCode/exitSignal

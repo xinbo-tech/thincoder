@@ -16,7 +16,7 @@
 
 /** Merge an embedding-key save into the raw config, backfilling baseURL/model from defaults.
  *  Keeps existing custom values (Ollama/local embedding); defaults are the single source
- *  (TUI.md §9.3D — NF1). Exported for unit tests. */
+ *  (docs/core/design/CONFIG.md §5.5 — NF1). Exported for unit tests. */
 export function embeddingPatch(raw, embKey, defaults) {
   const prev = raw?.embedding ?? {}
   return {

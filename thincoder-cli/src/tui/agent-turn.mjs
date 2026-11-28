@@ -8,7 +8,7 @@
  * （routeSub* / finishSubTask / freeze*SubTasks）在 subagent-blocks.mjs；标题生成
  * 在 generate-title.mjs ensureSessionTitle。
  *
- * 2026-09-05 module-split：AGENT-LOOP-ASYNC-POOL.md §6.8 挂起会话段（suspensionSession/digestTurn/poolLive/
+ * 2026-09-05 module-split：AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest 挂起会话段（suspensionSession/digestTurn/poolLive/
  * poolCounts 等——agent-turn.mjs 535 > 500 硬限）verbatim 迁至 suspension-drive.mjs——
  * 本文件回合尾经 suspensionSession 进入驱动器；驱动器内 digest/用户回合经 runAgentTurn
  * 递归回本文件（函数级静态环——模块求值期无顶层调用，环安全——session-slots ↔
@@ -21,14 +21,14 @@ import { continueDecision } from "@thincoder/core/agent/continue-decision.mjs" /
 import { ContinueError } from "@thincoder/core/agent.mjs" // 撞帽类（cap 记录只在撞帽续跑 ∥ 撞帽收口两格落）
 import { ansi, C } from "./ansi.mjs"
 import { buildToolCallbacks, sweepToolBlocks } from "./tool-events.mjs"
-import { freezeAllSubTasks } from "./subagent-blocks.mjs" // freezeReclaimDigestedBlocks 随 AGENT-LOOP-ASYNC-POOL.md §6.8 段迁 suspension-drive.mjs
+import { freezeAllSubTasks } from "./subagent-blocks.mjs" // freezeReclaimDigestedBlocks 随 AGENT-LOOP-ASYNC-POOL.md §8.1 三阶段 段迁 suspension-drive.mjs
 import { ensureSessionTitle } from "@thincoder/core/generate-title.mjs"
 import { logEvent, errText } from "@thincoder/core/log.mjs"
 import { pushRecord } from "@thincoder/core/context.mjs"
 import { suspensionSession, poolLive } from "./suspension-drive.mjs"
 // #726 写点②：cap 行 ∥ cap 记录同点双动作（文案/形 = lifecycle-records 单一实现）
 import { digestCapRecord, digestTraceLines, recordCarrier } from "./lifecycle-records.mjs"
-import { timerWakeArmed } from "./timer-watch.mjs" // §6.30.3 门三件③：在途 timer ∧ 开关开 ⇒ 唤醒会武装
+import { timerWakeArmed } from "./timer-watch.mjs" // §7 timer 门三件③：在途 timer ∧ 开关开 ⇒ 唤醒会武装
 import { planQueuedInput } from "./queued-merge.mjs"
 import { pickupQueuedAtStepBoundary } from "./queued-pickup.mjs"
 
@@ -42,11 +42,11 @@ const DISTILL_FLUSH_TIMEOUT_MS = 5000
 const PROVIDER_URL_RE = /https?:\/\/[^\s,)"]+/g
 
 /**
- * 第 33 批（TUI §14.3(d)——纯函数，供测试直驱）：回合链尾「需要用户」谓词——agent 已停
+ * 第 33 批（TUI.md §4 状态栏与活动——纯函数，供测试直驱）：回合链尾「需要用户」谓词——agent 已停
  * 且无自动续跑 ⇒ 置 attention 位。排除项语义（F13）：`skipSession`（digest / 会话内回合
  *  ——由外层链尾统一置位）· 挂起两态 / 池 live / 队列非空（自动续跑中——不由用户接手）·
- *  processing（回合在跑）· **在途 timer ∧ 唤醒会武装**（`docs/cli/design/TUI.md` §7.1 awaiting
- *  行除外 / §7.2 置位谓词——自动续跑在途 ⇒ 不计 awaiting；机判 = T-TW13；timer-wake 批 2026-09-27）。
+ *  processing（回合在跑）· **在途 timer ∧ 唤醒会武装**（`docs/cli/design/TUI.md` §4 状态栏与活动 awaiting
+ *  行除外 / §4 状态栏与活动 置位谓词——自动续跑在途 ⇒ 不计 awaiting；机判 = T-TW13；timer-wake 批 2026-09-27）。
  *  @returns {boolean}
  */
 export function userNeededAtTurnEnd(state, agent, skipSession) {
@@ -94,7 +94,7 @@ function timerRearmBlocked(state, agent) {
 }
 
 /** runAgentTurn 本体（LOGGING 包装之外——见上方包装器）：**链尾收口层**——正文（`runAgentTurnBody`）
- *  之后收「链尾闩重同步」（§6.30.5 载体②武装点——履行原正文内同点调用；#448②：入 `finally` ⇒
+ *  之后收「链尾闩重同步」（§7 timer 载体②武装点——履行原正文内同点调用；#448②：入 `finally` ⇒
  *  异常 ∕ 中止逃逸的回合同样重武装；守卫 = `timerRearmBlocked`）。attention 仍在正文链尾原位
  *  （谓词读 `_pendingTimers`、不读闩状态 ⇒ 与 sync 无相对序依赖）。
  *  **跨实例取件闩**（MULTI-INSTANCE-COLLAB §5.4 · D-MI31）：**回合起点不撤**（自续闩——撤闩 =
@@ -112,15 +112,15 @@ async function runAgentTurnInner(ctx, text, opts) {
 
 /** runAgentTurn 正文（原 `runAgentTurnInner` 逐字——唯一改动 = 链尾 `sync()` 上收收口层 `finally`）。 */
 async function runAgentTurnBody(ctx, text, opts) {
-  const { autoTurn = false, skipSession = false, upstreamTurn = false, timerTurn = false } = opts ?? {} // upstreamTurn / timerTurn：系统轮旗标（§6.27.12.5 D/I · §6.30.3 D-TW4）——透传核 `runAgent`，仅供域文本选择
+  const { autoTurn = false, skipSession = false, upstreamTurn = false, timerTurn = false } = opts ?? {} // upstreamTurn / timerTurn：系统轮旗标（§8.6 自动回合域文本 D/I · §7 timer D-TW4）——透传核 `runAgent`，仅供域文本选择
   const { agent, state, pushLine, pushLabel, render, scheduleRender, ensureAssistantLabel, askPermission, askBatchPermission, askQuestion, askSecretInput, handleSlash } = ctx
   // 可注入覆盖（测试用）；默认走真实实现
   const runAgentImpl = ctx.runAgent ?? runAgent
   const saveSessionImpl = ctx.saveSession ?? saveSession
-  // F16 步边界 pickup（queue-visible 批 fix 轮 2026-09-24——TUI.md §7.5 消费时机①）：用户回合在飞 ⇒
+  // F16 步边界 pickup（queue-visible 批 fix 轮 2026-09-24——TUI.md §5 队列与历史数值 消费时机①）：用户回合在飞 ⇒
   // 核循环头投递回调（不中断——下一步生效，参照系 = 子代理 `send`）；系统轮不传（分流——两者轮不参与）
   const consumeQueuedInput = autoTurn ? null : () => pickupQueuedAtStepBoundary(ctx)
-  // autoTurn（消化轮）：无用户输入——不画 "❯ You:"（系统驱动回合，AGENT-LOOP-ASYNC-POOL.md §6.8 D-S6）
+  // autoTurn（消化轮）：无用户输入——不画 "❯ You:"（系统驱动回合，AGENT-LOOP-ASYNC-POOL.md §8.6 自动回合域文本 D-S6）
   if (!autoTurn) {
     pushLabel(`❯ You:`, ansi.bold + C.user)
     pushLine(text, C.text)
@@ -129,7 +129,7 @@ async function runAgentTurnBody(ctx, text, opts) {
   ctx.assistantLabeled = false
   state.processing = true
   state.status = "Processing..."
-  // AGENT-LOOP-ASYNC-POOL.md §6.8（advisor round2 🟡）：回合启动即解除空闲退出武装——exitArmed 只属于空闲态
+  // AGENT-LOOP-ASYNC-POOL.md §9.2 空闲与竞态（advisor round2 🟡）：回合启动即解除空闲退出武装——exitArmed 只属于空闲态
   // 双确认，跨回合残留会让"停回合后的 armed 落空穿透 + 陈旧 exitArmed"组合把一次
   // 意图为全停/退出的按下变成无二次确认的即时退出（key-handler 落空分支落回空闲
   // 分支时 `!state.exitArmed` 判假即 exit）；计时一并清（key-handler 空闲分支按
@@ -144,17 +144,17 @@ async function runAgentTurnBody(ctx, text, opts) {
   state._reasoningPhase = null
   state._reasoningStartedAt = null
   state._advisorBlocks = []
-  // NOTE (docs/cli/design/TUI.md §6.8 D4): state.subTasks is intentionally NOT reset here — subagent
+  // NOTE (docs/cli/design/TUI-SESSION-VIEW.md §3 生命周期记录): state.subTasks is intentionally NOT reset here — subagent
   // activity blocks persist across turns (the user can still expand a finished
   // child's block from a previous turn). Child tool calls never enter the parent
   // history, so the blocks are the only trace of child activity; memory is
   // bounded by the N2 per-child 500-line ring buffer.
   state.currentTool = null
   state.processingStarted = Date.now()
-  // 停滞轻显形（docs/cli/design/TUI.md §7.7 · stall-indicator 批 2026-09-29）：静默起算初始锚 =
+  // 停滞轻显形（docs/cli/design/TUI.md §4 状态栏与活动 · stall-indicator 批 2026-09-29）：静默起算初始锚 =
   // 回合起刻（此后三类可见输出重置——流式 ∕ 工具面 ∕ 子代理面，见 tool-events ∕ subagent-blocks）。
   state.lastOutputAt = Date.now()
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 偏差修复 #3（会话 abort 全覆盖）：回合链 controller 登记。链头 = 非挂起会话内
+  // AGENT-LOOP-ASYNC-POOL.md §6 中止丢弃 偏差修复 #3（会话 abort 全覆盖）：回合链 controller 登记。链头 = 非挂起会话内
   // 且非释放窗口期（suspended/_suspPending 均 false）开启的回合——登记表清零；队列
   // 递归回合（_suspPending 置位期）与会话内回合（suspended=true）继续累积。链条内每次
   // 重建（Ctrl+I 中断续跑 ∕ 撞帽续跑——核 `continueDecision` 两续跑格）都登记——挂起会话的 abort 集合
@@ -180,7 +180,7 @@ async function runAgentTurnBody(ctx, text, opts) {
   state.controller = makeController()
   state.interruptPrompt = null
   // Refresh status bar every second during processing; also refresh when any
-  // subagent block is still running so its header elapsed ticks (docs/cli/design/TUI.md §6.8 D4 —
+  // subagent block is still running so its header elapsed ticks (docs/cli/design/TUI.md §2 渲染 —
   // no new timer, the existing ticker carries it). Blocks stay visible after
   // the turn ends, but frozen headers don't need 1s refreshes.
   const subRunning = () => Object.values(state.subTasks ?? {}).some((s) => !s.done)
@@ -209,7 +209,7 @@ async function runAgentTurnBody(ctx, text, opts) {
         const reason = state.controller?.signal?.reason
         const decision = continueDecision(error, { autoApprove: agent.autoApprove, reason })
         if (decision === "resume") {
-          // AGENT-LOOP-ASYNC-POOL.md §6.8 D-C1（round1 #1 区分机制——2026-09-03）：interrupt 有 message
+          // AGENT-LOOP-ASYNC-POOL.md §6 中止丢弃 D-C1（round1 #1 区分机制——2026-09-03）：interrupt 有 message
           // （Ctrl+I 注入——key-modes handleInterruptMode）⇒ 重建 controller 续跑（agent loop 已把消息注入
           // history，中止的 signal 不能重试）。
           // TURN-CAP-CONTINUE.md §2 D-TC20：AUTO 档撞帽也走本格——续跑前先落 `mode:"auto"` 的 cap 记录
@@ -310,12 +310,12 @@ async function runAgentTurnBody(ctx, text, opts) {
     clearInterval(ticker)
     state.processing = false
     state._advisorBlocks = []
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S1/D-S8：回合正常结束且后台池仍 live → 挂起会话：子agent 区块保持 live
+    // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest D-S1/D-S8：回合正常结束且后台池仍 live → 挂起会话：子agent 区块保持 live
     // （不冻结——冻结落消费窗：起跑窗 ∥ reclaim ∥ 退出兜底），本次回合 controller 交会话层作 abort 句柄
     // （挂起期 Ctrl+C 中止全部后台子代理）；池空 / 中断 / 错误 → 现状 freezeAllSubTasks
     // （中断态块标 interrupted；正常态块已在消费窗各自冻结）。
     const willSuspend = poolLive(agent)
-    // AGENT-LOOP-ASYNC-POOL.md §6.8：挂起会话内回合（digest/会话内用户回合——skipSession 且 suspended）的
+    // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest：挂起会话内回合（digest/会话内用户回合——skipSession 且 suspended）的
     // 收尾**不冻结驻留块**——已消化（pinned 且条目已注入）块由 suspensionSession 在
     // run 返回后 freezeReclaimDigestedBlocks 逐条回收（settle 锚点 splice——digest 总览文本
     // 之前——round1 #1 裁定，不等池空）；
@@ -330,7 +330,7 @@ async function runAgentTurnBody(ctx, text, opts) {
     } else if (!agent._sessionAbort) {
       agent._sessionAbort = state.controller // 会话 abort 句柄（children 共享此 signal）
     }
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 偏差修复 #1（回合释放窗口守卫）：willSuspend 判定后、进入任何 await 之前置位
+    // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest 偏差修复 #1（回合释放窗口守卫）：willSuspend 判定后、进入任何 await 之前置位
     // 挂起待定标志。suspensionSession 真正启动前还有真实 await（ensureSessionTitle /
     // distill flush ≤5s / saveSession），其间 processing=false 且 suspended 尚未置位——
     // 无此标志 key-handler Enter 会走 submit 并发开第二个 runAgentTurn（双驱动器竞态：
@@ -338,7 +338,7 @@ async function runAgentTurnBody(ctx, text, opts) {
     // 有效区间 = 释放窗口（suspensionSession 启动即清除）；会话内回合（skipSession）
     // 由 state.suspended 覆盖；_suspAborted 时挂起会话不会启动（下方会话入口同条件）。
     state._suspPending = willSuspend && !skipSession && !state._suspAborted
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 偏差修复 #3（会话 abort 全覆盖）：abort 集合快照 = 本链条内全部 controller
+    // AGENT-LOOP-ASYNC-POOL.md §6 中止丢弃 偏差修复 #3（会话 abort 全覆盖）：abort 集合快照 = 本链条内全部 controller
     // （含 Ctrl+I/ContinueError 重建的旧 controller——其下 spawn 的 async children 持旧
     // signal，Ctrl+C 只 abort 最后一个会让它们跑完整个 turn 预算，正常完成后仍
     // mergeChildMutations 写父 guard 标记，绕过 advisor/verify 门）。会话内回合的 finally
@@ -380,7 +380,7 @@ async function runAgentTurnBody(ctx, text, opts) {
     render()
   }
 
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 偏差 #1 兜底 + queue-visible 批（2026-09-24）收正：末步入队的排队消息（本 run 无后续
+  // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest 偏差 #1 兜底 + queue-visible 批（2026-09-24）收正：末步入队的排队消息（本 run 无后续
   // 步边界 ⇒ 步边界 pickup 触不到）——按合并计划取批转 state.queue，队列 while 续发新回合；
   // 池非空时挂起会话先消费 pendingInput（D-S5 输入优先），无需此处处理。超一批者截批先行
   // （余下留待下批——仍在队列 ⇒ 待发送块可见，零丢失）。
@@ -395,7 +395,7 @@ async function runAgentTurnBody(ctx, text, opts) {
   // （保序）；回合后的续发由递归层同循环续取。
   while (state.queue.length > 0 && !state.processing) {
     const head = state.queue.shift()
-    // F16（TUI.md §7.5）：消费回执——queued dim 行（消费事实的可见锚；对位 [continuing…]）
+    // F16（TUI.md §5 队列与历史数值）：消费回执——queued dim 行（消费事实的可见锚；对位 [continuing…]）
     pushLine("[sending queued message]", C.tool)
     // 残项斜杠命令直接执行——保序、绝不合并
     if (head.text.startsWith("/")) {
@@ -407,12 +407,12 @@ async function runAgentTurnBody(ctx, text, opts) {
     return
   }
 
-  // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S2: 回合尾后台池非空 → 挂起会话（D-S9 状态机——输入放开、settle 驱动
+  // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest D-S2: 回合尾后台池非空 → 挂起会话（D-S9 状态机——输入放开、settle 驱动
   // auto-turn 消化、池空自然退出回 idle）。skipSession：会话内回合（消化轮/会话内
   // 用户回合）由 suspensionSession 统一调度，不再递归进入新会话。
   if (!skipSession && poolLive(agent) && !state._suspAborted) {
     await suspensionSession(ctx)
-    // AGENT-LOOP-ASYNC-POOL.md §6.8 round2 偏差 #1（_suspAborted 粘滞，code review round2 #1）：挂起会话退出
+    // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest round2 偏差 #1（_suspAborted 粘滞，code review round2 #1）：挂起会话退出
     // （自然耗尽或 Ctrl+C 中止）即复位中止标志——中止 unwind 已完成、池已清空/耗尽，
     // 复位不会误触发重入。不清则 _suspPending 守卫与下方会话入口被同一标志永久门控：
     // 中止后用户再 spawn async、回合尾池再 live 时永不再次进入挂起态（suspensionSession
@@ -423,13 +423,13 @@ async function runAgentTurnBody(ctx, text, opts) {
     state._suspAborted = false
   }
 
-  // §6.30.5 载体②武装点（回合链尾「无人自动接手」判据**邻位**）：已上收收口层 `finally`
+  // §7 timer 载体②武装点（回合链尾「无人自动接手」判据**邻位**）：已上收收口层 `finally`
   // （#448② 异常径重武装 —— 见 `runAgentTurnInner`；本处零注册 ∕ 零动作）。
 
-  // 第 33 批（TUI §14.3(d)）：顶层链尾（队列续发循环与挂起会话退出**之后**）——无人自动
+  // 第 33 批（TUI.md §4 状态栏与活动）：顶层链尾（队列续发循环与挂起会话退出**之后**）——无人自动
   // 接手 ⇒ 置 attention 位（渲染层实时派生 blocked/awaiting；用户任意输入清位）。D-AT6：
   // 不放在回合末 finally——那之后还有队列续发 / 挂起会话（digest 自动消费），不是「需要用户」。
-  // timer-wake 批：谓词内新增「在途 timer ∧ 唤醒会武装」除外（§7.1 awaiting 行限定）。
+  // timer-wake 批：谓词内新增「在途 timer ∧ 唤醒会武装」除外（§4 状态栏与活动 awaiting 行限定）。
   if (userNeededAtTurnEnd(state, agent, skipSession)) {
     state.attentionAwaiting = true
     render()

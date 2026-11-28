@@ -16,7 +16,7 @@ import { closeOpenSubChildren } from "./subagent-children.mjs"
 import { pushRecord } from "@thincoder/core/context.mjs"
 import { subagentRecord } from "./lifecycle-records.mjs"
 // TUI-OOM-ROOTCAUSE（TUI-SESSION-VIEW.md §5.3 落点表末行）：state.lines 总量账——splice 插入路径过账。
-// zero-block 批（§6.8.3.2）：摘除路径负向出账——releaseLine（增删均须过账）。
+// zero-block 批（TUI.md §2 渲染）：摘除路径负向出账——releaseLine（增删均须过账）。
 import { accountLine, releaseLine } from "./display-budget.mjs"
 
 // ─── AGENT-LOOP-SUBAGENT.md §6.7.2 D-P1 面板视图（subagent panel 检查工具）───
@@ -42,7 +42,7 @@ export function computePanelBlocks(state) {
   return blocks
 }
 
-/** §7.2.3 完成冻结——CLI-ACTIVITY-DEBLOAT F-2（2026-09-10）收窄：本函数是历史启发式
+/** TUI.md §2 渲染 完成冻结——CLI-ACTIVITY-DEBLOAT F-2（2026-09-10）收窄：本函数是历史启发式
  *  入口（"最早 started"角色匹配——AGENT-LOOP-SUBAGENT.md §6.7.3 async 化后的 7.2.3.1 实测误冻源：async eng-coder
  *  先启动时 explore 完成会误冻其块）。评审 #4 路线定死：签名保留、函数体收窄为精确
  *  匹配校验——本签名无 key 参数，无从精确归属 → 恒 no-op 返 null，不再猜任何块
@@ -55,7 +55,7 @@ export function finishSubTask(state, roles, note = null) {
   return null
 }
 
-/** §7.2.3 sync spawn 完成精确冻结（2026-09-03）：按 relay key 精确 settle。finishSubTask
+/** TUI.md §2 渲染 sync spawn 完成精确冻结（2026-09-03）：按 relay key 精确 settle。finishSubTask
  *  的"最早 started"启发式只在面板单 running 块时成立——AGENT-LOOP-SUBAGENT.md §6.7.3 async 化后 async eng-coder
  *  （先启动）与 sync explore 并存时 explore 完成会误冻先启动的 eng-coder 块（7.2.3.1）。
  *  dispatch 沿 ctx._subagentKey（relayPrefix 去尾 = `role#N`）把 key 传进 onToolResult——
@@ -77,11 +77,11 @@ export function finishSubTaskKey(state, key, note = null) {
   return sub
 }
 
-/** 冻结完成/中断区块进 state.lines（docs/cli/design/TUI.md §6.8 D4——_frozenSubTask 载体行，渲染端
+/** 冻结完成/中断区块进 state.lines（docs/cli/design/TUI.md §2 渲染——_frozenSubTask 载体行，渲染端
  *  render-conversation 识别；折叠交互 key = sub-${key} 与运行面板同源跨冻结延续）。
- *  docs/cli/design/TUI.md §6.8.2 R23 D-R23c2 收尾语义（T-R23c.2a）：外层先冻结而内层子块未收尾（外层 abort/
+ *  docs/cli/design/TUI.md §2 渲染 R23 D-R23c2 收尾语义（T-R23c.2a）：外层先冻结而内层子块未收尾（外层 abort/
  *  中断）→ 子块随外层冻结定格 stopped（closeOpenSubChildren——不悬空）。SUBAGENT-TAIL：
- *  ② 语义照旧（防御性保留——无正读者、不设断言；显示契约 docs/design/TUI.md §6）。
+ *  ② 语义照旧（防御性保留——无正读者、不设断言；显示契约 docs/cli/design/TUI.md §2 渲染）。
  *  锚点插入（2026-09-03 修复轮）：settled 块带 _freezeAt（settle 时刻流位置）——
  *  splice 落位使挂起期补发冻结块位于其 digest 总览文本之前；无锚点尾推不变；
  *  多锚点批量冻结按降序（绝对位置 splice——先插小锚点会移走大锚点目标）。
@@ -114,7 +114,7 @@ export function freezeSubTaskLines(state, sub, anchor = undefined) {
   pushRecord(state?._agent, subagentRecord(sub))
 }
 
-/** 键级墓碑（af 批 c2——§6.8.3.3 墓碑写入单点同址）：key 计入 `_frozenSubKeys` ⇒ 后续 token
+/** 键级墓碑（af 批 c2——TUI.md §2 渲染 墓碑写入单点同址）：key 计入 `_frozenSubKeys` ⇒ 后续 token
  *  经 `ensureSubTaskKey` 墓碑守卫直接丢弃（`⟦ev⟧cancelled` 移除块后的幻影冻结块路径封死）；
  *  只写键集、不写载体行；存活条目复活 ⇒ 闸门摘墓碑 + 重建块（不永久失明）。 */
 export function tombstoneSubKey(state, key) {
@@ -132,16 +132,16 @@ export function shiftFreezeAnchors(state, removedCount) {
   }
 }
 
-// ─── 墓碑存活闸（zero-block 批——docs/cli/design/TUI.md §6.8.3）─────────────────
+// ─── 墓碑存活闸（zero-block 批——docs/cli/design/TUI.md §2 渲染）─────────────────
 
 /** 存活查询（P0-a/P0-b 共用单点——与墓碑写点 `freezeSubTaskLines` 同址：墓碑条件 /
  *  墓碑写入 / 载体行增删单一权威）。key 形 = `role#id`（`_frozenSubKeys` / `subTasks`
- *  同命名空间）；**存活判据（逐字 = §6.8.3.3）**：**条目在池 ∧ `entry.done !== true` ∧
+ *  同命名空间）；**存活判据（逐字 = TUI.md §2 渲染）**：**条目在池 ∧ `entry.done !== true` ∧
  *  `entry.cancelled !== true`（running/queued）**（判据先例 = `thincoder-core/agent-tools/async-discard.mjs`
  *  ——零新谓词；仅「键在池内」会把 done-in-pool 误判为存活）。
- *  映射（写死 = §6.8.3.3）：最后 `#` 切分 → role + id；命中 = `pool.has(String(id))` ∧
+ *  映射（写死 = TUI.md §2 渲染）：最后 `#` 切分 → role + id；命中 = `pool.has(String(id))` ∧
  *  `entry.role === role`；非池键（`compress#N` 等）恒 false（维持既有丢弃语义）。
- *  降级（§6.8.3.2 末）：`state._agent` 缺省（headless / 子代理内 / 夹具）⇒ 无存活信息
+ *  降级（TUI.md §2 渲染 末）：`state._agent` 缺省（headless / 子代理内 / 夹具）⇒ 无存活信息
  *  ⇒ false——与批前**逐字等价**（丢弃），零回归。
  *  @returns {boolean} 该 key 对应条目是否池内存活 */
 export function livePoolHas(state, key) {
@@ -167,7 +167,7 @@ export function livePoolHas(state, key) {
  *  `sub-${key}` 两处共用（render-segments.mjs / subagent-panel.mjs）⇒ 旧块永久留流。
  *  ① 逐行 `releaseLine` **负向出账**（增删均须过账——display-budget.mjs）；② 摘除位
  *  **之后**（严格大于该位）的 `_freezeAt` 在途锚点 −1（`shiftFreezeAnchors` 同款语义
- *  ——锚点 = 流位置；摘除位之前的锚点不动；**恰等摘除位者亦不动**——逐字照 §6.8.3.2
+ *  ——锚点 = 流位置；摘除位之前的锚点不动；**恰等摘除位者亦不动**——逐字照 TUI.md §2 渲染
  *  「摘除位之后」；若需改判〔该位锚点原指被摘行槽位〕须先改设计）。
  *  @returns {number} 摘除的载体行数 */
 export function removeFrozenSubTaskLine(state, key) {
@@ -203,11 +203,11 @@ export function freezeDoneSubTasks(state) {
 /** 回合尾/挂起退出清扫（runAgentTurn finally / suspensionSession finally）：冻结全部
  *  剩余块——中断（Ctrl+C/错误）不留下钉住输入框的 ghost；未 done 者
  *  记 note="interrupted"（非错终结 ⇒ 写面 done+note——SESSION.md §6.26 判据①；Ready 态跳过）。
- *  AGENT-LOOP-ASYNC-POOL.md §6.8：挂起自然退出时本函数只兜底
+ *  AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest：挂起自然退出时本函数只兜底
  *  **未消化残项**（已消化块由 freezeReclaimDigestedBlocks 逐条先行回收——块回收与
  *  池空解耦）。锚点降序同 freezeDoneSubTasks（挂起期 settle 锚点交错批次各按其
  *  settle 位置落位）。
- *  zero-block 批 P0-b（§6.8.3.2）：**墓碑存活闸——池内存活（在池 ∧ `done !== true` ∧
+ *  zero-block 批 P0-b（TUI.md §2 渲染）：**墓碑存活闸——池内存活（在池 ∧ `done !== true` ∧
  *  `cancelled !== true`）条目跳过**（不置 done / 不写墓碑 / 不出 `subTasks`——保留 live
  *  驻留，待其自身 done/stopped/settled 通道收尾）；**已终态（含 done-in-pool）与池外
  *  条目照旧冻结**（中断 ghost 语义不变）。存活判据单点 = `livePoolHas`。 */
@@ -235,7 +235,7 @@ export function freezeAllSubTasks(state) {
  *  ⇒ 本径 = **兜底幂等**（起跑窗漏口 ∥ 迟结算面——已冻结者已出 `subTasks` ⇒ 零命中）。
  *  **consult 条目（#748）**：会话本体无行——按其 `childIds` 展开子块键（`consult#<N>`——子块各居一行）。
  *  位置（round1 #1 裁定——与早版文本的矛盾已消解；digest 面 =
- *  AGENT-LOOP-ASYNC-POOL.md §6.8）：**settle 锚点 splice 落位**——启动窗径居起跑族尾（显式锚）∥
+ *  AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest）：**settle 锚点 splice 落位**——启动窗径居起跑族尾（显式锚）∥
  *  本径 = settle 锚（迟结算块之 settle 位次在族输出区内 ⇒ 恒居本族之后）；锚点降序逐块冻结
  *  （splice 绝对位互不位移）。@returns {number} 回收块数 */
 export function freezeReclaimDigestedBlocks(state, consumed) {

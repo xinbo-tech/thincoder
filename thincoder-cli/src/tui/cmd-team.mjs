@@ -241,7 +241,7 @@ export async function syncProvidersFromDisk(agent) {
   return cfg
 }
 
-/** `state.team` 复读（TUI.md §7.8 写者②）：核 `teamStatus()` 投影 ⇒ 切片五键。
+/** `state.team` 复读（TUI.md §4 状态栏与活动 写者②）：核 `teamStatus()` 投影 ⇒ 切片五键。
  *  清位（TEAM.md §2.6）：token 缺席 ⇒ `verify` 不存续；`clearVerify`（重登成 ∥ 启动读）同清。 */
 export function refreshTeamState(state, { clearVerify = false } = {}) {
   const st = teamStatus()

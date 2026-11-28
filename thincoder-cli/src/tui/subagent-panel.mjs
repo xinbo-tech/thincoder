@@ -1,18 +1,18 @@
 /**
- * subagent-panel.mjs — 运行中子 agent 固定底部面板渲染（docs/cli/design/TUI.md §6.8）。
+ * subagent-panel.mjs — 运行中子 agent 固定底部面板渲染（docs/cli/design/TUI.md §2 渲染）。
  *
  * 面板位于 conversation 与 todo 之间（布局顺序 header → conversation → 面板 →
  * todo → picker → permission → queue → input → status），高度完全自适应 = 全部
  * 运行中区块的渲染行数（F2，会话区被挤小）；无运行中区块 → 返回 []（F6 空态，
  * 无悬空分隔线）。子 agent 完成后立即冻结进会话流（subagent-blocks.mjs
  * freezeSubTaskLines，✓ 头 + 可展开，现状不变），面板下一帧自然移除
- * 该区块（F5）——本模块只渲染 `!done` 条目。AGENT-LOOP-ASYNC-POOL.md §6.8 T-S14 中间态例外：挂起期已结算
+ * 该区块（F5）——本模块只渲染 `!done` 条目。AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest T-S14 中间态例外：挂起期已结算
  * 区块（sub.done && sub.awaitingDigest）冻结被延迟，驻留面板显示
  * "done · awaiting digestion"，池空补发冻结后才移除。
  *
  * AGENT-LOOP-SUBAGENT.md §6.7.2 D-M7 ⏹：运行中（非 done）折叠头右缘停止标记（dim，仅折叠头）——点击 =
  * cancel（mouse.mjs 列级命中 _stopCol——不触发折叠翻转）。
- * SUBAGENT-TAIL（supersede §6.8.2 R23 子块段方案；显示契约 docs/cli/design/TUI.md §6.8）：嵌套
+ * SUBAGENT-TAIL（supersede TUI.md §2 渲染 R23 子块段方案；显示契约 docs/cli/design/TUI.md §2 渲染）：嵌套
  * 子代理内容行并入本块 blocks（数据层——append 目标上移）——面板与冻结渲染只读
  * sub.blocks（无子块段/无子块头/无每层折叠键）；折叠键只剩 `sub-${key}`（面板 ↔
  * 冻结同键——D5 无缝衔接不变）。
@@ -22,7 +22,7 @@
  * 渲染）——若本函数放 render-frame 会引入 layout↔render-frame 循环依赖。
  *
  * 区块渲染逻辑自 render-conversation.mjs buildConvLines runningSubs 段迁移
- * （docs/cli/design/TUI.md §6.8 D2）：折叠头 `[▶/⏸ key · model · elapsed · turn] state`（⏸ = 等待
+ * （docs/cli/design/TUI.md §2 渲染）：折叠头 `[▶/⏸ key · model · elapsed · turn] state`（⏸ = 等待
  * 审批态图标，sub.approval 非空时显示）+ tail 3；展开态经 fold-block.mjs 公共
  * 组件（renderBlockTimeline + renderExpandedBlock，60% 封顶 + 块内滚动）。
  * 折叠状态 key = `sub-${key}` 跨 turn 保持（D5，与冻结区块同一 key——冻结边界
@@ -43,7 +43,7 @@ export function renderSubagentPanel(state, cols, maxRows) {
   const runningSubs = Object.values(state.subTasks ?? {}).filter((s) => !s.done || s.awaitingDigest)
   if (runningSubs.length === 0) return []
   const out = []
-  // 面板顶部边界线（现状分隔线语义迁移，docs/cli/design/TUI.md §6.8 D2/NF2）——面板存在即画线，
+  // 面板顶部边界线（现状分隔线语义迁移，docs/cli/design/TUI.md §2 渲染）——面板存在即画线，
   // 无运行区块时面板整体不渲染（F6：无悬空线）。
   out.push({ text: "─".repeat(Math.max(1, cols - 1)), color: C.dim, _skipDimFold: true })
   for (const sub of runningSubs) {

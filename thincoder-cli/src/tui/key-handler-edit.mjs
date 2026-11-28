@@ -43,7 +43,7 @@ export function handleEditKeys(str, key, ctx) {
   }
 
   if (key.name === "return" || key.name === "enter" || str === "\r") {
-    // Multiline newline (docs/design/TUI-INPUT-BOX.md §1.5): Alt+Enter / Shift+Enter
+    // Multiline newline (docs/cli/design/TUI-INPUT-BOX.md §2 键面): Alt+Enter / Shift+Enter
     // (translateShiftEnter) / Ctrl+J — the universal no-protocol fallback.
     if ((key.name === "return" && key.meta) || key.name === "enter") {
       state.input.splice(state.cursor, 0, "\n")
@@ -51,10 +51,10 @@ export function handleEditKeys(str, key, ctx) {
       render()
     } else {
       const text = state.input.join("").trim()
-      // AGENT-LOOP-ASYNC-POOL.md §6.8 D-S5/F3/F7 + 偏差 #1 + INPUT-LOCK 队列受理（F-6——2026-09-09 · queue-visible 多槽
+      // AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest D-S5/F3/F7 + 偏差 #1 + INPUT-LOCK 队列受理（F-6——2026-09-09 · queue-visible 多槽
       // 容量 8——2026-09-24）：挂起态（suspended 或释放窗口 _suspPending）Enter = 新回合输入
       // （非打断）——填 pendingInput 队列（容量 QUEUED_MAX_ITEMS）由挂起会话调度；挂起会话内
-      // busy（含 digest）提交经 busy 门禁入同队列（F16 §4.1——两分支同队列、同款清理与唤醒）；
+      // busy（含 digest）提交经 busy 门禁入同队列（F16 §3 busy 与挂起——两分支同队列、同款清理与唤醒）；
       // 输入框零干扰（F3）。满队（第 9 条——竞态防御——不覆盖不丢失）→ 吞 + 提示，文本保留在输入框。
       if ((state.suspended || state._suspPending) && text && !text.startsWith("/")) {
         state.pendingInput ??= []
@@ -69,7 +69,7 @@ export function handleEditKeys(str, key, ctx) {
         state.historyIndex = -1
         state._draft = null
         state.pendingInput.push(text)
-        // F4「新提交消息 → 恢复跟随」（§7.5 跟随——排队提交同列；与 turn-face.mjs submit 同款两行）
+        // F4「新提交消息 → 恢复跟随」（TUI.md §2 渲染 跟随——排队提交同列；与 turn-face.mjs submit 同款两行）
         state.scroll = 0
         state._followTail = true
         state._suspWake?.()

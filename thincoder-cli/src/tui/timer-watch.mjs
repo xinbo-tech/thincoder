@@ -1,8 +1,8 @@
 /**
  * timer-watch.mjs — timer 空闲唤醒端面壳（CLI：判据族 + 显示裁 + 核转口）。
  *
- * 机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §6.30（闩 ∕ 派发 ∕ 火策略住核
- * `thincoder-core/agent/timers.mjs`——B3 批改指 = §6.30.16；显示形态 = `docs/cli/design/TUI.md` §7.6）。
+ * 机制单源 = `docs/core/design/AGENT-LOOP-ASYNC-POOL.md` §7 timer（闩 ∕ 派发 ∕ 火策略住核
+ * `thincoder-core/agent/timers.mjs`——B3 批改指 = §7 timer；显示形态 = `docs/cli/design/TUI.md` §4 状态栏与活动）。
  * 本档零自持闩 ∕ 零判据副本：`createTimerWatch` ∕ `deliverExpiredTimers` ∕ `fireTimerWake` = 核转口
  * （签名与返回零变——存量批测冻结面）· `timerWakeEnabled` = 核 re-export；注入缝：`timer` / `clear` / `now`（可测性 · 零真实等待）。
  */
@@ -18,16 +18,16 @@ import { registerInstance, unregisterInstance } from "@thincoder/core/instance-r
 import { C } from "./ansi.mjs"
 import { REMINDER_CAP } from "./tool-display.mjs"
 
-export { timerWakeEnabled } // 判据单源转口（§6.30.3 门三件③ D-TW5）：默认开——只有显式 `false` 才关（键 `agent.timerWake`）
+export { timerWakeEnabled } // 判据单源转口（§7 timer 门三件③ D-TW5）：默认开——只有显式 `false` 才关（键 `agent.timerWake`）
 export { registerInstance, unregisterInstance, crossMessageText, inboxTakeLostLine, inboxBlockedLine }
 
-/** 「唤醒会武装」判据（`docs/cli/design/TUI.md` §7.1 awaiting 行除外 / §7.2 置位谓词）：主 agent 在途 timer
+/** 「唤醒会武装」判据（`docs/cli/design/TUI.md` §4 状态栏与活动 awaiting 行除外 / §4 状态栏与活动 置位谓词）：主 agent 在途 timer
  *  非空 ∧ 开关开 ⇒ 自动续跑在途（不计 attention / 闩会在回合链尾武装）。 */
 export function timerWakeArmed(agent) {
   return timerWakeEnabled(agent) && (agent?._pendingTimers?.length ?? 0) > 0
 }
 
-/** 触发落流形态（TUI.md §7.6）：逐字 = 系统提醒原文；三行 + 省略号上限同既有提醒镜像口径
+/** 触发落流形态（TUI.md §4 状态栏与活动）：逐字 = 系统提醒原文；三行 + 省略号上限同既有提醒镜像口径
  *  （`tool-events.mjs`，`REMINDER_CAP` 单源）。 */
 export function reminderDisplay(text) {
   const lines = String(text).split("\n")
@@ -111,7 +111,7 @@ export function createInboxTake({ state, turn, pushLine }) {
 }
 
 /**
- * 空闲闩触发（§6.30.3 开轮两处① = 核策略 + 端两缝——B3 改指 §6.30.16）：**非空闲零动作**（processing ∥
+ * 空闲闩触发（§7 timer 开轮两处① = 核策略 + 端两缝——B3 改指 §7 timer）：**非空闲零动作**（processing ∥
  * suspended ∥ `_suspPending` ∥ `modalOpen`——在途表零触碰，链尾重同步再武装）；**模态期抑制**（#448① KD-6）：
  * 模态在场 ⇒ 零送达零开轮（兑现交**关闭后补评估**——装配 = `index.mjs` `onModalClose`）；空闲 ⇒ 到期批送达 +
  * 开 timer 轮（顶层链：`skipSession` 缺省）。@returns {Promise<boolean>} 是否开轮

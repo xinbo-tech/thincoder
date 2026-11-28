@@ -6,7 +6,7 @@
  * 步零改。回退行「← 换一种方式」（团队步 ∥ 本地步 1 皆在场）⇒ 回 route；保真 = 已填保留（团队地址/账号
  * ∥ provider 字段—同会话内），密码恒不保留。
  * Extracted from index.mjs: provider select → step-by-step input (name/baseURL/format/key/embedkey)
- * → 末问「走 proxy」（#1049 补步——showPicker，落盘前）→ persist → then model picker. Custom 分支含 API format 步（D-C2，TUI.md §10.6D）。
+ * → 末问「走 proxy」（#1049 补步——showPicker，落盘前）→ persist → then model picker. Custom 分支含 API format 步（D-C2，TUI-COMMANDS.md §2 选择与向导）。
  * 2026-10-09 清除批：**渠道条目不携模型**（单值 `providers[].model` 退场）——落盘后由模型 picker 显式选定
  * （`selectModel` 选定即写回 config.defaultModel）；零播种 ∥ 零静默回落。
  * Accesses shared state and UI functions from the startTUI closure via ctx object.
@@ -77,7 +77,7 @@ export function createWizard(ctx) {
       prompt: "Enter baseURL (e.g. https://api.openai.com/v1)",
       validate: (v) => /^https?:\/\/.+/.test(v) || "baseURL must start with http(s)://",
     },
-    // D-C2（TUI.md §10.6D）：Custom 分支的 API format 步（endpoint 后 key 前——与 Add Provider
+    // D-C2（TUI-COMMANDS.md §2 选择与向导）：Custom 分支的 API format 步（endpoint 后 key 前——与 Add Provider
     // picker 路径两入口一致；默认 openai）。空输入 = openai 直过（Enter 即默认——同 D-C1 index=0）；
     // Esc 在该步沿用 wizard 既有“Esc 随时跳过”语义（取消整个向导——无半配置落盘）。
     format: {
@@ -97,6 +97,7 @@ export function createWizard(ctx) {
   const WIZARD_NEXT = { name: "baseURL", baseURL: "format", format: "key", key: "embedkey", embedkey: null }
 
   function startWizard() {
+    if (state.search) state.search = null // 独占口径（TUI.md §3、#34 裁定）：wizard 开户时收搜索面
     state.wizard = {
       step: "route", index: 0, scroll: 0, selectedLine: 0, fields: {}, error: null, lines: [],
       // 登录面补全批：团队路留存（地址 ∥ 账号——密码零字段：恒不保留）+ 回退行焦点位 + 提交重入闸

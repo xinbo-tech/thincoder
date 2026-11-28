@@ -66,7 +66,8 @@ export function handleSearchKey(str, key, state, render) {
 
   // Ctrl+F toggles search mode ON——权限 / 提问模态在场时不入场（模态独占按键——搜索框可开不可用）；
   // 掩码族在场时由上行让位守卫统管（Ctrl+F 同不入场）。
-  if (key.ctrl && key.name === "f" && !state.permission && !state.question) {
+  if (key.ctrl && key.name === "f" && !state.permission && !state.question &&
+      !state.picker && !state.wizard && !state.interruptPrompt) {
     if (!state.search) {
       state.search = { query: "", matches: [], index: 0 }
     }
@@ -101,7 +102,7 @@ export function handleSearchKey(str, key, state, render) {
     render()
     return true
   }
-  if (key.name === "return") {
+  if (key.name === "return" || key.name === "enter") {
     // Exit search mode but keep highlighting until next Ctrl+F
     state.search = null
     render()

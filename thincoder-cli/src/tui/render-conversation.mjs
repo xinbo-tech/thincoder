@@ -23,7 +23,7 @@ import { frozenSubSeg, toolSeg, frozenAdvSeg } from "./render-segments.mjs"
 import { renderMarkdownPreservingWidth as _rmpw } from "./fold-block.mjs"
 export { _rmpw as _renderMarkdownPreservingWidth }
 
-/** 排队块形态上限（`docs/cli/design/TUI.md` §7.5——queue-visible 批 2026-09-24）：每条原文行
+/** 排队块形态上限（`docs/cli/design/TUI.md` §2 渲染——queue-visible 批 2026-09-24）：每条原文行
  *  ≤ 该值，超限 ⇒ 该条尾标记行 `… [该条共 N 行——发送后完整显示]`（与 `MAX_INPUT_LINES` 同口径）。 */
 const QUEUED_ITEM_MAX_LINES = 3
 
@@ -147,7 +147,7 @@ export function convCacheKey(state, maxRows) {
   // Content prefix in the signature: same kind+length with different content
   // would otherwise collide (stale render); 8 chars disambiguate in practice.
   const blocksSig = (state._advisorBlocks ?? []).map((b) => `${b.kind}:${b.text?.length ?? 0}:${String(b.text ?? "").slice(0, 8)}`).join(",")
-  // NOTE (docs/cli/design/TUI.md §6.8): running subagent blocks are NOT part of the conversation
+  // NOTE (docs/cli/design/TUI.md §2 渲染): running subagent blocks are NOT part of the conversation
   // anymore — they render in the fixed bottom panel (subagent-panel.mjs,
   // uncached per frame: the 1s ticker refreshes the panel's elapsed display).
   // The old subSig (blockEpoch/turn/elapsed invalidation) is removed: the panel
@@ -182,7 +182,7 @@ export function convCacheKey(state, maxRows) {
   // this the cache would serve the pre-search rows and highlight would never
   // appear (P0-1, 2026-08-30 consult). query+index covers match navigation.
   const searchPart = state.search?.query ? `${state.search.query}:${state.search.index ?? 0}` : ""
-  // queue-visible 批（TUI.md §7.5）：排队签名（条数 + 各条长度 + 首 8 字——同上方 blocksSig 口径）
+  // queue-visible 批（TUI.md §2 渲染）：排队签名（条数 + 各条长度 + 首 8 字——同上方 blocksSig 口径）
   // ——待发送块是**派生插槽**（零 state.lines 写入）⇒ 不入签即缓存命中出陈旧帧（块不现 / 不消）。
   const queuedItems = state.pendingInput ?? []
   const queuedPart = `${queuedItems.length}|${queuedItems.map((m) => `${String(m).length}:${String(m).slice(0, 8)}`).join(",")}`
@@ -214,7 +214,7 @@ function highlightSearchMatches(text, query, matchesInLine, globalCurrentIndex, 
   return result
 }
 
-/** 编号态首行预算收窄（#677 · TUI.md §7.5 宽度口径）：首行折宽 = `width − firstDeduct`（`i. ` 编号占位），余行逐字照 `wrapText`；`0` ⇒ 逐行同形（单条态负向锁）。 */
+/** 编号态首行预算收窄（#677 · TUI.md §2 渲染 宽度口径）：首行折宽 = `width − firstDeduct`（`i. ` 编号占位），余行逐字照 `wrapText`；`0` ⇒ 逐行同形（单条态负向锁）。 */
 function wrapTextHead(text, width, firstDeduct) {
   const nl = text.indexOf("\n"), head = nl < 0 ? text : text.slice(0, nl), rest = nl < 0 ? null : text.slice(nl + 1)
   const budget = Math.max(1, width - firstDeduct)
@@ -266,7 +266,7 @@ function buildConvLines(state, cols, maxRows) {
       if (!prevMain) pushBlank()
       blankAfter = !nextMain
     }
-    // Frozen subagent activity block (§7.2 D4, 2026-08-30): frozen form keeps the
+    // Frozen subagent activity block (TUI.md §2 渲染, 2026-08-30): frozen form keeps the
     // same clickable interaction as the running panel (impl in render-segments.mjs).
     if (l._frozenSubTask) {
       convLines.push(...frozenSubSeg(state, l, i, cols, maxRows))
@@ -302,7 +302,7 @@ function buildConvLines(state, cols, maxRows) {
       blankAfter = false
     }
   }
-  // ── Subagent activity blocks (docs/cli/design/TUI.md §6.8 D2) — RUNNING blocks MOVED to the fixed
+  // ── Subagent activity blocks (docs/cli/design/TUI-TOOL-OUTPUT.md §3 分流) — RUNNING blocks MOVED to the fixed
   // bottom panel (subagent-panel.mjs renderSubagentPanel, layout.mjs precomputes
   // the panel height; render-frame puts it between conversation and todo).
   // buildConvLines no longer renders running children: on completion
@@ -380,11 +380,11 @@ function buildConvLines(state, cols, maxRows) {
       }
     }
   }
-  // ── 排队期「待发送」块（queue-visible 批 2026-09-24 · TUI.md §7.5）——会话流尾派生插槽：
+  // ── 排队期「待发送」块（queue-visible 批 2026-09-24 · TUI.md §2 渲染）——会话流尾派生插槽：
   // 判据 = `state.pendingInput` 非空（渲染期现算——零 state.lines 写入 / 零生命周期簿记，
   // 消费 / 中止随判据消失；不入搜索面、无 `_lineId` / `_foldToggle`）。渲染序在 state.streaming
   // **之后** ⇒ 流在块上方增长、块恒居会话区底（F1 跟随语义）。体行 `_skipDimFold` = 连 dim
-  // 折叠豁免（§7.5 形态锚「永不被折走」：条数 ≥3 时 dim 连跑必过 FOLD_LINES ⇒ 显式豁免）。
+  // 折叠豁免（TUI.md §2 渲染 形态锚「永不被折走」：条数 ≥3 时 dim 连跑必过 FOLD_LINES ⇒ 显式豁免）。
   const queuedItems = state.pendingInput ?? []
   if (queuedItems.length > 0) {
     if (convLines.at(-1)?.text !== "") convLines.push({ text: "", color: C.text }) // 块前空行（主输出呼吸行同约）
@@ -396,7 +396,7 @@ function buildConvLines(state, cols, maxRows) {
       color: C.warn,
     })
     const indent = multi ? "  " : ""
-    const wrapCols = cols - 1 // 与正文同口径（`sanitizeDisplay` + `wrapText`——TUI.md §7.5 逐字）
+    const wrapCols = cols - 1 // 与正文同口径（`sanitizeDisplay` + `wrapText`——TUI.md §2 渲染 逐字）
     for (let qi = 0; qi < queuedItems.length; qi++) {
       const head = multi ? `${qi + 1}. ` : ""
       const rows = wrapTextHead(sanitizeDisplay(String(queuedItems[qi])), wrapCols, stringWidth(head))

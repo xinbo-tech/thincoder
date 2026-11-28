@@ -56,6 +56,7 @@ export function createPickers(ctx) {
       const itemCount = entries.filter((e) => e.type === "item").length
       // No selectable items — resolve immediately instead of showing an empty picker
       if (itemCount === 0) { resolve(null); return }
+      if (state.search) state.search = null // 独占口径（TUI.md §3、#34 裁定）：picker 真正开户前收搜索面（校验失败 / 零条目早退不收面、不重绘）
       const index = Math.max(0, Math.min(defaultIndex, Math.max(0, itemCount - 1)))
       state.picker = { title, entries, lines: [], index, scroll: 0, selectedLine: 0, filter: "", resolve }
       state.pickerStack.push(state.picker)

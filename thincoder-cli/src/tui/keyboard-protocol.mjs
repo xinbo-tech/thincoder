@@ -62,6 +62,7 @@ const SS3_KP = {
   u: "5", v: "6", w: "7", x: "8", y: "9",
   j: "*", k: "+", l: ",", m: "-", n: ".", o: "/",
   M: "\r", X: "=",
+  E: "",           // KP_BEGIN (numpad 5 with NumLock off) — no-op, aligned with KITTY_KP_NAV
 }
 
 const isPrivateUse = (cp) => cp >= 0xe000 && cp <= 0xf8ff
@@ -148,8 +149,10 @@ function translateKeyCode(code, shiftedCode, bits) {
  *  be reassembled with the next stdin data chunk. Never buffers a bare `\x1b` so
  *  the Escape key stays responsive. */
 export function splitIncompleteProtocolTail(text) {
-  // 有意为之：控制字符协议/转义序列分片识别正则（鼠标 SGR / CSI-u / modifyOtherKeys）
-  const tail = text.match(/\x1b\[(?:<[\d;]*|\d[\d:;]*)$/)
+  // 有意为之：控制字符协议/转义序列分片识别正则（鼠标 SGR / CSI-u / modifyOtherKeys / VT100 SS3 应用键盘）。
+  // 三支尾形：`\x1b[<…`（鼠标 SGR 参数未完）、`\x1b[…`（CSI 参数未完，首块可能只有 `\x1b[`）、
+  // `\x1bO`（SS3 应用键盘第 2 字未到）。裸 `\x1b` 永不暂存 —— Escape 键保持即时。
+  const tail = text.match(/\x1b\[(?:<[\d;]*|[\d:;]*)$|\x1bO$/)
   if (!tail) return { complete: text, pending: "" }
   return { complete: text.slice(0, -tail[0].length), pending: tail[0] }
 }
@@ -187,8 +190,9 @@ export function translateKeyboardProtocol(text) {
     //    CSI cursor/Home/End/tilde keys (otherwise readline truncates at 4 chars and leaks "9A")
     .replace(/\x1b\[1;(?:65|129|193)([ABCDHF])/g, "\x1b[$1")
     .replace(/\x1b\[(\d+);(?:65|129|193)~/g, "\x1b[$1~")
-    // 4. VT100 SS3 application keypad (\x1bOp..\x1bOy, \x1bOj..\x1bOo, \x1bOM, \x1bOX)
-    .replace(/\x1bO([p-yj-oMX])/g, (_m, ch) => SS3_KP[ch])
+    // 4. VT100 SS3 application keypad (\x1bOp..\x1bOy, \x1bOj..\x1bOo, \x1bOM, \x1bOX, \x1bOE)
+    //    `E` = KP_BEGIN（NumLock 关的小键盘 5）；表里映射为空串 = no-op，与 CSI-u 57427 同口径。
+    .replace(/\x1bO([Ep-yj-oMX])/g, (_m, ch) => SS3_KP[ch])
 }
 
 /** Translate Shift+Enter sequences (including lock-bit & keypad Enter variants) into `\x1b\r`.

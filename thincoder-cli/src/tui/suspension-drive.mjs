@@ -1,5 +1,5 @@
 /**
- * suspension-drive.mjs — AGENT-LOOP-ASYNC-POOL.md §6.8 挂起会话驱动器（TUI 面——**取核驱动装配**）。
+ * suspension-drive.mjs — AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest 挂起会话驱动器（TUI 面——**取核驱动装配**）。
  *
  * B1-P3（2026-09-29 · 批档 `2026-09-29-parity-b1-vsc-core` §2.4-2）：状态机本体（步骤 1–4 ∕ 退出清场 ∕
  * 等待三态 ∕ timer 第四态）出核 `@thincoder/core/agent/suspension.mjs` `startSuspension`——本档 =
@@ -154,7 +154,7 @@ function driveTurn(ctx, item, opts = {}) {
   return runAgentTurn(ctx, text, { ...opts, skipSession: true })
 }
 
-/** 取项缝（核 `ctx.takeInput`——缺省 shift）：按合并计划取批 + 消费回执行（TUI.md §7.5）；
+/** 取项缝（核 `ctx.takeInput`——缺省 shift）：按合并计划取批 + 消费回执行（TUI.md §5 队列与历史数值）；
  *  `/cmd` 首动作 = 不可达支（斜杠 busy 禁发——`key-handler-busy.mjs` ∕ `key-handler-edit.mjs`
  *  双门禁）⇒ null 零动作（条目不消费，落核第 2 步）。 */
 function takeTurnInput(ctx, queue) {
@@ -178,7 +178,7 @@ async function injectResidual(agent, item) {
 }
 
 /**
- * §6.8 挂起会话驱动（D-S9 行表；由 runAgentTurn 回合尾进入，池空自然退出）：状态机本体在核
+ * §1 挂起与 digest 挂起会话驱动（D-S9 行表；由 runAgentTurn 回合尾进入，池空自然退出）：状态机本体在核
  * `startSuspension`；本档 = 装配 + 壳。`agent._sessionSignal/_sessionAbort` 生命周期留端。
  */
 export async function suspensionSession(ctx) {
@@ -208,8 +208,8 @@ export async function suspensionSession(ctx) {
     takeInput: (queue) => takeTurnInput(ctx, queue),
     injectResidual: (item) => injectResidual(agent, item),
     timerFace: {
-      // §6.30.2 载体③：窗内 deadline 现算 + 到期兑现（交付真 ⇒ timer 轮；不等池空）
-      // §6.30.10 关的射程：开关关 ⇒ `deadline` 亦 `null`（零注册）——判据包形与桌面 `timerFaceOf` 同形同源
+      // §7 timer 载体③：窗内 deadline 现算 + 到期兑现（交付真 ⇒ timer 轮；不等池空）
+      // §7 timer 关的射程：开关关 ⇒ `deadline` 亦 `null`（零注册）——判据包形与桌面 `timerFaceOf` 同形同源
       deadline: () => (timerWakeEnabled(agent) ? pendingTimerDeadline(agent) : null),
       deliver: () => deliverExpiredTimers(ctx) > 0,
     },

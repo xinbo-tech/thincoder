@@ -24,9 +24,9 @@ export function writeLoadingLine(write = (s) => process.stdout.write(s), version
   try { write(`\n\n  ◌ thincoder loading...${v}\n`) } catch { /* 尽力面——TTY 不可写不阻断启动 */ }
 }
 
-/** TUI 清理序列 = 异常退出恢复序列（单一来源——§9.2 表 2 候选 1）：清屏 + 关闭鼠标/
+/** TUI 清理序列 = 异常退出恢复序列（单一来源——CRASH-REPORTS.md §2 TUI 包装 表 2 候选 1）：清屏 + 关闭鼠标/
  *  粘贴/键盘增强 + 退出 alt buffer + 显示光标 + 恢复环绕。
- *  TUI-OOM-ROOTCAUSE（CRASH-REPORTS.md §9.3）：提取为导出常量 `RECOVERY_SEQUENCE`——
+ *  TUI-OOM-ROOTCAUSE（CRASH-REPORTS.md §2 TUI 包装）：提取为导出常量 `RECOVERY_SEQUENCE`——
  *  包装父在子异常退出（V8 fatal——不走 JS 钩子）时补发同一序列（单一来源，禁第三份
  *  副本）；writeCleanupSequence 引用同常量（行为逐字不变——既有字节锁测试保持，AC-RT3）。 */
 export const RECOVERY_SEQUENCE =

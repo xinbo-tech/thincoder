@@ -8,7 +8,7 @@ import { handleScrollKeys, handleHistoryKeys, handleCursorKeys } from "./key-han
 import { handleBusyEnter } from "./key-handler-busy.mjs"
 import { handleEditKeys } from "./key-handler-edit.mjs"
 
-/** 第 33 批（TUI §14.3(e)——attention 清位）：输入即在场——仅当原值为真时置假 + `render()`
+/** 第 33 批（TUI.md §4 状态栏与活动——attention 清位）：输入即在场——仅当原值为真时置假 + `render()`
  *  （已假则零副作用、零重绘）。键盘入口与本文件（`onKeypress`）与鼠标输入路径（index.mjs
  *  stdin data 处理器）两点共用；blocked 两态无需清位（实时派生）。
  *  @returns {boolean} 本次是否发生清位 */
@@ -43,7 +43,7 @@ export function createKeyHandler(ctx) {
   const { agent, state, render, pushLine, showPicker } = ctx
 
   return function onKeypress(str, key = {}) {
-    // 第 33 批（TUI §14.3(e) 键盘点）：模态分派**之前**——任意按键 = 用户在场 ⇒ 清 attention
+    // 第 33 批（TUI.md §4 状态栏与活动 键盘点）：模态分派**之前**——任意按键 = 用户在场 ⇒ 清 attention
     // 位（仅复位呈现态字段，按键语义 / 模态判定 / busy 门禁零改）。
     clearAttention(state, render)
     // permission confirm: y/n/a (a = approve + AUTO ON); batch (D-B1): a/o/n (Esc = deny)
@@ -82,7 +82,8 @@ export function createKeyHandler(ctx) {
     // Ctrl+I (or Tab during processing): interrupt and inject a message
     if ((key.ctrl && !key.alt && key.name === "i") || (key.name === "tab" && state.processing && !state.interruptPrompt)) {
       if (state.processing && state.controller && !state.interruptPrompt) {
-        // 注入框状态模型（第 31 批——TUI-INPUT-BOX.md §1 不变量 9）：{ chars, cursor }，空态 = { chars: [], cursor: 0 }
+        // 注入框状态模型（第 31 批——TUI-INPUT-BOX.md §1 状态）：{ chars, cursor }，空态 = { chars: [], cursor: 0 }
+        if (state.search) state.search = null // 独占口径（TUI.md §3、#34 裁定）：interruptPrompt 开户前收搜索面（掩码面让位路可达此块）
         state.interruptPrompt = { chars: [], cursor: 0 }
         render()
       }
@@ -101,6 +102,7 @@ export function createKeyHandler(ctx) {
       const w = state.wizard
       if (w.step === "provider" || w.step === "route" || w.teamFocusBack === true ||
           key.name === "escape" || key.name === "return" ||
+          (key.name === "enter" && !key.ctrl && !key.meta) ||
           key.name === "up" || key.name === "down" || key.name === "pageup" || key.name === "pagedown") {
         handleWizardKeys(str, key, ctx)
         return
@@ -109,6 +111,7 @@ export function createKeyHandler(ctx) {
     // 序 2b：团队问句面（模态族第三支——登录面补全批 · TUI-COMMANDS.md §5.5）：Esc 取消 ∥ Enter 提交；
     // ↑↓/PgUp·PgDn 吞（面内零滚动/历史）；可打印键落空至编辑族（输入框编辑）
     if (state.teamAsk && (key.name === "escape" || key.name === "return" ||
+        (key.name === "enter" && !key.ctrl && !key.meta) ||
         key.name === "up" || key.name === "down" || key.name === "pageup" || key.name === "pagedown")) {
       handleTeamAskKeys(str, key, ctx)
       return
@@ -131,7 +134,9 @@ export function createKeyHandler(ctx) {
 
     // 序 4：busy 门禁（key-handler-busy.mjs）——Enter 队列受理（容量 8）+ 吞面四 / Tab 吞
     // （守卫 = busy 块内返回条件：processing 期仅 tab 与无 meta 的 Enter/回车 被吞，余键落空至编辑族）
-    if (state.processing && (key.name === "tab" || ((key.name === "return" && !key.meta) || (str === "\r" && !key.meta)))) {
+    if (state.processing && (key.name === "tab" ||
+        ((key.name === "return" && !key.meta) || (key.name === "enter" && !key.ctrl && !key.meta) ||
+         (str === "\r" && !key.meta)))) {
       handleBusyEnter(str, key, state, ctx)
       return
     }

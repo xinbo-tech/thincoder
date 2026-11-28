@@ -28,11 +28,11 @@ export function handleScrollKeys(key, ctx) {
   }
 }
 
-/** scroll 族之二（分族 3 · #226）：↑↓ 三规则（TUI-INPUT-BOX.md §3）+ 输入历史导航；
+/** scroll 族之二（分族 3 · #226）：↑↓ 三规则（TUI-INPUT-BOX.md §2 键面）+ 输入历史导航；
  *  块体逐字搬移（仅去缩进）。路由 = 分派器（守卫 = up/down）。 */
 export function handleHistoryKeys(key, ctx) {
   const { state, render } = ctx
-  // ↑/↓ 三规则（TUI-INPUT-BOX.md §3——第 31 批）：① 翻历史中恒历史（多行条目不竖移）
+  // ↑/↓ 三规则（TUI-INPUT-BOX.md §2 键面——第 31 批）：① 翻历史中恒历史（多行条目不竖移）
   // ② 竖移优先（可视行口径——折行与 \n 同权；显示列保持 + 短行端钳制）③ 边界回落历史（↑）
   // ／无动作（↓）。processing 期：竖移放行（纯编辑——与字符/退格/←→ 同权）、历史导航禁
   // （规则 ①/③ 的历史分支吞——不进入、不切换）。

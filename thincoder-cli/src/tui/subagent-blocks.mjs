@@ -1,9 +1,9 @@
 /**
- * subagent-blocks.mjs — 子agent 活动区块缓冲（docs/cli/design/TUI.md §6.8，消费端）。
+ * subagent-blocks.mjs — 子agent 活动区块缓冲（docs/cli/design/TUI.md §2 渲染，消费端）。
  * state.subTasks[key] = { key, role, model, async（AGENT-LOOP-SUBAGENT.md §6.7.2 D-M7b——⟦ev⟧async 标记——
  * undefined = sync）, started, done, doneAt, blocks:
  * [{kind,text}], currentTool, toolArgs, turn, maxTurns, approval, lastError,
- * dropped, blockEpoch, awaitingDigest（AGENT-LOOP-ASYNC-POOL.md §6.8）, _freezeAt（冻结锚点）, stopped（AGENT-LOOP-SUBAGENT.md §6.7.2）,
+ * dropped, blockEpoch, awaitingDigest（AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest）, _freezeAt（冻结锚点）, stopped（AGENT-LOOP-SUBAGENT.md §6.7.2）,
  * children: []（SUBAGENT-TAIL：嵌套子代理**守护载体**——内容并入本块 blocks——见
  * subagent-children.mjs）}。
  * 职责：前缀路由（parseRelayPath——**SUBAGENT-TAIL（D-ST1）：嵌套段内容行并入外层
@@ -11,14 +11,14 @@
  * 事件 token 解析（**内层 ⟦ev⟧done/stopped 生成侧补发射（D-R23c1）路由到子块
  * 定格；F2：done 后完全定格——迟到 chunk 丢弃**）、kind 合并、N2 单环 500 显示行上限
  * （SUBAGENT-TAIL D-ST4——内层行同环计数、单载体最旧先行）、N1 渲染节流、
- * 完成冻结（freezeSubTaskLines 家族——锚点 splice）。显示契约 = docs/design/TUI.md §6。
+ * 完成冻结（freezeSubTaskLines 家族——锚点 splice）。显示契约 = docs/cli/design/TUI.md §2 渲染。
  */
 
 import { C } from "./ansi.mjs"
 // 第 27 批：relay 前缀文法单一权威 = src/agent/relay-prefix.mjs——本文件
 // 不再自持前缀正则/解析副本（防第二套平行正则再漂移）。
 import { parseRelayPath } from "@thincoder/core/agent/relay-prefix.mjs"
-// zero-block 批（TUI.md §6.8.3.2 P1）：墓碑存活闸复活分支留痕——日志面（零新增 UI 形态）。
+// zero-block 批（TUI.md §2 渲染 P1）：墓碑存活闸复活分支留痕——日志面（零新增 UI 形态）。
 import { logEvent } from "@thincoder/core/log.mjs"
 import { describeToolArgs } from "./tool-args.mjs"
 import {
@@ -36,7 +36,7 @@ export { computePanelBlocks, finishSubTask, finishSubTaskKey, freezeSubTaskLines
 // 前缀文法/解析已迁 src/agent/relay-prefix.mjs（第 27 批）——本文件不自持副本。
 /** ⟦ev⟧ token parser：`⟦ev⟧<name>\x1e<n>\x1e<max>\x1e<phase>\x1e<detail>`。phase done
  *  = 消费面补发（#746：settle 一律发 settled）——收即冻结；settled = 完成（挂起 ∥ 非挂起两态）——
- *  冻结延迟至消费窗（AGENT-LOOP-ASYNC-POOL.md §6.8 freezeReclaimDigestedBlocks 逐条回收——不等池空 ∥ 退出兜底补发）；
+ *  冻结延迟至消费窗（AGENT-LOOP-ASYNC-POOL.md §8.1 三阶段 freezeReclaimDigestedBlocks 逐条回收——不等池空 ∥ 退出兜底补发）；
  *  stopped（AGENT-LOOP-SUBAGENT.md §6.7.2 D-M6）= cancel 中止——interrupted 语义立即冻结（标题 "stopped"）；
  *  queued（AGENT-LOOP-SUBAGENT.md §6.9 D-SD3b）= 排队 spawn 返回即建 waiting 块（round2 #2 事件通道——
  *  `⟦ev⟧queued\x1e<kind>\x1e<position>\x1equeued\x1e<detail>`——kind slot/wait/depc）——
@@ -82,7 +82,7 @@ export function ensureSubTaskKey(state, key, role) {
   // Tombstone guard：abort 子代理冻结后晚到 token 不得复活区块（2026-08-30 残项）
   state._frozenSubKeys ??= new Set()
   if (state._frozenSubKeys.has(key)) {
-    // 墓碑存活闸 P0-a（§6.8.3.2——zero-block 批）：**墓碑只能断言「此块已终」，不得对
+    // 墓碑存活闸 P0-a（TUI.md §2 渲染——zero-block 批）：**墓碑只能断言「此块已终」，不得对
     // 「仍在池中存活」的条目生效**——存活判据（逐字）见 livePoolHas（条目在池 ∧
     // done !== true ∧ cancelled !== true）。存活 ⇒ ① 摘墓碑；② 摘旧冻结载体行
     // （免一 key 两载体——折叠键共用）；③ 照常建块（model / async 由后续 token 重填）
@@ -108,7 +108,7 @@ export function ensureSubTaskKey(state, key, role) {
     // ——块创建（此处）即应用——sub.async 区块创建即知（⏹ 门控/头标判定源保真）。
     if (state._pendingAsyncKeys?.delete(key)) state.subTasks[key].async = true
   }
-  // 停滞轻显形（TUI.md §7.7 · stall-indicator 批 2026-09-29）：③子代理面 = 可见输出事件——
+  // 停滞轻显形（TUI.md §4 状态栏与活动 · stall-indicator 批 2026-09-29）：③子代理面 = 可见输出事件——
   // 内容回显四路由（text ∕ think ∕ 工具 ∕ 输出）与 ⟦ev⟧ 块状态事件均先经本函数 ⇒ 单点重置静默起算。
   state.lastOutputAt = Date.now()
   return state.subTasks[key]
@@ -142,7 +142,7 @@ export function applySubEvent(sub, payload) {
 // ─── Prefix routing（agent-turn callbacks 委派）：true = 带前缀已消费；false = 主路径
 
 /** onToken 分支：子文本 / [model] 元数据 / ⟦ev⟧ 事件。SUBAGENT-TAIL（D-ST1——supersede
- *  R23 子块段方案，显示契约 docs/design/TUI.md §6）：head 段路由块——inner 段**内容行
+ *  R23 子块段方案，显示契约 docs/cli/design/TUI.md §2 渲染）：head 段路由块——inner 段**内容行
  *  并入外层块 blocks**（append 目标上移），子块载体只余守护元数据（done 守卫——F2
  *  迟到丢弃；currentTool——fresh 判别）；内层 [model] 记子块模型；内层 ⟦ev⟧ 除
  *  done/stopped（生成侧补发射——D-R23c1——路由子块定格）外剥除不路由（防 explore
@@ -171,7 +171,7 @@ export function routeSubToken(state, t, scheduleRender) {
         delete live.queued
         live.started = Date.now()
       }
-      state.lastOutputAt = Date.now() // 停滞轻显形（§7.7）：③块状态——queued→running 转正（头标 ∕ 走时可感）
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：③块状态——queued→running 转正（头标 ∕ 走时可感）
     }
     else {
       state._pendingAsyncKeys ??= new Set()
@@ -189,11 +189,11 @@ export function routeSubToken(state, t, scheduleRender) {
     const live = state.subTasks?.[path.head]
     if (live && !live.done && live.async !== true) {
       delete state.subTasks[path.head]
-      // c2（af 批——§6.8.2「已移除块不复建」）：**与移除同一守卫**（命中移除才写）落键级墓碑
+      // c2（af 批——TUI.md §2 渲染「已移除块不复建」）：**与移除同一守卫**（命中移除才写）落键级墓碑
       // ⇒ 后续 ⟦ev⟧stopped 经 ensureSubTaskKey 直接丢弃（零幻影冻结块——探针实证的
       // state.lines 0 → 1 路径封死）；no-block 面不写（无可防之幻影——语义零扩）。
       tombstoneSubKey(state, path.head)
-      state.lastOutputAt = Date.now() // 停滞轻显形（§7.7）：③块状态——出队 ∕ 取消块移除（可见）
+      state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动）：③块状态——出队 ∕ 取消块移除（可见）
     }
     scheduleRender()
     return true
@@ -201,13 +201,13 @@ export function routeSubToken(state, t, scheduleRender) {
   const sub = ensureSubTaskKey(state, path.head, path.head.slice(0, path.head.lastIndexOf("#")))
   if (!sub) return true // frozen tombstone — late token from an aborted child: drop
   // ⟦ev⟧：turn/approval 进度 → 仅头部（D1——不进 blocks/主流）；done（AGENT-LOOP-SUBAGENT.md §6.7.3 D-A3）= 消费面补发（#746：
-  // settle 一律发 ⟦ev⟧settled）——收即冻结；settled（AGENT-LOOP-ASYNC-POOL.md §6.8 D-S8）= 完成（挂起 ∥ 非挂起两态）——
+  // settle 一律发 ⟦ev⟧settled）——收即冻结；settled（AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest D-S8）= 完成（挂起 ∥ 非挂起两态）——
   // 驻留面板中间态 "done · awaiting digestion"，冻结延迟至消费窗（回收 ∥ 退出兜底）；stopped（AGENT-LOOP-SUBAGENT.md §6.7.2）= cancel——立即冻结；
   // queued（§6.9 D-SD3b）= 排队 spawn 等待块（spawn 返回即建/状态变迁刷新——覆盖式
   // 更新 sub.queued——块不可展开（无活动流）；启动后 async 事件清标转 running）。
   if (payload.startsWith("⟦ev⟧")) {
     // 内层完成信号（沿革：D-M8 子标 → R23 子块段 → SUBAGENT-TAIL 并入——显示契约
-    // docs/design/TUI.md §6）：done/stopped = 生成侧补发射（D-R23c1——sync 同步收尾段带
+    // docs/cli/design/TUI.md §2 渲染）：done/stopped = 生成侧补发射（D-R23c1——sync 同步收尾段带
     // 完整嵌套前缀）→ 路由到子块定格（closeSubChild——不冻结外层、不落 preview）；
     // 缺失子块（迟到事件/
     // 从未开块）→ 不建幻影（no-op）。其余内层事件（turn/approval/queued/settled/
@@ -243,7 +243,7 @@ export function routeSubToken(state, t, scheduleRender) {
       sub.done = true
       sub.doneAt = Date.now()
       sub.awaitingDigest = true
-      // 冻结锚点（2026-09-03 修复轮）：settle 时刻流位置——AGENT-LOOP-ASYNC-POOL.md §6.8 digest 完成逐条回收
+      // 冻结锚点（2026-09-03 修复轮）：settle 时刻流位置——AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest digest 完成逐条回收
       // （freezeReclaimDigestedBlocks）与未消化残项的池空退出兜底（freezeAllSubTasks）
       // 都按它 splice 落位——digest 总览文本之前（round1 #1 裁定——T-S6/T-S14 同口径）。
       sub._freezeAt = state.lines?.length ?? 0
@@ -285,7 +285,7 @@ export function routeSubToken(state, t, scheduleRender) {
   // Only treat as metadata when the model isn't set yet (it's always the FIRST token);
   // a child content token that happens to start with "[model]" must not be swallowed.
   // SUBAGENT-TAIL：内层 [model] 记到守护载体（类目 B 字面量——不渲染、无正读者；
-  // docs/design/TUI.md §6）；单层规则不变。
+  // docs/cli/design/TUI.md §2 渲染）；单层规则不变。
   if (payload.startsWith("[model]") && (nested || sub.model === undefined)) {
     const raw = payload.slice(7)
     const sep = raw.indexOf("\x1e")
@@ -317,7 +317,7 @@ export function routeSubToken(state, t, scheduleRender) {
 }
 
 /** Child reasoning token → think block (F2: same treatment as main reasoning).
- *  SUBAGENT-TAIL：内层 think 并入外层 blocks（append 目标上移——显示契约 TUI.md §6）。 */
+ *  SUBAGENT-TAIL：内层 think 并入外层 blocks（append 目标上移——显示契约 TUI.md §2 渲染）。 */
 export function routeSubReasoning(state, t, scheduleRender) {
   const path = parseRelayPath(t)
   if (!path) return false
@@ -419,7 +419,7 @@ export function ensureCompressPanel(state, info = {}) {
   const messages = Number.isInteger(info.messages) && info.messages >= 0 ? info.messages : "?"
   appendSubBlock(panel, "status", "Compressing context…\n", { fresh: true })
   appendSubBlock(panel, "meta", `summarizing ${messages} messages\n`, { fresh: true })
-  state.lastOutputAt = Date.now() // 停滞轻显形（§7.7 语义填充——压缩面板起始 ∕ 刷新 = 可见输出）
+  state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动 语义填充——压缩面板起始 ∕ 刷新 = 可见输出）
   return panel
 }
 
@@ -430,7 +430,7 @@ export function markCompressFailed(state, error) {
   const text = error?.message ? String(error.message) : String(error ?? "unknown error")
   panel.lastError = text
   appendSubBlock(panel, "err", `Compression failed: ${text}\n`, { fresh: true })
-  state.lastOutputAt = Date.now() // 停滞轻显形（§7.7 语义填充——压缩失败行 = 可见输出）
+  state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动 语义填充——压缩失败行 = 可见输出）
 }
 
 /** 冻结压缩面板进流（同完成子代理的载体/折叠 key）+ 释放 live 条目。 */
@@ -450,7 +450,7 @@ export function markCompressDone(state, info = {}) {
   panel.currentTool = null
   appendSubBlock(panel, "status", `Compressed: ${tokensFreed} tokens freed → summary (${seconds}s)\n`, { fresh: true })
   freezeCompressPanel(state, panel)
-  state.lastOutputAt = Date.now() // 停滞轻显形（§7.7 语义填充——压缩完成冻结块入流 = 可见输出）
+  state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动 语义填充——压缩完成冻结块入流 = 可见输出）
 }
 
 /** 降级态（onCompress mode:"fallback"）——3 连败后 "truncated to N messages"。 */
@@ -463,5 +463,5 @@ export function markCompressFallback(state, info = {}) {
   panel.currentTool = null
   appendSubBlock(panel, "err", `Compression failed — fallback: truncated to ${tailMessages} messages\n`, { fresh: true })
   freezeCompressPanel(state, panel)
-  state.lastOutputAt = Date.now() // 停滞轻显形（§7.7 语义填充——降级冻结块入流 = 可见输出）
+  state.lastOutputAt = Date.now() // 停滞轻显形（TUI.md §4 状态栏与活动 语义填充——降级冻结块入流 = 可见输出）
 }

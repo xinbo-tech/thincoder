@@ -19,7 +19,7 @@ import { handleInitCommand } from "./cmd-init.mjs"
 import { handleRestoreCommand } from "./cmd-restore.mjs"
 import { handlePlanCommand } from "./cmd-plan.mjs"
 import { handleGoalCommand } from "./cmd-goal.mjs"
-import { handleTimersCommand } from "./cmd-timers.mjs" // timer 可见面（TUI.md §7.6）：`/timers` 只读列表
+import { handleTimersCommand } from "./cmd-timers.mjs" // timer 可见面（TUI.md §4 状态栏与活动）：`/timers` 只读列表
 import { handleSkillsCommand } from "./cmd-skills.mjs"
 import { handleMcpCommand } from "./cmd-mcp.mjs"
 import { handleAutoCommand } from "./cmd-auto.mjs"

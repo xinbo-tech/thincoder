@@ -58,7 +58,7 @@ export function createInputFace(ctx) {
       let text = mousePending + utf8Decoder.decode(chunk, { stream: true })
       mousePending = ""
 
-    // 第 33 批（TUI §14.3(e) 鼠标点）：stdin 数据到达即用户在场 ⇒ 清 attention 位
+    // 第 33 批（TUI.md §4 状态栏与活动 鼠标点）：stdin 数据到达即用户在场 ⇒ 清 attention 位
     // （单点覆盖下方滚轮分支与 onMouseClick；键盘入口在 key-handler）。
     clearAttention(state, render)
 

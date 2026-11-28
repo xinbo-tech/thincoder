@@ -127,15 +127,15 @@ export function handleWizardKeys(str, key, ctx) {
       // 团队问句步（登录面补全批 · §3.1 键盘激活裁定）：↑ 聚焦回退行；焦点在场 ⇒ 全键归本支
       // （Enter 确认回退 ∥ ↓ 回输入框）；未聚焦 ⇒ Enter 提交、编辑键回落编辑族。
       if (w.teamFocusBack === true) {
-        if (key.name === "return") { wizardBackToRoute(); return }
+        if (key.name === "return" || (key.name === "enter" && !key.ctrl)) { wizardBackToRoute(); return }
         if (key.name === "down") { w.teamFocusBack = false; renderWizard(); return }
         return // ↑ ∥ PgUp/PgDn：焦点在行上——吞
       }
       if (key.name === "up") { w.teamFocusBack = true; renderWizard(); return }
-      if (key.name === "return") { wizardSubmitText(); return }
+      if (key.name === "return" || (key.name === "enter" && !key.ctrl)) { wizardSubmitText(); return }
       return // ↓ ∥ PgUp/PgDn：文本步吞（既有语义）
     }
-    if (key.name === "return") {
+    if (key.name === "return" || (key.name === "enter" && !key.ctrl)) {
       wizardSubmitText()
       return
     }

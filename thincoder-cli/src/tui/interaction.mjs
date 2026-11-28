@@ -157,7 +157,7 @@ export function createInteraction(ctx) {
     }
     if (!options.length) {
       // free text: open input mode for user typing, Enter to submit
-      // q.cursor 装配（TUI-INPUT-BOX.md §7.2/§7.5 #10b）：answer 存 codepoint 数组（同
+      // q.cursor 装配（TUI-INPUT-BOX.md §1 状态，round2 #10b）：answer 存 codepoint 数组（同
       // state.input 语义——emoji 不劈半），进入自由文本态即 cursor = answer.length（= 0）。
       pushLabel(`❯ Question`, ansi.bold + C.tool)
       for (const line of text.split("\n")) pushLine(`  ${line}`, C.text)

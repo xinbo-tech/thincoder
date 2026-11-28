@@ -122,7 +122,7 @@ export function createRenderLoop(state, agent, ctx, pushLine, write = (s) => pro
       }
       state._pauseAnchorLen = convLen
 
-      // NOTE (docs/cli/design/TUI.md §6.8 D6): the old state.outputPanels prune is gone — output panels
+      // NOTE (docs/cli/design/TUI.md §2 渲染): the old state.outputPanels prune is gone — output panels
       // are abolished; subagent blocks live in the conversation and are never
       // auto-pruned (bounded by the N2 per-child line cap instead).
 
@@ -157,7 +157,7 @@ export function createRenderLoop(state, agent, ctx, pushLine, write = (s) => pro
       }
       prevRows = rows
 
-      // hasOverlay 例外细化（TUI-INPUT-BOX.md §7.2）：question 自由文本态（无 options）
+      // hasOverlay 例外细化（TUI-INPUT-BOX.md §1 状态）：question 自由文本态（无 options）
       // 保留硬件定位（cursorSuffix 正常发——与主输入框同路径）；options 态无光标。
       const qOptionsOnly = Boolean(state.question && state.question.options.length > 0)
       const hasOverlay = state.permission || qOptionsOnly || state.picker || state.wizard?.step === "provider"

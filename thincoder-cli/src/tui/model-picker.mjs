@@ -56,7 +56,7 @@ export function createModelPicker(ctx) {
   }
 
   /** Level 1: provider list（/model 入口——session 复合两级面）。
-   *  打开即重读盘上渠道（`docs/core/design/PROVIDER.md` §6.30）：列表是盘上现况，不是启动时那份——
+   *  打开即重读盘上渠道（`docs/core/design/PROVIDER.md` §7 模型选择）：列表是盘上现况，不是启动时那份——
    *  盘上改完的渠道不必重启就能看见。读失败 ⇒ 出一行错误且**不打开列表**：拿旧表当现况正是
    *  「盘上改了不生效」的形状，开一张盘上不存在的表只是换了个错。 */
   async function openModelPicker() {

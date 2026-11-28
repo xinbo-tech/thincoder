@@ -76,10 +76,10 @@ function noteSuffix(note) {
   return ` — ${flat.length > 140 ? flat.slice(0, 139) + "…" : flat}`
 }
 
-/** 冻结子agent 活动块渲染（docs/cli/design/TUI.md §6.8 D4）：state.lines 载体 {_frozenSubTask: sub}（subagent-blocks.mjs
+/** 冻结子agent 活动块渲染（docs/cli/design/TUI.md §2 渲染）：state.lines 载体 {_frozenSubTask: sub}（subagent-blocks.mjs
  *  freezeSubTaskLines 推入）。折叠 = 身份头 + tail 3；展开 = 共享组件（60% 屏幕封顶 + 底部可达
  *  折叠控制）。折叠键 `sub-${key}`——与运行中面板区块同键，折叠态跨冻结边界无缝延续。
- *  SUBAGENT-TAIL：内层内容已并入 sub.blocks（数据层——取代小节；docs/design/TUI.md §6）
+ *  SUBAGENT-TAIL：内层内容已并入 sub.blocks（数据层——取代小节；docs/cli/design/TUI.md §2 渲染）
  *  ——本段只渲染单流（无子块段/无子块头）。 */
 function frozenSubTaskLines(state, sub, cols, maxRows) {
   const foldKey = `sub-${sub.key}`

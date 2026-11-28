@@ -12,7 +12,7 @@
  * inside), backtick code spans are opaque to math (code is literal).
  */
 
-// ─── token tables (design: TUI.md §9.1D) ────────────────────────────────
+// ─── token tables (design: TUI.md §2 渲染) ────────────────────────────────
 
 /** Command → literal text (operators, functions, spacing). */
 const DIRECT = new Map([

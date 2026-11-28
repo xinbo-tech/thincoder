@@ -18,7 +18,7 @@ export function createTurnFace(ctx) {
     if (!text) return
     // INPUT-LOCK 防御（C'——2026-09-09 + F16 busy 队列——2026-09-21 · queue-visible 2026-09-24）：门禁在 key-handler
     // （busy Enter 非模态 = 队列受理（容量 8）/ 模态·斜杠·空·满队 = 吞 + 提示，文本保留——TUI-INPUT-BOX.md
-    // §4.1）；submit 只在非 busy 期达此；防御直呼/上游改动：busy 期拒绝（不清输入框不吞内容）。
+    // §3 busy 与挂起）；submit 只在非 busy 期达此；防御直呼/上游改动：busy 期拒绝（不清输入框不吞内容）。
     if (state.processing) {
       pushLine(`[主会话处理中 —— 消息未发送（回合结束后请重按 Enter）]`, C.warn)
       render()
@@ -57,12 +57,12 @@ export function createTurnFace(ctx) {
   const turnCtx = {
     agent, state, pushLine, pushLabel, render, scheduleRender: render, ensureAssistantLabel,
     askPermission, askQuestion, askBatchPermission, askSecretInput, handleSlash: null,
-    // AGENT-LOOP-ASYNC-POOL.md §6.30.5 载体②：空闲 idle deadline 闩（index.mjs 装配后回填——同 handleSlash 惰性回填法）
+    // AGENT-LOOP-ASYNC-POOL.md §7 timer 载体②：空闲 idle deadline 闩（index.mjs 装配后回填——同 handleSlash 惰性回填法）
     timerWatch: null,
     get assistantLabeled() { return conversation.assistantLabeled },
     set assistantLabeled(v) { conversation.assistantLabeled = v },
   }
-  // opts 透传（timer 空闲唤醒轮 = `{ autoTurn: true, timerTurn: true }`——§6.30.3 开轮两处①）
+  // opts 透传（timer 空闲唤醒轮 = `{ autoTurn: true, timerTurn: true }`——§7 timer 开轮两处①）
   const turn = (text, opts) => runAgentTurn(turnCtx, text, opts)
 
   return { submit, turn, turnCtx, askPermission, askQuestion, askBatchPermission, askSecretInput, pasteClipboardImage }

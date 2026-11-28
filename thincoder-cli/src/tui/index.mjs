@@ -49,7 +49,7 @@ import { initTeamState, teamAskCancel, teamAskSubmit } from "./cmd-team.mjs"
 export { upgradeFailureText, pendingNoticeReady } from "./update-notice.mjs"
 
 /**
- * SESSION.md §6.8 D-S2 — TUI 启动首帧前的 provider 分流（判据单源 = PROVIDER.md §6.22）：
+ * SESSION.md §2 槽 JSON 与恢复 — TUI 启动首帧前的 provider 分流（判据单源 = PROVIDER.md §6.22）：
  * · **invalid 类**（`state === "invalid"` ∨ `providerInvalidReason` 非空——核「provider 不完整面」
  *   快照的合成式）→ 先弹模型选择 picker（复用 openModelPicker，展示当前可用 providers）；
  *   用户选定后继续正常启动。选择取消（Esc）→ 仍进入 TUI，推送提示行（措辞指渠道 ∕ 密钥——
@@ -164,7 +164,7 @@ export async function startTUI(agent, opts = {}) {
     agent, state, pushLine, pushLabel, render, ensureAssistantLabel, summarize, conversation,
     handleSlash: (t) => handleSlash(t),
   })
-  // timer 空闲自唤醒闩（AGENT-LOOP-ASYNC-POOL.md §6.30.5 载体②）：装配点 = 回合面之后（`turn` 已就绪）；
+  // timer 空闲自唤醒闩（AGENT-LOOP-ASYNC-POOL.md §7 timer 载体②）：装配点 = 回合面之后（`turn` 已就绪）；
   // 触发 ⇒ 到期批送达 + 开 timer 轮（顶层链——`{ autoTurn: true, timerTurn: true }`）；
   // 开关关（`agent.timerWake` false）⇒ 闩惰性（sync 内判——零注册）。
   turnCtx.timerWatch = createTimerWatch({
@@ -275,13 +275,13 @@ export async function startTUI(agent, opts = {}) {
 
   // ---------------------------------------------------------- Startup screen + background indexing
 
-  // SESSION.md §6.8 D-S2：startTUI 首帧前——按核统一态分流（单源 = PROVIDER.md §6.22）：
+  // SESSION.md §2 槽 JSON 与恢复：startTUI 首帧前——按核统一态分流（单源 = PROVIDER.md §6.22）：
   // invalid 类 → 先弹模型选择 picker（keyStream 已挂 keypress，Esc/Enter 可用）；Esc → 提示行，仍进 TUI；
   // fallback → 不弹 picker + 提示行明示（本次使用 `<渠道>[:<模型>]`）
   await promptProviderIfInvalid(agent, () => openModelPicker(), pushLine)
 
   showStartup({ agent, state, opts, pushLine, pushLabel, render, startWizard })
-  // 团队登录态切片（登录面补全批 · TUI.md §7.8 写者①+③）：启动读（`teamStatus`——随装）+ token
+  // 团队登录态切片（登录面补全批 · TUI.md §4 状态栏与活动 写者①+③）：启动读（`teamStatus`——随装）+ token
   // 在场 ⇒ `teamVerify()` 异步回填（零阻塞）
   initTeamState({ state, render })
   // LEDGER-SURFACE：台账可见面——首扫（setImmediate）+ 周期；dispose 挂进程退出（同 cleanup 先例）

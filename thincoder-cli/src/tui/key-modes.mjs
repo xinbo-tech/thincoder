@@ -115,7 +115,7 @@ function commitQuestionAnswer(q, answer, { state, pushLine, render }) {
 /** question 工具回调模态：自由文本（type answer, Enter submit, Esc cancel）或选项
  *  （↑↓ select, Enter confirm, Esc cancel——QUESTION_CUSTOM 项切自由文本模式）；
  *  多题表单（`q.items`）按步推进并在选项态支持 ←/Backspace 回退上一题。
- *  自由文本态编辑键契约见 TUI-INPUT-BOX.md §7.2（←→/Home/End/Ctrl+U/Backspace/中段插入/
+ *  自由文本态编辑键契约见 TUI-INPUT-BOX.md §2 键面（←→/Home/End/Ctrl+U/Backspace/中段插入/
  *  Ctrl+V 落 cursor/\n→空格/Ctrl+J no-op/未列键吞——无 fall-through）；Esc 语义 round2 #5：
  *  有 options（Custom 进入）→ 回 options 态；多题非首题 → 回上一题；其余 → 中止 question。
  *  consume：模态激活时全部按键独占（含未匹配键——拆出前 onKeypress 尾 return）。 */
@@ -147,7 +147,7 @@ export function handleQuestionMode(str, key, ctx) {
       if (answer === QUESTION_CUSTOM) {
         // Switch to free-text mode — the user wants to type their own answer.
         // options 列表备份（_backOptions）——自由文本态 Esc 可回 options 态（round2 #5 逃生口）；
-        // answer/cursor 按 §7.2 初始化（codepoint 数组 + cursor = answer.length）。
+        // answer/cursor 按 §1 状态初始化（codepoint 数组 + cursor = answer.length）。
         q._backOptions = { options: q.options, selected: q.selected }
         q.options = []
         q.selected = undefined
@@ -164,7 +164,7 @@ export function handleQuestionMode(str, key, ctx) {
       commitQuestionAnswer(q, answer, { state, pushLine, render })
     }
   } else {
-    // free text: codepoint-array answer + cursor editing (TUI-INPUT-BOX.md §7.2)
+    // free text: codepoint-array answer + cursor editing (TUI-INPUT-BOX.md §1 状态 / §2 键面)
     if (!Array.isArray(q.answer)) q.answer = q.answer ? [...q.answer] : []
     q.cursor = Math.max(0, Math.min(q.cursor ?? q.answer.length, q.answer.length))
     const len = q.answer.length
@@ -246,14 +246,14 @@ export function handleQuestionMode(str, key, ctx) {
       }
     }
     // 未列键（↑↓/PgUp/PgDn/Delete/F1/…）一律消费 return——无 fall-through 到正常编辑
-    // （search 穿透教训——TUI-INPUT-BOX.md §3.2 BUG-2）
+    // （search 穿透教训——键面按 TUI-INPUT-BOX.md §2 键面枚举，未列键不属键面）
   }
   return true
 }
 
 /** interruptPrompt 模态（Ctrl+I 后输入注入消息）：Enter 提交 → controller.abort
- *  { interrupt: true, message }；Esc 取消；编辑键 = §7.2 最小集 + 四方向键（第 31 批：
- *  `{ chars, cursor }` codepoint 模型——TUI-INPUT-BOX.md §8.1）；其余键静默吞（模态独占）。
+ *  { interrupt: true, message }；Esc 取消；编辑键 = §2 键面最小集 + 四方向键（第 31 批：
+ *  `{ chars, cursor }` codepoint 模型——TUI-INPUT-BOX.md §1 状态）；其余键静默吞（模态独占）。
  *  返回 false 当模态未激活（key-handler 先检 state.interruptPrompt 入口再调）。 */
 export function handleInterruptMode(str, key, ctx) {
   const { state, pushLine, render } = ctx
@@ -266,6 +266,7 @@ export function handleInterruptMode(str, key, ctx) {
     state.interruptPrompt = null
     render()
   } else if (key.name === "return") {
+    if (p._pasting) return true // block Enter while paste is in flight（同 question 自由文本支）
     const msg = p.chars.join("").trim()
     state.interruptPrompt = null
     if (msg) {
@@ -280,7 +281,7 @@ export function handleInterruptMode(str, key, ctx) {
       render()
     }
   } else if (key.name === "enter") {
-    // Ctrl+J（\n → name "enter"）= no-op 吞——单行不变式：不插换行（§8.1）
+    // Ctrl+J（\n → name "enter"）= no-op 吞——单行口径：question 自由文本 / interruptPrompt 面不插换行（TUI-INPUT-BOX.md §1）
   } else if (key.name === "left") {
     p.cursor = Math.max(0, p.cursor - 1)
     render()
@@ -288,7 +289,7 @@ export function handleInterruptMode(str, key, ctx) {
     p.cursor = Math.min(len, p.cursor + 1)
     render()
   } else if (key.name === "up" || key.name === "down") {
-    // 折行竖移（§8.1）：显示列保持 + 短行端钳制；无邻行 = 吞（零副作用——无历史回落）
+    // 折行竖移（TUI-INPUT-BOX.md §1 layoutInput）：显示列保持 + 短行端钳制；无邻行 = 吞（零副作用——无历史回落）
     const cols = (state.dims?.get() ?? {}).cols ?? (process.stdout.columns || 80)
     const next = moveCursorVertical(p.chars, p.cursor, inputContentWidth(cols), key.name)
     if (next !== null) {
@@ -315,13 +316,22 @@ export function handleInterruptMode(str, key, ctx) {
     // Ctrl+V 粘贴：落 cursor 位置（\n/\r 去除、\t → 2 空格——insertPastedText 注入框分支）。
     // 异步读剪贴板期间框可能已 Esc/Enter 关闭 → 回调守卫比对同一引用，防落主输入框
     // （同 question 态 stale-paste 守卫语义；不加守卫会静默落 state.input）。
+    // _pasting 同形闸（同 question 自由文本支）：读剪贴板在途重复 Ctrl+V 不并发第二次读，
+    // Enter 也不得用半截文本提交（上方 return 支首行同判）。
+    if (p._pasting) return true
+    p._pasting = true
     const target = p
-    readClipboardText().then((text) => {
+    const readClipboard = ctx.readClipboard ?? readClipboardText // 注入缝：单测可替身，生产默认不变
+    readClipboard().then((text) => {
+      p._pasting = false
       if (text && state.interruptPrompt === target) {
         insertPastedText(state, text)
         render()
       }
-    }).catch((e) => console.error(`[tui] clipboard paste failed: ${e.message}`))
+    }).catch((e) => {
+      p._pasting = false
+      console.error(`[tui] clipboard paste failed: ${e.message}`)
+    })
   } else if (str && !key.ctrl && !key.meta && key.name !== "tab" && key.name !== "enter") {
     // 可打印字符插入光标位置（codepoint 拆字）；\r\n 剥离 + \t→2 空格（单行不变式）
     const chars = [...str.replace(/[\r\n]+/g, "").replace(/\t/g, "  ")]
@@ -331,7 +341,7 @@ export function handleInterruptMode(str, key, ctx) {
       render()
     }
   }
-  // 未列键（Delete/PgUp/PgDn/F1/…）一律 consume return——无 fall-through（模态独占；§8.1：
-  // Delete 不引入——与 §7.2 最小集对齐）
+  // 未列键（Delete/PgUp/PgDn/F1/…）一律 consume return——无 fall-through（模态独占；TUI-INPUT-BOX.md §1：
+  // Delete 不引入——与 §2 键面最小集对齐）
   return true
 }

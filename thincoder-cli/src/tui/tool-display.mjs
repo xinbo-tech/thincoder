@@ -115,7 +115,7 @@ export function settleToolBlock(state, name, toolId, summary) {
 /** Async spawn detection (AGENT-LOOP-SUBAGENT.md §6.7.3 D-A1): the subagent tool's async:true result is a
  *  status JSON ({id, role, status: running|queued}), NOT a report — the child
  *  keeps running, so its activity block must not be frozen at spawn time（块保 live——settle 发
- *  ⟦ev⟧settled；冻结落消费窗——#746 · ASYNC-POOL §6.8）。 */
+ *  ⟦ev⟧settled；冻结落消费窗——#746 · ASYNC-POOL §1 挂起与 digest）。 */
 export function isAsyncSpawnResult(result) {
   try {
     const o = JSON.parse(result)
@@ -125,7 +125,7 @@ export function isAsyncSpawnResult(result) {
   }
 }
 
-/** docs/cli/design/TUI.md §6.8 spawn 门拒错误探测（T-F5）：subagent spawn 的机械拒绝以 {status:"error"}
+/** docs/cli/design/TUI.md §2 渲染 spawn 门拒错误探测（T-F5）：subagent spawn 的机械拒绝以 {status:"error"}
  *  JSON 返回（例：未知 id ∥ 依赖环这类参数拒绝——而飞轮型拒绝只剩轮型门之外的那几种，与轮型无关）——
  *  错误路径不得触发完成冻结（round1 #1——错误路径不冻结任何 running 块）。该形态只
  *  出现在无 subKey 的拒绝路径（成功路径恒带 dispatch 传的 ctx._subagentKey）。 */

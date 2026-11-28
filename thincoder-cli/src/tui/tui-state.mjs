@@ -32,7 +32,7 @@ export function createTuiState({ cols, rows, agent }) {
     wizard: null, // first-launch config wizard { step, index, scroll, selectedLine, fields, error, lines }——登录面补全批：step="route" 首屏 + 团队三问步（step = server/username/password）+ `team` 字段留存 + `teamFocusBack` 回退行焦点位 + `busy` 提交闸
     teamAsk: null, // 团队问句面（会话内 `/team login`——模态族第三支）: { step, fields, error, busy, scroll, lines }——cmd-team.mjs 持有；overlay 第三支 ∥ 键面序 2b ∥ modalOpen 计入
     secretPrompt: null, // SSH 凭据窗（SSH-SESSION 批 · TOOLS.md §6.22 ⑧——模态族第四支）: { kind, sessionId, host, user, port, keys, fields, index, values, lines, scroll }——secret-prompt.mjs 持有；overlay 第四支 ∥ 键面序 2c；掩码值零留面体态（值只走回调返回路）
-    team: { loggedIn: false, member: null, server: null, label: null, verify: null }, // 团队登录态切片（TUI.md §7.8 五键）——写者 = cmd-team.mjs（启动读 ∥ `/team` 成退复读 ∥ 活校验回填）；render-frame 每帧活读零缓存
+    team: { loggedIn: false, member: null, server: null, label: null, verify: null }, // 团队登录态切片（TUI.md §4 状态栏与活动 五键）——写者 = cmd-team.mjs（启动读 ∥ `/team` 成退复读 ∥ 活校验回填）；render-frame 每帧活读零缓存
     tasks: agent.tasks ?? [], // task list from task tool (progress shown in status bar); carried over on session restore, auto-collapsed when all done
     dims: makeDimsState({ cols: startupCols, rows: startupRows }), // terminal dims single source (Windows ConPTY instability, 2026-08-30) — seeded pre-raw-mode, re-sampled by event hooks only (startup retry / resize / idle watchdog)
     tokens: { prompt: 0, completion: 0, cacheHit: 0, cacheMiss: 0, reasoningTokens: 0 }, // cumulative token usage (shown in status bar)
@@ -40,15 +40,15 @@ export function createTuiState({ cols, rows, agent }) {
     reasoning: "", // thinking stream buffer (dimmed display)
     completion: null, // Tab completion state { candidates, index }
 
-    subTasks: {}, // sub-agent activity blocks (docs/cli/design/TUI.md §6.8 D4): { "coder#1": { key, role, model, started, done, doneAt, blocks: [{kind,text}], currentTool, toolArgs, turn, maxTurns, approval, lastError, dropped, blockEpoch, awaitingDigest（AGENT-LOOP-ASYNC-POOL.md §6.8 挂起中间态）, _freezeAt（冻结锚点）, stopped, children: []（SUBAGENT-TAIL：嵌套子代理**守护载体**——内容行并入本块 blocks——subagent-children.mjs） } } — rendered as collapsible in-conversation blocks; persists across turns (blocks are the child activity's ONLY carrier — child tool calls never enter the parent history); bounded by the N2 500-line per-child ring buffer（SUBAGENT-TAIL 单环：内层行同环计数、单载体最旧先行——TUI.md §6）
+    subTasks: {}, // sub-agent activity blocks (docs/cli/design/TUI-SESSION-VIEW.md §3 生命周期记录): { "coder#1": { key, role, model, started, done, doneAt, blocks: [{kind,text}], currentTool, toolArgs, turn, maxTurns, approval, lastError, dropped, blockEpoch, awaitingDigest（AGENT-LOOP-ASYNC-POOL.md §1 挂起与 digest 挂起中间态）, _freezeAt（冻结锚点）, stopped, children: []（SUBAGENT-TAIL：嵌套子代理**守护载体**——内容行并入本块 blocks——subagent-children.mjs） } } — rendered as collapsible in-conversation blocks; persists across turns (blocks are the child activity's ONLY carrier — child tool calls never enter the parent history); bounded by the N2 500-line per-child ring buffer（SUBAGENT-TAIL 单环：内层行同环计数、单载体最旧先行——TUI.md §2 渲染）
     currentTool: null, // currently executing tool name (shown in status bar)
     processingStarted: 0, // current turn start time (status bar timer)
-    lastOutputAt: 0, // 停滞轻显形（TUI.md §7.7 · stall-indicator 批）：最近一次可见输出时刻（静默起算——回合起刻为初始锚；0 = 未起算）
+    lastOutputAt: 0, // 停滞轻显形（TUI.md §4 状态栏与活动 · stall-indicator 批）：最近一次可见输出时刻（静默起算——回合起刻为初始锚；0 = 未起算）
     status: "Ready",
     ledger: { marker: null, warn: false, scannedAt: 0 }, // LEDGER-SURFACE（§2.30.3.4）：L1 标记位——ledger-surface 写 / render-frame 读
     queue: [], // 交接残项单容器 [{ text }]（INPUT-LOCK：submit 不再排队——仅释放窗口兜底/挂起中止残余——回合尾队列循环续发，至多一条）
-    interruptPrompt: null, // Ctrl+I inject box（第 31 批——TUI-INPUT-BOX.md §8）: { chars: string[], cursor: number } or null
-    attentionAwaiting: false, // 第 33 批（TUI §14.3(f)）：回合结束等待输入——链尾置位 / 用户输入清位；不落盘、不进会话
+    interruptPrompt: null, // Ctrl+I inject box（第 31 批——TUI-INPUT-BOX.md §1 状态）: { chars: string[], cursor: number } or null
+    attentionAwaiting: false, // 第 33 批（TUI.md §4 状态栏与活动）：回合结束等待输入——链尾置位 / 用户输入清位；不落盘、不进会话
     search: null, // Ctrl+F search mode: { query: "", matches: [{lineIndex, charIndex}], index: 0 } or null
     expandedBlocks: new Set(), // block hashes that are expanded (Enter toggles)
     foldEnabled: true, // global fold toggle — /fold on|off

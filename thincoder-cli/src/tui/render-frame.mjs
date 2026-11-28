@@ -40,7 +40,7 @@ const THINCODER_VERSION = JSON.parse(readFileSync(new URL("../../package.json", 
 
 /** Header panel (always 1 line). */
 export function renderHeader(agent, cols) {
-  // 2026-09-02 Q1（SESSION.md §6.8）：provider 可为 null（无效 provider 被清空后用户 Esc 取消重选）
+  // 2026-09-02 Q1（SESSION.md §2 槽 JSON 与恢复）：provider 可为 null（无效 provider 被清空后用户 Esc 取消重选）
   // —— 可选链守卫，头部显示 "no provider" 占位
   const model = agent.provider?.model ?? "no provider"
   // providerSpec（PROVIDER.md §15）：模型信息显示跟随 provider 级 context 覆盖（D-C5）；
@@ -133,7 +133,7 @@ export function renderInputBox(state, W, boxLines, cols, inputLayout, inputOffse
     const parts = []
     if (title === " Input " || title === " Processing... ") parts.push(" Ctrl+U clear ")
     if (title === " Question ") {
-      // question 两形态各自真实按键提示（TUI-INPUT-BOX.md §7.2——自由文本态单行不变式：
+      // question 两形态各自真实按键提示（TUI-INPUT-BOX.md §1 状态——自由文本态单行不变式：
       // 无换行键——Shift+Enter/Ctrl+J 不插行，提示不沿用主输入框那组）。
       parts.push((state.question?.options?.length ?? 0) > 0
         ? " ↑↓ select │ Enter confirm │ Esc: cancel "
@@ -153,14 +153,14 @@ export function renderInputBox(state, W, boxLines, cols, inputLayout, inputOffse
   const out = [`${borderColor}${topBorder}${ansi.reset}`]
 
   // Visual cursor position in the input box (hardware cursor stays hidden).
-  // hasOverlay 例外细化（TUI-INPUT-BOX.md §7.2）：question 自由文本态（无 options）保留
+  // hasOverlay 例外细化（TUI-INPUT-BOX.md §1 状态）：question 自由文本态（无 options）保留
   // 反显光标（与主输入框同路径）；options/permission/picker/wizard-provider 态无光标。
   const qOptionsOnly = Boolean(state.question && state.question.options.length > 0)
   const hasOverlay = state.permission || qOptionsOnly || state.picker || state.wizard?.step === "provider"
   const curLine = (!hasOverlay && inputLayout) ? inputLayout.cursorLine - (inputOffset ?? 0) : -1
   const curCol = (!hasOverlay && inputLayout) ? inputLayout.cursorCol : -1
 
-  // Interrupt prompt 空文本占位符：灰色提示用户该做什么（第 31 批：chars 数组判空——§8）
+  // Interrupt prompt 空文本占位符：灰色提示用户该做什么（第 31 批：chars 数组判空——§1 状态）
   const isInterruptEmpty = state.interruptPrompt && state.interruptPrompt.chars.length === 0
   const interruptPlaceholder = "Type message to inject (Enter send, Esc cancel)"
 
@@ -241,7 +241,7 @@ export function renderRows(state, agent, opts) {
 
   put(panels.header.y, [renderHeader(agent, cols)])
   put(panels.conversation.y, renderConversation(state, cols, panels.conversation.h, state.scroll, rows))
-  // docs/cli/design/TUI.md §6.8 D2: running-subagent fixed panel (between conversation and todo) —
+  // docs/cli/design/TUI.md §2 渲染: running-subagent fixed panel (between conversation and todo) —
   // lines precomputed by layout (subagent-panel.mjs, neutral module), put
   // directly (no double render); absent when no block is running (F6). Lines
   // are objects ({text, color, _foldToggle/_foldBlock…} — mouse hit-testing
