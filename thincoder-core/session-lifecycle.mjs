@@ -196,7 +196,7 @@ export function applySession(agent, data, opts = {}) {
   // The slot's valid mode is authoritative; a legacy slot's engineering boolean is migrated on read,
   // and a slot with neither field restores normal — config `agent.mode` is never a restore authority
   // (SESSION.md §8, CONFIG.md §5.4).
-  setConfigWorkMode(agent.config, resolveSessionWorkMode(data, agent.config.agent))
+  setConfigWorkMode(agent.config, resolveSessionWorkMode(data))
   // ENG-PLAN-EXCLUSION（FR31 ③ / KD10——恢复点①·CLI `applySession`）：工程模式 ⇒ planMode 恒
   // false（内存位 + 未注入的 plan 提示语）——防「工程纪律 × plan 只读」半状态随槽恢复复活。
   // **槽不就地回写**：内存值在下一次 `saveSession` 随 `planMode` 字段自然收正（`session.mjs`）。
