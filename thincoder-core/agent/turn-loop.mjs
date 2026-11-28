@@ -24,6 +24,7 @@ import {
   pickPlanningTrigger,
   recordPlanningTurnOutcome,
   runPlanningStep,
+  extractLastRealUserGoal,
 } from "./planning-step.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
@@ -40,7 +41,7 @@ import {
 
 export async function runTurnLoop(agent, {
   maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
-  depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
+  depth, signal, autoTurn, upstreamTurn, timerTurn = false, suspDriven, streamOutput,
   consumeInjected, consumeQueuedInput, callbacks, distillSignal,
 }) {
   // Compaction overhead for the pure-estimation path: system prompt + tools schema are
@@ -64,7 +65,7 @@ export async function runTurnLoop(agent, {
   try {
     return await runTurnLoopBody(agent, {
       maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
-      depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
+      depth, signal, autoTurn, upstreamTurn, timerTurn, suspDriven, streamOutput,
       consumeInjected, consumeQueuedInput, callbacks, distillSignal,
       compactionOverhead,
     })
@@ -75,7 +76,7 @@ export async function runTurnLoop(agent, {
 
 async function runTurnLoopBody(agent, {
   maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
-  depth, signal, autoTurn, upstreamTurn, suspDriven, streamOutput,
+  depth, signal, autoTurn, upstreamTurn, timerTurn = false, suspDriven, streamOutput,
   consumeInjected, consumeQueuedInput, callbacks, distillSignal,
   compactionOverhead,
 }) {
@@ -85,23 +86,25 @@ async function runTurnLoopBody(agent, {
   const recentCallSigs = []
   const streamRuleFired = new Set()
   const searchNudgeState = createWebSearchNudgeState()
-  const deliveredAdvisorTypes = Array.isArray(agent._deliveredAdvisorReviews)
+  const deliveredAsync = Array.isArray(agent._deliveredAsyncItems) ? [...agent._deliveredAsyncItems] : []
+  const legacyAdvisorTypes = Array.isArray(agent._deliveredAdvisorReviews)
     ? agent._deliveredAdvisorReviews.map((r) => (r?.reviewType === "design" || r?.reviewType === "code" ? r.reviewType : "unknown"))
     : []
+  agent._deliveredAsyncItems = []
   agent._deliveredAdvisorReviews = []
   const planningCfg = resolvePlanningConfig(agent, {
-    depth, autoTurn, upstreamTurn, mode: agent.config?.agent?.mode ?? "normal",
-    hasAdvisorDelivery: deliveredAdvisorTypes.length > 0,
+    depth, autoTurn, upstreamTurn, timerTurn, mode: agent.config?.agent?.mode ?? "normal",
   })
-  const planningState = createPlanningState({ advisorReviewTypes: deliveredAdvisorTypes })
+  const planningState = createPlanningState({ deliveredAsync, advisorReviewTypes: legacyAdvisorTypes })
   const lastInitial = flattenHistory(agent.history).at(-1)
-  const initialUserInput = lastInitial?.role === "user"
+  const initialUserInput = !autoTurn && lastInitial?.role === "user"
     ? (typeof lastInitial.content === "string"
       ? lastInitial.content
       : Array.isArray(lastInitial.content)
         ? lastInitial.content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n")
         : "")
     : ""
+  const anchorGoal = initialUserInput || agent?._goal?.objective || extractLastRealUserGoal(agent.history)
 
   // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `providers[].context`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是
@@ -224,7 +227,7 @@ async function runTurnLoopBody(agent, {
     if (planTrigger) {
       await runPlanningStep(agent, {
         trigger: planTrigger, cfg: planningCfg, state: planningState,
-        systemPrompt, toolSchemas, toolByName, callbacks, signal, depth, turn, input: initialUserInput,
+        systemPrompt, toolSchemas, toolByName, callbacks, signal, depth, turn, input: initialUserInput, goal: anchorGoal,
       })
     }
 

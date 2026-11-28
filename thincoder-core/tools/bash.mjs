@@ -44,6 +44,29 @@ function posixSyntaxHint(command, shellName) {
   return "[hint: POSIX-only construct(s) detected — " + hits.join(", ") + ". Current shell is " + shellName + "; these will NOT work. Use && / NUL / %VAR%, or use the execute tool (node) for complex logic]"
 }
 
+const CODE_FILE_EXT_RE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py|rs|go|java|kt|cs|c|h|cc|cpp|hpp|md|json|ya?ml|toml|css|scss|html|vue|svelte|sh|ps1)(?:['"\s:;]|$)/i
+const SHELL_FILE_SLICE_RE = /(?:^|[;&|\n]\s*)(?:cat|head|tail|sed\s+-n|nl|type|Get-Content|gc)\b/i
+const NODE_READ_CODE_RE = /\bnode\b[^;\n]*(?:-e|--eval)\b[\s\S]*?\b(?:readFileSync|readFile|readdirSync)\b/
+const PY_READ_CODE_RE = /\bpython3?\b[^;\n]*-c\b[\s\S]*?\bopen\s*\([\s\S]*?\.read/i
+const WRITE_GUARD_RE = /\b(?:writeFileSync|writeFile|appendFileSync|rmSync|unlinkSync)\b/
+
+/** 判定 bash 命令是否在用 shell / node 切片读取源码碎片（替代 `read` 整档读码）。 */
+export function isBashCodeFragmentCommand(command) {
+  if (typeof command !== "string" || !command.trim()) return false
+  if (WRITE_GUARD_RE.test(command)) return false
+  if (NODE_READ_CODE_RE.test(command)) return true
+  if (PY_READ_CODE_RE.test(command) && !/['"][wa]\+?['"]/.test(command)) return true
+  if (SHELL_FILE_SLICE_RE.test(command) && CODE_FILE_EXT_RE.test(command) && !/\b(?:git|npm|pnpm|node\s+--test)\b/i.test(command)) {
+    return true
+  }
+  return false
+}
+
+function codeReadViaBashHint(command) {
+  if (!isBashCodeFragmentCommand(command)) return ""
+  return "[hint: avoid reading/slicing source code fragments via bash — fragment reads miss upstream call chains and state resets. Use `read` to load the full source file (up to 2000+ lines in one call) and `grep` to trace call sites.]"
+}
+
 
 // ====================================================================
 // bash — command execution with safety gates
@@ -268,7 +291,11 @@ export const bashTool = {
     const guard = await gitGuardSnapshot(args.command, ctx.cwd)
     // hint 身份门：只有 cmd 执行器产出 POSIX-only 提示（PS/POSIX 下该提示误导——态 4）。
     const identity = resolveShellIdentity(ctx.agent?.config?.shell ?? null)
-    const hint = identity.kind === "cmd" ? posixSyntaxHint(args.command, identity.name) : ""
+    const hints = [
+      identity.kind === "cmd" ? posixSyntaxHint(args.command, identity.name) : "",
+      args.async === true ? "" : codeReadViaBashHint(args.command),
+    ].filter(Boolean)
+    const hint = hints.join("\n")
     if (args.async === true) {
       // depth 第二道（schema 主门 = agent/helpers.mjs excludeSubagentTools 删参——异步面只到
       // 子代理实装亦拒：留一条显式文案，不静默转同步）。

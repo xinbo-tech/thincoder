@@ -2,7 +2,7 @@ aliases: 命令行, 终端, 执行命令, shell
 用来跑命令、构建、测试。
 
 **改用专用工具，而不是 bash：**
-- `cat file` / `head` / `tail` → `read`
+- `cat` / `head` / `tail` / `sed -n` / `Get-Content` / `node -e "fs.readFileSync(...)"` / `python -c "open(...).read()"` 读文件或切片抓源码碎片 → 一律改用 `read` 一次读入完整代码文件（读碎片会漏掉上下游调用链与状态约束）
 - `ls` / `dir` → `ls`
 - `find` / glob 搜索 → `glob`
 - `grep` / `rg` → `grep`

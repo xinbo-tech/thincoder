@@ -15,6 +15,7 @@ import { contextUsage } from "../token-window.mjs"
 import { contextOverflowError, overheadOverflowError } from "../provider/errors.mjs"
 import { ensureAutoReminder, injectEngineeringReminder, ContinueError, snapshotGuard } from "./helpers.mjs"
 import { pushTimeReminder } from "./setup-reminders.mjs"
+import { classifyDeliveredAsync } from "./planning-step.mjs"
 import { cleanupConsultSessions } from "../agent-tools/consult.mjs"
 import { logEvent, errText } from "../log.mjs"
 // ASYNC-RESULT-CONTAINER.md D1：池 accessor（absorb 双池——advisor 独立池无队列）
@@ -397,6 +398,8 @@ async function collectSettledAsync(agent, { suspDriven = false } = {}) {
     for (const e of [...map.values()]) {
       if (!e.done) continue // still running — stays in the pool (D-S1)
       await injectAsyncResult(agent, e)
+      const delivered = classifyDeliveredAsync(e)
+      if (delivered) (agent._carriedAsyncDeliveries ??= []).push(delivered)
       if (e.role === "advisor") injectedAdvisor = true
       // TUI-OOM-ROOTCAUSE（AGENT-LOOP.md §9 消费点①——回合尾收集）：注入完成 → 释放条目持有
       releaseSettledEntry(e)

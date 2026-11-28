@@ -14,6 +14,7 @@ import { prepareRun } from "./setup.mjs"
 // 与建账同一个位置、同一个条件，但写仍然走 `context-push.mjs` 的单点。
 import { beginTurn, pushInject, setInject } from "../context.mjs"
 import { clearCompletedTasks } from "./task-lifecycle.mjs"
+import { classifyDeliveredAsync } from "./planning-step.mjs"
 // 轮记录的装配面（CONTEXT-COMPACTION.md §1.1：账本 ∥ 轮边界起点 ∥ 完成登记）：本档只用账本一个符号，
 // 跨轮清理挂在 `registerCompletedTurn`（轮完成登记那一刻，`agent.mjs`）。
 import { createTurnLedger } from "./turn-projection.mjs"
@@ -48,8 +49,17 @@ function beginTurnRecord(agent, input, { resume, autoTurn }) {
 /** 步骤三：已结算异步结果的投递（AGENT-LOOP-ASYNC-POOL.md §9「两种投递时点」 D-S3——每次 run 的 prepareRun 之前；
  *  用户轮与自动轮同判）。 */
 async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn }) {
-  // 本回合刚投递的异步 advisor 评审轨迹（供 planning-step 在消化轮首轮单列触发评审结论核实规划）
+  // 本回合真正投递给模型的异步结果清单（含上回合尾 non-suspDriven 注入结转项），供 planning-step 触发专项规划
+  const carried = Array.isArray(agent._carriedAsyncDeliveries) ? agent._carriedAsyncDeliveries : []
+  agent._carriedAsyncDeliveries = []
+  agent._deliveredAsyncItems = [...carried]
   agent._deliveredAdvisorReviews = []
+  const recordDelivered = (e) => {
+    const item = classifyDeliveredAsync(e)
+    if (!item) return
+    agent._deliveredAsyncItems.push(item)
+    if (item.kind === "advisor") agent._deliveredAdvisorReviews.push({ id: e.id, reviewType: item.reviewType })
+  }
   // ASYNC-RESULT-CONTAINER.md D2 (2026-09-08)：pending 单容器 `_pendingAsyncResults`
   // +role——四族（subagent/advisor/escalate/consult）统一停靠；注入器按 role 分发
   // （consult → injectConsultResult；其余 → injectAsyncResult——族分支同 CONSULTATION.md §6.2 D-R17a/b）
@@ -77,9 +87,7 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
         if (!shouldDeliverEntry(e, autoTurn)) continue
         if (e.role === "consult") await injectConsultResult(agent, e)
         else await injectAsyncResult(agent, e)
-        if (e.role === "advisor" && !e.error && !e.cancelled && !(typeof e.report === "string" && /^\s*Advisor:\s*review failure/i.test(e.report))) {
-          agent._deliveredAdvisorReviews.push({ id: e.id, reviewType: e.reviewType ?? null })
-        }
+        recordDelivered(e)
         e._daDelivered = true
         releaseChildHold(e) // 仅释放 `childAgent`——`report` 保留至销账 / 升级（升级终局披露需原文）
       }
@@ -111,9 +119,7 @@ async function deliverSettledAsync(agent, { autoTurn, upstreamTurn, timerTurn })
     for (const e of taken) {
       if (e.role === "consult") await injectConsultResult(agent, e)
       else await injectAsyncResult(agent, e)
-      if (e.role === "advisor" && !e.error && !e.cancelled && !(typeof e.report === "string" && /^\s*Advisor:\s*review failure/i.test(e.report))) {
-        agent._deliveredAdvisorReviews.push({ id: e.id, reviewType: e.reviewType ?? null })
-      }
+      recordDelivered(e)
       releaseSettledEntry(e)
     }
   }

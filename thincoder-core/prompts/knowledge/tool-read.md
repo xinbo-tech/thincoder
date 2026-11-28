@@ -1,12 +1,12 @@
 aliases: 读文档, 读文件, 查看文件
-大文件用 `offset` / `limit` 分页翻。
+**读源码默认不传 `offset` / `limit`，一次读入完整代码文件**（默认上限 2000 行，覆盖绝大多数源码文件；仅对超过单次窗口的超大文件或日志才用 `offset` / `limit` 顺次分页续读）。**不要把常态源码切成几十行碎片读**——读碎片会漏掉上下游调用链、状态初始化/复位和边界逻辑。
 
-**改用 read，而不是 bash：** `cat file` / `type file` / `node -e "fs.readFileSync(...)"` → read。读一个文件是一次读 —— 绝不为它 shell 出去。
+**改用 read，而不是 bash：** `cat` / `type` / `head` / `tail` / `sed -n` / `Get-Content` / `node -e "fs.readFileSync(...)"` / `python -c "open(...).read()"` → `read`。读代码文件是一次完整 `read` —— 绝不为它 shell 出去抓碎片。
 
 **路由：**
-- 不知道是哪个文件？→ 先用 `repo_outline` / `code_search` / `glob`。
-- 知道符号但不知道位置？→ `code_search` 或 `lsp definition`。
-- 知道文件但不知道行号？→ 用 `grep` 找行号，再用 `offset` / `limit` 读那一段。抄 `old_string` 只从这次 `read` 取，不从 grep 的显示文本取。
+- 不知道是哪个文件？→ 先用 `repo_outline` / `code_search` / `glob` / `peek`。
+- 知道符号但不知道位置？→ `code_search`、`grep` 或 `lsp definition` 定位后，再用 `read` 读入完整源码文件。
+- 要核对或修改某个文件？→ 直接用 `read` 读入完整文件（仅超大文件再用 `offset` / `limit` 分页）；抄 `old_string` 只从这次 `read` 取，不从 grep 的显示文本取。
 - 要读的是图？→ 改用 `read_image`。
 
 参数：
