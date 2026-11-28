@@ -89,7 +89,7 @@ before(async () => {
   agent = createAgent({
     provider: null,
     tools: [],
-    config: { agent: { maxTurns: 2 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 2, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })

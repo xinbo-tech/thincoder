@@ -93,7 +93,7 @@ function project(t, agentSection = {}) {
     writeFileSync(path, JSON.stringify({
       defaultModel: `local:${MODEL}`,
       providers: [{ name: "local", baseURL: `http://127.0.0.1:${port}`, apiKey: "sk-test" }],
-      agent: section,
+      agent: { ...section, planningNextMoves: false },
     }, null, 2) + "\n", "utf8")
   }
   writeConfig(agentSection, 9) // 占位端口：本函数返回后由 `runSession` 用真端口重写

@@ -95,7 +95,7 @@ test("CLI 62-1 只在设计层命中时，注入块仍含其他权威层的条�
   const tools = await assembleBuiltinTools({ memory, cwd: root, model: MODEL })
   const agent = createAgent({
     provider, tools, memory, cwd: root,
-    config: { agent: { mode: "normal", engineering: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
+    config: { agent: { mode: "normal", engineering: false, planningNextMoves: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
   })
   agent.providers = [provider]
   agent.activeProvider = provider.name

@@ -133,7 +133,7 @@ function parentOf({ root, port, engineering }) {
   const parent = createAgent({
     provider,
     tools: parentToolTable(),
-    config: { agent: { engineering }, providersList: [provider], defaultModel: "fake-anthropic:claude-fake-1" },
+    config: { agent: { engineering, mode: engineering ? "engineering" : "normal", planningNextMoves: false }, providersList: [provider], defaultModel: "fake-anthropic:claude-fake-1" },
     cwd: root,
     memory: null,
     role: null,

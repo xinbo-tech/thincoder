@@ -156,7 +156,7 @@ function makeSession(t, stub, root) {
   const agent = createAgent({
     provider: { model: "deepseek-flash", baseURL: stub.baseURL, apiKey: "sk-test" },
     tools: [],
-    config: { agent: {}, traces: { enabled: false } },
+    config: { agent: { planningNextMoves: false }, traces: { enabled: false } },
     cwd: root,
     history: historyWithGiant(120_000),
   })

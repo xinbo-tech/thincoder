@@ -67,6 +67,7 @@ async function scene(t, { files = {}, ...script } = {}) {
   writeFileSync(join(home, ".thincoder", "config.json"), JSON.stringify({
     defaultModel: "fake-anthropic:claude-fake-1",
     providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${endpoint.port}/v1`, format: "anthropic", apiKey: "test-key", maxTokens: 4096, modelContext: { "claude-fake-1": 128 } }],
+    agent: { planningNextMoves: false },
   }, null, 2))
   const launch = () => {
     const cli = startCli({ home, cwd })

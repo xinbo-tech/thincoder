@@ -158,7 +158,7 @@ async function session(t, script) {
   const agent = createAgent({
     provider: null,
     tools: [WRITE_TOOL, READ_TOOL, DELEGATE_TOOL],
-    config: { agent: { maxTurns: 40 }, advisor: { guard: true }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 40, planningNextMoves: false }, advisor: { guard: true }, traces: { enabled: false } },
     cwd,
     autoApprove: true,
     history: [],

@@ -3,6 +3,23 @@
 All notable changes to the core package are documented here.
 Format: Keep a Changelog · 中文 · 号在发布时定（CalVer——见 `docs/RELEASE.md` §4）。
 
+## [0.11.4] — 2026-11-28
+
+### Added
+
+- **任务清单生命周期**：连续 5 轮工具未更新 `task` 时经 B 段发一次性轻推；收尾前对未闭项至多推回 1 次；全员 `done` 自动清表。
+- **规划步核实评审结论**：`advisor` 触发按 `design` / `code` 分型，要求先核对源码与实跑读数，严禁照单全收。
+
+### Changed
+
+- **开局规划不设条件**：任意非空用户输入在首轮前先做开局规划，不再按任务复杂度或短确认筛选。
+
+### Fixed
+
+- **规划步失败退避**：失败后跳过紧随其后的一轮，不再每轮重打；默认值改为从 `DEFAULTS` 单源派生。
+- **SSH 凭据被拒有界重试**：最多 3 次并沿用上次用户名，失败分类补齐 `Access denied` 等。
+- **槽恢复点入参**：`resolveSessionWorkMode` 去掉已废弃的 config 入参。
+
 ## [0.11.3] — 2026-11-23
 
 ### Added

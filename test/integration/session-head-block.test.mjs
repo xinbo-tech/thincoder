@@ -81,6 +81,7 @@ function scene(t) {
     writeFileSync(join(home, ".thincoder", "config.json"), JSON.stringify({
       defaultModel: `fake-anthropic:${MODEL}`,
       providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${ep.port}/v1`, format: "anthropic", apiKey: "test-key" }],
+      agent: { planningNextMoves: false },
     }, null, 2))
     return ep
   }
@@ -168,7 +169,7 @@ async function headAgent(root, port, { mode = "normal", memory = null } = {}) {
   const tools = await assembleBuiltinTools({ memory, cwd: root, model: MODEL })
   const agent = createAgent({
     provider, tools, memory, cwd: root,
-    config: { agent: { mode, engineering: mode === "engineering" }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
+    config: { agent: { mode, engineering: mode === "engineering", planningNextMoves: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
   })
   agent.providers = [provider]
   agent.activeProvider = provider.name

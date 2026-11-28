@@ -69,7 +69,7 @@ before(async () => {
   process.env.FAKE_SCP_MODE = "classic-only" // 只实现经典 SCP 协议的网络设备（22-4 的对象）
   agent = createAgent({
     provider: null, tools: [], autoApprove: true,
-    config: { agent: { maxTurns: 2, engineering: true }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 2, engineering: true, planningNextMoves: false }, traces: { enabled: false } },
     cwd: project, history: [],
   })
   const connected = receipt(await sshTool.execute({ action: "connect", host: "fake-device", user: "admin" }, { agent, cwd: project }))

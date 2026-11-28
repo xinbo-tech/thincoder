@@ -90,6 +90,7 @@ function writeConfig(home, port) {
   writeFileSync(join(home, ".thincoder", "config.json"), JSON.stringify({
     defaultModel: `fake-anthropic:${MODEL}`,
     providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key" }],
+    agent: { planningNextMoves: false },
   }, null, 2))
 }
 

@@ -45,7 +45,7 @@ async function agentOf(root, port) {
   const tools = await assembleBuiltinTools({ memory: null, cwd: root, model: MODEL })
   const agent = createAgent({
     provider, tools, memory: null, cwd: root,
-    config: { agent: { mode: "normal", engineering: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
+    config: { agent: { mode: "normal", engineering: false, planningNextMoves: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
   })
   agent.providers = [provider]
   agent.activeProvider = provider.name

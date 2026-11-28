@@ -216,10 +216,10 @@ test("旧槽 engineering 仅作读取迁移；合法槽 mode 优先", async () =
 
   const legacy = { _engDesignTokens: null }
   applySlotSessionState(legacy, { slot: null }, { cfg: { mode: undefined, engineering: true, agentFields: {}, advisor: {} } })
-  assert.equal(legacy.config.agent.mode, "engineering", "旧配置在 mode 缺席时迁移为 engineering")
+  assert.equal(legacy.config.agent.mode, "normal", "无槽可恢复 ⇒ normal（SESSION §6 恢复段 ∥ CONFIG §5.4：旧 engineering 布尔不再当 mode）")
   const mirror = { _engDesignTokens: null }
   applySlotSessionState(mirror, { slot: null, engState: { enabled: true } }, { cfg })
-  assert.equal(mirror.config.agent.mode, "engineering", "旧子代理镜像 enabled 也只作读取迁移")
+  assert.equal(mirror.config.agent.mode, "normal", "无槽可恢复 ⇒ normal（旧子代理镜像 enabled 同样不再当 mode）")
 })
 
 test("配置 mode:null 是在场非法值，hydrateRun 与设置快照都回 normal", async () => {

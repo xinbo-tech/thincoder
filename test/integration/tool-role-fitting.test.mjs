@@ -74,7 +74,7 @@ async function parentOf(root, port) {
   const provider = providerOf(port)
   const parent = createAgent({
     provider, tools,
-    config: { agent: { engineering: true }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
+    config: { agent: { engineering: true, planningNextMoves: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
     cwd: root, memory: null, role: null, autoApprove: true,
   })
   parent._subAgentCounter = 0

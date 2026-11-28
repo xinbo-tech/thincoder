@@ -165,7 +165,7 @@ async function session(t, { history = [], handler, model = "deepseek-flash", com
   const agent = createAgent({
     provider,
     tools,
-    config: { agent: compactThreshold == null ? {} : { compactThreshold }, traces: { enabled: false } },
+    config: { agent: compactThreshold == null ? { planningNextMoves: false } : { compactThreshold, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history,
   })
@@ -255,7 +255,7 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
     const agent = createAgent({
       provider,
       tools: [],
-      config: { agent: {}, traces: { enabled: false } },
+      config: { agent: { planningNextMoves: false }, traces: { enabled: false } },
       cwd,
       history: historyWithGiant(tokens),
     })
@@ -408,7 +408,7 @@ test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次�
   // ② 真恢复链路：resumeSlot → applySession（样本在此被 restoreTokenSample 接回）
   const { slot, data } = await resumeSlot(sessCwd)
   assert.equal(slot, 1, "本端记录可用的槽应被复用")
-  const agent = createAgent({ provider, tools: [], config: { agent: {}, traces: { enabled: false } }, cwd: sessCwd, history: [] })
+  const agent = createAgent({ provider, tools: [], config: { agent: { planningNextMoves: false }, traces: { enabled: false } }, cwd: sessCwd, history: [] })
   applySession(agent, data)
   const ratio = tokenRatioOf(agent)
   assert.ok(ratio > 1, `恢复后校准比应 > 1（样本真的接回来了），实读：${ratio}`)

@@ -132,7 +132,7 @@ test("CLI 73-1 正文轮也带回声键：工具轮 + 无推理收尾轮之后�
   const agent = createAgent({
     provider: null,
     tools: [PROBE_TOOL],
-    config: { agent: { maxTurns: 10 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 10, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })
@@ -170,7 +170,7 @@ test("CLI 73-2 旧会话恢复：恢复出的缺键正文轮在下一轮请求�
   const agent = createAgent({
     provider: null,
     tools: [PROBE_TOOL],
-    config: { agent: { maxTurns: 6 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 6, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })

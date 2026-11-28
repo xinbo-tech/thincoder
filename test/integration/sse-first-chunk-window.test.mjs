@@ -110,7 +110,7 @@ async function session(t, { mode, delayMs = 0 }) {
   writeFileSync(cfgPath, JSON.stringify({
     defaultModel: `stub:${MODEL}`,
     providers: [{ name: "stub", baseURL: `http://127.0.0.1:${stub.port}`, apiKey: "sk-test" }],
-    agent: { bodyIdleTimeoutMs: BODY_IDLE_MS, maxTurns: 2 },
+    agent: { bodyIdleTimeoutMs: BODY_IDLE_MS, maxTurns: 2, planningNextMoves: false },
     traces: { enabled: false },
   }, null, 2))
   const config = loadConfig()

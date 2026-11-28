@@ -115,7 +115,7 @@ test("CLI 71-1 思考族工具轮之后，下一轮请求带着原文回声发�
   const agent = createAgent({
     provider: null,
     tools: [PROBE_TOOL],
-    config: { agent: { maxTurns: 10 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 10, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })

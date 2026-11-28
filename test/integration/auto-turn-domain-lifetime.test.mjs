@@ -117,7 +117,7 @@ async function session(t) {
   const agent = createAgent({
     provider: null,
     tools: [],
-    config: { agent: { maxTurns: 10 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 10, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [{ messages: [{ role: "user", content: SEED_USER }] }],
   })

@@ -118,8 +118,9 @@ export async function runCompactionCheck(agent, ctx) {
   // 其余全同（同 splitHistory / 同尾部预算 / 同摘要链 / 同回注 / 同基线失效）。
   const pending = agent._pendingCompact
   agent._pendingCompact = null
+  let compacted = false
   try {
-    let compacted = await compressIfNeeded(
+    compacted = await compressIfNeeded(
       agent, threshold, callbacks,
       pending ? { ...compactionOverhead, force: true, focus: pending.focus } : compactionOverhead,
       signal,
@@ -138,7 +139,6 @@ export async function runCompactionCheck(agent, ctx) {
       compacted = await compressIfNeeded(agent, threshold, callbacks, compactionOverhead, signal)
     }
     if (compacted) bookkeepCompaction(agent, ctx)
-    return Boolean(compacted)
   } catch (compressError) {
     noteCompressFailure(agent, ctx, compressError)
     if (pending) {
@@ -146,12 +146,13 @@ export async function runCompactionCheck(agent, ctx) {
       const { compactFailureNote } = await import("../agent-tools/context.mjs")
       pushInject(agent, { role: "user", content: compactFailureNote(errText(compressError), agent._compressFailures) })
     }
-    return false
+    compacted = false
   }
 
   // 溢出守卫（CONTEXT-COMPACTION.md §6.17 / D-CC32——兜底，非主修；本缝 = catch 闭合后、返回前）。
   // 判据 / 强压 / 再判 / 抛三实数 全住 `enforceContextFit`——与 §6.17.1 链三的自适应面**同一个原子**（零复制）。
   await enforceContextFit(agent, ctx)
+  return Boolean(compacted)
 }
 
 /**

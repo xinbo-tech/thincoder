@@ -132,7 +132,7 @@ test("CLI 72-1 跨 provider 历史：来源不同的工具轮退成纯文本轮"
   const agent = createAgent({
     provider: null,
     tools: [PROBE_TOOL],
-    config: { agent: { maxTurns: 10 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 10, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })

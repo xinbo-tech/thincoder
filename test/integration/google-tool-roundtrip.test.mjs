@@ -74,6 +74,7 @@ test("CLI 1-4 边界：Gemini 工具调用与结果回传后继续对话，签�
       apiKey: "test-key",
       modelContext: { "gemini-fake-1": 256 },
     }],
+    agent: { planningNextMoves: false },
   }, null, 2))
 
   cli = startCli({ home, cwd })

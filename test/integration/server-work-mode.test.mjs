@@ -74,7 +74,7 @@ function bareAgent(root, mode = "normal") {
   const provider = { name: "server", model: "demo", baseURL: "http://127.0.0.1:1/v1" }
   return createAgent({
     provider, tools: [], cwd: root, memory: null,
-    config: { agent: { mode, engineering: mode === "engineering" }, providersList: [provider] },
+    config: { agent: { mode, engineering: mode === "engineering", planningNextMoves: false }, providersList: [provider] },
   })
 }
 
@@ -106,7 +106,7 @@ async function scene({ mode = "normal" } = {}) {
   const workspace = db.prepare("SELECT * FROM sandbox_workspaces WHERE id = ?").get(1)
   const workspaceId = Number(workspace.id)
 
-  const config = { agent: { mode } }
+  const config = { agent: { mode, planningNextMoves: false } }
   const core = {
     loadConfig: () => config, resolveWorkMode, newSession, setSlotPrefs, setSlotMode,
     setSlotAutoApprove, setSlotPlanMode, setSlotAdvisorGuard, loadSlotFile, loadManifest, slotPath,

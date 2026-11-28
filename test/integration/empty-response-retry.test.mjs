@@ -103,7 +103,7 @@ async function session(t, script) {
   const agent = createAgent({
     provider: null,
     tools: [PROBE_TOOL],
-    config: { agent: { maxTurns: 10 }, traces: { enabled: false } },
+    config: { agent: { maxTurns: 10, planningNextMoves: false }, traces: { enabled: false } },
     cwd,
     history: [],
   })

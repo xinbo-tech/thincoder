@@ -80,7 +80,7 @@ test("CLI 16-2 把小窗口设小后，压缩线 = 六成窗口、状态行百�
 
   // ① 用户的原配置：1024K 窗的模型（档位不参与窗口，有效窗口恒等于模型窗口）
   const provider = { model: "deepseek-flash", modelContext: { "deepseek-flash": 1024 }, baseURL: `http://127.0.0.1:${stub.port}`, apiKey: "sk-test" }
-  const agent = createAgent({ provider, tools: [], config: { agent: {}, traces: { enabled: false } }, cwd, history: [] })
+  const agent = createAgent({ provider, tools: [], config: { agent: { planningNextMoves: false }, traces: { enabled: false } }, cwd, history: [] })
   const wide = policyBudget(agent.provider)
   assert.equal(wide.window, 1_048_576, "改前窗口 = 1024K")
 
@@ -168,7 +168,7 @@ test("CLI 68 压缩线随窗口不降、输出预留封顶在「窗口 − 压�
   t.after(() => removeTempDirBestEffort(cwd))
   const provider = { model: "deepseek-flash", modelContext: { "deepseek-flash": 1024 } }
   for (const mode of ["tiny", "normal", "engineering"]) {
-    const agent = createAgent({ provider, tools: [], config: { agent: { mode }, traces: { enabled: false } }, cwd, history: [] })
+    const agent = createAgent({ provider, tools: [], config: { agent: { mode, planningNextMoves: false }, traces: { enabled: false } }, cwd, history: [] })
     const cache = ctxCacheOf(agent, null)
     assert.equal(cache.window, 1_048_576, `${mode} 档：有效窗口 = 模型窗口（tiny 不再压到 262,144）`)
     assert.equal(cache.limit, 983_040, `${mode} 档：分母 = 模型窗口 − 输出预留`)
