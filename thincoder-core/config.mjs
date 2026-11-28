@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { parseModelRef, resolveChannelModel, resolveProviderPlan, resolveRuntimeProvider, defaultModelReason } from "./model-ref.mjs"
 // 老形态迁移核（M7 v2——纯函数零依赖——本文件超 500 行硬限拆分，VSC 同构文件）
-import { migrateLegacyModelFields, resolveWorkMode } from "./config-migrate.mjs"
+import { migrateLegacyModelFields, resolveWorkMode, WORK_MODES } from "./config-migrate.mjs"
 import { expandHome } from "./expand-home.mjs"
 // 核内单一读写面 + 预设表（§2.5 #129 / #131——拆档以容纳 500 行硬限）
 import {
@@ -53,7 +53,7 @@ import { positiveInt, warnContextOnce } from "./model-context.mjs"
 // §2.2 把「窗口事实」与「窗口策略」两件事分开，本档越 500 行硬限按设计给的候选线抽出；以下 re-export
 // 保既有导入面（同 `model-specs.mjs` 拆分形态）。`resolveCompactThreshold` 在本档装载期自用
 // （auto 档派生 `compactThresholdResolved`——按在用渠道的模型窗口现算），故先 import 再转口。
-import { nonNegativeIntValue, resolveCompactThreshold } from "./window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue, resolveCompactThreshold, resolveContextCaps } from "./window-policy.mjs"
 export {
   COMPACT_RATIO, INJECT_HEADROOM_MAX_TOKENS, INJECT_HEADROOM_RATIO, effectiveWindow, outputReserve, usableWindow, requestBudget, policyBudget, resolveCompactThreshold,
 } from "./window-policy.mjs"
@@ -113,6 +113,8 @@ const warnedContextProviders = new Set()
  * 只报不管：清键由调用点做（那一处才知道该键的缺省语义落到哪个值上），本函数不碰配置对象。
  */
 const warnedConfigCounts = new Set()
+/** 档位上下文上限三键（`agent.contextCaps.*`）的装载期告警去重：一个进程内同一个键只响一条。 */
+const warnedContextCaps = new Set()
 function warnConfigCountOnce(key, raw) {
   if (warnedConfigCounts.has(key)) return
   warnedConfigCounts.add(key)
@@ -149,6 +151,23 @@ export function promoteAgentViews(config) {
   // 读面本身对非法值「一律回退默认」（AGENT-PARAMS.md §2 / D-P3）
   config.advisor = { ...config.advisor, ...(nested !== null && typeof nested === "object" && !Array.isArray(nested) ? nested : {}) }
   return config
+}
+
+/**
+ * 派生运行视图（CONFIG.md §2.3 · CONTEXT-COMPACTION.md §2.1「档位上限」）：运行时 provider 带会话档位与档位上限表。
+ *
+ * 磁盘原文不带这两个键——`providers[]` 一条是一张渠道，不是一份会话，档位随会话槽而不是随渠道。写链
+ * （`writeConfigAtomic`）只从磁盘 fresh raw 起算，派生键因此到不了盘上，`settings list` 里看到的值是运行面而不是用户原文。
+ *
+ * 调用点（闭集，新开一条重建 provider 的路径必须同调，否则封顶回落 normal 档缺省表——那是 512，tiny 会话会少封一半）：
+ * `loadConfig`（运行面 provider）· `createAgent`（直接建 agent 的调用方与用例）· `applySession`（槽 provider 的拷贝）·
+ * `/config` 的 `reloadConfig` · `/model` 的 `selectModel`。`provider-admin.mjs` 那几条渠道管理流就地改键、不换对象，不在其列。
+ */
+export function bindProviderContextPolicy(provider, config) {
+  if (!provider || typeof provider !== "object") return provider
+  provider.mode = resolveWorkMode(config?.agent)
+  provider.contextCaps = resolveContextCaps(config)
+  return provider
 }
 
 /**
@@ -258,11 +277,14 @@ export function loadConfig() {
   }
 
   // providers[].context (K units, PROVIDER.md §15 D-C1): positive integer only — invalid
-  // values (0/negative/non-numeric) are IGNORED (spec value applies) with a ONE-TIME warn
+  // values (0/negative/non-numeric/non-decimal text) are IGNORED (spec value applies) with a ONE-TIME warn
   // per provider name (module-level dedupe, same precedent as warnedModels in model-specs.mjs).
+  // 取值域 = 核谓词 `positiveIntValue` 一份（批 2026-11-29-providers-context-predicate / 台账 #52）：
+  // 旧实现用 `Number()` 宽松谓词，`"0x10"` 收 16K、`"1e3"` 收 1000K 且不告警——手写 JSON 的笔误被静默当成事实。
   for (const p of merged.providers) {
     if (p.context === undefined) continue
-    if (Number.isInteger(Number(p.context)) && Number(p.context) > 0) { p.context = Number(p.context); continue } // 数字字符串（"128"）归一为数字——两端语义统一（code review #1）
+    const contextK = positiveIntValue(p.context)
+    if (contextK !== null) { p.context = contextK; continue }
     if (!warnedContextProviders.has(p.name ?? "(unnamed)")) {
       warnedContextProviders.add(p.name ?? "(unnamed)")
       console.warn(`[config] provider "${p.name}" context must be a positive integer in K units (e.g. 128 = 128K) — got ${JSON.stringify(p.context)} — ignored, using the model spec value`)
@@ -353,6 +375,25 @@ export function loadConfig() {
   merged.agent.compactThresholdAuto = thresholdResolved.auto
   if (rawThreshold != null && rawThreshold !== "" && thresholdValue === null) warnConfigCountOnce("compactThreshold", rawThreshold)
 
+  // 档位上下文上限（CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）：三键只认正整数 K。
+  // 数字串（"256"）归一为数字——与旧键 `providers[].context` 同口径，是手改文件的容错而不是写面；其余值（0 / 负数 / 小数 / 布尔 / 对象）清出内存镜像、回落 DEFAULTS 的同键，并告警一条点名键与取值。
+  // 空串与缺键同义（未配置），不告警。
+  const rawCaps = config.agent?.contextCaps
+  const rawCapsTable = rawCaps && typeof rawCaps === "object" && ! Array.isArray(rawCaps) ? rawCaps : null
+  for (const mode of WORK_MODES) {
+    if (!rawCapsTable || !Object.hasOwn(rawCapsTable, mode)) continue
+    const raw = rawCapsTable[mode]
+    if (raw == null || raw === "") continue
+    const k = positiveIntValue(raw)   // 数字或十进制整数文本；装载期与读面同一份谓词
+    if (k !== null) continue
+    if (!warnedContextCaps.has(mode)) {
+      warnedContextCaps.add(mode)
+      console.warn(`[config] agent.contextCaps.${mode} must be a positive integer in K (e.g. 256 = 256K) — got ${JSON.stringify(raw)} — ignored, using ${DEFAULTS.agent.contextCaps[mode]}K`)
+    }
+  }
+  // 归一一次：合法值（数字或十进制整数文本）写成数字进内存镜像，非法键清掉、回落该档缺省。
+  merged.agent.contextCaps = resolveContextCaps(config)
+
   // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：合法值归一成数字写回内存镜像，一个字节不动磁盘；
   // 空值（缺省 ∥ `null` ∥ 空串）= 全部轮次保留，键不进镜像；非法值（负数 ∥ 小数 ∥ 非数字）清出镜像并按缺省
   // 语义取值（0 = 全部保留），同一条一次性告警。进程不因手改文件的笔误被挡在门外。
@@ -379,6 +420,8 @@ export function loadConfig() {
     ? merged.agent.bodyIdleTimeoutMs : undefined
   merged.providersList = merged.providers
   promoteAgentViews(merged)  // agent.advisor → advisor promote for consistent access (decoupled copy)
+  // 运行时 provider 的派生视图（档位 + 档位上限表）：新建会话起点那份与 `merged.provider` 是同一个渠道对象，绑一次即可。
+  bindProviderContextPolicy(merged.provider, merged)
 
   return merged
 }

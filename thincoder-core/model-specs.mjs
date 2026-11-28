@@ -7,7 +7,7 @@
  * config-presets.mjs — the core's single preset face, re-exported by config.mjs.)
  */
 
-import { listedContextTokens, manualContextK, warnContextOnce } from "./model-context.mjs"
+import { listedContextTokens, manualContextK, positiveIntValue, warnContextOnce } from "./model-context.mjs"
 import { logEvent } from "./log.mjs"
 
 /**
@@ -376,8 +376,9 @@ export function providerSpecResolution(provider) {
   // **解析面的 ×1024 只出现在合流后的那一次换算上**（L3 起是 token，不乘）——加第二个解析乘点 = 下一次单位事故。
   // （展示面的 K→token 换算另在 `formatDeclaredContextK`，只出词、不回写解析值。）
   const manualK = manualContextK(provider)
-  const legacyRaw = Number(provider?.context) // Number() 接受数字字符串（"128"）——旧键既有口径（code review #1）
-  const legacyK = Number.isInteger(legacyRaw) && legacyRaw > 0 ? legacyRaw : null
+  // L2 值域与装载期同一谓词（批 2026-11-29-providers-context-predicate / 台账 #52）：旧 `Number(provider?.context)` 会把 "1e3" 收成 1000、"0x10" 收成 16，而 `Number("")` 是 0。
+  // `positiveIntValue` 只认数字或十进制整数文本（>0）；`provider?.context` 经装载期归一后本就是数字，此处的文本支只是非-loadConfig 调用方的容错。
+  const legacyK = positiveIntValue(provider?.context)
   const kUnit = manualK ?? legacyK
   if (kUnit !== null) {
     if (manualK === null) {

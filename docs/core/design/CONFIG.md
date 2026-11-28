@@ -31,7 +31,11 @@
 5. 展开需要路径归一的字段。
 6. 形成 provider、agent、advisor 等当前消费视图。
 
-读取期的展开与归一不写回用户原文。需要保存时由明确写动作执行。
+读取期的展开与归一一律不写回用户原文。计数值键的取值域谓词单源 = `thincoder-core/model-context.mjs` 的 `nonNegativeIntValue` / `positiveIntValue`：数字或十进制整数文本，`"1e3"` / `"0x10"` / `"+5"` 一律不收。装载期归一、`config-io.mjs` 的 `resolveProviders` 与 `model-specs.mjs` 的 L2 读面三处同调这一份。
+
+谓词本体住零 import 的 `model-context.mjs` 而不在 `window-policy.mjs`：后者 → `config-defaults.mjs` → `config-io.mjs` 是现存导入环，`config-io` 反向引它会踩 `configDir` 的 TDZ。`window-policy.mjs` 以 import + re-export 转口，既有导入面逐字不变。
+
+需要保存时由明确写动作执行。
 
 ### 2.2 原子写
 
@@ -113,6 +117,36 @@ settings 的 agent.mode 写值只接受 tiny、normal、engineering。CLI、VSC�
 embedding 键的保存只补缺口、不改既有值：`embeddingPatch` 在磁盘 raw 上写入 `apiKey`，`baseURL` / `model` 仅在原值缺席（null / undefined）时回填默认值，本地 / Ollama 类自定义端点与模型因此不会被覆盖。默认值是唯一来源，调用方不各自硬编码。
 
 并发池三键按同一口径读取：非正整数或缺失才回落默认值。写入一律经 `writeConfigAtomic`（mtime 门控 + `.bak` + 冲突放弃），本模块不另开第二条写路。
+
+### 5.6 档位上下文上限
+
+`agent.contextCaps` 是三个键的对象：`{ tiny, normal, engineering }`，值 = 正整数 K，缺省 256 / 512 / 512（`config-defaults.mjs` 的 `DEFAULTS.agent.contextCaps`）。有效窗口 = min(模型窗口, 该档上限 × 1024)：模型窗口小于上限时用模型窗口，大于时用上限。
+
+读取：`window-policy.mjs` 的 `resolveContextCaps(config)` 把三键归一（缺键与非法值回 DEFAULTS），`contextCapTokens(provider)` 给出 token 封顶，`effectiveWindow` 与 `budgetOf` 各处封一次顶。
+
+三面同键同值域，**落点各一**。
+
+CLI：`/config` 子菜单在 `cmd-config.mjs` 里以 `positiveIntValue(input)` 判（`saveProxy` 直写，不经 `_checkKnownKeyValue`）；`settings set agent.contextCaps.<mode>` 落在 `agent-tools/settings.mjs` 的 `_checkKnownKeyValue`。
+
+桌面：设置页具名控件三行（`renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`，写径 `settings:agent`）与 `settings set` 同一处 `_checkKnownKeyValue`。
+
+VSC：面板写支 `saveAgentSettingsFromPanel` 以 `positiveIntValue` 逐键判。
+
+三控制名、写支与空控件规则**不在本节重述**：VSC 面归 `docs/vsc/design/SETTINGS.md` §3，桌面面归 `docs/desktop/design/SETTINGS.md` §2。本节只管键的语义与值域。
+
+值域 = 正整数 K。0、负数、小数、表外档名三处各拒一次，拒绝句都点名键与规则。两面写法只差值形：整对象腿（`agent.contextCaps`）只收 number，逐键写面容十进制整数文本并归一后落盘。
+
+装载期归一：数字串归一为数字，0 与其余非法值清出内存镜像、回落该档缺省并告警一条（一次进程内每键一条）；磁盘原文不改。派生视图（`provider.mode` ∥ `provider.contextCaps`）由 `config.mjs` 的 `bindProviderContextPolicy` 写到运行时 provider 上，磁盘不携。
+
+**为什么键按档而不按渠道**：上限是会话档位的策略，不是一张渠道的事实；同一张渠道在 tiny 与 normal 两个会话里应当封出两个不同的窗口。
+
+### 5.7 规划步
+
+`agent.planningNextMoves` 是独立规划步的键面：`enabled`（总开关，默认 true）、`intervalTurns`（距上次规划满几轮插一次，默认 4），以及触发面与上限键。语义与判据归 `docs/core/design/AGENT-LOOP.md` §7.3；本节只记键面与三端各自的落地。
+
+端面现状（2026-11-29 三面补面）：**三端同键** —— CLI `/config` 主菜单、VSC 设置面板 agent 卡、桌面设置页 agent 段各有一个 `enabled` 开关与一个 `intervalTurns` 节拍。写面各走本端通道：CLI `saveProxy` 直写；VSC `saveAgentSettingsFromPanel` 经 `positiveIntValue` 判值域（空控件不回写，非正整整载荷零写并点名该键）；桌面 `settings:agent` 单键 patch，主进程 `POSITIVE_INT_PATHS` 判值域（`null` = 回缺省）。三面的读面都回装后整表。
+
+值域：`enabled` 与触发面各键为布尔；`intervalTurns` / `probeThreshold` / `errorThreshold` / `maxPerRun` 为正整数，`minCooldownTurns` 为非负整数；`model` / `reasoningEffort` 为空或字符串（空 = 继承会话模型）。装载期支持 `false` 简写与对象局部覆写两种盘形（`config.mjs`“独立「Planning next moves」规划步配置归一”一段）。
 
 ## 6. 端侧适配
 

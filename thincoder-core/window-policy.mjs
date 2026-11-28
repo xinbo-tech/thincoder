@@ -19,14 +19,20 @@
  * `budgetOf` 不再产出「矛盾预算」，`contradiction` 座位已退役（§2.4 随之取消）。
  * 已知边界：窗口 ≤ `COMPACT_FLOOR_TOKENS` 时压缩线落在窗口之外，自动压缩不成立，只能靠守卫报错。
  *
- * 档位不是入参（§2.1 ∥ §2.3）：tiny ∥ normal ∥ engineering 三档的有效窗口同值，档位只影响提示词、工具面与
- * 注入开关。一个不影响任何输出的入参比一条缺省值更坏——它让每个调用点以为档位还在参与预算。
+ * 档位参与窗口的策略上限（§2.1，2026-11-28 用户裁决）：有效窗口 = min(模型窗口, `agent.contextCaps[档位]`)。
+ * 上限挡在策略面（`effectiveWindow` 与 `budgetOf` 的同一次封顶），模型窗口的五级链仍是唯一事实来源；档位与档位上限表由 `config.mjs` 的 `bindProviderContextPolicy` 落到运行时 provider 上（缺字段 ⇒ normal 与缺省表）。
  *
  * 依赖面 = `model-specs.mjs`（`providerSpec` ∥ `providerSpecResolution`）——**零 import 环**（本档不 import
  * `config.mjs`，只被它转口）。
  */
 import { providerSpec, providerSpecResolution } from "./model-specs.mjs"
-import { listedOutputTokens, warnContextOnce } from "./model-context.mjs"
+import { listedOutputTokens, nonNegativeIntValue, positiveIntValue, warnContextOnce } from "./model-context.mjs"
+// 计数值谓词的转口（2026-11-29，批 `2026-11-29-providers-context-predicate` / 台账 #52）：本体已迁入 `model-context.mjs`（零 import，`config-io` 亦可安全引用），
+// 本档任持原有导入面——`config.mjs` 等 34 处从本档取 `nonNegativeIntValue` / `positiveIntValue` 的写法逐字不变。
+export { nonNegativeIntValue, positiveIntValue } from "./model-context.mjs"
+// 档位闭集（写面与读面同一把尺）与缺省上限表：`WORK_MODES` 是纯函数档（零 import），DEFAULTS 是这张表的唯一出处。
+import { WORK_MODES } from "./config-migrate.mjs"
+import { DEFAULTS } from "./config-defaults.mjs"
 
 /** 压缩线占窗口的比例（`CONTEXT-COMPACTION.md` §2.2）：`threshold = max(COMPACT_FLOOR_TOKENS, floor(COMPACT_RATIO × window))`。
  *  它是压缩线本身，不是 `min()` 的一支——`limit` 只由派生链同行供出，不回头收缩这条线。 */
@@ -52,35 +58,46 @@ export const INJECT_HEADROOM_RATIO = 0.25
  *  取 1 不取更大的数：封顶取负会让 `limit > window`，而取 1 至少保住一个合法的预算对象。 */
 export const BUDGET_FLOOR_TOKENS = 1
 
-/**
- * 配置计数值的**唯一**取值域谓词（`CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2）：
- * 数字或数字串、有限非负整数 ⇒ 该数；其余（负数 ∥ 小数 ∥ 非数字 ∥ 布尔 ∥ 对象 ∥ `null` ∥ 空串）⇒ `null`。
- * `agent.compactThreshold` 与 `agent.keepToolTurns` 共用它——三端输入面与装载期一律调这一份，另写一个
- * 等价判断就是同一规则的第二个实现（改一处、别处不跟，正是不一致的老路）。
- * 数字串按十进制整数文本收（`"1e3"` ∥ `"0x10"` ∥ `"+5"` 一律 `null`）：配置里手写的这两种形是笔误，
- * 静默转数会把「想写哪个量」藏起来。空串先返回 `null`——`Number("")` 是 0，不先判就变成一个合法的 0。
- */
-export function nonNegativeIntValue(raw) {
-  if (typeof raw === "number") return Number.isFinite(raw) && Number.isInteger(raw) && raw >= 0 ? raw : null
-  if (typeof raw !== "string") return null
-  const text = raw.trim()
-  if (!/^\d+$/.test(text)) return null
-  const num = Number(text)
-  return Number.isFinite(num) && Number.isInteger(num) && num >= 0 ? num : null
-}
+/** 计数值的取值域谓词本体住 `model-context.mjs`（`nonNegativeIntValue` / `positiveIntValue`）——本档只转口。理由：`config-io` 反向引本档会踩 `config-defaults` 的 TDZ 环（批 2026-11-29-providers-context-predicate / 台账 #52）。 */
 
 /**
- * 有效窗口（§2.1）：本 run 参与预算算式和一切上下文百分比分母的输入窗口。它**恒等于模型的真实窗口**，
- * 档位不参与：tiny ∥ normal ∥ engineering 三档同口径。
+ * 有效窗口（§2.1）：本 run 参与预算算式和一切上下文百分比分母的输入窗口。它 = min(模型窗口, 档位上限)，
+ * 档位自 2026-11-28 起是入参（用户裁决）：tiny 缺省封 256K、normal 与 engineering 封 512K，三键都可经 `/config` 改。
  * 模型事实仍只由 `providerSpec` 回答，本档不改它；渠道在配置里声明了 `providers[].context` 覆盖时，
  * 五级链把覆盖值排在规格之前，本函数随之取覆盖值——覆盖是渠道事实，不是档位策略。
  * 窗口派生的一切读数（threshold ∥ limit ∥ 尾部两式 ∥ 百分比分母）全从本函数取，端侧不另立算式。
  * @param {object} provider 在用渠道条目（含 model）
  */
 export function effectiveWindow(provider) {
-  return providerSpec(provider).context
+  // 档位上限（CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）：有效窗口 = min(模型窗口, 上限)。
+  // 模型窗口的五级链仍是唯一事实来源（providerSpec），这里是策略面的封顶，不是第二个窗口来源。
+  return Math.min(providerSpec(provider).context, contextCapTokens(provider))
 }
 
+
+/** 档位上限表（K）归一：三键只认正整数（数字或十进制整数文本），缺键 ∥ 非法值回落到 `DEFAULTS.agent.contextCaps` 的同一个键。
+ *  收整份 config（读 `agent.contextCaps`），与 `bindProviderContextPolicy(provider, config)` 同形。 */
+export function resolveContextCaps(config) {
+  const raw = config?.agent?.contextCaps
+  const out = {}
+  for (const mode of WORK_MODES) out[mode] = positiveIntValue(raw?.[mode]) ?? DEFAULTS.agent.contextCaps[mode]
+  return out
+}
+
+/** 运行时 provider 上的会话档位（派生视图，写面 = `config.mjs` 的 `bindProviderContextPolicy`）。
+ *  缺字段 ⇒ `normal`：与 `resolveWorkMode` 对缺键的处置同一句（档位不是一个必须显式声明的键）。
+ *  它只在一个地方被写，读面因此永远不会自己猜一次。 */
+export function providerWorkMode(provider) {
+  return WORK_MODES.includes(provider?.mode) ? provider.mode : "normal"
+}
+
+/** 档位上下文上限（token）：派生的封顶值 = 上限 K × 1024。K→token 的乘点只有 `providerSpec` 那一次与这里（存储单位是 K 的两个面）。 */
+export function contextCapTokens(provider) {
+  const caps = provider?.contextCaps
+  const table = caps && typeof caps === "object" && !Array.isArray(caps) ? caps : DEFAULTS.agent.contextCaps
+  const mode = providerWorkMode(provider)
+  return (positiveIntValue(table[mode]) ?? DEFAULTS.agent.contextCaps[mode]) * 1024
+}
 // ─── 预算族（自 `config.mjs` 迁出；算式 = §2.2 的四行）────────────────────────
 
 // absent 档的服务端默认输出（`CONTEXT-COMPACTION.md` §2.2.1）。三个数的唯一出处 =
@@ -202,7 +219,9 @@ function deriveLines(window, reserve) {
   return { limit, threshold }
 }
 
-function budgetOf(provider, spec, window, windowSource) {
+function budgetOf(provider, spec, windowIn, windowSource) {
+  // 档位上限（§2.1）：预算的窗口同样封顶。`limit = window − reserve` 与压缩线都由这个数派生，守卫与状态行因此读的是同一个封顶后的窗口。
+  const window = Math.min(windowIn, contextCapTokens(provider))
   const explicit = explicitMaxTokensOf(provider)
   const anthropicAlwaysSends = provider?.format === "anthropic"
   // 来源名是闭集四值之一 { explicit | reported | spec | absent }（`windowSource` 同一个来源名体系）：端自报命中时报 "reported"——
@@ -220,7 +239,11 @@ function budgetOf(provider, spec, window, windowSource) {
   const maxTokens = reserve
 
   const lines = deriveLines(window, reserve)
-  const budget = { window, windowSource, maxTokens, maxTokensSource, reserve, limit: lines.limit, threshold: lines.threshold }
+  // `contextCap` / `contextCapMode` 是读面（stats 的 Request budget 行）：窗口被封顶时读的人要能看到是哪个档、封到多少，而不是只看一个比模型规格小的数。
+  const budget = {
+    window, windowSource, maxTokens, maxTokensSource, reserve, limit: lines.limit, threshold: lines.threshold,
+    contextCap: contextCapTokens(provider), contextCapMode: providerWorkMode(provider),
+  }
   return budget
 }
 
@@ -241,7 +264,7 @@ export function requestBudget(provider, spec) {
 /** Policy budget — the EFFECTIVE-window exit (§2.2): what the compaction threshold, the stats face
  *  and the pre-send guard read (window ∥ limit ∥ threshold).
  *  `maxTokens ∥ maxTokensSource ∥ reserve ∥ windowSource` 逐位转交 `requestBudget`（同一算式、同一次五级链
- *  遍历），不另算；与它不同的只有窗口那一边 = `effectiveWindow`——有效窗口恒等于模型窗口（§2.1），
+ *  遍历），不另算；与它不同的只有窗口那一边 = `effectiveWindow`（= min(模型窗口, 档位上限)，§2.1），
  *  两个出口因此在窗口上同值，差别只剩各自读的那一行 provider。
  *  `windowSource` 说的是**模型窗口**的来源名，照抄而不另起一个来源名，是 §2.2 的裁定。
  * @param {object} provider 在用渠道条目

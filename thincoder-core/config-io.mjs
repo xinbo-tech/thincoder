@@ -26,6 +26,8 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { migrateLegacyModelFields } from "./config-migrate.mjs"
 import { PROVIDER_PRESETS, presetToEntry } from "./config-presets.mjs"
+// 计数值的取值域谓词（单源 = `model-context.mjs`；本档是 config-defaults 的导入顶点，不能反向引 window-policy——那会踩 `configDir` 的 TDZ 环）。
+import { positiveIntValue } from "./model-context.mjs"
 
 export { PROVIDER_PRESETS, presetToEntry }
 
@@ -152,15 +154,18 @@ export function resolveProviders() {
     if (typeof p.baseURL === "string") p.baseURL = p.baseURL.replace(/\/+$/, "")
     // 2026-10-09 清除批（PROVIDER.md §6.16 M3）：渠道不携模型——一律删，不落任何回退
     delete p.model
-    // PROVIDER.md §15 D-C1: providers[].context must be a positive integer (K units).
+    // PROVIDER.md §15 D-C1 / 批 2026-11-29-providers-context-predicate（台账 #52）：值域与装载期同谓词——`positiveIntValue`（数字或十进制整数文本）。
+    // 旧实现 `Number(p.context)` 是同一键的第二处宽松点（`"1e3"` → 1000、`"0x10"` → 16），且在形状校验后**留着字符串**、靠下游 `Number()` 再忝一次。
     if (p.context != null) {
-      const n = Number(p.context)
-      if (!Number.isInteger(n) || n <= 0) {
+      const k = positiveIntValue(p.context)
+      if (k === null) {
         if (!warnedContext.has(p.name)) {
           warnedContext.add(p.name)
           console.warn(`[config] provider "${p.name}" has invalid context ${JSON.stringify(p.context)} — ignored (expected a positive integer in K units, e.g. 128 = 128K); using the model spec value.`)
         }
         delete p.context
+      } else {
+        p.context = k // 归一为数字：读面（model-specs L2）只认数字，不再自己 Number() 一次
       }
     }
   }
