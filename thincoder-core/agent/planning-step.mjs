@@ -15,24 +15,17 @@ import { join } from "node:path"
 
 import { PROMPTS_DIR } from "../prompt-files.mjs"
 import { chat } from "../provider/index.mjs"
-import { parseModelRef } from "../config.mjs"
+import { parseModelRef, DEFAULTS } from "../config.mjs"
 import { assembleRequestMessages, pushInject } from "../context.mjs"
 import { FILE_MUTATORS } from "./helpers.mjs"
 import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
+import { buildPlanningTaskHint } from "./task-lifecycle.mjs"
 
-export const PLANNING_DEFAULTS = Object.freeze({
-  enabled: true,
-  onStart: true,
-  onMilestone: true,
-  intervalTurns: 2,
-  probeThreshold: 3,
-  errorThreshold: 2,
-  onCompaction: true,
-  maxPerRun: 50,
-  minCooldownTurns: 0,
-  model: null,
-  reasoningEffort: null,
-})
+/**
+ * 规划步默认值。源单点 = `config-defaults.mjs` 的 `DEFAULTS.agent.planningNextMoves`（经 `config.mjs` re-export）；
+ * 此处只做冻结副本，不得再写字面量 —— 两处硬写会分叉。副本防误改共享默认对象。
+ */
+export const PLANNING_DEFAULTS = Object.freeze({ ...DEFAULTS.agent.planningNextMoves })
 
 /** B 段注入规划结论的最大字符数（以及空正文回退原始思考流时的尾部截断上限，防止数千字草稿灌爆下轮上下文）。 */
 export const PLAN_INJECT_MAX_CHARS = 1200
@@ -51,12 +44,9 @@ export function summarizeGoalForAnchor(input, maxChars = 160) {
 export const DIAG_PROBE_TOOLS = new Set(["ssh", "bash", "read_history", "process"])
 const SSH_NON_PROBE_ACTIONS = new Set(["connect", "put", "get", "disconnect", "close", "list"])
 
-const CONTINUE_INPUT_RE = /^(continue|go|go\s+on|next|proceed|继续|继续吧|接着|接着做|往下|下一步)[。！!？?.…\s]*$/i
-const TRIVIAL_INPUT_RE = /^(ok|okay|yes|no|y|n|thanks|thx|hi|hello|continue|go|done|好|好的|行|可以|继续|继续吧|确认|是的|对|谢谢|你好|您好|签入|提交|先签入|你先签入|[a-d1-4](\s*[+/&,，、]\s*[a-d1-4])?)[。！!？?.…\s]*$/i
-const COMPLEX_START_CUE_RE = /(排查|报错|错误|异常|失败|为什么|怎么解决|怎么回事|原因|慢|卡|超时|静默|错字|bug|error|exception|crash|fail|slow|timeout|hang|设计|方案|架构|重构|实现|新增|改造|迁移|优化|部署|调优|分析|对比|调研|检查一下|看一下|review|refactor|design|deploy|investigate|debug)/i
-
 const TRIGGER_LABELS = Object.freeze({
-  start: "复杂任务开局规划",
+  start: "开局规划",
+  advisor: "评审结论核实规划",
   milestone: "阶段结果复盘",
   error: "连续报错换向复盘",
   probe: "连续排障探测复盘",
@@ -65,8 +55,9 @@ const TRIGGER_LABELS = Object.freeze({
 })
 
 const TRIGGER_REASONS = Object.freeze({
-  start: "动手前先拆清用户的真正目标与隐含约束：凡涉及本项目规则/设计/部署先查项目文档，凡涉及外部软硬件/框架/模型/引擎问题首轮即并行上网查官方文档与社区一手 issue（不要靠记忆猜），再把独立只读取证合并并行发出。",
-  milestone: "上一轮刚收回评审/子代理/分叉调研的结果：不要照单全收也不要草率略过，先对照原目标、项目文档与实盘核验关键结论、挑出尚未闭环的分歧或遗漏，再定下一步是修偏还是推进。",
+  start: "动手前先拆清用户的真正目标与隐含约束：单步或明确小改动直接给出 1–2 步最短落地动作；凡涉及本项目规则/设计/部署先查项目文档，凡涉及外部软硬件/框架/模型/引擎问题首轮即并行上网查官方文档与社区一手 issue（不要靠记忆猜），再把独立只读取证合并并行发出。",
+  advisor: "刚收到文档/代码独立评审（advisor）结论——严禁囫囵吞枣、照单全收，也不要凭印象草率拒收。评审者基于局部上下文发言，可能混杂真实缺陷、看错源码/文档原文的误判、过度设计或越界建议：动手改任何代码或文档前，必须先把每条高优先级发现映射到具体 `file:line` / 权威文档 / 实跑命令逐条核实；区分「已核实确有缺陷 → 精准修复」「尚未查证原文 → 先只读核实再决定」「核实为误判或越界 → 准备带证据的回应而非盲从返工」。",
+  milestone: "上一轮刚收回子代理/分叉调研的结果：不要照单全收也不要草率略过，先对照原目标、项目文档与实盘核验关键结论、挑出尚未闭环的分歧或遗漏，再定下一步是修偏还是推进。",
   error: "同一方向已连续失败：禁止微调参数盲目重试——先从报错原文判断是前提错了、状态变了还是用法不对；需要时立刻查项目文档核对约束或上网查该报错/工具的一手文档与已知 bug，再换路径推进。",
   probe: "已连续多轮跑本地探针却仍未定根因或改盘——警惕隧道视野！先跳出当前命令链做两件事：① 立刻查本项目相关文档核对前置约定，并上网搜外部软件/引擎/硬件/驱动的已知 issue 与官方文档（不要从零硬猜）；② 设计能一次区分两个竞争假设的对照实验，而不是继续打同类探针。",
   compaction: "上下文刚经过压缩，细节可能已被折叠：先重新对齐用户原始目标、已证伪的死路（避免重踩）以及尚未核查的项目文档或未落盘/未验证挂账，再定接下来最关键的推进动作。",
@@ -105,50 +96,69 @@ export function isToolResultError(result) {
   return false
 }
 
-/** 判定单条工具执行结果是否属于重量级阶段拐点（同步 `advisor` / `step` / 同步阻塞 `subagent` 返回结论；异步启动 ack 不算）。 */
-export function isMilestoneToolCall(result) {
-  if (!result || isToolResultError(result)) return false
-  const name = result?.toolCall?.name ?? ""
-  if (name === "step") return true
-  if (name !== "advisor" && name !== "subagent") return false
+/** 判定单条工具执行结果是否属于同步 `advisor`（文档/设计或代码）评审结论返回；返回评审类型（`"design"|"code"|"unknown"`）或 `null`。 */
+export function extractAdvisorReviewType(result) {
+  if (!result || isToolResultError(result)) return null
+  if ((result?.toolCall?.name ?? "") !== "advisor") return null
+  if (typeof result.output === "string") {
+    if (/^\s*Advisor:\s*(?:launch refused|async is required|async reviews are only available|review failure)/i.test(result.output)) return null
+    if (/review started in the background|launched in background/i.test(result.output)) return null
+  }
   const rawArgs = result?.toolCall?.arguments
   let parsed = rawArgs
   if (typeof rawArgs === "string") {
     try { parsed = JSON.parse(rawArgs) } catch { parsed = null }
   }
-  if (name === "advisor") return parsed?.async !== true
+  if (parsed?.async === true) return null
+  const t = typeof parsed?.type === "string" ? parsed.type.trim().toLowerCase() : ""
+  return t === "design" || t === "code" ? t : "unknown"
+}
+
+/** 判定单条工具执行结果是否属于同步 `advisor` 评审结论返回（文档/设计或代码评审单列触发）。 */
+export function isAdvisorReviewCall(result) {
+  return extractAdvisorReviewType(result) !== null
+}
+
+/** 判定单条工具执行结果是否属于非评审类阶段拐点（`step` / 同步阻塞 `subagent` 返回结论；异步启动 ack 与 `advisor` 不算）。 */
+export function isMilestoneToolCall(result) {
+  if (!result || isToolResultError(result)) return false
+  const name = result?.toolCall?.name ?? ""
+  if (name === "step") return true
+  if (name !== "subagent") return false
+  const rawArgs = result?.toolCall?.arguments
+  let parsed = rawArgs
+  if (typeof rawArgs === "string") {
+    try { parsed = JSON.parse(rawArgs) } catch { parsed = null }
+  }
   const action = typeof parsed?.action === "string" && parsed.action.trim() ? parsed.action.trim().toLowerCase() : "spawn"
   return (action === "spawn" || action === "escalate") && parsed?.async === false
 }
 
 /**
- * 解析当前回合生效的规划步配置；不适用（未显式配置、已禁用、子代理、tiny 模式、自动回合、plan 模式）返回 `null`。
+ * 解析当前回合生效的规划步配置；不适用（未显式配置、已禁用、子代理、tiny 模式、plan 模式、非评审消化自动回合）返回 `null`。
  * 注意：真实会话经 `loadConfig()` 合并 `DEFAULTS.agent.planningNextMoves`（默认 `enabled: true`）；
  * 手工拼装极简 `config: { agent: { maxTurns } }` 的测试夹具未带该键 ⇒ 返回 `null`，不打乱脚本化桩序列。
+ * 当 `autoTurn === true` 且本轮刚投递异步 `advisor` 评审报告（`hasAdvisorDelivery === true`）时，返回 `advisorOnly: true` 配置以在消化轮首轮插入评审结论核实规划。
  */
-export function resolvePlanningConfig(agent, { depth = 0, autoTurn = false, upstreamTurn = false, mode = "normal" } = {}) {
-  if (depth !== 0 || autoTurn || upstreamTurn) return null
+export function resolvePlanningConfig(agent, { depth = 0, autoTurn = false, upstreamTurn = false, mode = "normal", hasAdvisorDelivery = false } = {}) {
+  if (depth !== 0 || upstreamTurn) return null
   if (mode === "tiny" || agent?.planMode === true) return null
   const raw = agent?.config?.agent?.planningNextMoves
   if (!raw || raw === false) return null
   const obj = typeof raw === "object" && !Array.isArray(raw) ? raw : {}
   const merged = { ...PLANNING_DEFAULTS, ...obj }
   if (merged.enabled !== true) return null
+  if (autoTurn) {
+    if (!hasAdvisorDelivery || merged.onAdvisor !== true) return null
+    return { ...merged, advisorOnly: true }
+  }
   return merged
 }
 
-/** 复杂任务开局判据（跳过问候、短确认、单字母选项与简单单步请求；长会话里说「继续/continue」视作开启下一批任务，命中复杂任务/排障/设计/多步需求在首轮前触发）。 */
-export function shouldPlanOnStart(input, { hasHistory = false } = {}) {
+/** 开局规划判据：不再按任务复杂度筛选，任意非空用户输入在首轮前一律先做开局规划。 */
+export function shouldPlanOnStart(input) {
   const text = typeof input === "string" ? input.trim() : ""
-  if (!text) return false
-  if (hasHistory && CONTINUE_INPUT_RE.test(text)) return true
-  if (TRIVIAL_INPUT_RE.test(text)) return false
-  if (text.length >= 12 && COMPLEX_START_CUE_RE.test(text)) return true
-  if (text.includes("\n") && text.length >= 24) return true
-  const cjkCount = (text.match(/[\u4e00-\u9fff]/g) ?? []).length
-  if (cjkCount >= 40) return true
-  if (text.length >= 80) return true
-  return false
+  return text.length > 0
 }
 
 /** 判定单条工具执行结果是否属于「设置定时唤醒」（`timer` 非 `list`/`cancel` 且成功）。 */
@@ -165,7 +175,7 @@ export function isTimerSetCall(result) {
 }
 
 /** 创建单次用户回合（run）内的规划步追踪状态。 */
-export function createPlanningState() {
+export function createPlanningState({ advisorReviewTypes = [] } = {}) {
   return {
     runsUsed: 0,
     turnsSincePlan: 0,
@@ -174,11 +184,14 @@ export function createPlanningState() {
     searched: false,
     justCompacted: false,
     milestoneHit: false,
+    advisorReviewTypes: Array.isArray(advisorReviewTypes) ? [...advisorReviewTypes] : [],
     justSetTimer: false,
+    // 上一次规划步失败的轮号（-1 = 未失败）；轮头据此跳过后紧随其后的那一轮，避免连打注定失败的调用。
+    lastPlanFailTurn: -1,
   }
 }
 
-/** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错、阶段拐点与定时唤醒让出）。 */
+/** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错、评审结论返回、阶段拐点与定时唤醒让出）。 */
 export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [] } = {}) {
   if (!state) return
   const list = Array.isArray(results) ? results : []
@@ -195,7 +208,13 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
   for (const r of list) {
     const name = r?.toolCall?.name ?? ""
     if (isToolResultError(r)) hadError = true
-    if (isMilestoneToolCall(r)) hitMilestone = true
+    const advisorType = extractAdvisorReviewType(r)
+    if (advisorType) {
+      if (!Array.isArray(state.advisorReviewTypes)) state.advisorReviewTypes = []
+      if (!state.advisorReviewTypes.includes(advisorType)) state.advisorReviewTypes.push(advisorType)
+    } else if (isMilestoneToolCall(r)) {
+      hitMilestone = true
+    }
     if (isTimerSetCall(r)) setTimer = true
     const tool = toolByName?.get?.(name) ?? (Array.isArray(tools) ? tools.find((t) => t?.name === name) : null) ?? { name }
     if (isWebSearchTool(tool)) {
@@ -213,16 +232,23 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
   if (hitMilestone) state.milestoneHit = true
 }
 
-/** 判定当前轮头是否应触发一次规划步；返回触发键（`start|compaction|milestone|error|probe|interval`）或 `null`。 */
-export function pickPlanningTrigger(state, cfg, { turn = 0, input = "", hasHistory = false } = {}) {
+/** 判定当前轮头是否应触发一次规划步；返回触发键（`advisor|start|compaction|milestone|error|probe|interval`）或 `null`。 */
+export function pickPlanningTrigger(state, cfg, { turn = 0, input = "" } = {}) {
   if (!state || !cfg) return null
   if (state.runsUsed >= cfg.maxPerRun) return null
+  // 上一轮刚失败过的规划步不重打：跳过紧随其后的一轮（退避），但不清探针/报错连击——那是工具侧的信号。
+  if (turn > 0 && turn - (state.lastPlanFailTurn ?? -1) <= 1) return null
 
+  const hasAdvisor = Array.isArray(state.advisorReviewTypes) && state.advisorReviewTypes.length > 0
   if (turn === 0) {
-    return cfg.onStart && shouldPlanOnStart(input, { hasHistory }) ? "start" : null
+    if (hasAdvisor && cfg.onAdvisor !== false) return "advisor"
+    if (cfg.advisorOnly) return null
+    return cfg.onStart && shouldPlanOnStart(input) ? "start" : null
   }
   // 刚设完非阻塞 timer 唤醒时让出本轮收口机会，不插入规划步打断等待态（防诱导模型 sleep 阻塞轮询）
   if (state.justSetTimer) return null
+  if (hasAdvisor && cfg.onAdvisor !== false) return "advisor"
+  if (cfg.advisorOnly) return null
   if (state.justCompacted && cfg.onCompaction) return "compaction"
   if (state.milestoneHit && cfg.onMilestone) return "milestone"
   if (state.turnsSincePlan < cfg.minCooldownTurns) return null
@@ -251,10 +277,19 @@ export function resolvePlanningProvider(agent, cfg) {
   return resolved
 }
 
+function describeAdvisorScope(types = []) {
+  const list = Array.isArray(types) ? types.filter((t) => t === "design" || t === "code") : []
+  const hasDesign = list.includes("design")
+  const hasCode = list.includes("code")
+  if (hasDesign && !hasCode) return { label: "文档/设计评审结论核实规划", scope: "文档/设计评审（advisor type=design）" }
+  if (hasCode && !hasDesign) return { label: "代码评审结论核实规划", scope: "代码评审（advisor type=code）" }
+  return { label: TRIGGER_LABELS.advisor, scope: "文档/代码评审（advisor）" }
+}
+
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
 export function buildPlanningPromptMessage({
   trigger, searched, preferredSearch, canAskUser = false, pendingTimerCount = 0,
-  goal = "", turn = 0, checklist, everyTurn = false, shortCadence = false,
+  goal = "", turn = 0, tasks = [], turnsSinceTaskUpdate = 0, advisorReviewTypes = [], checklist, everyTurn = false, shortCadence = false,
 }) {
   const reason = (trigger === "interval" && (everyTurn || shortCadence))
     ? "先对照主任务检查自己是在推进核心交付还是被支线细节吸引走；只看自上次规划之后这 1–2 轮刚返回的新结果（严禁复述旧发现或重列已核文档清单），非阻塞旁枝只记备忘，基线/侦察够用即切入实质行动。"
@@ -263,6 +298,10 @@ export function buildPlanningPromptMessage({
   const goalHint = turn > 0 && cleanGoal
     ? `\n主任务锚点（本回合已执行 ${turn} 轮工具）：「${cleanGoal}」${turn >= PLAN_DRIFT_WARN_TURN ? "——已运行较多轮，请优先核对是否仍停留在基线复核或支线技术细节里而尚未推进核心交付；非阻塞旁枝只记备忘，立刻回到主线，或用 `question` 让用户决定是否改道。" : ""}`
     : ""
+  const advisorHint = trigger === "advisor"
+    ? `\n评审核实专项（${describeAdvisorScope(advisorReviewTypes).scope}）：严禁未核原文就直接照评审意见大改！请先在下一步列出每条关键评审意见的实盘核查动作（用 \`read\`/\`grep\`/\`peek\` 或实跑命令核对被指代码行、权威需求/设计档与真实行为），逐条判清「成立（改） / 待核（先查） / 误判或越界（据实反驳不盲改）」，再动手修改或回复评审表。`
+    : ""
+  const taskHint = buildPlanningTaskHint(tasks, turnsSinceTaskUpdate)
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
@@ -272,7 +311,7 @@ export function buildPlanningPromptMessage({
   const timerHint = pendingTimerCount > 0
     ? `\n当前已有 ${pendingTimerCount} 个在途 \`timer\` 定时唤醒：等待长任务结果时应直接以等待态文字收尾让定时器唤醒，严禁用 \`sleep\` 或超长 \`ssh\`/\`bash\` 命令阻塞干等。`
     : ""
-  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${goalHint}${searchHint}${askHint}${timerHint}\n\n${checklist}`
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${goalHint}${advisorHint}${taskHint}${searchHint}${askHint}${timerHint}\n\n${checklist}`
 }
 
 /** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
@@ -312,17 +351,21 @@ export async function runPlanningStep(agent, {
     && typeof callbacks?.onQuestion === "function",
   )
   const pendingTimerCount = Array.isArray(agent?._pendingTimers) ? agent._pendingTimers.length : 0
+  const advisorReviewTypes = Array.isArray(state?.advisorReviewTypes) ? [...state.advisorReviewTypes] : []
   const goal = summarizeGoalForAnchor(input || agent?._goal?.objective || "")
   const guide = checklist ?? loadPlanningChecklist()
   const promptMsg = buildPlanningPromptMessage({
     trigger, searched: state.searched, preferredSearch, canAskUser, pendingTimerCount,
-    goal, turn, checklist: guide, shortCadence,
+    goal, turn, tasks: agent?.tasks ?? [], turnsSinceTaskUpdate: agent?._turnsSinceTaskUpdate ?? 0,
+    advisorReviewTypes, checklist: guide, shortCadence,
   })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
   const messages = [...baseMessages, { role: "user", content: promptMsg }]
 
-  const label = (trigger === "interval" && shortCadence) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
+  const label = trigger === "advisor"
+    ? describeAdvisorScope(advisorReviewTypes).label
+    : (trigger === "interval" && shortCadence) ? "下一步规划" : (TRIGGER_LABELS[trigger] ?? trigger)
   const meta = { phase: "planning", trigger }
   let emittedHeader = false
   let streamedReasoning = false
@@ -371,10 +414,14 @@ export async function runPlanningStep(agent, {
     })
   } catch (err) {
     if (err?.name === "AbortError" || signal?.aborted) throw err
-    // 规划步自身非中止异常优雅降级，不阻断主任务执行
+    // 规划步自身非中止异常优雅降级，不阻断主任务执行。
+    // 只复位节拍并记失败轮号供下一轮退避；**不清**任何一次性触发证据与连击：
+    //  - probeStreak / errorStreak 记的是工具侧事实，规划失败不等于工具已恢复；
+    //  - advisorReviewTypes / milestoneHit / justCompacted 是「该做一次规划」的证据，
+    //    清掉会让 advisor 消化轮的核实规划被一次瞬时失败静默吞掉（advisorOnly 在 turn>0 不再触发）。
+    // 重打由退避（lastPlanFailTurn）与 maxPerRun 兜住，不靠清证据。
     state.turnsSincePlan = 0
-    state.justCompacted = false
-    state.milestoneHit = false
+    state.lastPlanFailTurn = turn
     return null
   }
 
@@ -388,10 +435,12 @@ export async function runPlanningStep(agent, {
 
   state.runsUsed += 1
   state.turnsSincePlan = 0
+  state.lastPlanFailTurn = -1
   if (trigger === "probe") state.probeStreak = 0
   if (trigger === "error") state.errorStreak = 0
   state.justCompacted = false
   state.milestoneHit = false
+  state.advisorReviewTypes = []
 
   const injectText = capPlanTextForInject(planText, { fromReasoning })
   if (injectText) {
