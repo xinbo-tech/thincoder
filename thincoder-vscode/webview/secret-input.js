@@ -111,6 +111,7 @@ export function showSecretInput(ctx, payload, promptId) {
 
   ctx.messagesEl.appendChild(el)
   el.scrollIntoView({ behavior: "smooth", block: "nearest" })
-  const first = el.querySelector(".secret-input")
-  if (first) setTimeout(() => first.focus(), 50)
+  const inputs = [...el.querySelectorAll(".secret-input")]
+  const target = inputs.find((inp) => inp.type !== "checkbox" && !inp.value) ?? inputs[0]
+  if (target) setTimeout(() => target.focus(), 50)
 }

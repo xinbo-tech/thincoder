@@ -175,7 +175,7 @@ export function attachChild(entry, child) {
     entry.spawnError = error?.message ?? String(error)
     for (const w of [...entry._waiters]) w("exit")
   })
-  child.on("exit", (code, exitSignal) => {
+  child.on("close", (code, exitSignal) => {
     if (entry.child !== child) return // 旧进程（探连 → 带密会话的重起面）——事件不污染新连接判定
     entry.exitInfo = { code, signal: exitSignal }
     flush()
@@ -409,7 +409,7 @@ export function classifyFailure(stderr) {
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed|host key .* revoked|requested strict checking/i.test(text)) {
     return { kind: "hostkey", message: "host key verification failed — the key changed or your local ssh config requires strict checking; known_hosts is never rewritten by this tool" }
   }
-  if (/Permission denied|Too many authentication failures|Authentication failed/i.test(text)) {
+  if (/Permission denied|Too many authentication failures|Authentication failed|Access denied|Invalid password|Login incorrect/i.test(text)) {
     return { kind: "auth", message: "authentication rejected" }
   }
   if (/Connection timed out|Connection refused|No route to host|Could not resolve hostname|Connection closed by|Network is unreachable|connect to host .* failure/i.test(text)) {

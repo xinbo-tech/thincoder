@@ -98,7 +98,7 @@ function runScp({ args, cwd, wrapper, secret, timeoutMs }) {
     child.stdout.on("data", (d) => { out += d })
     child.stderr.on("data", (d) => { err += d })
     child.on("error", (e) => finish({ spawnError: e?.message ?? String(e) }))
-    child.on("exit", (code, signal) => finish({ code, signal }))
+    child.on("close", (code, signal) => finish({ code, signal }))
   })
 }
 
@@ -179,7 +179,12 @@ export async function transferSsh(parent, ctx, { action, id, localPath, remotePa
       ctx, host: session.host, port: session.port, user: session.user, sessionId: sid, offerSave: false, attempt,
     })
     if (out.state !== "ok") {
-      if (out.state === "cancel") return { error: `Error: ssh transfer cancelled — no credential was provided (${label} @ ${session.host})` }
+      if (out.state === "cancel") {
+        if (out.attempts > 0) {
+          return { error: `Error: ssh transfer cancelled after ${out.attempts} rejected credential attempt(s) (${label} @ ${session.host})` }
+        }
+        return { error: `Error: ssh transfer cancelled — no credential was provided (${label} @ ${session.host})` }
+      }
       if (out.state === "empty") return { error: `Error: ssh transfer cancelled — an empty password is never submitted (${label} @ ${session.host})` }
       const r = out.r ?? {}
       if (r.reason === "timeout") {

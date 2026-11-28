@@ -87,6 +87,7 @@ export const CORE_MESSAGES = Object.freeze({
   // ── SSH 会话（批 ssh-session · 台账 #1436 · TOOLS.md §6.22 ⑧——凭据窗词面单源；三端经本字典投影）──
   "ssh.credentialTitle": { en: "SSH credential", zh: "SSH 凭据" },
   "ssh.credentialPrompt": { en: "Enter the login credential for ${host}", zh: "输入 ${host} 的登录凭据" },
+  "ssh.credentialRetryPrompt": { en: "Authentication rejected for ${host} — check username/password and try again", zh: "${host} 认证失败——请核对用户名和密码后重试" },
   "ssh.secretTitle": { en: "SSH secret", zh: "SSH 密文" },
   "ssh.secretPrompt": { en: "Enter the secret for ${host}", zh: "输入 ${host} 的密文" },
   "ssh.field.user": { en: "Username", zh: "用户名" },

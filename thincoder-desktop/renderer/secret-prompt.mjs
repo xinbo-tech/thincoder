@@ -249,16 +249,18 @@ export function renderSecretPrompt(item, handlers = {}) {
     body.append(backdrop)
     body.append(card)
     face = { promptId, backdrop, card }
-    // 初始焦点：首个输入（缺 ⇒ 提交键）—— 沿确认件 ∥ 设置弹窗先例（+50ms）
-    setTimeout(() => {
-      const first = card.querySelector?.("[data-secret-input]") ?? card.querySelector?.(".secret-submit")
-      first?.focus?.()
-    }, 50)
   } else {
     face.card.replaceWith(card) // 换卡（背板无内容 —— 留场复用）
     face.card = card
     face.promptId = promptId
   }
+  // 初始焦点：已有非密字段预填（如重试时用户名已填）优先落密文框，否则落首个输入（缺 ⇒ 提交键）—— 沿确认件 ∥ 设置弹窗先例（+50ms）
+  setTimeout(() => {
+    const inputs = [...(card.querySelectorAll?.("[data-secret-input]") ?? [])]
+    const firstEmpty = inputs.find((el) => el.type !== "checkbox" && !el.value)
+    const target = firstEmpty ?? inputs[0] ?? card.querySelector?.(".secret-submit")
+    target?.focus?.()
+  }, 50)
   return card
 }
 

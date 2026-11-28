@@ -42,7 +42,7 @@ consult 子代理与主链共用 prepareRun（`thincoder-core/agent-tools/consul
 
 plan 留在工程模式之外：工程模式的计划面就是批次记录 §2 与设计档，表内再来一份计划，同一个问题就有两个答案。普通模式下的 `plan` 工具（`thincoder-core/agent-tools/plan.mjs`）提供结构化审批闭环：`action="enter"` 开启只读规划态并经 `syncPlanSlot` 写入 A 段 `plan` 稳态槽（`PLAN_MODE_POLICY`，不再每 2/5 轮往消息流刷 reminder，且工具 schema 保持不变以护住 KV Prefix Cache）；`action="exit"` 须携带以 `# <Title>` 起头的完整 Markdown `plan`，先经 `ctx.onOutput` 流式输出全文再走三端共用的 `ctx.onQuestion` 审批卡（`Approve & implement` / `Keep planning (revise)` / 自由修订意见 / 取消），仅用户明确批准时退出 `planMode` 并清空 `plan` 槽，退回修改、取消或无交互 UI 均保持只读不放行；Desktop `agent-bridge.mjs` 与 VSC `panel-turn-loop.mjs` 在工具结算后同步推送旗标刷新工具栏徽标。
 
-task 只在普通模式入表（tiny 与 normal 走同一支）：它只是一份会话内的轻量进度清单，追踪权威是批次记录与台账，pending 项既不触发完成回推也不延长回合。工程模式已有批次记录 §2／§5 与台账三套权威记录，task 是第四套且没有强制维护点——忘更新与忘清空是它的常态而不是事故；第四本账不添追踪能力，只多一份会漂的状态。
+task 只在普通模式入表（tiny 与 normal 走同一支）：它是一份会话内的轻量进度与微步清单，追踪权威仍是批次记录与台账。运行期可见性、陈旧轻推、交卷前至多 1 次同步/清空提醒及全员 `done` 完工自动清表由 `thincoder-core/agent/task-lifecycle.mjs` 统一承接（见 `AGENT-LOOP.md` §6 与 §7.4）；刚记录且仅留 `pending` 的刻意交接仍不触发回推。工程模式已有批次记录 §2／§5 与台账三套权威记录，因此不提供 task。
 
 提示词面同此结论：`thincoder-core/prompts/discipline-engineering.md` 的追踪条只留批档与台账的权威；`thincoder-core/prompts/knowledge/tool-task.md` 的模式句写明工程模式不提供 task、普通模式可用。
 
@@ -205,7 +205,7 @@ DeepSeek 抓取在把 URL 交给第三方前，再用 `new URL` 和同一 `isPri
 
 ssh.mjs 管理 connect/send/read/secret_input/close/list/credentials/forget/put/get。
 
-密钥、agent、保存凭据和交互窗按当前顺序。密码经子进程安全输入面，绝不入模型历史。输出为清理后的有界文本窗。
+密钥、agent、保存凭据和交互窗按当前顺序。密码经子进程安全输入面，绝不入模型历史。交互窗提交凭据若遭服务端认证拒绝（`r.auth === true`，进程以 `close` 结算保证 stderr 读尽后再分类），`resolveSessionSecret` 在未中止前提下以 `ssh.credentialRetryPrompt` 与上次用户名预填自动重开凭据窗，至多尝试 `SSH_CREDENTIAL_MAX_ATTEMPTS`（3）次（`connect` 与 `put`/`get` 共用；非认证失败或取消立即中止，不重复弹窗）。输出为清理后的有界文本窗。
 
 SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get 经当前写门。
 
@@ -298,7 +298,7 @@ grep 结果只供定位路径和行号。显示文本不是字节原文：特殊
 普通模式日常微循环跑在主会话内，不靠机械写盘拦截、也不靠轮次 `[System reminder]` 唠叨，而是由三件轻量工具托住节拍：
 
 - **`peek`（只读内置工具，单源 = `thincoder-core/tools/peek.mjs`，CLI 与 VSC 共装）**：纯本地毫秒级多文件探查工具，覆盖三种形态——默认结构骨架（Markdown 提取 H1–H4 标题树、行数、表头与首句；代码提取顶注与导出/顶层声明签名）、按标题关键词跨档抽取 Markdown 章节正文、按符号名跨档抽取代码定义体。遵循 §7.1 过程层默认排除与层标识，用于快速探路而不灌入多份全文。
-- **`task`（普通模式微步清单，单源 = `thincoder-core/agent-tools/task.mjs`）**：在既有必填 `title` / `status` 基础上向后兼容新增四个可选微步字段——`targets`（本切片 1–3 个文件）、`evidence`（已读查证锚点）、`verify`（本步定向验证）、`result`（结单实测读数）。回执紧凑回显当前活跃微步，多个 `in_progress` 时只给温和提示；工程模式照 §1 仍不入表。
+- **`task`（普通模式微步清单，单源 = `thincoder-core/agent-tools/task.mjs`）**：向后兼容整表覆写 `items`（含 `title` / `status` 与可选微步字段 `targets` / `evidence` / `verify` / `result`），并支持低摩擦增量操作——`complete`（1 起编号 `"1"`、标题子串或 `"all"`）、`start`（切当前 `in_progress`）、顶层 `result`（附于本批完成项）以及 `clear: true`（或 `items: []` 一键清表）；空参 `{}` 返回显式错误而不误清清单。每次更新复位陈旧计数并在回执中紧凑回显当前活跃微步与带 1 起编号的未闭项列表，多个 `in_progress` 仅温和提示；工程模式照 §1 仍不入表。
 - **`step`（分叉上下文微步执行器，单源 = `thincoder-core/agent-tools/step.mjs`，设计详见 `docs/core/design/STEP-FORK.md`）**：按模式互斥装配于主会话（`depth === 0`）：普通模式挂全量 `stepTool`（`readonly: true` 免写审批并同轮并行，默认 `false` 串行写盘），工程模式挂只读变体 `stepReadTool`（schema 仅留 `goal`/`maxTurns`、`readonly: true` + `parallel: true`、运行期硬锁只读且 `dispatch.mjs` 写闸覆盖 `_forkedStep`）；子代理（`depth > 0`）均不装配。从主会话实时上下文分叉独立多轮微循环（默认 25 轮，上限 40），通过逐字节复用 `systemPrompt` / `toolSchemas`、以 `role: "tool"` 闭合悬空调用及冻结 `time` 槽保住 KV Prefix Cache；过程历史仅留分叉内，仅返回最终结果并回流磁盘写足迹。
 
 ### 7.3 交互提问工具（`question`）单题与多题表单

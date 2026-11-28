@@ -228,7 +228,7 @@ export function touchEntry(host, port) {
  *  端侧回调自身拒绝（CLI `refuseSecretInput()` 形：抛可读句）⇒ 同族直出（`noUi` 标记 = 失败句不另加前缀）。
  *  `offerSave` ⇒ `fields` += `save`（`checkbox: true`——缺省不勾（opt-in）；提交值 = 布尔；核侧严格判 `=== true`）。
  *  拆档由 = 会话面超 500 顾问线（拆前 ≈513 行；设计 490 再拆线 ⇒ 按落点表候选拆分「凭据获取链迁入 `ssh-vault.mjs`」）。 */
-export async function askCredential(ctx, { host, user, port, sessionId, offerSave = false }) {
+export async function askCredential(ctx, { host, user, port, sessionId, offerSave = false, promptKey = "ssh.credentialPrompt" }) {
   if (typeof ctx?.onSecretInput !== "function") {
     const err = new Error(t("ssh.no_ui"))
     err.noUi = true // 可读句直出（catch 面不另加前缀——失败句单源 = 核字典）
@@ -246,7 +246,7 @@ export async function askCredential(ctx, { host, user, port, sessionId, offerSav
       sessionId: sessionId != null ? `ssh#${sessionId}` : null,
       host, user: user ?? null, port: port ?? null,
       fields,
-      keys: { title: "ssh.credentialTitle", prompt: "ssh.credentialPrompt" },
+      keys: { title: "ssh.credentialTitle", prompt: promptKey },
     })
   } catch (e) {
     // 端侧拒绝（无交互面 / 载荷成形外）⇒ 同族可读句直出（不裹「connect failed」前缀）。
