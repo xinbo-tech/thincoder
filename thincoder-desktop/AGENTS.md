@@ -24,4 +24,4 @@ npm run quickcheck # renderer quick-check in a real browser (tools/web-quickchec
 - **Session / config persistence is shared with the CLI and VS Code** — same on-disk formats under `~/.thincoder/`; the desktop keeps no storage of its own.
 - **Fail loud, never silent**: read/write failures are logged and surfaced (`console.error` + a visible face where one exists); no swallowed errors, no fake success receipts.
 - **Design docs** live at `../docs/desktop/design/` (SHELL / IPC / UI / PROJECT) and `../docs/desktop/requirements/`; the render-core sharing contract is at `../docs/render-core/design/RENDER-CORE.md`.
-- **Commit messages**: `type: summary` (feat/fix/release/docs), single English line.
+- **Commit messages**: single English line; the type set and its folding rules live in the root `../AGENTS.md` → `Commit messages` (single source — do not restate it here).

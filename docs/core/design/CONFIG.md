@@ -108,6 +108,12 @@ settings 的 agent.mode 写值只接受 tiny、normal、engineering。CLI、VSC�
 
 配置保存的是新会话默认值；会话槽保存既有会话模式。恢复和运行期切换见 SESSION 与 PROMPT-SYSTEM。
 
+### 5.5 embedding 键合并
+
+embedding 键的保存只补缺口、不改既有值：`embeddingPatch` 在磁盘 raw 上写入 `apiKey`，`baseURL` / `model` 仅在原值缺席（null / undefined）时回填默认值，本地 / Ollama 类自定义端点与模型因此不会被覆盖。默认值是唯一来源，调用方不各自硬编码。
+
+并发池三键按同一口径读取：非正整数或缺失才回落默认值。写入一律经 `writeConfigAtomic`（mtime 门控 + `.bak` + 冲突放弃），本模块不另开第二条写路。
+
 ## 6. 端侧适配
 
 - CLI：TUI 设置、模型选择和命令。
@@ -124,7 +130,7 @@ settings 的 agent.mode 写值只接受 tiny、normal、engineering。CLI、VSC�
 - 档位选项的标签由值派生（`settings.agent.mode${Mode}` 一形），故 i18n 键随值改：`toolbar.modeMinimal` → `toolbar.modeTiny`、`settings.agent.modeMinimal` → `settings.agent.modeTiny`、`slash.desc.minimal` → `slash.desc.tiny`。推理强度的 `reasoning.minimal` 是另一个值域，键名与同面的英文值 `Minimal` 都不动。
 - 英文值随档名走：`settings.agent.modeTiny` 显示 `Tiny`，`slash.desc.tiny` 是 `toggle tiny ↔ normal work mode`；非词表的内联说明同改，共两处：`thincoder-cli/src/tui/slash-commands.mjs` 的 `/tiny` 行，以及 `thincoder-cli/src/tui/cmd-config.mjs` 的档位选项文案 `tiny — compact prompts with on-demand knowledge`（同项的 `action` 也是值域取值）。
 - 源码注释里陈述值域的写法同改（`thincoder-core/config-defaults.mjs` 的一行、`thincoder-render-core/composer/controls.mjs` 的一行、`thincoder-cli/src/tui/cmd-eng.mjs` 的文件头注）：注释不改也跑得过测试，改后它教的是旧名。
-- 档位按钮缩写 `toolbar.modeTiny` 的值保持 `MIN`：它与 `NORMAL` ∥ `ENG` 同排，是宽度缩写，随排版而不随档名。
+- 档位按钮缩写 `toolbar.modeTiny` 的值是 `TINY`（2026-11-28 用户裁决改 `MIN` → `TINY`：档名 `minimal` → `tiny` 后缩写随档名，不再保留旧名的 `MIN`）。它与 `NORMAL` ∥ `ENG` 同排。
 - 中文值不动（`极简`）。
 
 ## 7. 关键决策

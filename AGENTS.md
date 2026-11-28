@@ -33,7 +33,12 @@ cd thincoder-vscode && npm test             # VS Code extension full suite
 
 - **ESM only**: `.mjs` extension, `import`/`export` syntax
 - **Imports**: `node:` prefix for standard library; the in-repo `@thincoder/core` is the one declared dependency. Sole exception: `electron-updater` (desktop auto-update face).
-- **Commit messages**: `type: summary` (feat/fix/release/docs), single English line
+- **Commit messages**: `type: summary`, single English line. `type` is a closed set of four — no other type is used:
+  - `feat` — new or changed capability (including behaviour changes caused by prompt edits)
+  - `fix` — correcting existing state: bugs, cleanup, performance, wording drift
+  - `docs` — documentation only; wins whenever nothing but documents change (wording-drift fixes and `CHANGELOG.md` prose included — no `fix` / `release` for those)
+  - `release` — version bump, changelog, packaging, release tags
+  - Out-of-set types (`chore`, `prompt`, `perf`, …) are folded in by the rules above: `perf` → `fix`; `prompt` → `feat` if it changes capability, else `fix`; `chore` → `release` when it produces version, changelog or packaging artifacts, else `fix`.
 
 ## Where the rules live
 

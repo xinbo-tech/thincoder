@@ -20,6 +20,8 @@ showPicker 在校验 entries 是数组后才改变栈；Promise 输入给 await 
 
 首启 route 提供团队登录、本地 provider 和以后再说。团队步使用 ask-steps，密码掩码，回退保留非密码输入。成功后复读团队与 provider 状态。
 
+Custom 分支在 baseURL 之后、key 之前插一步 API format，取值闭集 `openai` / `anthropic` / `google`、大小写不敏感，空输入取默认 `openai`。落盘时 `openai` 是默认值、省略不写，只有 `anthropic` / `google` 写进 `provider.format`。预设 provider 分支不问这一步，format 随预设携带。
+
 ## 3. 宽度与审批
 
 picker 行按 prefix/text/marker/note 组装，宽度超限时 note 优先截断，不可用警示不放在最先牺牲段。

@@ -25,11 +25,24 @@ stdin 经 input-face 做 UTF-8 流式解码、鼠标剥离、bracketed paste、�
 
 fold-block 统一折叠、tail、展开与块内滚动。三层缓存按当前全量键、行级和段级失效。
 
+子代理活动块（`tui/subagent-blocks.mjs` · `tui/subagent-panel.mjs` · `tui/subagent-freeze.mjs` · `tui/render-segments.mjs`）：
+
+- **运行块与冻结**：运行中的子代理进固定底部面板（会话与 task 面板之间），面板存在即画顶部边界线。折叠头运行态形如 `[▶ key · model · elapsed · turn] state`（审批等待为 `⏸`），冻结后为 `[✓/✗ …]`。settle 或中断后冻结成 `_frozenSubTask` 载体行进 `state.lines`，锚点按流位置 splice——严格大于摘除位才移位，恰等摘除位者不动。
+- **布局让位**：竖向不足时子代理面板是压缩链第 1 级，最先让位；部分压缩（面板高度小于总行数）由 `render-frame` 反算。
+- **墓碑存活闸**：块被移除时写键级墓碑。复活判据 = 条目仍在池 ∧ `entry.done !== true` ∧ `entry.cancelled !== true`，且池内 `entry.role` 与键的 role 段相等（按最后 `#` 切分得 role 与 id）；无存活信息（headless、子代理内、夹具）时降级为不复活。墓碑只断言「此块已终」，不复建已移除或已取消的块。
+- **单层尾并**：嵌套子代理的内容行并入外层块 `blocks`，内层行同环计数、单载体最旧先行（每子 500 行环）。
+
 滚动状态 `_followTail` 与 scroll 补偿保证新内容跟随、上滚锚定和回底恢复。
 
 ## 3. 模态与中断
 
 permission/question/search/interruptPrompt/picker/wizard/secretPrompt 按当前优先级独占；每个分支消费后返回。
+
+**叠放口径（#34 裁定，2026-11-28）**：搜索面不与 picker / wizard / interruptPrompt 叠放。任一面在场时 Ctrl+F 不打开搜索面；picker / wizard 开户时（`showPicker` / `startWizard`）先收掉已开的搜索面。interruptPrompt 开户点可达（掩码面让位时，Ctrl+I / Tab 直落该块），该块开户前先收掉已开的搜索面。
+
+理由：两个面同时活着（状态行仍提示 picker 键位、键却全归搜索层）不构成「按当前优先级独占」，且会让 picker 与 wizard 不可导航、注入消息打不进去。
+
+代价：先按 Esc 关 picker，再按 Ctrl+F。
 
 掩码输入在场时，搜索的键路由和显示面让位，避免明文泄露。
 
