@@ -2,6 +2,12 @@
 
 All notable changes to ThinCoder VS Code are documented here.
 
+## [0.11.5] — 2026-11-28
+
+### Fixed
+
+- **随核升 0.11.5**：内嵌核修复越窗守卫被压缩检查的 `return` 短路——溢出守卫恢复执行，历史压得下去、发送不再被净判误拒。
+
 ## [0.11.4] — 2026-11-28
 
 ### Changed

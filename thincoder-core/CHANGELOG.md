@@ -3,6 +3,12 @@
 All notable changes to the core package are documented here.
 Format: Keep a Changelog · 中文 · 号在发布时定（CalVer——见 `docs/RELEASE.md` §4）。
 
+## [0.11.5] — 2026-11-28
+
+### Fixed
+
+- **越窗守卫被短路**：`runCompactionCheck` 收缩检查的两个 `return` 把 `enforceContextFit` 挡在 `try` 外，溢出守卫永远到不了——历史压不下去、发送前净判直接拒发。现改为布尔移出 `try`、守卫在 `catch` 闭合后与 `return` 前执行（仍不被压缩失败吞掉）。
+
 ## [0.11.4] — 2026-11-28
 
 ### Added
