@@ -256,6 +256,11 @@ Code conventions: pure `.mjs`, no semicolons, no third-party npm dependencies al
 
 ## Changelog
 
+### 0.12.84 (2026-11)
+- **Core `^0.11.4`** — numpad and SS3 key decoding (NumLock on/off), the explicit `enter` key name accepted across busy/search/wizard gates, the search face never stacks over picker/wizard/interrupt-prompt, and paste-in-flight no longer submits half text.
+- The planning step backs off one turn after a failed run instead of retrying every turn.
+- Work-mode label `MIN` → `TINY`; the task list clears itself when every item is done.
+
 ### 0.12.81 (2026-11)
 - **Core `^0.11.1`** — ssh file transfer (`put` / `get`, single file, classic SCP by default); the write gate now reaches `ssh` (`get` only); task-book action tables carry a reason column; SSE first-chunk / mid-stream split; ledger contract unified on one sentence.
 - `ledger/count`: the boundary follows the caller `cwd` (cross-project read face).
