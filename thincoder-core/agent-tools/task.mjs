@@ -1,6 +1,7 @@
 // F-CC4（CONTEXT-COMPACTION.md §6.16.5）：task 列表变更 ⇒ 方向转换轻推（本档只调用；文案/去重单源 = agent-tools/context.mjs）
 import { pushContextNudge } from "./context.mjs"
 import { DESC } from "../tools/shared.mjs"
+import { summarizeTaskList } from "../agent/task-lifecycle.mjs"
 
 /** Common synonyms LLMs tend to use — normalize to canonical values */
 const STATUS_ALIASES = {
@@ -30,9 +31,60 @@ function normalizeTargets(raw) {
   return raw.map((t) => String(t ?? "").trim()).filter(Boolean).slice(0, 12)
 }
 
+function resolveTaskMatchIndex(list, rawRef) {
+  const ref = String(rawRef ?? "").trim()
+  if (!ref) return -1
+  if (/^#?\d+$/.test(ref)) {
+    const idx = Number(ref.replace(/^#/, "")) - 1
+    return idx >= 0 && idx < list.length ? idx : -1
+  }
+  const needle = ref.toLowerCase()
+  const exact = list.findIndex((it) => String(it?.title ?? "").trim().toLowerCase() === needle)
+  if (exact !== -1) return exact
+  const openSub = list.findIndex((it) => it?.status !== "done" && String(it?.title ?? "").toLowerCase().includes(needle))
+  if (openSub !== -1) return openSub
+  return list.findIndex((it) => String(it?.title ?? "").toLowerCase().includes(needle))
+}
+
+function applyIncrementalUpdates(list, { complete, start, result, warnings }) {
+  const cleanResult = typeof result === "string" ? result.trim().slice(0, 240) : ""
+  if (Array.isArray(complete) && complete.length > 0) {
+    const markAll = complete.some((r) => {
+      const s = String(r ?? "").trim().toLowerCase()
+      return s === "all" || s === "*"
+    })
+    if (markAll) {
+      for (const it of list) {
+        if (it.status !== "done") {
+          it.status = "done"
+          if (cleanResult) it.result = cleanResult
+        }
+      }
+    } else {
+      for (const ref of complete) {
+        const idx = resolveTaskMatchIndex(list, ref)
+        if (idx === -1) {
+          warnings.push(`no task matched "${String(ref ?? "").trim()}"`)
+          continue
+        }
+        list[idx].status = "done"
+        if (cleanResult) list[idx].result = cleanResult
+      }
+    }
+  }
+  if (start !== undefined && start !== null && String(start).trim() !== "") {
+    const idx = resolveTaskMatchIndex(list, start)
+    if (idx === -1) {
+      warnings.push(`no task matched "${String(start).trim()}"`)
+    } else {
+      list[idx].status = "in_progress"
+    }
+  }
+}
+
 /**
- * task tool: micro-step planning and progress tracking (Claude Code's todo mode +
- * lightweight per-slice targets/evidence/verify/result fields; zero write gates, zero reminders).
+ * task tool: micro-step planning and progress tracking (whole-list replace,
+ * incremental complete/start transitions, and explicit clear).
  * 描述面 = `tool-docs/task.md`（DESC() 加载）；仅改 agent 内部状态（readonly）；ctx.agent 由 runAgent 注入。
  */
 export const taskTool = {
@@ -43,6 +95,7 @@ export const taskTool = {
     properties: {
       items: {
         type: "array",
+        description: "Full replacement list of tasks; pass [] to clear. Omit when using clear, complete, or start.",
         items: {
           type: "object",
           properties: {
@@ -69,46 +122,99 @@ export const taskTool = {
           required: ["title", "status"],
         },
       },
+      clear: {
+        type: "boolean",
+        description: "Set true to clear the entire task list once all work is finished.",
+      },
+      complete: {
+        type: "array",
+        items: { type: "string" },
+        description: "1-based task numbers (e.g. \"1\"), title substrings, or \"all\" to mark done without resending items.",
+      },
+      start: {
+        type: "string",
+        description: "1-based task number (e.g. \"2\") or title substring to mark in_progress without resending items.",
+      },
+      result: {
+        type: "string",
+        description: "Optional observed verification reading attached to items completed via complete.",
+      },
     },
-    required: ["items"],
   },
   readonly: true,
-  async execute(args, ctx) {
+  async execute(args = {}, ctx) {
+    const hasItems = Array.isArray(args.items)
+    const hasComplete = Array.isArray(args.complete) && args.complete.length > 0
+    const hasStart = args.start !== undefined && args.start !== null && String(args.start).trim() !== ""
+    const wantsClear = args.clear === true || (hasItems && args.items.length === 0 && !hasComplete && !hasStart)
+
+    if (!wantsClear && !hasItems && !hasComplete && !hasStart) {
+      return "Error: pass items (full list), clear: true, or complete/start to update tasks."
+    }
+
+    if (wantsClear) {
+      ctx.agent.tasks = []
+      ctx.agent._turnsSinceTaskUpdate = 0
+      ctx.agent._taskStaleNudgeSent = false
+      ctx.agent._onTaskUpdate?.([])
+      if (ctx.depth === 0) pushContextNudge(ctx.agent)
+      return "Task list cleared."
+    }
+
     // Keep only non-done items + the 3 most recently completed (for context reference), max 20 to prevent accumulation
     const warnings = []
-    const raw = (args.items ?? []).map((it) => {
-      const normalized = normalizeStatus(it.status)
-      if (normalized && normalized !== it.status) {
-        warnings.push(`status "${it.status}" normalized to "${normalized}"`)
-      } else if (!normalized) {
-        warnings.push(`"${it.status}" is not valid (use: pending | in_progress | done)`)
-      }
-      const title = String(it.title ?? "").trim()
-      if (!title) {
-        warnings.push(`empty title skipped (item was: ${JSON.stringify(it).slice(0, 100)})`)
-      }
-      const entry = {
-        title,
-        status: normalized ?? "pending",
-      }
-      const targets = normalizeTargets(it.targets)
-      if (targets.length > 0) entry.targets = targets
-      const evidence = typeof it.evidence === "string" ? it.evidence.trim() : ""
-      if (evidence) entry.evidence = evidence.slice(0, 300)
-      const verify = typeof it.verify === "string" ? it.verify.trim() : ""
-      if (verify) entry.verify = verify.slice(0, 240)
-      const result = typeof it.result === "string" ? it.result.trim() : ""
-      if (result) entry.result = result.slice(0, 240)
-      return entry
-    }).filter((t) => t.title.length > 0)
-    const pending = raw.filter((t) => t.status !== "done")
-    const recentDone = raw.filter((t) => t.status === "done").slice(-3)
+    let working
+    if (hasItems) {
+      working = args.items.map((it) => {
+        const normalized = normalizeStatus(it.status)
+        if (normalized && normalized !== it.status) {
+          warnings.push(`status "${it.status}" normalized to "${normalized}"`)
+        } else if (!normalized) {
+          warnings.push(`"${it.status}" is not valid (use: pending | in_progress | done)`)
+        }
+        const title = String(it.title ?? "").trim()
+        if (!title) {
+          warnings.push(`empty title skipped (item was: ${JSON.stringify(it).slice(0, 100)})`)
+        }
+        const entry = {
+          title,
+          status: normalized ?? "pending",
+        }
+        const targets = normalizeTargets(it.targets)
+        if (targets.length > 0) entry.targets = targets
+        const evidence = typeof it.evidence === "string" ? it.evidence.trim() : ""
+        if (evidence) entry.evidence = evidence.slice(0, 300)
+        const verify = typeof it.verify === "string" ? it.verify.trim() : ""
+        if (verify) entry.verify = verify.slice(0, 240)
+        const result = typeof it.result === "string" ? it.result.trim() : ""
+        if (result) entry.result = result.slice(0, 240)
+        return entry
+      }).filter((t) => t.title.length > 0)
+    } else {
+      working = (Array.isArray(ctx.agent.tasks) ? ctx.agent.tasks : []).map((it) => ({
+        ...it,
+        ...(Array.isArray(it?.targets) ? { targets: [...it.targets] } : {}),
+      }))
+    }
+
+    if (hasComplete || hasStart) {
+      applyIncrementalUpdates(working, {
+        complete: args.complete,
+        start: args.start,
+        result: args.result,
+        warnings,
+      })
+    }
+
+    const pending = working.filter((t) => t.status !== "done")
+    const recentDone = working.filter((t) => t.status === "done").slice(-3)
     const items = [...pending, ...recentDone].slice(0, 20)
     ctx.agent.tasks = items
+    ctx.agent._turnsSinceTaskUpdate = 0
+    ctx.agent._taskStaleNudgeSent = false
     ctx.agent._onTaskUpdate?.(items)
     if (ctx.depth === 0) pushContextNudge(ctx.agent) // F-CC4 轻推（§6.16.5——depth-0 门：子代理拿不到 context 工具）
-    const done = items.filter((i) => i.status === "done").length
-    const open = items.length - done
+    const info = summarizeTaskList(items, { maxOpen: 6 })
     const active = items.filter((i) => i.status === "in_progress")
     if (active.length > 1) {
       warnings.push(`${active.length} items are in_progress — prefer 1 micro-step slice at a time`)
@@ -122,8 +228,9 @@ export const taskTool = {
           return `\n${parts.join(" | ")}`
         })()
       : ""
+    const openLine = info.open > 0 ? `\nOpen: ${info.summary}` : ""
     const warningText = warnings.length > 0 ? ` ⚠️ ${warnings.join("; ")}` : ""
-    return `Task list updated: ${done}/${items.length} done` +
-      (open > 0 ? ` — ${open} item(s) still open.` : " — all done.") + warningText + activeLine
+    return `Task list updated: ${info.done}/${items.length} done` +
+      (info.open > 0 ? ` — ${info.open} item(s) still open.` : " — all done.") + warningText + activeLine + openLine
   },
 }

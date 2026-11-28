@@ -27,6 +27,7 @@ import {
 } from "./planning-step.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
+import { clearCompletedTasks } from "./task-lifecycle.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
 import { recordTokenSample, faceEstimate } from "../token-window.mjs"
 import { callModelTurn } from "./chat-call.mjs"
@@ -84,10 +85,15 @@ async function runTurnLoopBody(agent, {
   const recentCallSigs = []
   const streamRuleFired = new Set()
   const searchNudgeState = createWebSearchNudgeState()
+  const deliveredAdvisorTypes = Array.isArray(agent._deliveredAdvisorReviews)
+    ? agent._deliveredAdvisorReviews.map((r) => (r?.reviewType === "design" || r?.reviewType === "code" ? r.reviewType : "unknown"))
+    : []
+  agent._deliveredAdvisorReviews = []
   const planningCfg = resolvePlanningConfig(agent, {
     depth, autoTurn, upstreamTurn, mode: agent.config?.agent?.mode ?? "normal",
+    hasAdvisorDelivery: deliveredAdvisorTypes.length > 0,
   })
-  const planningState = createPlanningState()
+  const planningState = createPlanningState({ advisorReviewTypes: deliveredAdvisorTypes })
   const lastInitial = flattenHistory(agent.history).at(-1)
   const initialUserInput = lastInitial?.role === "user"
     ? (typeof lastInitial.content === "string"
@@ -213,9 +219,8 @@ async function runTurnLoopBody(agent, {
     await injectTurnReminders(agent, { depth })
 
     // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：按触发节点插入 1 轮受控规划，
-    // 默认复用前缀缓存 + toolChoice:"none"，输出流向三端 Planning next moves 块并经 B 段注入下轮执行。
-    const hasPriorHistory = turn === 0 && flattenHistory(agent.history).some((m) => m?.role === "assistant")
-    const planTrigger = pickPlanningTrigger(planningState, planningCfg, { turn, input: initialUserInput, hasHistory: hasPriorHistory })
+    // 默认复用前缀缓存 + 不设 toolChoice:"none"，输出流向三端 Planning next moves 块并经 B 段注入下轮执行。
+    const planTrigger = pickPlanningTrigger(planningState, planningCfg, { turn, input: initialUserInput })
     if (planTrigger) {
       await runPlanningStep(agent, {
         trigger: planTrigger, cfg: planningCfg, state: planningState,
@@ -328,6 +333,8 @@ async function runTurnLoopBody(agent, {
       advisorPushbacks = cr.advisorPushbacks
       if (cr.action === "continue") continue
       if (depth === 0) {
+        // §7.4（AGENT-LOOP.md）：正常收尾时全员 `done` 的任务清单自动清空并经 `_onTaskUpdate([])` 同步四端，不留陈旧面板。
+        clearCompletedTasks(agent)
         // End-of-run exploration distillation (CONTEXT-COMPACTION §5 + SEND-STALL-DISTILL
         // §2.1): async — the promise hangs on _pendingDistill, settling at the next run's
         // start or the TUI exit flush. Silent (N3): failure never blocks return/history.

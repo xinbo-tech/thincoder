@@ -81,6 +81,8 @@ export function createAgent({
     _tok: null, _tokRatio: 1, // §6.17 估算自校准池化比（{key,num,den}；采样 = turn-loop，清空 = /new）
     _compressFailures: 0,
     _emptyRetries: 0, // empty-response retry budget (per-run; reset on a fresh user turn)
+    // §7.4 task 清单运行期追踪（AGENT-LOOP.md §6 ∥ §7.4）：未更新轮数、一次性陈旧提醒位、交卷收尾推回计数。
+    _turnsSinceTaskUpdate: 0, _taskStaleNudgeSent: false, _taskClosePushbacks: 0,
     // §7.1 `wrote` 判据与注入帽的载体（AGENT-LOOP.md §7.1 · §3 续跑沿用）：
     // `_batchWrites` = `batch` 工具成功写盘的累计数（`onWritten` 各汇聚点自增）；`_designTurnNotices` = 本链已注入的设计轮提醒条数。
     _batchWrites: 0, _designTurnNotices: 0,

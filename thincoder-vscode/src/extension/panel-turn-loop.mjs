@@ -234,6 +234,8 @@ export async function runTurnLoop(panel, deps) {
       }
       const content = await runAgent(agent, turnInput, callbacks, coreOpts)
       traceStop("runAgent: turn ended normally", panel._stopClickTs)
+      // 同步核收尾自动清理后的 `agent.tasks`（如全员 done 自动清表发生在末轮 onTurnEnd 之后）
+      if (Array.isArray(agent.tasks) && agent.tasks !== agent._tasks) agent._tasks = agent.tasks
       // 完成面（P4-I 断缝闭证）：核 loop 干净返回处补调（旧端 `src/agent.mjs` 同点同参）——干净回合槽回写
       // （`agentState`）+ webview `complete` 帧 + 会话列表刷新 +（非 digest）完成通知。
       callbacks.onComplete?.(content, agentState(agent))
