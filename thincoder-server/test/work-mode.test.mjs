@@ -72,7 +72,7 @@ test("Server composer renders three localized modes and sends setMode through th
   const select = root.querySelector("#mode-select")
   const plan = root.querySelector("#plan-btn")
   assert.deepEqual(select.options.map((option) => option.value), ["tiny", "normal", "engineering"])
-  assert.deepEqual(select.options.map((option) => option.textContent), ["MIN", "NORMAL", "ENG"])
+  assert.deepEqual(select.options.map((option) => option.textContent), ["TINY", "NORMAL", "ENG"])
   assert.equal(select.value, "engineering")
   assert.equal(plan.disabled, true, "legacy plan residue must not survive engineering restore")
   assert.equal(plan.classList.contains("active"), false)

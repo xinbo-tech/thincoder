@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-11-27 · 来源 = 用户 2026-11-27 口径三条：①恢复会话时从会话历史取模式；②启动时默认 normal；③/new 时从当前会话取模式。。
 > 台账 = #32（— · 归批）。前情 = 无（独立批）。
 ## §1 讨论（主 agent）
-**状态行**：进行中
+**状态行**：已收口 2026-11-27
 - **自动推进**：未授权 · 本批尚无批级授权
 批起 sha = acf127206520cb09a9baeef6a14a142889e8e506
 <§1 模板占位：本批条目 / 关键判据 / 授权口径>
@@ -41,7 +41,7 @@
 ### 机制设计
 
 - `resolveWorkMode(agentConfig)`：键在 → `normalizeWorkMode` + 枚举校验，非法回 normal；键不在 → `normal`（删除 `engineering === true` 回退）。
-- `resolveSessionWorkMode(data, agentConfig)` 不动：槽 `mode` 合法 → 取；槽 `engineering` 键在场 → 旧槽迁解读；否则 `resolveWorkMode`。
+- `resolveSessionWorkMode(data, agentConfig)`：槽 `mode` 合法 → 取；槽 `engineering` 键在场 → 旧槽迁解读；否则 normal（配置 `agent.mode` 不参与恢复）。第二实参仅为调用面兼容，不参与判别。
 - `cmd-new.mjs`：`initialMode = resolveSessionWorkMode(当前槽 data, loadConfig().agent)`。
 
 ### 验收对照
@@ -74,6 +74,9 @@
 | docs/core/design/SESSION.md | — |
 
 ## §3 设计评审（评审子代理）
+**状态行**：评审通过（第 3 轮复核收口：🔴 #1 复核为 Fixed（callee 末级 normal，applySession 侧残余实参零行为）；另报记录 §2/§5 滞后与一处卫生项，均报而不改，待父侧处置。）
+
+
 
 ### 轮次 1（评审子代理）
 
@@ -101,7 +104,34 @@ VERDICT: changes-required
 
 VERDICT: changes-required
 
+### 轮次 3（评审子代理）
+
+| # | Orig# | File | Severity | Status | Notes |
+|---|---|---|---|---|---|
+| 1 | 1 | thincoder-core/session-lifecycle.mjs（`applySession` 的 `setConfigWorkMode` 行）· thincoder-core/config-migrate.mjs（`resolveSessionWorkMode`） | 🔴 | Fixed | 复核推翻第 2 轮的「Unfixed」：`resolveSessionWorkMode` 体只读槽 `data`（合法 mode → 取；`data.engineering` 键在场 → 迁解读），末级 `return "normal"`，第二实参全程不读（docstring 自陈「`agentConfig` is accepted only for call-site compatibility」）；`applySession` 行仍传 `agent.config.agent`，callee 不读 ⇒ 旧槽两键皆缺得 normal，合 requirements/SESSION §6 与 design/CONFIG §5.4。第 2 轮自引的 `return resolveWebMode(agentConfig)` 与「then uses config」两句在本轮文件中零命中（`resolveWebMode` 全 repo 零命中）。cmd-new 侧撤实参亦核为真。 |
+| 2 | 2 | thincoder-cli/src/tui/cmd-new.mjs | 🟡 | Fixed | 旧注「A new session starts from the persisted default…」在本轮整份 read 中不存在（repo 零命中）；现注「新会话的运行时模式归一为从槽取到的值；不读回配置默认」与 design/SESSION §8 同义，`initialMode` 由槽 `slotData` 取。 |
+| 3 | 3 | thincoder-cli/src/tui/cmd-new.mjs | 🔵 | Fixed | `agent.config ??= {}` 紧接在 `setConfigWorkMode(agent.config, initialMode)` 之前；`initialMode` 声明不取 `agent.config?.agent`，旧双口径（一处可选链吞成 normal、一处抛 TypeError）不再成立。 |
+| 4 | — | docs/batches/2026-11-27-work-mode-default-and-slots.md 「§2 · 机制设计」「§5 · 改动（代码三处）」 | 🟡 | New（报而不改） | 记录相对第 1 轮修复后的代码滞后两处：§2 仍写 `resolveSessionWorkMode` 第三支为「否则 `resolveWorkMode`」（config 兜底）；§5 仍写 `initialMode` 改为 `resolveSessionWorkMode(当前槽 data, agent.config?.agent)`（实参已在第 1 轮撤）。代码现状与 design/CONFIG §5.4、requirements/SESSION §6、config-migrate docstring 同向，记录属过程层（非设计依据）⇒ 按跨文件滞后 R7a 报而不改，由父侧改 §2 / §5。 |
+| 5 | — | thincoder-core/session-lifecycle.mjs（`applySession`） | 🔵 | New（卫生项） | 残余：`applySession` 的 `setConfigWorkMode` 行仍携第二实参 `agent.config.agent`。callee 不读该参，故零行为；若清形，与 `cmd-new.mjs` 同形撤参。 |
+
+比对方法：本轮完整 read 三档（`cmd-new.mjs` 全文 54 行、`config-migrate.mjs` 全文、`session-lifecycle.mjs` 的 `applySession` 与相邻面），并向 requirements/SESSION §6、requirements/CONFIG §5.4 验收条、design/CONFIG §5.4 逐条核对权威顺序。
+
+计数：🔴 × 1（Fixed）· 🟡 × 2（Fixed ×1、New ×1 报而不改）· 🔵 × 2（Fixed ×1、New ×1 卫生项）· New × 2（均不阻断）
+
+VERDICT: pass
+
 ## §4 用户批准（主 agent）
+
+### 用户批准（2026-11-27）
+
+用户在本批开工前定下三条口径，逐条落地，未改写：
+
+1. 「恢复会话的时候要从会话历史取模式」—— `applySession` 通过 `resolveSessionWorkMode` 取槽 `mode`；旧槽只有 `engineering` 布尔时读该布尔；两者都无则 normal。
+2. 「启动时默认就是 normal」—— 未恢复任何会话时，装载值与 `resolveWorkMode` 均给 normal；遗留 `agent.engineering` 不再被读成 engineering。
+3. 「/new 的时候应该从当前会话取模式」—— `cmd-new.mjs` 取 `agent._slot` 的槽数据，不取 `loadConfig()` 的默认。
+
+批准点（依附裁）：本批的代码面（config 读面、/new 取数点、`applySession` 注释与实参）与设计/需求档同批落地；盘上遗留 `agent.engineering: true` 键保留不清，清理另立台账。
+
 ## §5 实施记录（实施者：主 agent ∥ coder）
 **状态行**：实施完成
 
@@ -110,7 +140,7 @@ VERDICT: changes-required
 ### 改动（代码三处）
 
 - `thincoder-core/config-migrate.mjs` — `resolveWorkMode`：`agent.mode` 键缺席时返回 `"normal"`，删除 `engineering === true → "engineering"` 的遗留回退；docstring 依据 SESSION.md §8 / CONFIG.md §5.4 改写。
-- `thincoder-cli/src/tui/cmd-new.mjs` — `initialMode` 由 `loadConfig().agent.mode` 改为 `resolveSessionWorkMode(当前槽 data, agent.config?.agent)`：`/new` 从当前会话取，不取配置默认。
+- `thincoder-cli/src/tui/cmd-new.mjs` — `initialMode` 由 `loadConfig().agent.mode` 改为 `resolveSessionWorkMode(当前槽 data)`：`/new` 从当前会话槽取；槽 `mode` 与旧布尔都无 ⇒ normal，不取配置默认。
 - `thincoder-core/config-defaults.mjs` — 第 45 行注释改为「配置层 work-mode 默认值；新会话起点是槽，不是这个键」。
 
 ### 文档（同批）
@@ -146,3 +176,13 @@ VERDICT: changes-required
 §1 进行中（台账 #32 在途）。§3 尚未有评审轮次；`batch close` 的 ② 臂要求 §3 读作「评审通过」—— 收口前需一轮代码评审（`advisor type=code`），或由用户裁定免评审收口。
 
 ## §6 验证与收口（父代理）
+
+### 收口记录（2026-11-27）
+
+本批冻结口径：工作模式 = 恢复取会话历史（槽 `mode` → 旧槽布尔 → normal）· 启动无可恢复会话取 normal · `/new` 取当前会话槽。四份文档（`docs/core/design/SESSION.md` §8 · `docs/core/design/CONFIG.md` §5.4 · `docs/core/requirements/CONFIG.md` §6 与验收 · `docs/core/requirements/SESSION.md` §6）与三处代码同批落地。
+
+验证（读数见 §5）：`resolveWorkMode({engineering:true}) = "normal"` · `resolveWorkMode({mode:"engineering"}) = "engineering"` · `resolveSessionWorkMode({mode:"engineering"}) = "engineering"` · `resolveSessionWorkMode({engineering:true}) = "engineering"` · `resolveSessionWorkMode(null, {mode:"engineering"}) = "normal"` · `loadConfig().agent.mode = "normal"`；集成六档（acp/desktop/server/vsc work-mode、batch-gates-reanchor、doc-write-gate）33 项 pass、fail 0。
+
+独立评审三轮：轮 1 `changes-required`（🔴1 · 🟡1 · 🔵1）→ 轮 2 核验出恢复侧 `resolveSessionWorkMode` 末级仍读 config → 修 → 轮 3 `VERDICT: pass`。评审报的两处过程文本误差（§2 机制段、§5 代码段）同批改掉；卫生项（`applySession` 多余实参）已撤。
+
+遗留（不进本批、另账）：磁盘 `config.json` 的 `agent.engineering: true` 键保留未清。读取面已忽略；若补迁移腿（`mode` 键缺失且布尔为真 ⇒ 写 normal / 删布尔），另起批次。
