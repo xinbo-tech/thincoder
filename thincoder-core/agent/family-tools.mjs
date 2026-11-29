@@ -151,10 +151,9 @@ export async function assembleFamilyTools({
     ? [decorate?.consultStart ?? withPool(consultStartTool), decorate?.consultStop ?? consultStopTool]
     : []
 
-  // 文档工具面（`AGENT-LOOP-SUBAGENT.md` §6.60.1 · 需求 `docs/core/requirements/DOC-GRAPH.md` §4 AC-10）：
-  // **一处写、五处展开**——`doc_check` 本就只读（无写 action 可收窄）⇒ 本体直挂；`doc_graph` 挂只读变体
-  // （三动作、无 `scan`：子代理段的台账是只读变体，扫由父侧做——D-DT1）。五段各写一遍字面就是五份会各自漂的
-  // 单子（D-DT4）；并成一段又会抹掉各段真实差异。depth-0 段不展开本组：那边挂的是全量 `docGraphTool` + `docCheckTool`。
+  // 文档与项目图谱工具面（`AGENT-LOOP-SUBAGENT.md` · 需求 `docs/core/requirements/REPO-GRAPH.md`）：
+  // **一处写、五处展开**——`doc_check` 与 `repo_graph`（五动作全只读）同挂全部 depth>0 角色段；
+  // depth-0 段由下方直挂。
   const docTools = [docCheckTool, docGraphReadTool]
   // 同步阻塞子代理（sync=true）期间父代理被 await 阻塞无法响应 send，不挂载 notify_parent
   // （避免子代理白耗一轮发 ask 并污染 _childUpstream 触发幽灵唤醒）；待裁项随最终报告同步返回。
@@ -173,9 +172,7 @@ export async function assembleFamilyTools({
       // 文档纪律机检（`DOC-DISCIPLINE.md` §3.20 条目 S）：只读报告态——depth-0 主 agent 段挂本体；
       // 全部 depth>0 角色段由下方 `docTools` 展开供给（`AGENT-LOOP-SUBAGENT.md` §6.60）。
       docCheckTool,
-      // 文档锚点图（`DOC-GRAPH.md` §2.5 · 需求 F1–F6）：**两变体互斥装配**——本段（depth-0）挂全量四动作；
-      // 全部 depth>0 角色段挂只读变体（三动作、无 `scan`，契约 = `DOC-GRAPH.md` §2.5.5，装配矩阵单源 =
-      // `AGENT-LOOP-SUBAGENT.md` §6.60.2）。位置与 `docCheckTool` 同段（同一族：文档纪律面）。
+      // 项目知识图谱 `repo_graph`（`docs/core/design/REPO-GRAPH.md`）：全只读五动作，depth-0 与全部子代理同享。
       docGraphTool,
       // 端差（decorate.settings——VSC depth-0 主 agent 面；缺省不追加）：核默认形态里
       // settings 住**基础集**（`tools/index.mjs` `assembleBuiltinTools`），端侧自持清单

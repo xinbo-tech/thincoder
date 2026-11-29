@@ -19,7 +19,7 @@
 
 import { existsSync } from "node:fs"
 // §6.17：auto 派生值只进显示面（compactThresholdResolved）——显式键 agent.compactThreshold 永不被改写
-import { resolveCompactThreshold, resolveSessionWorkMode, setConfigWorkMode } from "./config.mjs"
+import { bindProviderContextPolicy, resolveCompactThreshold, resolveSessionWorkMode, setConfigWorkMode } from "./config.mjs"
 // 槽面判据单源（#841 KD-841-2：槽渠道 key 门 + 模型面序——PROVIDER.md §6.22）。
 import { hasKey, resolveChannelModel, resolveProviderPlan } from "./model-ref.mjs"
 // 旧线补来源（AGENT-LOOP.md §5.5.4 补行）：槽 `activeProvider` 是非空字符串且与运行态不同时，给无标记的 assistant 消息补会话级来源。
@@ -251,6 +251,8 @@ export function applySession(agent, data, opts = {}) {
     agent.activeProvider = slotProvider.name
     agent.activeModel = slotModel
     agent.provider = { ...slotProvider }
+    // 派生视图（CONTEXT-COMPACTION.md §2.1 档位上限）：这一行是拷贝，档位与档位上限表随拷贝重绑；槽的 mode 上一行刚由 setConfigWorkMode 落进 config。
+    bindProviderContextPolicy(agent.provider, agent.config)
     if (slotModel) agent.provider.model = slotModel
     // §6.17：恢复后 auto 派生线随槽模型跟手——只刷新显示面 compactThresholdResolved（显式键不写；
     // 判定阈值本身由 setup.mjs 每 run 现算，不依赖本值）
@@ -493,8 +495,8 @@ export function slotOccupancy(cwd, slot) {
  *     `resolveChannelModel`，2026-10-09 清除批：渠道单值模型退场，零静默回落）；未命中 ⇒ `fallback`
  *     （支 ②「静默保持现状」的装配口径 = `loadConfig().provider`）；
  *  ④ 公式 = 核 `historyPercent`（= `historyReading` 的 `pct` 薄转口；与 CLI ∥ VSC 同一实现点的投影）；
- *     第三参 = 槽样本经 `sampleRatio` 取的校准比。档位不是入参（§2.1 ∥ §2.3）：有效窗口恒等于模型窗口，
- *     打开态分母因此只由渠道那一行决定，槽里的 `mode` 不参与读数。
+ *     第三参 = 槽样本经 `sampleRatio` 取的校准比。档位自 2026-11-28 起参与窗口（§2.1，用户裁决）：
+ *     打开态分母 = min(模型窗口, 槽档上限) 派生出的 `limit`，只由渠道那一行与槽的 `mode` 决定。
  *  **零副作用**：`data` / `providers` / `fallback` / `defaultModel` 皆入参（不读盘、不写盘、不改任何进程态）；
  *  `data` 非对象 ⇒ `0`（与空历史同值——「非正 ⇒ 零节点」显示门归端侧，沿 `historyPercent` 空历史口径）。 */
 export function sessionReading(data, { providers, fallback, defaultModel } = {}) {

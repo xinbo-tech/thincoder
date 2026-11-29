@@ -4,8 +4,9 @@ aliases: 读文档, 读文件, 查看文件
 **改用 read，而不是 bash：** `cat` / `type` / `head` / `tail` / `sed -n` / `Get-Content` / `node -e "fs.readFileSync(...)"` / `python -c "open(...).read()"` → `read`。读代码文件是一次完整 `read` —— 绝不为它 shell 出去抓碎片。
 
 **路由：**
-- 不知道是哪个文件？→ 先用 `repo_outline` / `code_search` / `glob` / `peek`。
-- 知道符号但不知道位置？→ `code_search`、`grep` 或 `lsp definition` 定位后，再用 `read` 读入完整源码文件。
+- 查模块全景（所属需求/设计 + 上下游调用链 + 同级兄弟 + 测试）、接手陌生仓库或批量扫多份文档章节大纲？→ 唯一首选 `repo_graph(action="context"|"overview"|"outline")`。
+- 不知道是哪个文件？→ 先用 `repo_graph(action="overview")` / `code_search` / `glob`。
+- 知道符号但不知道位置？→ `repo_graph(action="context", query="<符号>")`、`code_search`、`grep` 或 `lsp definition` 定位后，再用 `read` 读入完整源码文件。
 - 要核对或修改某个文件？→ 直接用 `read` 读入完整文件（仅超大文件再用 `offset` / `limit` 分页）；抄 `old_string` 只从这次 `read` 取，不从 grep 的显示文本取。
 - 要读的是图？→ 改用 `read_image`。
 

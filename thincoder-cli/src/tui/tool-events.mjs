@@ -448,6 +448,10 @@ export function buildToolCallbacks(deps) {
       state.tokens.cacheHit += usage.prompt_cache_hit_tokens ?? 0
       state.tokens.cacheMiss += usage.prompt_cache_miss_tokens ?? 0
       state.tokens.reasoningTokens += usage.completion_tokens_details?.reasoning_tokens ?? 0
+      // 状态行即时性（docs/cli/design/TUI.md §4 状态栏与活动）：usage 每个模型响应后到达（`turn-loop.mjs` 在响应处直接调本回调）。
+      // 旧行为：只累加不排帧——↑↓ 与 hit% 落到下一个可见事件或 ticker 拍，最多滞后一个 ticker 拍（`agent-turn.mjs` 的 1s 兜底），刷新点不在 usage 到达时刻。
+      // `scheduleRender` 是节流排帧口（MIN_RENDER_INTERVAL_MS = 16ms 行 diff），不是同步写屏。
+      scheduleRender()
     },
     // Throttle wait (active gate / 429 backoff): show in status bar so user knows it's not frozen.
     // 相位值域/文案取自核单源（wait-status.mjs）——未知相位与 warn 前置告警不显示（不落兜底误标）。

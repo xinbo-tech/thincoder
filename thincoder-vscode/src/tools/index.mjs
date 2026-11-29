@@ -28,13 +28,11 @@ import { gitTool as coreGitTool } from "@thincoder/core/tools/git.mjs"
 import { websearchTool, fetchTool } from "@thincoder/core/tools/web.mjs"
 import { fileOpsTool, processTool, getCurrentTimeTool, waitForTool } from "@thincoder/core/tools/ops.mjs"
 import { treeTool } from "@thincoder/core/tools/tree.mjs"
-import { peekTool } from "@thincoder/core/tools/peek.mjs"
 import { browserTool } from "@thincoder/core/tools/browser.mjs"
 import { toOpenAISchema } from "@thincoder/core/tools/shared.mjs"
 // ── VSC 装配面（保留档）──────────────────────────────────────────────
 import { bashTool } from "./shell.mjs"
 import { codeSearchTool, docSearchTool } from "./code.mjs"
-import { repoOutlineTool } from "../repomap.mjs"
 import { memoryTool } from "../memory-tool.mjs"
 import { ideTool } from "./ide.mjs"
 import { focusTool } from "./focus.mjs"
@@ -158,7 +156,7 @@ export { websearchTool, fetchTool }
 export { insertAfterTool, applyPatchTool, lsTool, deleteTool }
 export { lintTool, lspTool, executeTool, questionTool, sshTool, readImageTool }
 export { codeSearchTool, docSearchTool }
-export { ideTool, focusTool, fileOpsTool, processTool, getCurrentTimeTool, waitForTool, treeTool, peekTool }
+export { ideTool, focusTool, fileOpsTool, processTool, getCurrentTimeTool, waitForTool, treeTool }
 export { toOpenAISchema }
 export { BASH_TIMEOUT_MS } from "@thincoder/core/tools/shared.mjs"
 export { resolvePath } from "./shared.mjs"
@@ -170,13 +168,13 @@ export const builtinTools = [
   globTool, grepTool, bashTool,
   gitTool,
   websearchTool, fetchTool, questionTool, sshTool,
-  repoOutlineTool, codeSearchTool, docSearchTool,
+  codeSearchTool, docSearchTool,
   lspTool, executeTool,
   memoryTool,
   ideTool, focusTool, // D-CC26：宿主 IDE 快照工具自 `context` 改名 `ide`（让名给核 `context` 工具——行为面零改）
   fileOpsTool, processTool, getCurrentTimeTool,
   waitForTool,
-  treeTool, peekTool,
+  treeTool,
   browserTool,
   peerInstancesTool, // R10 L2——只读（纯查询——不认领不写）
   instanceListTool, // F-MI10 名册只读面（机器级可投递实例）

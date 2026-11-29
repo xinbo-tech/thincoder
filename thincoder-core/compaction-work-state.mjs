@@ -23,10 +23,11 @@
  * `readBatchStatusLine` 与 `batchDirs` 两个轻面静态引——它们不触那条环。
  */
 import { readFileSync } from "node:fs"
-import { relative, sep } from "node:path"
+import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import { readBatchStatusLine } from "./agent-tools/batch-skeleton.mjs"
 import { batchDirs } from "./doc-check/existence.mjs"
+import { discoverProjects } from "./manifest-discovery.mjs"
 import { logEvent } from "./log.mjs"
 
 /** 回注块前缀（生成面单源；同一段住 A 段的 `work-state` 那一格，写即覆盖——不再需要「注入前滤旧版」）。 */
@@ -192,16 +193,83 @@ function assembleBlock(batches, rows) {
   return [WORK_STATE_REINJECT_PREFIX, FOOTER_LINE].join("\n")
 }
 
+/** 路径归属判定：target 是否在 dir 之内（或相等），Windows 大小写无关。 */
+function isPathInsideOrEqual(target, dir) {
+  const norm = (p) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p))
+  const rel = relative(norm(dir), norm(target))
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+}
+
+/**
+ * 从当前会话（`_graphFullReadFiles` 与近期工具调用参数）收集候选文件路径，
+ * 供多项目父工作区（如 `D:\teamcode`）在压缩时定位活跃子仓项目根，避免 `workStateBlock` 误判 `no-project-root`。
+ */
+export function collectWorkStateHintPaths(agent, flat = null) {
+  const out = new Set()
+  const add = (v) => {
+    if (typeof v !== "string") return
+    const trimmed = v.trim()
+    if (trimmed) out.add(trimmed)
+  }
+  if (agent?._graphFullReadFiles instanceof Set) {
+    for (const p of agent._graphFullReadFiles) add(p)
+  }
+  const list = Array.isArray(flat) ? flat : []
+  for (const m of list) {
+    if (m?.role !== "assistant" || !Array.isArray(m.tool_calls)) continue
+    for (const tc of m.tool_calls) {
+      const raw = tc?.function?.arguments ?? tc?.arguments
+      if (!raw) continue
+      let args = raw
+      if (typeof raw === "string") {
+        try { args = JSON.parse(raw) } catch { continue }
+      }
+      if (!args || typeof args !== "object") continue
+      for (const key of ["path", "file_path", "batchDoc", "cwd", "directory", "file"]) add(args[key])
+      for (const key of ["paths", "documents"]) {
+        if (Array.isArray(args[key])) for (const item of args[key]) add(item)
+      }
+    }
+  }
+  return [...out]
+}
+
+/**
+ * 在单仓推导返回 null 时，检查 `cwd` 是否是多项目父工作区（直接子目录带 `PROJECT-MANIFEST.json`）：
+ * - 仅当 `hintPaths` 命中了一个或多个子项目根时返回这些活跃子项目根（去重、按名排序）；
+ * - 若未命中（或未传 `hintPaths`）但容器下恰有唯一一个带 manifest 的子项目，返回该唯一子项目根；
+ * - 否则返回空数组（包括锚落在单项目内层子目录时：`discoverProjects` 为 `none`，绝不越出 `boundary` 上溯）。
+ */
+function resolveWorkspaceProjectRoots(cwd, boundary, hintPaths, rootOf) {
+  const discovered = discoverProjects(cwd)
+  if (discovered.kind !== "workspace" || discovered.matched !== "manifest" || discovered.candidates.length === 0) {
+    return []
+  }
+  const validCandidates = discovered.candidates.filter((dir) => Boolean(rootOf(dir, boundary)))
+  if (validCandidates.length === 0) return []
+  const hints = Array.isArray(hintPaths) ? hintPaths : (hintPaths ? [...hintPaths] : [])
+  const active = []
+  if (hints.length > 0) {
+    const absHints = hints.map((raw) => (isAbsolute(raw) ? resolve(raw) : resolve(cwd, raw)))
+    for (const candidate of validCandidates) {
+      if (absHints.some((abs) => isPathInsideOrEqual(abs, candidate))) active.push(candidate)
+    }
+  }
+  if (active.length > 0) return active
+  return validCandidates.length === 1 ? [validCandidates[0]] : []
+}
+
 /**
  * 生成回注块（§6.1「契约」）：成功给整块文本，降级给 `null`；**不抛**——抛就是把可选事实源的失败
  * 升级成压缩失败，而压缩是内存里的救火动作。
  * 两个坐标（§6.1 消费者表）：`cwd` = 推导项目根的起点，`boundary` = 会话锚（上溯上界）；默认场景下同值
- * （都是 `agent.cwd`）。块只在会话锚就是项目根时出得来（`owningProject` 起点即停），锚落在项目内层子目录时
- * 落进「推不出项目根」那一环——这是与台账工具面同一条既有约束。
- * @param {{cwd?: string, boundary?: string}} coords
+ * （都是 `agent.cwd`）。单仓时块只在会话锚就是项目根时出得来（锚落在项目内层子目录时落进 `no-project-root`，
+ * 绝不向上越出 `boundary`）；多项目父工作区容器（`discoverProjects(cwd).kind === "workspace"`）下，可在
+ * `boundary` 内部下探到 `hintPaths` 触达的活跃子项目根（或唯一带 manifest 子项目）并带子仓相对前缀输出。
+ * @param {{cwd?: string, boundary?: string, hintPaths?: Iterable<string>|null}} coords
  * @returns {Promise<string|null>}
  */
-export async function workStateBlock({ cwd, boundary } = {}) {
+export async function workStateBlock({ cwd, boundary, hintPaths = null } = {}) {
   // 锚缺席与「没有 manifest」是同一个谓词的两面：没有起点就没有上溯，推不出项目根。
   if (typeof cwd !== "string" || cwd === "" || typeof boundary !== "string" || boundary === "") return skip("no-project-root")
   let face
@@ -211,14 +279,29 @@ export async function workStateBlock({ cwd, boundary } = {}) {
     return skip("sqlite-import-failed")
   }
   const derived = face.rootOf(cwd, boundary)
-  if (!derived) return skip("no-project-root")
-  let rows
-  try {
-    rows = face.query({ cwd, boundary })
-  } catch {
-    return skip("ledger-open-failed")
+  const targetRoots = derived
+    ? [derived.root]
+    : resolveWorkspaceProjectRoots(cwd, boundary, hintPaths, face.rootOf)
+  if (targetRoots.length === 0) return skip("no-project-root")
+  const multiRootBase = derived ? null : resolve(cwd)
+  const allRows = []
+  for (const root of targetRoots) {
+    let rows
+    try {
+      rows = face.query({ cwd: root, boundary })
+    } catch {
+      return skip("ledger-open-failed")
+    }
+    const subPrefix = multiRootBase ? relative(multiRootBase, root).split(sep).join("/") : ""
+    for (const row of rows) {
+      if (!face.pendingStatuses.includes(row.status)) continue
+      if (subPrefix && row.task_book && !isAbsolute(String(row.task_book))) {
+        allRows.push({ ...row, task_book: `${subPrefix}/${row.task_book}` })
+      } else {
+        allRows.push(row)
+      }
+    }
   }
-  const pending = rows.filter((row) => face.pendingStatuses.includes(row.status))
   // 批档面不作降级：这一面的加载失败按零本批档处理，块照出、只少批档行（§6.1「降级」）。
   let walk = () => []
   try {
@@ -226,5 +309,12 @@ export async function workStateBlock({ cwd, boundary } = {}) {
   } catch {
     walk = () => []
   }
-  return assembleBlock(inFlightBatches(derived.root, walk), pending)
+  const allBatches = []
+  for (const root of targetRoots) {
+    const subPrefix = multiRootBase ? relative(multiRootBase, root).split(sep).join("/") : ""
+    for (const entry of inFlightBatches(root, walk)) {
+      allBatches.push(subPrefix ? { ...entry, path: `${subPrefix}/${entry.path}` } : entry)
+    }
+  }
+  return assembleBlock(allBatches, allRows)
 }

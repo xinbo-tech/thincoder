@@ -33,7 +33,7 @@ const COMPACT_TRIGGER_RATIO = 0.8       // 压缩触发 = 判死线 × 0.8（既
  *  基数 = **可用窗口 = 窗口 − 完成预留**（#975／用户 2026-10-06 裁定——预留坐在窗口里 ⇒
  *  先压缩、不许 provider 先拒：provider 口径 = 输入 + max_tokens ≤ 窗口；预留 = `outputReserve`）。
  *  派生走 `requestBudget`（模型窗口出口的同一次算式、同一处判据，`CONTEXT-COMPACTION.md` §2.2）：
- *  并立第二套处置会让这条线在配置变化时与主链分叉。派生链没有无解格（`reserve` 已封顶在 `window − threshold` 以下），
+ *  并立第二套处置会让这条线在配置变化时与主链分叉。派生链没有无解格（`reserve` 已封在半窗以下），
  *  `limit` 恒为正，评审面按正常预算判。 */
 export function advisorContextBudget(provider) {
   const limit = Math.floor(requestBudget(provider).limit * CONTEXT_LIMIT_RATIO)

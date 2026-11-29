@@ -14,7 +14,13 @@ paintSettings 捕获并复填 data-draft、焦点和滚动，外部写只刷新�
 
 ## 2. 写路径
 
-所有写经 core writeConfigAtomic。agent patch 的 null 表示删除，slot 权威 mode/guard 只走 session:flags；agent.mode 配置只决定新会话默认值。
+所有写经 core writeConfigAtomic。agent patch 的 null 表示删除，slot 权威 mode/guard 只走 session：flags； agent.mode 配置只决定新会话默认值。
+
+agent 段具名控件表（`renderer/views/settings-agent.mjs` 的 `NAMED_FIELDS`）含档位上下文上限三行：`agent.contextCaps.tiny` / `.normal` / `.engineering`（`kind: "number"`，单位 K）。写径同其他具名键：`settings:agent` 单键 patch；空控件不回写（读面照缺省）。值域在主进程：`agent-tools/settings.mjs` 的 `_checkKnownKeyValue` 对三键（逐键与整对象两半写法）只收正整数，0 / 文本 / 表外档名整笔零写。
+
+读面快照 `agentFields` 直展三键值（`loadConfig` 合并后带出 256/512/512 缺省），面板因此开箱即显缺省值，无需靠视图层的 `??` 掩蔽。
+
+同一张具名表还含规划步两行（`agent.planningNextMoves.enabled` 布尔、`agent.planningNextMoves.intervalTurns` 数字，CONFIG.md §5.7）。写径与其余具名键同一条：`settings:agent` 单键 patch，值域在主进程 `POSITIVE_INT_PATHS` 判（正整数；`null` = 回缺省）。读面快照带出开关与节拍现值，控件缺省取 4。
 
 provider 探活与保存按当前独立规则；MCP 探活失败不写。删除经 settings-confirm，取消零写。
 

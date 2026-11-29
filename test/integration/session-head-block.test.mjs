@@ -161,7 +161,7 @@ function headProject(tag) {
 }
 
 function headProvider(port) {
-  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL, context: 1000 }
+  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL, modelContext: { [MODEL]: 1000 } }
 }
 
 async function headAgent(root, port, { mode = "normal", memory = null } = {}) {

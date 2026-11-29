@@ -1,7 +1,7 @@
 # 记忆与索引（MEMORY）· 设计
 
 > 需求 = `docs/core/requirements/MEMORY.md`。
-> 相邻设计档：`DOC-GRAPH.md` 的显式扫描与 `MANIFEST.md` 的声明目录。对齐 = 声明范围、读面不写、维护可回退。
+> 相邻设计档：`REPO-GRAPH.md` 的静态代码与文档图谱、`MANIFEST.md` 的声明目录。对齐 = 声明范围、读面不写、维护可回退。
 > 勘察证据：已读三层存储、检索、声明范围、规模预算和维护。相关 = 当前 memory 六动作与批档排除。
 
 ## 1. 存储

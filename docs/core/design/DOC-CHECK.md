@@ -124,7 +124,7 @@ DOC-CHECK GATE: PASS
 同一条纪律的表述，本档 §6.4 开头已给一次；本档之外的纪律档与人格档另有三处各自表达，各服务自己那一面的读者，本档不转录、也不合并：
 
 - `thincoder-core/prompts/discipline-engineering.md` 的 D21 条。
-- `thincoder-core/prompts/persona-engineering.md` 的「台账（需求池 / 技术债）」节、「生命周期事件」第 3 步「收口」那一段（`doc_check(mode:"gate", docs:[...])` 起头）。
+- `thincoder-core/prompts/persona-engineering.md` 的 `## 台账与派单主干` 节第一条，逐字「收口前对改动文档跑 `doc_check(mode:"gate")`，有 `REFUSED`/`ERROR` 同轮退作者修绿。」现盘人格档（2026-11-28，72 行三组版）没有「台账（需求池 / 技术债）」与「生命周期事件」两个节名；本条按盘上节名收，判据不变。
 - `thincoder-core/prompts/persona-eng-coder.md` 的「⑦ 文档检查闸」那一项。
 
 需求侧归 `docs/core/requirements/DOC-CHECK.md` 的 F13。那两处提示词的原文归提示词档自己，本档不转录。

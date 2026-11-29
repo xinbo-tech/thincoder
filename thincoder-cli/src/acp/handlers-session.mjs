@@ -22,7 +22,7 @@ import { staleClaims } from "@thincoder/core/session-slots-manifest.mjs"
 import { PLAN_ENGINEERING_REFUSED } from "@thincoder/core/agent-tools/plan.mjs"
 // #363①（off 形族单源——MODEL-SPECS.md §16.2）：thinking 开关的取形引核（本档零副本）。
 import { thinkOffShape } from "@thincoder/core/think-off.mjs"
-import { loadConfig, providerSpec, resolveWorkMode, setConfigWorkMode, WORK_MODES } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, loadConfig, providerSpec, resolveWorkMode, setConfigWorkMode, WORK_MODES } from "@thincoder/core/config.mjs"
 import { clearPlanMode } from "@thincoder/core/agent-tools/plan.mjs"
 import { resolveEngineeringManifest } from "@thincoder/core/manifest.mjs"
 import { ACP_ERRORS } from "./transport.mjs"
@@ -149,6 +149,7 @@ export function applyConfigOption(agent, configId, value) {
     case "workMode": {
       if (!WORK_MODES.includes(value)) return false
       setConfigWorkMode(agent.config, value)
+      bindProviderContextPolicy(agent.provider, agent.config) // 档位派生视图随切档重绑（CONTEXT-COMPACTION.md §2.1）
       if (value === "engineering") clearPlanMode(agent)
       return true
     }
@@ -207,6 +208,7 @@ export function createSessionHandlers(ctx) {
         const id = String(slot)
         const session = await createSession({ id, notify: notifyRef.current, request: requestRef.current, log })
         setConfigWorkMode(session.agent.config, initialMode)
+        bindProviderContextPolicy(session.agent.provider, session.agent.config) // 新会话装配后按会话槽档重绑（同上）
         // §11.5 装配后检查（兜底，与门互补）：门拦「key 缺失 / defaultModel 不可解析」；
         // 本行拦「门放行但 provider 仍不可用」的残余（如 defaultModel 可解析而 provider 缺
         // baseURL）——显式报错而**不建半死会话**（槽已认领 ⇒ 由 finally 回滚撤除——无半态）。

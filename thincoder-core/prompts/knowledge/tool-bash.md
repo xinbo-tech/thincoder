@@ -42,7 +42,7 @@ aliases: 命令行, 终端, 执行命令, shell
 - Shell 身份：bash 工具用的 shell **不**固定 —— 它取决于配置与环境。当前执行器声明在会话头的 `Shell:` 项里，连同它报告的版本；按**那个** shell 写命令，命令失败时读它的错误输出以确认实际的 shell。
 - 绝不用 bash 读、复制或传输机密文件（.env、密钥、token）
 - 没有用户明确确认，**不要**运行破坏性命令（rm -rf、force-push、drop table）
-- 跑过会改动文件的命令（git checkout、npm install 等）之后，repo_outline 与 code_search 可能已经过期 —— 重跑它们以拿到当前结果。
+- 跑过会改动文件的命令（git checkout、npm install 等）之后，`code_search` 语义索引可能滞后 —— `repo_graph` 会按文件 `mtime` 自动增量同步。
 - 项目内的文件操作优先用 read/glob/grep/ls —— 文件工具与 bash 到达同一批路径（没有目录限制）。
 - **绝不**通过命令工具改文件内容。改一处和改一批一样。判据是字节怎么落到盘上，不是命令长什么样：一行 `-replace`、`Set-Content`、`sed -i`、重定向，和写一个脚本再跑，是同一类。改用 write/edit/insert_after/apply_patch。编辑工具报错，只许重读、再调编辑工具、或停下问，不许改走命令工具写盘。
   命令工具写盘几乎一定会把文件写坏，因为字符集对不上。

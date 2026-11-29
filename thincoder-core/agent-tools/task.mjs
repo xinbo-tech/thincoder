@@ -31,6 +31,36 @@ function normalizeTargets(raw) {
   return raw.map((t) => String(t ?? "").trim()).filter(Boolean).slice(0, 12)
 }
 
+function normalizeCompleteRefs(raw) {
+  if (Array.isArray(raw)) return raw.map((x) => String(x ?? "").trim()).filter(Boolean)
+  if (typeof raw === "string") {
+    const s = raw.trim()
+    if (!s) return []
+    if (s.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(s)
+        if (Array.isArray(parsed)) return parsed.map((x) => String(x ?? "").trim()).filter(Boolean)
+      } catch { /* fall back to literal single ref */ }
+    }
+    return [s]
+  }
+  return []
+}
+
+function normalizeItemsArg(raw) {
+  if (Array.isArray(raw)) return raw
+  if (typeof raw === "string") {
+    const s = raw.trim()
+    if (s.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(s)
+        if (Array.isArray(parsed)) return parsed
+      } catch { /* ignore invalid JSON string */ }
+    }
+  }
+  return null
+}
+
 function resolveTaskMatchIndex(list, rawRef) {
   const ref = String(rawRef ?? "").trim()
   if (!ref) return -1
@@ -143,10 +173,12 @@ export const taskTool = {
   },
   readonly: true,
   async execute(args = {}, ctx) {
-    const hasItems = Array.isArray(args.items)
-    const hasComplete = Array.isArray(args.complete) && args.complete.length > 0
+    const parsedItems = normalizeItemsArg(args.items)
+    const completeRefs = normalizeCompleteRefs(args.complete)
+    const hasItems = Array.isArray(parsedItems)
+    const hasComplete = completeRefs.length > 0
     const hasStart = args.start !== undefined && args.start !== null && String(args.start).trim() !== ""
-    const wantsClear = args.clear === true || (hasItems && args.items.length === 0 && !hasComplete && !hasStart)
+    const wantsClear = args.clear === true || (hasItems && parsedItems.length === 0 && !hasComplete && !hasStart)
 
     if (!wantsClear && !hasItems && !hasComplete && !hasStart) {
       return "Error: pass items (full list), clear: true, or complete/start to update tasks."
@@ -155,9 +187,8 @@ export const taskTool = {
     if (wantsClear) {
       ctx.agent.tasks = []
       ctx.agent._turnsSinceTaskUpdate = 0
-      ctx.agent._taskStaleNudgeSent = false
       ctx.agent._onTaskUpdate?.([])
-      if (ctx.depth === 0) pushContextNudge(ctx.agent)
+      if (ctx.depth === 0 && !ctx.fromPlanning) pushContextNudge(ctx.agent)
       return "Task list cleared."
     }
 
@@ -165,7 +196,7 @@ export const taskTool = {
     const warnings = []
     let working
     if (hasItems) {
-      working = args.items.map((it) => {
+      working = parsedItems.map((it) => {
         const normalized = normalizeStatus(it.status)
         if (normalized && normalized !== it.status) {
           warnings.push(`status "${it.status}" normalized to "${normalized}"`)
@@ -199,7 +230,7 @@ export const taskTool = {
 
     if (hasComplete || hasStart) {
       applyIncrementalUpdates(working, {
-        complete: args.complete,
+        complete: completeRefs,
         start: args.start,
         result: args.result,
         warnings,
@@ -211,9 +242,8 @@ export const taskTool = {
     const items = [...pending, ...recentDone].slice(0, 20)
     ctx.agent.tasks = items
     ctx.agent._turnsSinceTaskUpdate = 0
-    ctx.agent._taskStaleNudgeSent = false
     ctx.agent._onTaskUpdate?.(items)
-    if (ctx.depth === 0) pushContextNudge(ctx.agent) // F-CC4 轻推（§6.16.5——depth-0 门：子代理拿不到 context 工具）
+    if (ctx.depth === 0 && !ctx.fromPlanning) pushContextNudge(ctx.agent) // F-CC4 轻推（§6.16.5——depth-0 门：子代理拿不到 context 工具；规划步静默同步不附额外 context 提醒）
     const info = summarizeTaskList(items, { maxOpen: 6 })
     const active = items.filter((i) => i.status === "in_progress")
     if (active.length > 1) {

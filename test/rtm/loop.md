@@ -166,9 +166,9 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
 | 66-1 | 真 CLI 起会话（本机假 provider，零外网）发一句，读这一发请求体里会话头块那一行 | 头块里恰有一行以 `· Shell: ` 起头，位置在 `· OS: ` 那一行之后、`· project state:` 之前；其值以执行器名打头（名字取同一条探测链 `resolveShellIdentity` 的 `name`）；值里若有版本段，形如 `\d+(\.\d+)+`（执行器自报的那个，不是文件名里的数字）；该行不含 `&&` ∥ `/dev/null` ∥ `PS 5.1` 之类语法断言 | 本机 `.cmd` ∥ shim 之类探不到版本的情形不算失败：这一行只有名字也是通过（判据是「有名字、版本只来自自报」） | `test/integration/session-head-block.test.mjs` |
-## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义（阈值 0 按六成窗口派生、正数覆盖），非法值进不来
+## CLI 67. 压缩阈值与保留轮数两个配置键：0 与留空同义（阈值 0 按窗口与输出预留派生、正数覆盖），非法值进不来
 
-> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「压缩线按六成窗口派生」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
+> 目的：两个配置键的取值域在输入面就把住——用户填 0 想说的是「压缩线按窗口与输出预留派生」∥「一条工具过程也不删」，填负数、小数、非数字是笔误：后者不落盘、不把进程带进一个猜出来的值，前者与留空得同一个压缩线、同一条机读线。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §5「轮次边界的机读历史」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2；交互组件 = 装载归一（`thincoder-core/config.mjs` 过核谓词 `thincoder-core/window-policy.mjs` 的 `nonNegativeIntValue` ∥ `resolveCompactThreshold`）⟷ 跨轮清理（`thincoder-core/agent/turn-projection.mjs` 的 `registerCompletedTurn` ∥ `thincoder-core/agent/turn-tool-process.mjs` 的 `toolProcessWindow`）⟷ 写面（`thincoder-cli/src/tui/cmd-config.mjs` 的 `/config`）⟷ 状态行读数（`thincoder-cli/src/tui/render-loop.mjs` 的 `ctxCacheOf`）⟷ 本机假 OpenAI SSE 端点；进入口 = CLI 会话（配置档 + `/config`）；两态 = 67-1 留空 ∥ 配 0 同义、67-2 正数窗宽、67-3 输入面拒写。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
@@ -179,14 +179,14 @@ escalate 面合入点无角色门，但同样要真子代理回合，本例未�
 
 
 
-## CLI 68. 压缩线随窗口单调、输出预留封顶在四成窗口、tiny 档窗口不封顶
+## CLI 68. 压缩线随窗口单调、输出预留封顶在「窗口 − 压缩线」、三档各按上限封顶
 
-> 目的：压缩线与输入上限只由窗口推定、随窗口不降；压缩线 = `floor(0.6 × 窗口)`，只由窗口一个量决定，不从 `limit` 反推、也不与任何支取 min。为了让这条线物理上够得着，输出预留封在 `0.4 × window` 以下；档位不再是窗口的入参——tiny ∥ normal ∥ engineering 读同一个模型窗口，要更紧的线只能配显式正数。
+> 目的：压缩线与输入上限只由窗口推定、随窗口不降；压缩线 = `max(96,000, 0.6 × 窗口)`，不从 `limit` 反推、也不与任何支取 min。为了让这条线在物理上够得着，输出预留封在 `窗口 − 压缩线` 以下。档位自 2026-11-28 起参与窗口（用户裁决）：tiny 档 256K、normal 与 engineering 档 512K，模型窗口大于上限时取上限；要更紧的线仍可配显式正数。
 > 节注：需求回指 = `docs/core/requirements/CONTEXT-COMPACTION.md` §2「自动压缩」∥ §10「验收」；设计回指 = `docs/core/design/CONTEXT-COMPACTION.md` §2.1「有效窗口」∥ §2.2「两个预算出口」；交互组件 = 核 `policyBudget` ∥ `effectiveWindow`（`thincoder-core/window-policy.mjs`）→ CLI 渲染缓存 `ctxCacheOf`（`thincoder-cli/src/tui/render-loop.mjs`）→ 三档装配（`thincoder-core/agent/setup.mjs`）；进入口 = 直接读派生链与缓存读数（建 agent、不走会话）；三态（行序）= 68-1 正常。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit` 与压缩线；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold <= limit` 恒成立；压缩线只由窗口定：128K 处 78,643（`limit` 78,644，预留被封在 52,428）、272K 处 167,116（`limit` 212,992）；同为 327,680 窗口时默认预留与 100,000 预留得**同一条**压缩线 196,608，`limit` 各为 262,144 ∥ 227,680；三档 `window` 都是 1,048,576、`limit` 983,040、`threshold` 629,145 | 红侧读数 = 压缩线退回 `min(limit − 50,000, 六成窗口)`：128K 处得 28,644 而非 78,643，320K 处换预留后压缩线跟着变而非恒 196,608 | `test/integration/context-window-derivation.test.mjs` |
+| 68-1 | 同一模型的一串窗宽（128K → 1024K）依次算 `policyBudget`；小窗口（128K）与大窗口（272K）各看一次 `limit` 与压缩线；同一个 320K 窗口分别配默认预留与 100,000 预留各算一次；再以 1024K 窗建 tiny ∥ normal ∥ engineering 三档 agent，各读一次 `ctxCacheOf` | `limit` 与 `threshold` 随窗口不降，且 `threshold <= limit` 恒成立；压缩线由窗口与输出预留共同决定：128K 窗（131,072）处 39,321（预留撞半窗封顶 65,536，`limit` 同值 65,536）、272K 窗（278,528）处 157,286（`limit` 212,992）；同为 327,680 窗口时默认预留（半窗封顶 163,840）得压缩线 98,304，换 100,000 预留则得 162,144，`limit` 各为 163,840 ∥ 227,680，两者之差恒为 `窗口 − floor(0.8 × 窗口)`；三档 `window` 各按上限封顶：tiny 262,144 / `limit` 166,144 / `threshold` 113,715；normal 与 engineering 524,288 / 332,288 / 227,430 | 红侧读数 = 压缩线退回 `max(96,000, 六成窗口)`：128K 窗处得 96,000 而非 39,321，320K 处换预留后压缩线不变而非跟着移动 | `test/integration/context-window-derivation.test.mjs` |
 
 ## CLI 70. 会话头三态不缺，persona 镜像八项同序
 

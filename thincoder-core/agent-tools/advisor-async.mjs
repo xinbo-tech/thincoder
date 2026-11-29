@@ -290,6 +290,8 @@ export function launchAsyncAdvisor(parent, ctx, launch) {
       onOutput: (chunk) => relayAdvisorOutput(ctx?.callbacks, entry.relayPrefix, chunk),
       signal: entry.controller.signal,
       onStall: (rounds) => pushAdvisorAlert(parent, `advisor#${id}`, rounds), // #934：连续无产出越阈 ⇒ 自动上行提醒（只推——§6.32）
+      // 整会话 usage（TUI.md §4）：异步评审的模型轮也计进状态行；父回调缺 onUsage ⇒ 派 null，不吞读数也不造 0。
+      onUsage: (usage) => ctx?.callbacks?.onUsage?.(usage),
       // 本笔发起时点的绑定快照（入口条目字段），与评审轨无关（判据单源 =
       // `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.15）。不读活的 `run.batchDoc`：
       // 排队条目启动时那个字段已被后一笔发起覆盖。

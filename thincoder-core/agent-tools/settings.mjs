@@ -157,6 +157,28 @@ function _checkAdvisorTimeout(value) {
   throw new Error("advisor.timeoutMs must be a finite positive number (ms) or null")
 }
 
+/** 档位上下文上限三键（`CONTEXT-COMPACTION.md` §2.1 ∥ `CONFIG.md` §5.6）的写面形状：值是正整数 K。
+ *  0 ∥ 负数 ∥ 小数 ∥ 文本一律拒——与装载期回缺省那条谓词（`positiveIntValue`）同一族；逐键与整对象两半写法同判，
+ *  键集 = `WORK_MODES` 闭集，表外键不落盘。 */
+const _CONTEXT_CAP_PATH = /^agent\.contextCaps\.(tiny|normal|engineering)$/
+
+function _checkContextCapValue(path, value) {
+  if (value === null) return
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) return
+  throw _expectsError(path, "a positive integer in K (e.g. 256 = 256K)", value)
+}
+
+function _checkContextCapsTable(value) {
+  if (value === null) return
+  if (value === undefined || typeof value !== "object" || Array.isArray(value)) {
+    throw _expectsError("agent.contextCaps", "an object { tiny, normal, engineering } of positive integers in K", value)
+  }
+  for (const [key, v] of Object.entries(value)) {
+    if (!WORK_MODES.includes(key)) throw _expectsError(`agent.contextCaps.${key}`, `a mode key (${WORK_MODES.join(" / ")})`, v)
+    _checkContextCapValue(`agent.contextCaps.${key}`, v)
+  }
+}
+
 /**
  * 已知键值校验（set 写盘前；违例抛错——磁盘/内存零变化）：
  * ⓪ advisor 写面两键先判（D-ST18：只收 null ∥ 有限正数；整段赋值腿对对象内 timeoutMs 同规则）；
@@ -179,11 +201,14 @@ function _checkKnownKeyValue(path, value) {
     if (Object.hasOwn(value, "mode") && !WORK_MODES.includes(value.mode)) {
       throw new Error(`settings set: agent.mode expects one of ${WORK_MODES.join(", ")} — got ${_shownValue("agent.mode", value.mode)}`)
     }
+    if (Object.hasOwn(value, "contextCaps")) _checkContextCapsTable(value.contextCaps) // 档位上限三键：经 agent 整段写入的腿同判（§2.1 值域）
   }
   if (path === "agent.advisor.timeoutMs" || path === "advisor.timeoutMs") return _checkAdvisorTimeout(value)
   if ((path === "agent.advisor" || path === "advisor") && value !== null && typeof value === "object" && !Array.isArray(value) && "timeoutMs" in value) {
     _checkAdvisorTimeout(value.timeoutMs) // 整段赋值腿（两个段名）：对象内该键同规则校验（§2.6）
   }
+  if (_CONTEXT_CAP_PATH.test(path)) return _checkContextCapValue(path, value)
+  if (path === "agent.contextCaps") return _checkContextCapsTable(value)
   const spec = _NULL_LEAF_SHAPES[path] ?? _SIBLING_SHAPES[path]
   if (spec) {
     if (value === null) return // 显式清除 = 有效动作（消费面均有「未设置」态——D-S2.3）

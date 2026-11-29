@@ -173,7 +173,7 @@ verify 声明验证结果但不代跑。必须实际运行适用检查；不能�
 
 ### 8.7 文档检查
 
-当前检查器只判断段长、行号锚和悬空指针。范围、解析和豁免由 `DOC-CHECK`、`DOC-GRAPH`、`PATH-RESOLUTION` 规定。
+当前检查器只判断段长、行号锚和悬空指针。范围、解析和豁免由 `DOC-CHECK`、`REPO-GRAPH`、`PATH-RESOLUTION` 规定。
 
 ## 9. 情境
 

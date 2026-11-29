@@ -302,7 +302,7 @@ export function createProviderAdmin(ctx) {
       if (target.modelContext === undefined) delete agent.provider.modelContext
       else agent.provider.modelContext = target.modelContext
       // §6.17：窗口覆盖后 auto 派生线跟手——只刷新显示面 compactThresholdResolved，显式键永不被改写
-      // （按有效窗口算——它恒等于模型窗口，档位不参与）
+      // （按有效窗口算——= min(模型窗口, 档位上限)）
       if (agent.config?.agent?.compactThresholdAuto) {
         agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider).value
       }

@@ -121,12 +121,13 @@ function statsReport(agent) {
   return [
     `Context ≈${usage.total} tokens (${pct}% of ${budget.limit} fillable limit; window ${usage.window}, compaction line ${usage.threshold} (${toGo} to the line))`,
     // §6.16.4 字面单源（该行为唯一字面，逐字；预算面同源 policyBudget——不自算第二套）:
-    // window {window} ({modelContext|provider-override|list|spec|default}) · max_tokens {maxTokens|not sent} ({explicit|spec|absent})
+    // window {window} ({modelContext|list|spec|default}) · max_tokens {maxTokens|not sent} ({explicit|reported|spec|absent})
     // · prompt {total} · to compaction line {threshold − total} · to window limit {limit − total}
     // 两距离带符号（负 = 已越）；maxTokens 未发写 not sent、来源写 absent。
     (() => {
       const mt = budget.maxTokens === undefined ? "not sent" : String(budget.maxTokens)
       return `Request budget: window ${budget.window} (${budget.windowSource}) · max_tokens ${mt} (${budget.maxTokensSource})`
+        + ` · context cap ${Math.round(budget.contextCap / 1024)}K (${budget.contextCapMode})`
         + ` · input limit ${budget.limit} (window − reserve ${budget.reserve})`
         + ` · prompt ${usage.total} · to compaction line ${usage.threshold - usage.total}`
         + ` · to window limit ${budget.limit - usage.total}`

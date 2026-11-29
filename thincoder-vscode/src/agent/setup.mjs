@@ -67,7 +67,7 @@ export function buildTopLevelAgent() {
     _touchedFiles: [], _verifiedThisRun: false, _verifyPassed: undefined, _verifyRetries: 0,
     _honestReminderInjected: false, _pendingTimers: [], // _pendingTimers 例外：跨 run 存活（D-TW3——不再随 resetRunState 清）
     _lastPromptTokens: null, _usageAt: null, _usageFixedBase: null, _compressFailures: 0, _emptyRetries: 0,
-    _turnsSinceTaskUpdate: 0, _taskStaleNudgeSent: false, _taskClosePushbacks: 0,
+    _turnsSinceTaskUpdate: 0,
     _advisorRound: 0, _advisorSession: null, _lastAdvisorOutput: null,
     _calledAdvisorThisRun: false, _mutatedThisRun: false,
     _inAutoTurn: false, _sessionSignal: null, _runStartAt: { turn: 0, msg: 0 }, _lastCompressInfo: null,

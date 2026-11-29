@@ -24,7 +24,7 @@
  *   `{ id, effortEnum, thinkOff }` 两判据直取核**导出面**（`specForModel` / `thinkOffPath`）——
  *   端侧零解析模型名、零族别表副本。
  */
-import { loadConfig } from "@thincoder/core/config.mjs"
+import { DEFAULTS, loadConfig } from "@thincoder/core/config.mjs"
 import { _configPath, resolveProviders, writeConfigAtomic } from "@thincoder/core/config-io.mjs"
 import { SUPPORTED_LOCALES, normalizeLocale, projectDictionary } from "@thincoder/core/i18n.mjs"
 import { channelUnavailableMessage, probeChannelModels } from "@thincoder/core/provider/list-models.mjs"
@@ -34,7 +34,7 @@ import { thinkOffPath, applyAdvisorEffort } from "@thincoder/core/think-off.mjs"
 import { _checkKnownKeyValue } from "@thincoder/core/agent-tools/settings.mjs"
 // 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // renderer 是浏览器环境、零直连核模块，判定因此落在本写径——不在这里另写一份规则。
-import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
 import { readIndexCounts } from "./index-status.mjs"
 // 值面 ∕ 遮罩族（R7 先拆后改拆出 —— 导出面零改：本档同名 re-export）。
 import { SLOT_AUTHORITY_PATHS, agentFields, deleteKeyPath, isConfigured, setKeyPath } from "./settings-values.mjs"
@@ -46,6 +46,9 @@ export { MASK, isConfigured, maskKey } from "./settings-values.mjs"
  *  （0 ∥ 留空 = 按窗口派生）、`agent.keepToolTurns` = 保留窗宽（0 ∥ 留空 = 全部轮次保留）。
  *  集合本身不是判据——判据只有核 `nonNegativeIntValue` 一份；这里只说「哪些路径归那条规则」。 */
 const COUNT_VALUE_PATHS = new Set(["agent.compactThreshold", "agent.keepToolTurns"])
+
+/** 正整值域路径（同一条写法）：规划步 `intervalTurns` 只收正整数。读面回缺省，写面拒非法值。 */
+const POSITIVE_INT_PATHS = new Set(["agent.planningNextMoves.intervalTurns"])
 
 /**
  * `config:write(payload)` ⇒ `{ ok, reason:null, locale, dict, configured }` ∥ `{ ok:false, reason }`。
@@ -282,6 +285,10 @@ export function settingsAgent(payload) {
     if (COUNT_VALUE_PATHS.has(path) && value !== null && nonNegativeIntValue(value) === null) {
       return { ok: false, reason: `${path} must be a non-negative integer`, fields: agentFields(config), models: modelsFace(config) }
     }
+    // 规划步节拍：正整数。判据直接引用核谓词 `positiveIntValue`（与 /config 编辑面、装载期同一条），端侧不另立类型副本。
+    if (POSITIVE_INT_PATHS.has(path) && value !== null && positiveIntValue(value) === null) {
+      return { ok: false, reason: `${path} must be a positive integer`, fields: agentFields(config), models: modelsFace(config) }
+    }
     try {
       _checkKnownKeyValue(path, value)
     } catch (e) {
@@ -289,6 +296,13 @@ export function settingsAgent(payload) {
     }
   }
   const w = writeConfigAtomic(_configPath(), (disk) => {
+    // 规划步 `false` 简写播种（CONFIG.md §5.7；评审 R1 🔴）：`setKeyPath` 遇布尔父段会顶成 `{}`，`enabled` 标记随之丢掉、回装后归回缺省「开」。前值是 `false` 时先展开为整对象，标记随写回保住。
+    if (entries.some(([path]) => path.startsWith("agent.planningNextMoves")) && disk.agent && typeof disk.agent === "object" && typeof disk.agent.planningNextMoves === "boolean") {
+      const wasOff = disk.agent.planningNextMoves === false
+      const seed = { ...DEFAULTS.agent.planningNextMoves }
+      if (wasOff) seed.enabled = false
+      disk.agent.planningNextMoves = seed
+    }
     for (const [path, value] of entries) {
       if (path === ADVISOR_EFFORT_PATH) continue // S11：三态写（helper 单源）后置——先落同批其余路径
       if (value === null) deleteKeyPath(disk, path) // 显式清除 ⇒ 删键（W3 写链：patch 表清除面）

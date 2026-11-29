@@ -19,7 +19,8 @@
 构建输出、文档检查输出、回归日志与一次性探针，落两处之一：仓内 `.thincoder/tmp/`，那是仓级 `.gitignore` 逐字写着 `.thincoder/tmp/` 与 `.thincoder/tmp*` 的运行期面，不入库；或仓外暂存目录，形如 `../.tmp/<用途>-<日期>/`。
 
 - **Why**：`.gitignore` 声明了哪些名字不算入仓面，但只声明排除，没声明落点。落点缺一声明，被排除的名字就自动落回仓根，因为命令的 cwd 默认在仓根。
-- **采用点**：执行面的成文在 `thincoder-core/prompts/persona-engineering.md` §「实施派单结构」一处，逐字「临时产物放 `.thincoder/tmp/` 或仓外。」本档只留判据与上面这条 Why，不复制执行面的句子。
+- **采用点（2026-11-28 按盘上现况核过）**：本档 §1.2 是这条落点规则的判据源。原来那句执行面成文——`thincoder-core/prompts/persona-engineering.md` §「实施派单结构」逐字「临时产物放 `.thincoder/tmp/` 或仓外。」——现盘两层都读不到：`persona-engineering.md` 现盘（72 行三组）没有「实施派单结构」这一节，提示词层整层对 `.thincoder/tmp` 零命中。
+- **缺口（本条不删）**：上面这个缺口是真缺口，不属 §2「可删的想象防御」——判据仍要有人照，删了这条 Why 就落空。修法二选一：(a) 在 `persona-engineering.md` 的台账节或调用链节补一句落点句；(b) 认本档 §1.2 就是执行面，提示面不再另写成文。
 
 ### 1.3 清出仓根用可逆挪移
 

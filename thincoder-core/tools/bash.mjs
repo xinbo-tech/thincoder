@@ -44,19 +44,26 @@ function posixSyntaxHint(command, shellName) {
   return "[hint: POSIX-only construct(s) detected — " + hits.join(", ") + ". Current shell is " + shellName + "; these will NOT work. Use && / NUL / %VAR%, or use the execute tool (node) for complex logic]"
 }
 
-const CODE_FILE_EXT_RE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py|rs|go|java|kt|cs|c|h|cc|cpp|hpp|md|json|ya?ml|toml|css|scss|html|vue|svelte|sh|ps1)(?:['"\s:;]|$)/i
-const SHELL_FILE_SLICE_RE = /(?:^|[;&|\n]\s*)(?:cat|head|tail|sed\s+-n|nl|type|Get-Content|gc)\b/i
+const CODE_FILE_EXT_RE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py|rs|go|java|kt|cs|c|h|cc|cpp|hpp|md|json|ya?ml|toml|css|scss|html|vue|svelte|sh|ps1)(?:['"\s:;),]|$)/i
+const SHELL_FILE_SLICE_RE = /(?:^|[;&|\n(]\s*)(?:cat|head|tail|sed\s+-n|nl|type|Get-Content|gc|Select-String|sls)\b/i
+const SHELL_FILE_FIND_RE = /(?:^|[;&|\n(]\s*)(?:Get-ChildItem|gci|ls|dir)\b/i
+const REPO_DIR_OR_FILTER_RE = /(?:-Filter\b|-Include\b|\b(?:src|docs|packages|lib|test|locales|renderer|webview|thincoder-[a-z]+)\b|\*\.[a-z0-9]+)/i
+const FIND_EXCLUDED_TARGET_RE = /\b(?:node_modules|\.thincoder|\.git|traces|logs|tmp|temp)\b/i
 const NODE_READ_CODE_RE = /\bnode\b[^;\n]*(?:-e|--eval)\b[\s\S]*?\b(?:readFileSync|readFile|readdirSync)\b/
 const PY_READ_CODE_RE = /\bpython3?\b[^;\n]*-c\b[\s\S]*?\bopen\s*\([\s\S]*?\.read/i
 const WRITE_GUARD_RE = /\b(?:writeFileSync|writeFile|appendFileSync|rmSync|unlinkSync)\b/
 
-/** 判定 bash 命令是否在用 shell / node 切片读取源码碎片（替代 `read` 整档读码）。 */
+/** 判定 bash 命令是否在用 shell / node 读取、搜索或枚举仓内源码与文档（替代 `read`/`grep`/`glob`/`repo_graph`）。 */
 export function isBashCodeFragmentCommand(command) {
   if (typeof command !== "string" || !command.trim()) return false
   if (WRITE_GUARD_RE.test(command)) return false
   if (NODE_READ_CODE_RE.test(command)) return true
   if (PY_READ_CODE_RE.test(command) && !/['"][wa]\+?['"]/.test(command)) return true
-  if (SHELL_FILE_SLICE_RE.test(command) && CODE_FILE_EXT_RE.test(command) && !/\b(?:git|npm|pnpm|node\s+--test)\b/i.test(command)) {
+  const isBuildOrTest = /\b(?:git|npm|pnpm|node\s+--test)\b/i.test(command)
+  if (!isBuildOrTest && SHELL_FILE_SLICE_RE.test(command) && CODE_FILE_EXT_RE.test(command)) {
+    return true
+  }
+  if (!isBuildOrTest && SHELL_FILE_FIND_RE.test(command) && REPO_DIR_OR_FILTER_RE.test(command) && !FIND_EXCLUDED_TARGET_RE.test(command)) {
     return true
   }
   return false
@@ -64,7 +71,7 @@ export function isBashCodeFragmentCommand(command) {
 
 function codeReadViaBashHint(command) {
   if (!isBashCodeFragmentCommand(command)) return ""
-  return "[hint: avoid reading/slicing source code fragments via bash — fragment reads miss upstream call chains and state resets. Use `read` to load the full source file (up to 2000+ lines in one call) and `grep` to trace call sites.]"
+  return "[hint: avoid reading/slicing source code fragments via bash (or searching/listing repo files with shell/PowerShell) — use `read` (full file), `grep` (supports `paths` array & `limit`), `glob`/`ls`, or `repo_graph(action=\"context\"|\"overview\")` instead.]"
 }
 
 
@@ -137,15 +144,26 @@ async function gitGuardSnapshot(command, cwd) {
  *
  * Returns a promise that resolves to the formatted output string (stdout + stderr + status + truncation note).
  */
+/**
+ * Windows UTF-8 命令行包装单源（同步 `bash.mjs` 与后台 `bash-async.mjs` 共用）：
+ * - `cmd` 族：前缀 `chcp 65001 >nul &&` 切 UTF-8 代码页；
+ * - `powershell` 族（Windows PowerShell 5.1 / pwsh）：前缀设置无 BOM UTF-8 控制台与管道编码，
+ *   防止原生命令输出经 PowerShell 管道（如 `2>&1 | Select-Object`）时被 OEM 代码页（GBK/936）二次转码为乱码；
+ * - POSIX / 非 win32 / 未知执行器：原样返回。
+ */
+export function wrapShellCommandForUtf8(command, shell = null, platform = process.platform) {
+  if (platform !== "win32") return command
+  const { kind } = resolveShellIdentity(shell)
+  if (kind === "cmd") return `chcp 65001 >nul && ${command}`
+  if (kind === "powershell") {
+    return `[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false); ${command}`
+  }
+  return command
+}
+
 function runBash(command, cwd, { timeout, signal, onOutput, shell }) {
   return new Promise((resolve) => {
-    // Windows + default cmd: force UTF-8 code page for this child process (each spawn
-    // is an independent cmd, so chcp has no side effects on other shells) — otherwise
-    // cmd emits GBK bytes that the UTF-8 decoder turns into mojibake, and the model
-    // fights encoding errors instead of the actual command (reported UX on win11).
-    const effectiveCommand = process.platform === "win32" && !shell
-      ? `chcp 65001 >nul && ${command}`
-      : command
+    const effectiveCommand = wrapShellCommandForUtf8(command, shell)
     // args MUST be an explicit [] — the two-arg spawn(cmd, options) form is
     // DEP0190-deprecated (Node 24): the options object would be misread as args.
     const child = spawn(effectiveCommand, [], {

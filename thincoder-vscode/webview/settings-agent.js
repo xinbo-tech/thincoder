@@ -26,7 +26,13 @@ export function agentCardHtml() {
   html += `<div class="key-field"><label title="${t("settings.compactThresholdHelp")}">${t("settings.compactThreshold")}</label><input id="ag-compact" type="number" min="0" step="1" placeholder="auto" value="${as.compactThreshold ?? ""}"></div>`
    // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：0 ∥ 留空 = 全部轮次保留。
    // 取值域判定在扩展侧写面（`saveAgentSettingsFromPanel` 拿核谓词判）——本档只采集，不判规则。
-   html += `<div class="key-field"><label title="${t("settings.keepToolTurns")}">${t("settings.keepToolTurns")}</label><input id="ag-keeptoolturns" type="number" min="0" step="1" value="${as.keepToolTurns ?? ""}"></div>`
+   // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 / CONFIG.md §5.6）：单位 K，缺省 256 / 512 / 512。
+  // 本档只采集原始文本，值域判在写面（`positiveIntValue`）——采集层折成 null 会把用户手写的键当「没填」删掉。
+  const caps = as.contextCaps || {}
+  html += `<div class="key-field"><label title="${t("settings.contextCapsHelp")}">${t("settings.contextCapsTiny")}</label><input id="ag-cap-tiny" type="number" min="1" step="1" value="${caps.tiny ?? 256}"></div>`
+  html += `<div class="key-field"><label title="${t("settings.contextCapsHelp")}">${t("settings.contextCapsNormal")}</label><input id="ag-cap-normal" type="number" min="1" step="1" value="${caps.normal ?? 512}"></div>`
+  html += `<div class="key-field"><label title="${t("settings.contextCapsHelp")}">${t("settings.contextCapsEngineering")}</label><input id="ag-cap-eng" type="number" min="1" step="1" value="${caps.engineering ?? 512}"></div>`
+  html += `<div class="key-field"><label title="${t("settings.keepToolTurns")}">${t("settings.keepToolTurns")}</label><input id="ag-keeptoolturns" type="number" min="0" step="1" value="${as.keepToolTurns ?? ""}"></div>`
   html += `<label class="switch" title="${t("settings.verifyGuardHelp")}"><input type="checkbox" id="ag-verifyguard" ${as.verifyGuard ? "checked" : ""}> ${t("settings.verifyGuard")}</label>`
   // #17：autoThink 档位开关（verifyGuard 后位；两态 = `SS.agentSettings.autoThink` 驱动——键面 ∕ 控型与桌面同）
   html += `<label class="switch"><input type="checkbox" id="ag-autothink" ${as.autoThink ? "checked" : ""}> ${t("settings.agent.autoThink")}</label>`
@@ -34,6 +40,9 @@ export function agentCardHtml() {
   html += `<label class="switch" title="${t("settings.injectProjectRulesHelp")}"><input type="checkbox" id="ag-injectprojectrules" ${as.injectProjectRules !== false ? "checked" : ""}> ${t("settings.injectProjectRules")}</label>`
   html += `<label class="switch" title="${t("settings.injectDocsHelp")}"><input type="checkbox" id="ag-injectdocs" ${as.injectDocs !== false ? "checked" : ""}> ${t("settings.injectDocs")}</label>`
   html += `<label class="switch" title="${t("settings.injectMemoriesHelp")}"><input type="checkbox" id="ag-injectmemories" ${as.injectMemories !== false ? "checked" : ""}> ${t("settings.injectMemories")}</label>`
+  // 规划步（CONFIG.md §5.7）：总开关 + 节拍两控件。勾选态判据与运行同向：`enabled !== true` 即不跑。
+  html += `<label class="switch" title="${t("settings.planningNextMovesHelp")}"><input type="checkbox" id="ag-planning" ${as.planningNextMoves?.enabled === true ? "checked" : ""}> ${t("settings.planningNextMoves")}</label>`
+  html += `<div class="key-field"><label title="${t("settings.planningIntervalTurnsHelp")}">${t("settings.planningIntervalTurns")}</label><input id="ag-planning-interval" type="number" min="1" step="1" value="${as.planningNextMoves?.intervalTurns ?? 4}"></div>`
   html += `<div class="settings-subtitle">${t("settings.submodelSection")}</div>`
   html += `<div class="key-field"><label title="${t("settings.submodelHelp")}">${t("settings.submodelGlobal")}</label><span id="submodel-slot-global" class="submodel-slot" data-value="${escHtml(as.subagentModel || "")}"></span></div>`
   html += `${["explore", "plan", "coder", "eng-coder", "eng-designer"].map((role) => `
@@ -122,6 +131,17 @@ export function bindAgentControls() {
           if (ad !== null) pl.advisor = ad
           return Object.keys(pl).length > 0 ? pl : null
         })(),
+        // 档位上下文上限（CONTEXT-COMPACTION.md §2.1）：采集层只做一件事 —— 控件空则 omit（键不落盘 = 缺省生效）；
+        // **非空原值上送**（数字或原串），值域与拒绝句全交给写面 `saveAgentSettingsFromPanel` 的 `positiveIntValue` 判。
+        // 不在这里折成 null：折掉的话，0 / 1.5 / "1e3" 会被当成「未填」而静默删键，用户手写的 128 就没了。
+        contextCaps: (() => {
+          const cap = {}
+          const put = (key, id) => { const raw = document.getElementById(id)?.value?.trim(); if (raw === undefined || raw === "") return; cap[key] = raw }
+          put("tiny", "ag-cap-tiny")
+          put("normal", "ag-cap-normal")
+          put("engineering", "ag-cap-eng")
+          return Object.keys(cap).length > 0 ? cap : null
+        })(),
         // null (not undefined): postMessage JSON-serializes and DROPS undefined keys — a
         // cleared value must reach the extension as an explicit null to delete it. Same
         // rule for the advisor slots below: config-io now BACKFILLS missing advisor keys
@@ -138,6 +158,11 @@ export function bindAgentControls() {
         injectProjectRules: chk("ag-injectprojectrules"),
         injectDocs: chk("ag-injectdocs"),
         injectMemories: chk("ag-injectmemories"),
+        // 规划步（CONFIG.md §5.7）：enabled 显式布尔；intervalTurns 采集原串，空串 = 不回写，值域由写面 `positiveIntValue` 判。
+        planningNextMoves: {
+          enabled: chk("ag-planning"),
+          intervalTurns: get("ag-planning-interval") ?? "",
+        },
         advisor: {
           // null (not undefined) for empty slots: JSON serialization drops undefined
           // keys, so "slot missing" and "explicitly cleared" would arrive identical —
@@ -165,7 +190,11 @@ export function bindAgentControls() {
     "ag-verifyguard": ["verifyGuard"], "ag-autothink": ["autoThink"], "ag-pool-engcoder": ["poolLimits"],
     "ag-injectprojectrules": ["injectProjectRules"],
     "ag-injectdocs": ["injectDocs"], "ag-injectmemories": ["injectMemories"],
+    // 规划步两控件（CONFIG.md §5.7）：同类字段组提交 —— 只发 `planningNextMoves` 这一组。
+    "ag-planning": ["planningNextMoves"], "ag-planning-interval": ["planningNextMoves"],
     "ag-pool-other": ["poolLimits"], "ag-pool-advisor": ["poolLimits"],
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：改动只发该组字段（buildAgentPayload 已收三键）。
+    "ag-cap-tiny": ["contextCaps"], "ag-cap-normal": ["contextCaps"], "ag-cap-eng": ["contextCaps"],
     "consult-turns": ["consultTurns"], "consult-timeout": ["consultTimeoutMs"], "adv-effort": ["advisor"],
   }
   const SLOT_FIELDS = ["subagentModel", "subagentModels", "advisor", "consultModels"]

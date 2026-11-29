@@ -19,7 +19,7 @@ import { specForModel } from "../specs.mjs"
 import { WORK_MODES } from "@thincoder/core/config-migrate.mjs"
 // 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // 本端是纯 Node 档、已直引核模块，判定走同一份谓词——不在这里另写一个 if。
-import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
 
 /** VSC 端 `$schema` 指针（§2.5 #80 端差——本端写盘注入；CLI 不注入）。 */
 export const VSC_CONFIG_SCHEMA = "https://thincoder.dev/schemas/config.json"
@@ -97,12 +97,53 @@ export function saveAgentSettingsFromPanel(payload) {
     if (value === null) return `${key} must be a non-negative integer`
     patch[field] = value
   }
+  // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：值是正整数 K。空 control = 不回写；逐键非法 ⇒ 整载荷零写并点名该键（先例 = `agent.mode` 非法值的零写）。
+  if ("contextCaps" in payload) {
+    const caps = payload.contextCaps
+    if (caps === null || caps === undefined) {
+      patch.contextCaps = undefined
+    } else if (typeof caps !== "object" || Array.isArray(caps)) {
+      return "agent.contextCaps expects an object { tiny, normal, engineering } of positive integers in K"
+    } else {
+      // 键集闭集 = `WORK_MODES`：表外档名整载荷零写（与桌面端 `_checkContextCapsTable` 同判）。
+      for (const key of Object.keys(caps)) {
+        if (!WORK_MODES.includes(key)) return `agent.contextCaps.${key} must be a mode key (${WORK_MODES.join(" / ")})`
+      }
+      const clean = {}
+      for (const key of WORK_MODES) {
+        const raw = caps[key]
+        if (raw === undefined || raw === null || raw === "") continue
+        const value = positiveIntValue(raw)
+        if (value === null) return `agent.contextCaps.${key} must be a positive integer K (e.g. 256 = 256K) — got ${JSON.stringify(raw)}`
+        clean[key] = value
+      }
+      patch.contextCaps = clean
+    }
+  }
   if (payload.verifyGuard !== undefined) patch.verifyGuard = !!payload.verifyGuard
   if (payload.autoThink !== undefined) patch.autoThink = !!payload.autoThink // 显式布尔写（false 亦写——同 verifyGuard 式）
   // #1420 #1465（PROMPT-SYSTEM.md §6.24 §6.27）：注入开关三键——显式布尔写（false 亦写；默认 true）
   if (payload.injectProjectRules !== undefined) patch.injectProjectRules = !!payload.injectProjectRules
   if (payload.injectDocs !== undefined) patch.injectDocs = !!payload.injectDocs
   if (payload.injectMemories !== undefined) patch.injectMemories = !!payload.injectMemories
+  // 规划步（CONFIG.md §5.7 / AGENT-LOOP.md §7.3）：enabled 与 intervalTurns 两键。
+  // 空控件 = 不回写（键不落盘 = 缺省生效）。值域 = 核谓词 `positiveIntValue`，非正整 ⇒ 整载荷零写并点名该键。
+  // 盘上 `false` 简写（=关）的播种不在这里做：`prev` 在写窗口内取（见下方 `vscPersistRaw`），两次读之间不丢对端写。
+  if (payload.planningNextMoves !== undefined) {
+    const pn = payload.planningNextMoves
+    if (pn === null || typeof pn !== "object" || Array.isArray(pn)) {
+      return "agent.planningNextMoves expects an object { enabled, intervalTurns }"
+    }
+    const fields = {}
+    if (typeof pn.enabled === "boolean") fields.enabled = pn.enabled
+    const rawTurns = typeof pn.intervalTurns === "number" || typeof pn.intervalTurns === "string" ? String(pn.intervalTurns).trim() : ""
+    if (rawTurns !== "") {
+      const turns = positiveIntValue(rawTurns)
+      if (turns === null) return "agent.planningNextMoves.intervalTurns must be a positive integer"
+      fields.intervalTurns = turns
+    }
+    patch.planningNextMoves = fields
+  }
   if (payload.consultTurns != null) patch.consultTurns = Number(payload.consultTurns) || undefined
   if (payload.consultTimeoutMs != null) patch.consultTimeoutMs = Number(payload.consultTimeoutMs) || undefined
   // Consultation models (CONSULTATION.md): array of {provider, model}, ≤5, validated.
@@ -184,6 +225,13 @@ export function saveAgentSettingsFromPanel(payload) {
     patch.advisor = merged
   }
   const r = vscPersistRaw((raw) => {
+    // 规划步单键播种（评审 R1 🔵 #4；与 #57 的 R1 同类路径）：盘上 `false` 简写 = 关。prev 在写窗口内取，两次读之间不丢对端写；整对象覆盖会顶掉 enabled 标记。
+    if (patch.planningNextMoves !== undefined) {
+      const current = raw.agent?.planningNextMoves
+      const prev = current === false ? { enabled: false } : current && typeof current === "object" && !Array.isArray(current) ? current : {}
+      applyAgentPatch(raw, { ...patch, planningNextMoves: { ...prev, ...patch.planningNextMoves } })
+      return
+    }
     applyAgentPatch(raw, patch)
   })
   return conflictError(r)

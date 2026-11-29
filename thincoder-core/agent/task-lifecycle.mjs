@@ -1,20 +1,38 @@
 /**
- * agent/task-lifecycle.mjs — 任务清单运行期提醒、收尾闭环与完工清理的单源纯逻辑。
+ * agent/task-lifecycle.mjs — 任务清单规划步协同同步与完工清理的单源纯逻辑。
  *
- * 三层治理（零外部 import，供 `planning-step.mjs` / `post-turn.mjs` / `completion.mjs` / `turn-loop.mjs` / `run-start.mjs` 共用）：
- * 1. 执行期可见性与陈旧轻推：`buildPlanningTaskHint` + `evaluateTaskStaleNudge`（连续 N 轮未更新且有未闭项 ⇒ B 段一次性轻推，更新后重臂）；
- * 2. 交卷前有界收尾推回：`shouldPushbackUnclosedTasks`（至多 1 次/run；仅当存在 `in_progress` 或更新后又推进过工具轮时触发，
- *    允许刻意记录 `pending` 后立即交接，不打断在途异步池 / timer 等待态）；
+ * 三项职责（零外部 import，供 `planning-step.mjs` / `post-turn.mjs` / `turn-loop.mjs` / `run-start.mjs` / `agent-tools/task.mjs` 共用）：
+ * 1. 未更新轮数记账：`advanceTaskUpdateTurns`（仅维护 `agent._turnsSinceTaskUpdate` 供规划步判断是否陈旧，不向消息流注入任何打扰提醒）；
+ * 2. 规划步协同同步：`buildPlanningTaskHint` + `createTaskSyncStreamFilter` + `extractAndApplyPlanningTaskSync`
+ *    （规划步全程禁止调用任何工具；清单非空时由模型按需在规划文本末尾附 `<task_sync>{...}</task_sync>`，
+ *    流式渲染与注入均自动剥离该标签并静默调用 `task` 更新内存态与四端 UI，跨多轮任务可视情况保留或继续，绝不机械清空）；
  * 3. 完工自动清理：`clearCompletedTasks`（全员 `done` 时于正常收尾或新用户回合起点清空 `agent.tasks` 并经 `_onTaskUpdate([])` 同步四端）。
  */
 
-export const TASK_STALE_NUDGE_AT = 5
-export const MAX_TASK_CLOSE_PUSHBACKS = 1
+export const MAX_PLANNING_TASK_CALLS = 3
+
+const OPEN_TAG = "<task_sync>"
+const CLOSE_TAG = "</task_sync>"
+const TASK_SYNC_BLOCK_RE = /<task_sync>\s*([\s\S]*?)\s*<\/task_sync>/gi
+const TASK_SYNC_DANGLING_RE = /<task_sync>[\s\S]*$/i
 
 function clipTitle(title, maxLen = 60) {
   const s = String(title ?? "").replace(/\s+/g, " ").trim()
   if (s.length <= maxLen) return s
   return `${s.slice(0, maxLen - 1)}…`
+}
+
+function parseTaskSyncPayload(raw) {
+  let s = String(raw ?? "").trim()
+  if (!s) return null
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(s)
+  if (fenced) s = fenced[1].trim()
+  try {
+    const parsed = JSON.parse(s)
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -60,75 +78,169 @@ export function summarizeTaskList(tasks, { maxOpen = 4 } = {}) {
   }
 }
 
-/** 构造规划步尾注中的当前任务清单提示行；无未闭项时返回空串。 */
-export function buildPlanningTaskHint(tasks, turnsSinceTaskUpdate = 0) {
+/**
+ * 构造规划步尾注中的当前任务清单提示行；清单为空时返回空串。
+ * - 当 `canSyncTask` 为真（主会话普通模式且活工具表含 `task`）时，引导规划步在末尾按需附 `<task_sync>{...}</task_sync>` 标签，
+ *   严禁通过工具调用发射任何 tool_calls；
+ * - 强调跨多轮任务可继续保留或推进、仅在确实完结或切题时清空/重置，绝不机械清空。
+ */
+export function buildPlanningTaskHint(tasks, turnsSinceTaskUpdate = 0, { trigger = "", canSyncTask = false } = {}) {
   const info = summarizeTaskList(tasks)
-  if (info.open === 0) return ""
+  if (info.total === 0) return ""
   const stale = Math.max(0, Number(turnsSinceTaskUpdate) || 0)
   const staleNote = stale > 0 ? `，距上次更新已过 ${stale} 轮` : ""
-  return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 若某步已完成或即将收尾，请在下一步顺手用 \`task\` 同步状态（\`complete\`/\`start\`）或 \`task({ clear: true })\` 清空。`
+
+  if (info.allDone) {
+    if (!canSyncTask) return ""
+    return `\n当前任务清单（${info.done}/${info.total} 已全部 done）：若无后续延续步骤，可在规划笔记末尾另起一行输出 \`<task_sync>{"clear":true}</task_sync>\` 静默清空（仍禁止调用任何工具）；若要展开新一阶段，可输出 \`<task_sync>{"items":[...]}\</task_sync>\`。`
+  }
+
+  if (!canSyncTask) {
+    return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary}。`
+  }
+
+  if (trigger === "start") {
+    return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 请结合本轮用户输入视情况决定：若是跨多轮继续推进同一任务，可保持不动或在规划笔记末尾另起一行附 \`<task_sync>{"complete":["1"],"start":"2"}</task_sync>\` 同步进度；若旧清单已完结或本轮切换为无关新任务，可附 \`<task_sync>{"clear":true}</task_sync>\` 清空或 \`{"items":[...]}\` 重建（切勿机械清空未完成的跨轮任务，且严禁调用任何工具）。`
+  }
+
+  return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 若某步已完成、状态落后于实际进展或全部完工，可在规划笔记末尾另起一行附 \`<task_sync>{"complete":["1"],"start":"2"}</task_sync>\` 或 \`<task_sync>{"clear":true}</task_sync>\` 静默同步（支持 \`complete\`/\`start\`/\`items\`/\`clear\`/\`result\`，严禁调用任何工具）；若任务尚在进行且状态准确，则不输出该标签。`
 }
 
 /**
- * 每工具轮末评估是否注入一次任务清单陈旧轻推（纯状态更新 + 返回注入串 | `null`）。
- * 规则：仅 `depth === 0` 且非工程模式；有未闭项且连续 `threshold` 轮未调 `task` 时发 1 条，
- * 发后静默直至下一次 `task` 更新或清单清空后重臂。
+ * 每工具轮末维护 `agent._turnsSinceTaskUpdate`（纯状态记账，不注入任何系统提醒）。
+ * 供下一次规划步感知清单多久未更新；无未闭项或本轮已调 `task` 时清零。
  */
-export function evaluateTaskStaleNudge(agent, { depth = 0, results = [], threshold = TASK_STALE_NUDGE_AT } = {}) {
-  if (!agent || depth !== 0 || agent.config?.agent?.engineering === true) return null
+export function advanceTaskUpdateTurns(agent, { depth = 0, results = [] } = {}) {
+  if (!agent || depth !== 0 || agent.config?.agent?.engineering === true) return 0
   const info = summarizeTaskList(agent.tasks)
   if (info.open === 0) {
     agent._turnsSinceTaskUpdate = 0
-    agent._taskStaleNudgeSent = false
-    return null
+    return 0
   }
   const list = Array.isArray(results) ? results : []
-  if (list.length === 0) return null
+  if (list.length === 0) return agent._turnsSinceTaskUpdate ?? 0
   if (list.some((r) => r?.toolCall?.name === "task")) {
     agent._turnsSinceTaskUpdate = 0
-    agent._taskStaleNudgeSent = false
-    return null
+    return 0
   }
-
   const turns = (agent._turnsSinceTaskUpdate ?? 0) + 1
   agent._turnsSinceTaskUpdate = turns
-  if (agent._taskStaleNudgeSent || turns < threshold) return null
-
-  agent._taskStaleNudgeSent = true
-  return `[System reminder: task list has not been updated for ${turns} tool turns (${info.done}/${info.total} done, ${info.open} open: ${info.summary}). Sync progress now if the active step finished or shifted — e.g. \`task({ complete: ["1"], start: "2" })\`, or \`task({ clear: true })\` once all work is done.]`
+  return turns
 }
 
 /**
- * 交卷前检查是否仍有未闭且已陈旧的任务清单，决定是否做一次有界收尾推回（每 run 至多 1 次）。
- * 不触发面：`depth > 0` / 工程模式 / 自动回合 / 异步池在飞 / 存在在途 `timer` / 刚用 `task` 刻意留下的纯 `pending` 交接清单。
+ * 流式过滤规划步正文中的 `<task_sync>...</task_sync>` 机器标签，避免原始 JSON 闪现到三端规划块。
+ * 任意分片粒度（含单字符分片）均安全；未闭合尾部在 `flush()` 时丢弃。
  */
-export function shouldPushbackUnclosedTasks(agent, { depth = 0, taskPushbacks = 0, poolActive = false } = {}) {
-  if (!agent || depth !== 0 || agent.config?.agent?.engineering === true || agent._inAutoTurn === true) {
-    return { pushback: false, reminder: null }
-  }
-  if (taskPushbacks >= MAX_TASK_CLOSE_PUSHBACKS) {
-    return { pushback: false, reminder: null }
-  }
-  if (poolActive || (Array.isArray(agent._pendingTimers) && agent._pendingTimers.length > 0)) {
-    return { pushback: false, reminder: null }
-  }
-
-  const info = summarizeTaskList(agent.tasks)
-  if (info.open === 0) {
-    return { pushback: false, reminder: null }
-  }
-  // 允许刚调完 `task` 且仅留 `pending` 项（无 `in_progress`、之后未再跑工具轮）的刻意交接，不额外拖轮次。
-  if (info.inProgress === 0 && (agent._turnsSinceTaskUpdate ?? 0) === 0) {
-    return { pushback: false, reminder: null }
-  }
+export function createTaskSyncStreamFilter(emit) {
+  let inTag = false
+  let buf = ""
 
   return {
-    pushback: true,
-    reminder:
-      `[System reminder: your task list still has ${info.open} unclosed item(s) (${info.summary}). ` +
-      `Before finishing: if all work is done, clear the list with \`task({ clear: true })\` or mark completed items \`done\`; ` +
-      `if any item is genuinely unfinished or blocked, update its status accurately and state what remains in your reply.]`,
+    push(chunk) {
+      if (!chunk) return
+      buf += chunk
+      while (buf.length > 0) {
+        if (!inTag) {
+          const idx = buf.toLowerCase().indexOf(OPEN_TAG)
+          if (idx !== -1) {
+            if (idx > 0) emit(buf.slice(0, idx))
+            buf = buf.slice(idx + OPEN_TAG.length)
+            inTag = true
+            continue
+          }
+          const lastLt = buf.lastIndexOf("<")
+          if (lastLt !== -1 && buf.length - lastLt < OPEN_TAG.length && OPEN_TAG.startsWith(buf.slice(lastLt).toLowerCase())) {
+            if (lastLt > 0) emit(buf.slice(0, lastLt))
+            buf = buf.slice(lastLt)
+            break
+          }
+          emit(buf)
+          buf = ""
+          break
+        } else {
+          const idx = buf.toLowerCase().indexOf(CLOSE_TAG)
+          if (idx !== -1) {
+            buf = buf.slice(idx + CLOSE_TAG.length)
+            inTag = false
+            continue
+          }
+          if (buf.length >= CLOSE_TAG.length) {
+            buf = buf.slice(-(CLOSE_TAG.length - 1))
+          }
+          break
+        }
+      }
+    },
+    flush() {
+      if (!inTag && buf) emit(buf)
+      buf = ""
+    },
   }
+}
+
+/**
+ * 从规划步文本中剥离 `<task_sync>...</task_sync>` 标签，并在主会话普通模式下静默调用 `taskTool.execute` 同步状态。
+ * - 不写入 `agent.history`，传 `fromPlanning: true` 跳过 `pushContextNudge`；
+ * - 工程模式、子代理或无 `taskTool` 时仍剥离标签但不执行任何状态变更；
+ * - 解析失败或执行异常优雅降级，不阻断规划步与主循环。
+ * @returns {Promise<{ cleanedText: string, synced: boolean, applied: number, ignored: number, receipt: string }>}
+ */
+export async function extractAndApplyPlanningTaskSync(agent, text, { taskTool = null, depth = 0, signal } = {}) {
+  const raw = typeof text === "string" ? text : ""
+  const payloads = []
+  let cleaned = raw.replace(TASK_SYNC_BLOCK_RE, (_m, inner) => {
+    payloads.push(inner)
+    return ""
+  })
+  cleaned = cleaned.replace(TASK_SYNC_DANGLING_RE, "").trim()
+
+  const canExec = Boolean(
+    agent
+    && taskTool
+    && typeof taskTool.execute === "function"
+    && depth === 0
+    && agent.config?.agent?.engineering !== true,
+  )
+  if (!canExec || payloads.length === 0) {
+    return { cleanedText: cleaned, synced: false, applied: 0, ignored: payloads.length, receipt: "" }
+  }
+
+  let applied = 0
+  let ignored = 0
+  let lastReceipt = ""
+
+  for (const rawInner of payloads) {
+    if (applied >= MAX_PLANNING_TASK_CALLS) {
+      ignored += 1
+      continue
+    }
+    const args = parseTaskSyncPayload(rawInner)
+    if (!args) {
+      ignored += 1
+      continue
+    }
+    try {
+      const out = await taskTool.execute(args, {
+        agent,
+        depth,
+        signal,
+        cwd: agent.cwd,
+        fromPlanning: true,
+      })
+      const msg = typeof out === "string" ? out.trim() : ""
+      if (msg && !msg.startsWith("Error:")) {
+        applied += 1
+        lastReceipt = msg.split("\n")[0].trim()
+      } else {
+        ignored += 1
+      }
+    } catch {
+      ignored += 1
+    }
+  }
+
+  return { cleanedText: cleaned, synced: applied > 0, applied, ignored, receipt: lastReceipt }
 }
 
 /**
@@ -140,7 +252,6 @@ export function clearCompletedTasks(agent) {
   if (!agent.tasks.every((t) => t?.status === "done")) return false
   agent.tasks = []
   agent._turnsSinceTaskUpdate = 0
-  agent._taskStaleNudgeSent = false
   agent._onTaskUpdate?.([])
   return true
 }

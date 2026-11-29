@@ -28,8 +28,15 @@
  * 按实际请求显式传入，本档不替调用方补默认。名字不可得时显式传 `undefined`，两个模式判据必须是布尔值。
  */
 import { logOriginQuarantine, quarantineForeignOrigin } from "./origin-guard.mjs"
+import { appendBlock, isSessionHeadAnchor } from "./context-push.mjs"
 
-export function buildCompressMessages(history, tailStart, systemPrompt, instruction, previousSummary, providerName, spec, thinkingMode, toolsDeclared) {
+/**
+ * 构造压缩 / 蒸馏续写请求消息序：
+ * `system → C(_retained) → previousSummary(compaction-summary) → middle(首条真实 user 副本贴 sessionHead、若完整历史末条 user 落于中段则贴 turnBlock) → instruction`。
+ * 可选第 10 参 `prefixExtras = { sessionHead?, retained?, turnBlock? }` 与 `assembleRequestMessages` 逐字节对齐前缀，
+ * 避免二次压缩或收尾蒸馏在首条/末条用户消息（或已装技能段）处击穿 KV Prefix Cache。
+ */
+export function buildCompressMessages(history, tailStart, systemPrompt, instruction, previousSummary, providerName, spec, thinkingMode, toolsDeclared, prefixExtras = null) {
   if (arguments.length < 6) throw new Error("buildCompressMessages：providerName 必填（无默认）——不可得时显式传 undefined")
   if (providerName !== undefined && (typeof providerName !== "string" || providerName === "")) {
     throw new Error(`buildCompressMessages：providerName 必须是当前 provider 名（非空字符串）或 undefined（不可得），无默认——实收 ${JSON.stringify(providerName)}`)
@@ -49,10 +56,29 @@ export function buildCompressMessages(history, tailStart, systemPrompt, instruct
   }
   const messages = []
   if (systemPrompt) messages.push({ role: "system", content: systemPrompt }) // 缺省（undefined）/ 空串 ⇒ 不带头（退化面 1）
-  // 上一次摘要：紧跟 `system`、在被摘要的中段之前（§6.2 位置，需求 §4 定死）。
+  // 累积内容段 C（如已加载技能）：排在 system 之后、压缩摘要之前，与 assembleRequestMessages 严格同序。
+  for (const entry of Array.isArray(prefixExtras?.retained) ? prefixExtras.retained : []) {
+    if (entry?.message) messages.push(entry.message)
+  }
+  // 上一次摘要：紧跟 `system`（及 C 段）、在被摘要的中段之前（§6.2 位置，需求 §4 定死）。
   if (previousSummary !== null) messages.push({ role: "user", content: previousSummary })
   const { messages: middle, reading } = quarantineForeignOrigin(history.slice(0, tailStart), { providerName, spec, thinkingMode, toolsDeclared })
-  messages.push(...middle)
+  const sessionHead = typeof prefixExtras?.sessionHead === "string" && prefixExtras.sessionHead ? prefixExtras.sessionHead : ""
+  const turnBlock = typeof prefixExtras?.turnBlock === "string" && prefixExtras.turnBlock ? prefixExtras.turnBlock : ""
+  const headAt = sessionHead ? middle.findIndex(isSessionHeadAnchor) : -1
+  // 仅当完整 `history` 的最后一条 `user` 消息本身落入被摘要中段 `0..tailStart-1` 时才贴 `turnBlock`
+  // （如收尾蒸馏或单轮超长压缩）；常规多轮压缩里末条 `user` 在 `tail` 中，不得误贴到中段旧 `user` 上。
+  const fullTurnIdx = turnBlock ? history.findLastIndex((m) => m?.role === "user") : -1
+  const fullTurnMsg = fullTurnIdx >= 0 && fullTurnIdx < tailStart ? history[fullTurnIdx] : null
+  const turnAt = fullTurnMsg ? middle.lastIndexOf(fullTurnMsg) : -1
+  for (let i = 0; i < middle.length; i++) {
+    const m = middle[i]
+    if (i !== headAt && i !== turnAt) { messages.push(m); continue }
+    messages.push({
+      ...m,
+      content: appendBlock(appendBlock(m.content, i === headAt ? sessionHead : ""), i === turnAt ? turnBlock : ""),
+    })
+  }
   messages.push({ role: "user", content: instruction })
   logOriginQuarantine({ site: "compress-form", providerName, reading })
   return messages

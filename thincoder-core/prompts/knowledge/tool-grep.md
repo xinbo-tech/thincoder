@@ -1,14 +1,16 @@
 aliases: 搜索内容, 正则, 查找文本
-**改用 grep，而不是 bash：** `findstr /c:"pat" file` / `grep -rn pat .` → grep。搜文件内容是一次读 —— 绝不为它 shell 出去。
+**改用 grep，而不是 bash：** `findstr /c:"pat" file` / `grep -rn pat .` / PowerShell `Select-String`（`sls`）→ `grep`。搜文件内容是一次读 —— 绝不为它 shell 出去。
 
 参数：
 - `pattern`（必填）：一个 JavaScript 正则；`literal: true` 时按字面字符串。
 - `path`：要搜索的目录或文件（默认 cwd）。
+- `paths`：一次搜索多个指定文件或目录的路径数组（非空时覆盖 `path`）。
 - `glob`：只搜索匹配这个 glob 的文件 —— 支持 `**`、`*`、`?`、`[..]`、`{a,b}` 花括号与空格分隔的排除（`"**/*.js !test/**"` = test/ 之外的 .js 文件）；例如 `'*.mjs'`。
 - `ignoreCase`：不区分大小写（默认 false）。
 - `literal`：按字面字符串匹配，不做正则解释（默认 false；字符串里带 `.` 或 `\` 时用它）。
 - `before`：每条命中之前显示几行上下文（类似 `grep -B`）。默认 0。
 - `after`：每条命中之后显示几行上下文（类似 `grep -A`）。默认 0。
+- `limit`：最多返回几条命中行（默认 200，封顶 200）。
 - `includeProcessDocs`：包含过程层的文档（批次档、归档材料）—— 默认排除；传 `true` 把它们取回来。
 
 注意：

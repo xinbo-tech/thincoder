@@ -96,7 +96,11 @@ export const VIEWS_DICT = Object.freeze({
     "settings.agent.poolLimits.engCoder": "Eng-coder Pool",
     "settings.agent.poolLimits.other": "Other Roles Pool",
     "settings.agent.poolLimits.advisor": "Advisor Review Pool",
-    "settings.agent.compactThreshold": "Compact Threshold (empty or 0 = auto — 60% of the window; whole numbers)",
+    "settings.agent.compactThreshold": "Compact Threshold (empty or 0 = auto — derived from the window and the output reserve; whole numbers)",
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 256 / 512 / 512。空控制 = 不回写。
+    "settings.agent.contextCaps.tiny": "Context cap — tiny (K)",
+    "settings.agent.contextCaps.normal": "Context cap — normal (K)",
+    "settings.agent.contextCaps.engineering": "Context cap — engineering (K)",
     "settings.agent.keepToolTurns": "Tool turns kept (0 = keep all — whole numbers)",
     "settings.agent.verifyGuard": "Verify Guard (push to verify before finishing)",
     "settings.agent.consultTurns": "Turn limit",
@@ -209,6 +213,11 @@ export const VIEWS_DICT = Object.freeze({
     "settings.injectProjectRules": "Project instruction injection (AGENTS.md / project_rules.md)",
     "settings.injectDocs": "Document injection (automatic relevant-doc recall)",
     "settings.injectMemories": "Memory injection (recall from previous sessions)",
+    // 规划步（CONFIG.md §5.7）：键名与值逐字同 VSC `locales/en.json` 同名键。
+    "settings.planningNextMoves": "Planning step (a planning reminder every N turns)",
+    "settings.planningNextMovesHelp": "When off, the agent gets no periodic planning reminder. When on, it is nudged back on task every N turns.",
+    "settings.planningIntervalTurns": "Planning reminder every N turns",
+    "settings.planningIntervalTurnsHelp": "Turns between planning reminders. Positive integer, default 4 — 0, fractions and text are rejected and the value on disk stays unchanged.",
     // ── ⑫ B10 W3 设置余面族（MCP 编辑 ∕ 重连 · 子代理模型槽 · guard 开关 —— S8–S11 ∕ S14）──
     // MCP 表单结构化九键 + 两钮 = VSC `settings.mcp.*` 同名键逐字；重连两词 ∕ slotAuthority 拒写词 = 本端拟定。
     "settings.mcp.edit": "Edit",
@@ -290,7 +299,11 @@ export const VIEWS_DICT = Object.freeze({
     "settings.agent.poolLimits.engCoder": "Eng-coder 并发池",
     "settings.agent.poolLimits.other": "其他角色并发池",
     "settings.agent.poolLimits.advisor": "advisor 评审池",
-    "settings.agent.compactThreshold": "压缩阈值（留空或 0 = 自动——压缩线取窗口的六成；只收整数）",
+    "settings.agent.compactThreshold": "压缩阈值（留空或 0 = 自动——按当前窗口与输出预留现算；只收整数）",
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 256 / 512 / 512。空控制 = 不回写。
+    "settings.agent.contextCaps.tiny": "上下文上限 · tiny（K）",
+    "settings.agent.contextCaps.normal": "上下文上限 · normal（K）",
+    "settings.agent.contextCaps.engineering": "上下文上限 · engineering（K）",
     "settings.agent.keepToolTurns": "保留几轮工具记录（0 = 全部保留；只收整数）",
     "settings.agent.verifyGuard": "Verify 守卫（完成前回推 verify）",
     "settings.agent.consultTurns": "轮数上限",
@@ -403,6 +416,11 @@ export const VIEWS_DICT = Object.freeze({
     "settings.injectProjectRules": "项目指令注入（AGENTS.md / project_rules.md）",
     "settings.injectDocs": "文档注入（相关文档自动检索）",
     "settings.injectMemories": "记忆注入（往期相关记忆召回）",
+    // 规划步（CONFIG.md §5.7）：键名与值逐字同 VSC `locales/zh.json` 同名键。
+    "settings.planningNextMoves": "规划步（每 N 轮提醒一次回任务）",
+    "settings.planningNextMovesHelp": "关 = 不再有周期性规划提醒；开 = 每 N 轮提醒模型回到任务上。",
+    "settings.planningIntervalTurns": "规划提醒间隔（轮）",
+    "settings.planningIntervalTurnsHelp": "两次规划提醒之间的轮数，取正整数，缺省 4；0、小数与文本一律拒，盘上原值不动。",
     // ── ⑫ B10 W3 设置余面族（同上）──
     "settings.mcp.edit": "编辑",
     "settings.mcp.reconnect": "重连",

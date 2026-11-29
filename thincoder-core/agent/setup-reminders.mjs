@@ -190,16 +190,13 @@ function projectStateLine(agent) {
  * agent 也不装 tiny ∥ 空摘要两条门）与 `agent/setup.mjs` 的 `prepareRun`（同一段三行内联在意，无导出面）。
  */
 export async function sessionOutlineOf(agent) {
-  if (!agent?.memory) return ""
+  if (!agent?.cwd) return ""
   if (resolveWorkMode(agent?.config?.agent) === "tiny") return ""
   try {
-    const { buildSummary } = await import("../tools/repomap.mjs")
-    // §6.14 B4：origin 限定 + 文件数上界（越界 ⇒ 提示行 + 跳过大纲构建——见 repomap.mjs）。
-    const summary = await buildSummary(agent.memory.db, agent.cwd, { origin: normalizeOrigin(agent.memory.codeOrigin) })
-    return summary && !summary.startsWith("(no indexed") ? summary : ""
+    const { queryOverview } = await import("../doc-graph.mjs")
+    const summary = await queryOverview(agent.cwd, { maxColdFiles: 2500, compact: true })
+    return summary || ""
   } catch (err) {
-    // 降级留痕（与 `compaction-work-state.mjs` 的 `skip(reason)` 同一条纪律：缺失不是无痕，
-    // 否则「索引坏了」「本来就没索引」两种回事在上下文里同形）。注入结不打断 run。
     logEvent("session-head:outline-skip", { reason: err?.message ?? String(err) })
     return ""
   }

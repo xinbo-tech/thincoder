@@ -325,6 +325,9 @@ export const advisorTool = {
     const result = await runAdvisorReview(agent, reviewType, {
       onOutput: ctx.onOutput,
       signal: ctx.signal,
+      // 整会话 usage（docs/cli/design/TUI.md §4）：本评审的模型轮也计进状态行 —— 交父会话那枚 onUsage。
+      // ctx.callbacks 缺 onUsage（headless / 老调用方）⇒ null，runAdvisorReview 里不交（不吞读数也不造 0）。
+      onUsage: ctx.callbacks?.onUsage ?? null,
       // 同步路径的绑定传递 = 同一逐笔值（异步路径走条目 `batchDoc` 字段，同值同形）。
       batchDoc: launchBatchDoc,
     }, designToken, documents, paths, reviewObject, designId)

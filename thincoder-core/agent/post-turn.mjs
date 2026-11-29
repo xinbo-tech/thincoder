@@ -7,13 +7,12 @@ import { escapeXml, tryCanonicalize, DEFAULT_GOAL_TURNS, FILE_MUTATORS } from ".
 import { takeExpiredTimers, injectTimerReminders, timerWakeEnabled } from "./timers.mjs"
 import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
 import { DIAG_PROBE_TOOLS, isDiagnosticProbeCall, isToolResultError } from "./planning-step.mjs"
-import { TASK_STALE_NUDGE_AT, evaluateTaskStaleNudge } from "./task-lifecycle.mjs"
+import { advanceTaskUpdateTurns } from "./task-lifecycle.mjs"
 import { pushInject } from "../context.mjs"
 
 export const STALL_WINDOW_SIZE = 5
 export const STALL_THRESHOLD = 3
 export const GOAL_BUDGET_WARN_RATIO = 0.75
-export { TASK_STALE_NUDGE_AT, evaluateTaskStaleNudge }
 
 // 排障联网检索轻提醒（AGENT-LOOP.md §7.2）：规划步关闭时的兜底轻提醒；每次用户回合（run）内至多触发 1 次，
 // 仅在 depth=0 且活工具表确有联网搜索工具时生效；通过 B 段 `pushInject` 一次性投递，不进永久历史、不破系统前缀缓存。
@@ -165,9 +164,8 @@ export function injectPostTurn(agent, results, recentCallSigs, callbacks, turn, 
     if (searchNudge) pushInject(agent, { role: "user", content: searchNudge })
   }
 
-  // §7.4（AGENT-LOOP.md）：任务清单陈旧轻推——有未闭项且连续多轮未更新时经 B 段发一次性提醒（更新后重臂）。
-  const taskNudge = evaluateTaskStaleNudge(agent, { depth, results })
-  if (taskNudge) pushInject(agent, { role: "user", content: taskNudge })
+  // §7.4（AGENT-LOOP.md）：仅维护任务清单未更新轮数供规划步参考，不向消息流注入打扰提醒。
+  advanceTaskUpdateTurns(agent, { depth, results })
 
   callbacks.onTurnEnd?.(agent, turn)
 }

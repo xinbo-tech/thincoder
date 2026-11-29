@@ -15,18 +15,54 @@
  * 2026-10-23（PROVIDER.md §6.15 写面）：L1 管理项 = `Set context window (K)…` → `action:"model-context"`
  * ——写面 `setModelContextFlow`（按模型写 `modelContext`，单位 K）；旧键 `providers[].context` 的
  * K 编辑项退役。渠道行的窗口回显统一取已声明值（`declaredContextText`——与写面行、VSC / 桌面同串）；
- * `formatContextK` 仍用于 token 值面（切模型的规格回显）。
+ * `formatContextK` 仍用于 token 值面（切模型的规格回显）；那两栏各读自己的单一出口——`ctx` ←
+ * `policyBudget().window`（有效窗口）、`out` ← `requestBudget().maxTokens`（实发预留），口径单源 =
+ * `docs/core/design/PROVIDER.md` §7「回显基准」。
  * ctx: { agent, state, render, ansi, C, pushLine, persistRaw, askQuestion, maskKey, showPicker,
  *      closePicker, renderPickerLines, confirmDelete }（后四者为 pickers.mjs 通用 picker 绑定——闭包入参，环安全）。
  */
 import { sliceByWidth } from "./render.mjs"
-import { providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath, requestBudget } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath, requestBudget, policyBudget } from "@thincoder/core/config.mjs"
 import { saveSession, loadSlotFile } from "@thincoder/core/session.mjs"
 import { carryoverDefaultModel } from "./config-helpers.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
 import { createProviderAdmin, isDerivedProviderHidden, declaredContextText } from "./provider-admin.mjs"
 // L1 列表行构建（崩溃点所在——从本档闭包搬出成可 import 的纯函数；`docs/core/design/PROVIDER.md` §6.29）
 import { buildProviderEntries } from "./provider-entries.mjs"
+
+/** 切换回显的一行（`docs/core/design/PROVIDER.md` §7「回显基准」）：两栏各读自己的单一出口。
+ *  `ctx` ← `policyBudget().window` = 有效窗口（min(模型窗口, 档位上限)，`CONTEXT-COMPACTION.md` §2.1）；
+ *  `out` ← `requestBudget().maxTokens` = 本次实发 `max_tokens`（§2.2，已过半窗封顶）。
+ *  封顶生效时两栏都连封顶前的数一并写出（`1M→256K`、`102K (capped from 128K)`）：只报小了的那个数，
+ *  读的人会以为模型本来就这么大。等比缩过的输出再附一句 `scaled from <基准>`（§2.2 的比例层）：
+ *  缩过的值不是模型能力，不报基准就与 `capped from` 混为一谈。
+ *  未封顶的 `out` 附来源词 `explicit∥reported∥spec∥absent`（§2.2.3 四档）。
+ *  `spec.maxOutput` 不上这一行——它是模型**最多能**输出多少，不是这次请求会输出多少（§2.2.1）。
+ *  「封顶前」那一栅也走单一出口：`providerSpec(provider).context`（与两个 budget 同一份解析链），
+ *  不从入参 `spec` 取——调用方漏传会让箭头静默消失，退化成「只报封顶后那个数」的原缺陷。
+ *  导出 = 用例可直测（先例 `provider-entries.mjs` 的 `buildProviderEntries`：口径点搬出闭包）。 */
+export function modelEchoText({ providerName, modelName, matched, provider, spec }) {
+  const policy = policyBudget(provider, spec)
+  const outBudget = requestBudget(provider, spec)
+  const outRequested = outBudget.requested
+  const modelWindow = providerSpec(provider).context
+  const ctxText = policy.window < modelWindow
+    ? `${formatContextK(modelWindow)}→${formatContextK(policy.window)}`
+    : formatContextK(policy.window)
+  // 等比缩过的基值单独报一次：`requested` 已经是缩过的数，拿 `outputReserve` 返回值当“能力”会报成未缩的样子。
+  const scaledNote = outBudget.scaledFrom && outBudget.scaledFrom !== outRequested
+    ? `, scaled from ${formatContextK(outBudget.scaledFrom)}`
+    : ""
+  const outText = outRequested > outBudget.maxTokens
+    ? `${formatContextK(outBudget.maxTokens)} (capped from ${formatContextK(outRequested)}${scaledNote})`
+    : `${formatContextK(outBudget.maxTokens)} (${outBudget.maxTokensSource}${scaledNote})`
+  return matched
+    ? `Model: ${providerName}:${modelName} — spec found (ctx ${ctxText} / out ${outText})`
+    // 未命中支不写「default」二字：窗口可能来自解析链的 L1（用户已声明的 `modelContext`），
+    // 那时它不是缺省值；来源词直报 `windowSource`，`/config` 提示只在真的落到缺省层时出现。
+    : `Model: ${providerName}:${modelName} — spec not found in MODEL_SPECS — window ${ctxText} (from ${policy.windowSource}) / out ${outText}`
+      + (policy.windowSource === "default" ? "; set context in /config to override" : "")
+}
 
 /** createModelPicker(ctx) → { openModelPicker, selectModel, setProviderKey, setModelContextFlow, pickModelForSlot } */
 export function createModelPicker(ctx) {
@@ -225,6 +261,8 @@ export function createModelPicker(ctx) {
     agent.activeModel = item.model
     agent.provider = { ...target }
     agent.provider.model = item.model
+    // 派生视图（CONTEXT-COMPACTION.md §2.1 档位上限）：换 provider 是一次拷贝，档位与档位上限表随拷贝重绑。
+    bindProviderContextPolicy(agent.provider, agent.config)
     // §6.17：auto 派生线随模型跟手——只刷新显示面 compactThresholdResolved，显式键 agent.compactThreshold 永不被改写
     // （档位取本会话当前档：切模型不换模式，但阈值要按当前档的有效窗口算，否则显示面与实际压缩线分家）
     if (agent.config?.agent?.compactThresholdAuto) {
@@ -239,14 +277,8 @@ export function createModelPicker(ctx) {
     // M6 切换回显：规格来源一行（DEFAULT 兜底 → 警示色 + /config 提示）
     const { matched } = specMatch(agent.provider.model)
     const spec = providerSpec(agent.provider)
-    // `out` 与 `budgetOf` 拿去算 limit 的那个数同源——**取封顶之后的出口，不是 `outputReserve` 的**：
-    // `reserve = min(outputReserve(...), window − compactLineOf(window))`，封顶生效时两个数差两倍以上（128K 窗：
-    // 131,072 对 35,072）。拿未封顶的数去展示「这次预留多少」，正是本批 §1 首行拆的那个坑。
-    const outReserve = requestBudget(agent.provider, spec).maxTokens
     pushLine(
-      matched
-        ? `Model: ${item.provider}:${item.model} — spec found (ctx ${formatContextK(spec.context)} / out ${formatContextK(outReserve)})`
-        : `Model: ${item.provider}:${item.model} — spec not found in MODEL_SPECS — default ${formatContextK(spec.context)} ctx / ${formatContextK(outReserve)} out; set context in /config to override`,
+      modelEchoText({ providerName: item.provider, modelName: item.model, matched, provider: agent.provider, spec }),
       matched ? C.tool : C.error,
     )
     if (!agent.provider.apiKey) {

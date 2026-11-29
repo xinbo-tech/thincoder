@@ -214,7 +214,7 @@ append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 
 
 | 面 | 载体（档 + 拥有该句的条目 ∥ 段名） | 判读 |
 |---|---|---|
-| 主 agent 的派单 | `thincoder-core/prompts/persona-engineering.md`「## 评审收敛（发起 / 裁决 / 轮次）」→「### 发起与轮次」的 reviewer 派单句 | 两支写清：代码轨评审自己 `append` `§3`；设计轨的块由结算写，评审席没有该工具 |
+| 主 agent 的派单 | `thincoder-core/prompts/persona-engineering.md` 的 `## 调用链（唯一形态）` 第 3 步「凭用户发话或批级授权，先读任务书涉及文件，再发起 `advisor(type="design", batchDoc=<批档>)` 评审」与 `## 交付链闭合（红线）` 第 1 条；`## 评审收敛（发起 / 裁决 / 轮次）`---`### 发起与轮次` 两个节名在现盘人格档不存在（2026-11-28 核） | 两支写清：代码轨评审自己 `append` `§3`；设计轨的块由结算写，评审席没有该工具 |
 | 批工具写面表 | `thincoder-core/prompts/knowledge/tool-batch.md`「谁能写什么 —— 由身份决定，写到自己小节之外会被拒绝：」那一组里「设计评审（评审绑定）—— 仅代码轨与普通模式下的 §3」那一行 | 代码轨与普通模式成立；设计轨没有这一行对应的席位 |
 | 批工具 `§3` 规则 | 同档「§3 有自己的规则：」块的两句：结论表句 · 轮次戳句 | 两句同判：限定到代码轨与普通模式。设计轨的块成形于结算，评审席没有 `append`；轮次戳在那一路仍由工具盖（§4.7「工具生成轮次」），只是盖在结算写的块上 |
 | 评审席侧工具说明 | `thincoder-core/prompts/knowledge/tool-batch-review.md` 全档 | 不带模式限定：这句话随评审实例的工具一起发出，读到它的席位手里都有那件工具；设计轨既收不到这份描述，也没有能写的段（§4.3），限定句在那一路没有可执行的读者 |
@@ -231,7 +231,9 @@ append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 
 
 为什么 `§3` 规则块里的两句同口径改：它们坐在一份档的同一个块里，说的是同一件事——评审席会 `append` `§3`。只限定前一句，读者读到的是「上一句被限定了、这一句没有」，比两句都没改更难判；同一份档、同一机制的句子按同一口径收窄。
 
-为什么 `persona-engineering.md` 一面写「只有代码轨」而工具描述写「仅代码轨与普通模式下的 §3」：那份档只在工程模式装配（`thincoder-core/prompt-overlays.mjs` 的 `SCENARIO_SLOT_FILES` 把 `persona-engineering.md` 列在 `engineering` 行，`normal` 行读的是 `persona-normal.md`），普通模式读不到它，故两句在各自读者面前说的是同一件事——限定只切设计轨，没有删掉普通模式。
+为什么 `persona-engineering.md` 一面写「只有代码轨」而工具描述写「仅代码轨与普通模式下的 §3」：核到现盘人格档（2026-11-28，72 行三组版）整档对这两串都零命中。盘上近形那句只住 `thincoder-core/prompts/knowledge/tool-batch.md` 的写面表。
+
+那份人格档只在工程模式装配：`SCENARIO_SLOT_FILES` 把 `persona-engineering.md` 列在 `engineering` 行，`normal` 行读的是 `persona-normal.md`。普通模式读不到它，故「只有代码轨」这半句在人格档面无对立面。
 
 为什么四份 advisor 提示词的落档段要写「无工具则不写不报」：这四份档是评审席动手前读的最后一段，而它的读者分两轨——同一段文字进到工程设计轨的评审进程里，那里的工具集根本没有批工具（§4.3）。职责句不带这一支，评审席照它去落档，落不成还要报一句「§3 not written」，把一件本来正确的事报成失败。
 
@@ -277,7 +279,7 @@ append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 
 
 1. `thincoder-core/prompts/knowledge/batch-cycle-register.md`：七条逐字规则名 + 消费面，两列，一行一规则。这是批次循环的「一处登记」，在 `common.md` 中以 `{{knowledge:batch-cycle-register expand=lazy}}` 保留锚行供按需读取。
 2. `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 常驻承载六条生命周期正文。`SCENARIO_SLOT_FILES` 的 `engineering` / `eng-designer` / `eng-coder` 三行都装这一槽，所以三席均常驻可读。
-3. 各席独有勾要仍住席文件或各自按需主题：段时点两表在 `knowledge/project-records.md`（`common.md` `expand=lazy`）；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；评审收敛、收口与台账结账主干在 `persona-engineering.md`，低频细则归 `knowledge/eng-ledger-ops.md` 与 `knowledge/eng-dispatch-ops.md`（`expand=lazy`）。
+3. 各席独有勾要仍住席文件或各自按需主题：段时点两表在 `knowledge/project-records.md`（`common.md` `expand=lazy`）；batchDoc 必带条在 `persona-eng-designer.md`；§5 落笔与 `**落地核对：无**` 在 `persona-eng-coder.md`；收口与台账结账主干在 `persona-engineering.md` 的 `## 台账与派单主干`（`## 交付链闭合（红线）` 承载实施主线），低频细则归 `knowledge/eng-ledger-ops.md` 与 `knowledge/eng-dispatch-ops.md`（`expand=lazy`）。现盘人格档没有「评审收敛」这个节名（2026-11-28 核）。
 
 **为什么六条常驻工程纪律槽、不进人格。** 段作者面是每个写席的行动依据：eng-designer 写 §2，eng-coder 写 §5。六个生命周期规则的消费面是全部三个工程写席，而 `persona-engineering.md` 只在 `engineering` 行。纪律槽三席共用，且高频每次派单与收口都会触及，因此六条常驻纪律槽正文。登记题只列七条规则名和消费面，改 `expand=lazy` 避免每轮重复消耗注意力预算。
 

@@ -40,7 +40,7 @@ for (const [key, v] of Object.entries(meta)) {
   } else push(v, "meta")
 }
 
-// ── 面 3：实例绑定族（装配单点 `assembleBuiltinTools` 所并六面） ─────────────────
+// ── 面 3：实例绑定族（装配单点 `assembleBuiltinTools` 所并五面；`repo_outline` 已并入 `repo_graph`） ──
 const stub = {} // 句柄仅闭包捕捉——defs 构建期零触达
 try {
   const { memoryTools, codeSearchTool, docSearchTool } = await import(at("memory.mjs"))
@@ -48,8 +48,6 @@ try {
   push(tryCall(codeSearchTool, [stub], "inst:codeSearch"), "instance")
   push(tryCall(docSearchTool, [stub], "inst:docSearch"), "instance")
 } catch (e) { failed.push(`memory.mjs: ${e.message}`) }
-const { repoOutlineTool } = await import(at("tools/repomap.mjs"))
-push(tryCall(repoOutlineTool, [stub, { cwd: ROOT }], "inst:repoOutline") ?? repoOutlineTool, "instance")
 const { settingsTool } = await import(at("agent-tools/settings.mjs"))
 push(typeof settingsTool === "function" ? tryCall(settingsTool, [{}], "inst:settings") : settingsTool, "instance")
 const { peerInstancesTool } = await import(at("peer-instances.mjs"))

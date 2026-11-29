@@ -47,7 +47,7 @@ function inferToolKind(name) {
   if (["write", "edit", "apply_patch", "insert_after", "hashline_edit"].includes(base)) return "edit"
   if (base === "delete") return "delete"
   if (base === "bash") return "execute"
-  if (["read", "glob", "grep", "ls", "code_search", "doc_search", "repo_outline"].includes(base)) return "read"
+  if (["read", "glob", "grep", "ls", "code_search", "doc_search", "repo_graph"].includes(base)) return "read"
   if (base === "fetch" || base === "websearch") return "fetch"
   return "other"
 }

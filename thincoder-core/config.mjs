@@ -48,14 +48,14 @@ export { isThinkingRequest }
 import { positiveInt, warnContextOnce } from "./model-context.mjs"
 
 
-// 预算族（`outputReserve` ∥ `usableWindow` ∥ `requestBudget` ∥ `policyBudget` ∥ `effectiveWindow` ∥
-// `resolveCompactThreshold` ∥ `COMPACT_RATIO` ∥ 两个注入余量常量）居 `window-policy.mjs`——`CONTEXT-COMPACTION.md` §2.1 ∥
+// 预算族（`outputReserve` ∥ `scaledOutputReserve` ∥ `usableWindow` ∥ `requestBudget` ∥ `policyBudget` ∥ `effectiveWindow` ∥
+// `resolveCompactThreshold` ∥ `COMPACT_TOTAL_RATIO` ∥ 两个注入余量常量）居 `window-policy.mjs`——`CONTEXT-COMPACTION.md` §2.1 ∥
 // §2.2 把「窗口事实」与「窗口策略」两件事分开，本档越 500 行硬限按设计给的候选线抽出；以下 re-export
 // 保既有导入面（同 `model-specs.mjs` 拆分形态）。`resolveCompactThreshold` 在本档装载期自用
 // （auto 档派生 `compactThresholdResolved`——按在用渠道的模型窗口现算），故先 import 再转口。
 import { nonNegativeIntValue, positiveIntValue, resolveCompactThreshold, resolveContextCaps } from "./window-policy.mjs"
 export {
-  COMPACT_RATIO, INJECT_HEADROOM_MAX_TOKENS, INJECT_HEADROOM_RATIO, effectiveWindow, outputReserve, usableWindow, requestBudget, policyBudget, resolveCompactThreshold,
+  COMPACT_TOTAL_RATIO, OUTPUT_RESERVE_FLOOR_TOKENS, INJECT_HEADROOM_MAX_TOKENS, INJECT_HEADROOM_RATIO, effectiveWindow, outputReserve, scaledOutputReserve, usableWindow, requestBudget, policyBudget, resolveCompactThreshold,
 } from "./window-policy.mjs"
 
 /**
@@ -103,9 +103,6 @@ import {
   warnSubagentModelsFiltered, sanitizeProviderHeaders, normalizeProxy, normalizeTeamSection, isUsableProviderEntry, providerDropReason,
 } from "./config-normalize.mjs"
 export { sanitizeSubagentModel, sanitizeSubagentModels, normalizeProxy, normalizeTeamSection }
-
-/** Module-level one-time warn dedupe for invalid providers[].context (PROVIDER.md §15 D-C1). */
-const warnedContextProviders = new Set()
 
 /**
  * 计数值配置键的装载期一次性告警（§1「保留窗与跨轮清理」∥ §2.2）：去重键 = 键名，一个进程内同一个键只响一条。
@@ -276,21 +273,8 @@ export function loadConfig() {
     if (p.model !== undefined) delete p.model
   }
 
-  // providers[].context (K units, PROVIDER.md §15 D-C1): positive integer only — invalid
-  // values (0/negative/non-numeric/non-decimal text) are IGNORED (spec value applies) with a ONE-TIME warn
-  // per provider name (module-level dedupe, same precedent as warnedModels in model-specs.mjs).
-  // 取值域 = 核谓词 `positiveIntValue` 一份（批 2026-11-29-providers-context-predicate / 台账 #52）：
-  // 旧实现用 `Number()` 宽松谓词，`"0x10"` 收 16K、`"1e3"` 收 1000K 且不告警——手写 JSON 的笔误被静默当成事实。
-  for (const p of merged.providers) {
-    if (p.context === undefined) continue
-    const contextK = positiveIntValue(p.context)
-    if (contextK !== null) { p.context = contextK; continue }
-    if (!warnedContextProviders.has(p.name ?? "(unnamed)")) {
-      warnedContextProviders.add(p.name ?? "(unnamed)")
-      console.warn(`[config] provider "${p.name}" context must be a positive integer in K units (e.g. 128 = 128K) — got ${JSON.stringify(p.context)} — ignored, using the model spec value`)
-    }
-    delete p.context
-  }
+  // 旧键 `providers[].context`（渠道级 K 覆盖）已于 2026-11-29 退役（用户裁定）：它不是窗口解析链的一层，
+  // 本档不再归一 ∥ 告警 ∥ 读取它。仍写在配置文件里的该键不参与任何计算——要声明窗口请用 `modelContext`。
 
   // providers[].modelContext（按模型的人工声明，K 单位——PROVIDER.md §6.15）：值只收正整数，
   // 非法（0 / 负 / 非数 / 非整 / 布尔 / 数字字符串）⇒ 该键视为未声明（落 L2）+ 装载期告警一次
@@ -376,7 +360,7 @@ export function loadConfig() {
   if (rawThreshold != null && rawThreshold !== "" && thresholdValue === null) warnConfigCountOnce("compactThreshold", rawThreshold)
 
   // 档位上下文上限（CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）：三键只认正整数 K。
-  // 数字串（"256"）归一为数字——与旧键 `providers[].context` 同口径，是手改文件的容错而不是写面；其余值（0 / 负数 / 小数 / 布尔 / 对象）清出内存镜像、回落 DEFAULTS 的同键，并告警一条点名键与取值。
+  // 数字串（"256"）归一为数字——与 `providers[].modelContext` 的 K 值同口径，是手改文件的容错而不是写面；其余值（0 / 负数 / 小数 / 布尔 / 对象）清出内存镜像、回落 DEFAULTS 的同键，并告警一条点名键与取值。
   // 空串与缺键同义（未配置），不告警。
   const rawCaps = config.agent?.contextCaps
   const rawCapsTable = rawCaps && typeof rawCaps === "object" && ! Array.isArray(rawCaps) ? rawCaps : null

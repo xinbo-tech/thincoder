@@ -98,13 +98,14 @@ function parsePatch(patch) {
           i++
         }
         if (hunk.ops.length === 0) throw new Error(`Malformed patch: empty coordinate-less hunk "${line.trim()}"`)
-        const ctxCount = hunk.ops.filter((o) => o.type === " ").length
-        // §3 (APPLY-PATCH.md——2026-09-04)：context<2 且含 ≥1 个 - 行 → 接受——定位锚 = hunk 内
-        // 匹配行序列（空格上下文行 + - 行——按出现序）连续——唯一匹配即应用（applyHunks 既有锚匹配域——
-        // 多匹配 / not-found 语义不变）。0 上下文与 1 上下文同待遇（评审 #4a）。
-        // 纯 +（无 - 锚）且 context<2 仍拒——插入位置不可判——报错引导加锚（NF15.8c）。
+        const ctxLines = hunk.ops.filter((o) => o.type === " ")
+        const ctxCount = ctxLines.length
+        const hasNonBlankCtx = ctxLines.some((o) => o.text.trim().length > 0)
+        // §3 (APPLY-PATCH.md)：无坐标 hunk 定位锚 = 空格上下文行 + - 行（连续唯一匹配才应用；applyHunks 负责唯一性校验）。
+        // 含 ≥1 个 - 行时允许 0/1 行上下文；纯 +（无 - 锚）若零上下文或仅 1 行空行则无可靠锚，解析期直接拒绝；
+        // 含 ≥1 行非空上下文行则放行至 applyHunks，仅全文件恰匹配 1 处才生效（多匹配仍明确拒绝并提示加行）。
         const removedCount = hunk.ops.filter((o) => o.type === "-").length
-        if (ctxCount < 2 && removedCount === 0) {
+        if (removedCount === 0 && (ctxCount === 0 || (ctxCount === 1 && !hasNonBlankCtx))) {
           throw new Error(
             `Coordinate-less hunk ${cur.hunks.length + 1} in ${cur.path} has ${ctxCount} context line(s) — add more context lines`,
           )
@@ -239,7 +240,7 @@ export const applyPatchTool = {
   parameters: {
     type: "object",
     properties: {
-      patch: { type: "string", description: "Unified diff. One `--- a/<path>` / `+++ b/<path>` pair per file, then @@ hunks. Creating files: `--- /dev/null` plus the path header. A bare `@@` hunk is located by its anchor lines — the context lines plus the removed (-) lines, matched as one contiguous unique sequence; it applies only when that sequence is unique and it either removes at least one line or carries at least 2 context lines. Anchor-free pure-+ hunks need at least 2 context lines. For an existing file the `+++ b/<path>` pair may be omitted: a lone `--- a/<path>` (or `--- b/<path>`) header followed directly by hunks applies to that path." },
+      patch: { type: "string", description: "Unified diff. One `--- a/<path>` / `+++ b/<path>` pair per file, then @@ hunks. Creating files: `--- /dev/null` plus the path header. A bare `@@` hunk is located by its anchor lines — the context lines plus the removed (-) lines, matched as one contiguous unique sequence; it applies only when that sequence is unique and it either removes at least one line or carries at least one non-blank context line (or >=2 context lines). Anchor-free pure-+ hunks with zero or single blank context are refused. For an existing file the `+++ b/<path>` pair may be omitted: a lone `--- a/<path>` (or `--- b/<path>`) header followed directly by hunks applies to that path." },
       ledger: { type: "string", description: LEDGER_PARAM_DESC },
       // 工作区根窄口（设计档 §2.3.1）：目标取不到项目根时才被读；目标有根时以路径为准（定位参数优先）。
       project: { type: "string", description: PROJECT_PARAM_DESC },

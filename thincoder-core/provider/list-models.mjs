@@ -10,8 +10,8 @@
  * URL 组合 = `{baseURL}` + 相对路径，与 chat 各 transport 同构——baseURL 自带版本段
  * （claude 预设 `…/v1` → `…/v1/models`；gemini 预设 `…/v1beta` → `…/v1beta/models`）。
  * 超时制度沿用原实现（整体 15s + header 15s + body idle 15s；翻页时逐页各自计时；调用方可传
- * `signal` 短路）。HTTP 非 2xx / 网络失败**抛出**（调用方决定降级——与现实现同）；
- * 解析保持防御性（字段缺失即跳过该项）。候选不过滤非对话模型（embedding 等——§16.6 #14）。
+ * `signal` 短路）。HTTP 非 2xx / 网络失败 / **载荷形状读不出**一律**抛出**（需求 §2：明确报错，不返回伪空清单）。
+ * 解析保持防御性（数组内字段缺失即跳过该项；形状读不出是另一回事，判在 `requireRows`）。候选不过滤非对话模型（embedding 等——§16.6 #14）。
  */
 import { proxyFetch } from "../proxy.mjs"
 import { withUserAgent } from "../client-identity.mjs"
@@ -19,12 +19,14 @@ import { resolveProviderSecrets } from "../env-ref.mjs"
 import { positiveInt, recordListedContext } from "../model-context.mjs"
 
 const LIST_TIMEOUT_MS = 15_000
-/** 翻页上限（cursor loop 防死循环——任一分页失败即整体抛出，不部分返回）。 */
+/** 翻页上限（cursor loop 防死循环——任一分页失败即整体抛出，不部分返回）。
+ *  打到上限而 `has_more` / `nextPageToken` 仍真时，**归 ``return out`` 返回已收集**（截断，不报错）——两件事分开判。 */
 const MAX_PAGES = 10
 const ANTHROPIC_VERSION = "2023-06-01"
 
 /** 单页 GET + JSON 解析（非 2xx → throw；非 JSON 响应 → throw——§2.5 #115 并入 VSC 明确报错）。
- *  载荷读取失败（断流 ∥ idle 超时 ∥ 网络）⇒ 原错误直抛（#1068——不吞根因；`non-JSON` 文案只给真非 JSON）。 */
+ *  载荷读取失败（断流 ∥ idle 超时 ∥ 网络）⇒ 原错误直抛（#1068——不吞根因；`non-JSON` 文案只给真非 JSON）。
+ *  **载荷形状**（`data[]` / `models[]` 是否数组）判在调用方 `requireRows`，不在本函数：这里是「拿到了什么字节」。 */
 async function fetchJson(provider, url, headers, signal) {
   const opts = {
     headers,
@@ -48,9 +50,17 @@ async function fetchJson(provider, url, headers, signal) {
   }
 }
 
-/** 防御性收集：字段缺失/非字符串项跳过。 */
+/** 载荷形状门（需求 §2 逐字：「list-models 网络/HTTP/解析失败明确报错，不返回伪空清单」）：
+ *  形状读得出来（数组）才收集；读不出 ⇒ **明确抛出**，绝不降级成零模型清单。
+ *  「渠道如实报零个模型」（数组、空）是合法事实，与「载荷读不出」是两件事，不得同判。
+ *  抛出的错误走既有失败面：`channelUnavailableMessage` 出「该渠道不提供模型列表」，`classifyProbeFailure` 落 `malformed`。 */
+function requireRows(rows, shape) {
+  if (!Array.isArray(rows)) throw new Error(`unexpected payload shape (${shape})`)
+  return rows
+}
+
+/** 防御性收集（射程 = 数组内部）：字段缺失/非字符串项跳过。**形状**不在这里判，那是 `requireRows` 的门。 */
 function collect(rows, pick) {
-  if (!Array.isArray(rows)) return []
   const out = []
   for (const row of rows) {
     const v = pick(row)
@@ -91,14 +101,15 @@ function listedOutputOf(row) {
 async function listOpenai(provider, signal) {
   const url = `${provider.baseURL}/models`
   const data = await fetchJson(provider, url, { ...withUserAgent(provider.headers), Authorization: `Bearer ${provider.apiKey ?? ""}` }, signal)
+  // 形状门（需求 §2 逐字）：`data[]` 读得出来才建表；读不出 ⇒ 明确抛出
+  //（不返回伪空清单，也不静默清空上次成功值）。
+  const rows = requireRows(data?.data, "data[]")
   // L3 写面的收集段（PROVIDER.md §6.15）：解析 `data[]` 时顺带收 `id → 窗口`——三字段按序取
   // 第一个**合法**值（R25 ∥ R26），非法相当于该字段缺席；三字段都不可得 = 该模型列表未报（不进表）。
   const ids = []
-  // 形状门：载荷读得出来（data 是数组）才建表；非数组 = 读不出，返回 null 让调用侧不写缓存
-  // （「不报」与「读不出」分开——后者不清空上次成功值，同「拉取失败不清空」口径）。
-  const windows = Array.isArray(data?.data) ? new Map() : null
-  const outputs = Array.isArray(data?.data) ? new Map() : null
-  for (const m of Array.isArray(data?.data) ? data.data : []) {
+  const windows = new Map()
+  const outputs = new Map()
+  for (const m of rows) {
     const id = m?.id
     if (typeof id !== "string" || !id) continue
     ids.push(id)
@@ -118,7 +129,8 @@ async function listAnthropic(provider, signal) {
   for (let page = 0; page < MAX_PAGES; page++) {
     const url = afterId ? `${base}&after_id=${encodeURIComponent(afterId)}` : base
     const data = await fetchJson(provider, url, headers, signal)
-    out.push(...collect(data?.data, (m) => m?.id))
+    // 形状门（每页各判）：`data[]` 读不出 ⇒ 明确抛出，不把「读不到」拼成翻页结束。
+    out.push(...collect(requireRows(data?.data, "data[]"), (m) => m?.id))
     if (!data?.has_more) return out
     afterId = typeof data?.last_id === "string" && data.last_id ? data.last_id : null
     if (!afterId) return out // has_more 但无游标——无法继续，避免死循环
@@ -134,7 +146,8 @@ async function listGoogle(provider, signal) {
   for (let page = 0; page < MAX_PAGES; page++) {
     const url = pageToken ? `${base}&pageToken=${encodeURIComponent(pageToken)}` : base
     const data = await fetchJson(provider, url, headers, signal)
-    out.push(...collect(data?.models, (m) => (typeof m?.name === "string" ? m.name.replace(/^models\//, "") : null)))
+    // 形状门（每页各判）：`models[]` 读不出 ⇒ 明确抛出。
+    out.push(...collect(requireRows(data?.models, "models[]"), (m) => (typeof m?.name === "string" ? m.name.replace(/^models\//, "") : null)))
     if (typeof data?.nextPageToken !== "string" || !data.nextPageToken) return out
     pageToken = data.nextPageToken
   }
@@ -143,7 +156,8 @@ async function listGoogle(provider, signal) {
 
 /** List available model IDs from the provider's /models endpoint (format 分派——M1)。
  *  返回形态仍是 `string[]`（六个消费面只吃 id——零改）；`openai` 分支在返回前把
- *  `id → 自报窗口` 写进核缓存（L3 写面——零新增请求）。 */
+ *  `id → 自报窗口` 写进核缓存（L3 写面——零新增请求）。
+ *  形状读不出（载荷不是数组）⇒ **明确抛出**（需求 §2 逐字），不返回伪空清单。 */
 export async function listModels(provider, { signal } = {}) {
   // #57（provider-config-family 批）：清单拉取入口凭据值位解析（CONFIG.md §6.3）——三 format 分支共享。
   provider = resolveProviderSecrets(provider)

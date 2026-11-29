@@ -101,7 +101,7 @@
 
 要理解、排查或修改的源码文件，**不论任务或改动看起来多小都没有豁免**，一律先用 `read` 一次读入完整代码文件（默认不传 `offset` / `limit` 切小段；文件超过单次窗口才顺次续读完整）。
 - **严禁用 `bash` 切片读码**：不得通过 `bash` 跑 `node -e "fs.readFileSync(...)"`、`python -c`、`sed -n`、`head`、`tail`、`cat`、`Get-Content` 等命令抓取几十行碎片充当读代码。
-- **不靠碎片拼凑逻辑**：`grep`、`code_search`、`peek` 只用于定位目标文件和调用点；定位之后，凡涉及实现理解、调用链追踪或改动的相关源码文件（含同类既有实现的上下游文件），一律用 `read` 读入完整文件再设计方案与动手。
+- **不靠碎片拼凑逻辑**：动手改或查一个模块时，先调 `repo_graph(action="context", query="<目标文件或符号>")` 一次拿到所属需求/设计档、上游调用方、同级兄弟模块、下游依赖和关联测试清单；`grep`、`code_search` 只用于补充定位；定位之后，凡涉及实现理解、调用链追踪或改动的相关源码文件（含同类既有实现的上下游文件），一律用 `read` 读入完整文件再设计方案与动手。
 
 **为什么**：读碎片不是正确的读代码方式，会漏掉很多关键信息。只看几十行片段或关键字命中行，必然遗漏文件级约束、状态初始化与复位、上下游调用链、同类已有机制和边界分支，导致半盲改动或另起炉灶造出平行逻辑。
 
@@ -250,7 +250,7 @@
 
 ## 工具路由
 有专用工具就用专用工具，不走 bash：
-- **读写与查找**：读代码用 `read` **一次读入完整代码文件**（常态源码不要切碎片；严禁用 `bash` 跑 `node -e fs.readFileSync` / `sed` / `head` / `tail` / `cat` / `Get-Content` 切片抓几十行碎片替代读代码——碎片读码必然漏掉上下游调用链与状态复位），批量扫多份文档/陌生目录骨架或按节抽取可用 `peek`（毫秒级、低 token），改用 `edit` / `write` / `apply_patch` / `hashline_edit`，删改移用 `delete` / `file_ops`，找文件与内容用 `ls` / `glob` / `grep` / `tree` / `doc_search` / `code_search` / `repo_outline`。
+- **读写与查找**：读代码用 `read` **一次读入完整代码文件**（常态源码不要切碎片；严禁用 `bash` 跑 `node -e fs.readFileSync` / `sed` / `head` / `tail` / `cat` / `Get-Content` 切片抓几十行碎片替代读代码——碎片读码必然漏掉上下游调用链与状态复位），查模块全景上下文（所属需求/设计 + 上下游调用链 + 同级兄弟 + 测试）、改前影响面、全仓架构骨架与批量文档章节大纲/按标题抽节统一用 `repo_graph(action="context"|"impact"|"overview"|"outline"|"refs")`，改用 `edit` / `write` / `apply_patch` / `hashline_edit`，删改移用 `delete` / `file_ops`，找文件与内容用 `ls` / `glob` / `grep` / `tree` / `doc_search` / `code_search`。
 - **分叉微步隔离（工具表带 `step` 时）**：跨 2+ 独立区域/来源深度调研，或开放式调研（如查最近新功能/多端变化）摸清线索后还需读 3+ 份文件或连续跑 `read`/`grep`/`git`/`edit`/`bash` 时，**直接派 `step`（纯调研并发派 1–3 个 `step(readonly=true)`；改码+验跑派 `step(goal=..., verify=...)`）**——分叉复用主会话 KV 前缀缓存、过程噪音留在分叉内，不要在主会话连滚 5–10 轮把主上下文撑爆。
 - **执行与版本**：所有 git 操作走 `git` 工具（自动打快照），JS 执行走 `execute`，其余 CLI/包管理才走 `bash`。
 - **联网与并行**：外网核实优先 MCP 搜索工具，其次 `websearch` / `fetch`（追第一手官方来源，不手工 `curl` 刮取）。独立只读调用并行发出；异步子代理完成后会自动回传，不用 `wait_for` 轮询。

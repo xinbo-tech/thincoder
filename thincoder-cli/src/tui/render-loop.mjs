@@ -25,7 +25,7 @@ const MIN_RENDER_INTERVAL_MS = 16
  * 上下文读数缓存（CONTEXT-COMPACTION.md §2.5 单源）：值全部来自核 `contextReading`（整量、实测优先），本档零自算式。
  * 失效键六项 = `history.length`（拍平条数）· `ratio` · **有效窗口** · `_lastPromptTokens` · `_usageAt` · **`_ctxBasis` 的有无**。
  * 前三项只按长度会留陈旧读数：校准比可在长度不变时变（槽样本恢复 / 口径版本切换），窗口可在切模型 ∥
- * 改人工声明时变（档位不参与——有效窗口恒等于模型窗口，§2.1，所以切档不改窗口也不失效缓存）。后三项是实测支的失效面：
+ * 改人工声明时变（档位自 2026-11-28 起参与窗口——有效窗口 = min(模型窗口, 档位上限)，§2.1，所以切档也失效缓存）。后三项是实测支的失效面：
  * `_lastPromptTokens` 每次调用后跳变、`_usageAt` 在结构编辑重定基线时变；`_ctxBasis` 在 run 入口落地而
  * `_lastPromptTokens` 要等首个响应，两者之间读数会从仅对话的估算跳到整量，前三项全不变 ⇒ 不刷新。
  * 六项全等 ⇒ **原引用**（零重算）；否则重取核读数。为何不每帧调核：`estimateTokens` 是全史线性扫描，
@@ -41,7 +41,7 @@ export function ctxCacheOf(agent, prev) {
   // 拍平条数（数 `history.length` 数到的是轮数，不是消息数）。
   const len = flattenLen(agent?.history)
   const ratio = tokenRatioOf(agent)
-  // 窗口用**有效窗口**（恒等于模型窗口，§2.1）——它是失效键的第三项（也是预算的输入）。档位不是入参。
+  // 窗口用**有效窗口**（= min(模型窗口, 档位上限)，§2.1）——它是失效键的第三项（也是预算的输入）。档位自 2026-11-28 起是入参。
   const window = effectiveWindow(agent?.provider)
   const measured = agent?._lastPromptTokens ?? null
   const usageAt = agent?._usageAt ? `${agent._usageAt.turn}:${agent._usageAt.msg}` : null

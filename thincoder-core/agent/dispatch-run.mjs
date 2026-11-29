@@ -7,11 +7,66 @@
  * ——零环。
  */
 import { logEvent, errText, headText } from "../log.mjs"
-import { offloadToolResult, FILE_MUTATORS } from "./helpers.mjs"
+import { offloadToolResult, FILE_MUTATORS, toolTouchPaths } from "./helpers.mjs"
 import { runHooks } from "../hooks.mjs"
 import { snapshotForUndo } from "../undo-stack.mjs"
 import { PEER_WRITE_TOOLS, peerCollabNote, recordPeerWrites, markClaimNoted } from "../peer-domains.mjs"
 import { logToolError, noteExecutedMutation } from "./dispatch-gates.mjs"
+import { isAbsolute, relative, resolve } from "node:path"
+
+const GRAPH_CODE_FILE_RE = /\.(?:m?js|cjs|jsx?|tsx?|py|go|rs|cs|java|kt|cpp|c|h|hpp|rb|php|swift|sh|ps1)$/i
+const GRAPH_DOC_FILE_RE = /\.(?:md|markdown|txt)$/i
+const GRAPH_KEYHOLE_LIMIT = 120
+
+function normGraphRel(rawPath, cwd) {
+  const s = String(rawPath ?? "").trim()
+  if (!s) return ""
+  const rel = cwd && isAbsolute(s) ? relative(cwd, s) : s
+  return rel.replace(/\\/g, "/").replace(/^\.\//, "")
+}
+
+function recordSessionGraphRead(agent, args) {
+  const rawPath = String(args?.path ?? args?.filePath ?? "").trim()
+  if (!rawPath || !agent) return
+  const norm = normGraphRel(rawPath, agent.cwd)
+  if (!norm) return
+  const set = agent._graphFullReadFiles instanceof Set
+    ? agent._graphFullReadFiles
+    : (agent._graphFullReadFiles = new Set())
+  if (GRAPH_DOC_FILE_RE.test(rawPath)) {
+    set.add(norm)
+    return
+  }
+  if (GRAPH_CODE_FILE_RE.test(rawPath)) {
+    const limitNum = Number(args?.limit)
+    const isKeyhole = Number.isFinite(limitNum) && limitNum > 0 && limitNum <= GRAPH_KEYHOLE_LIMIT && !set.has(norm)
+    if (!isKeyhole) set.add(norm)
+  }
+}
+
+async function computeEditGraphNote(agent, tool, args) {
+  if (!agent?.cwd) return null
+  const rawPaths = toolTouchPaths(tool, args)
+  const codePaths = rawPaths
+    .filter((p) => typeof p === "string" && GRAPH_CODE_FILE_RE.test(p))
+    .map((p) => normGraphRel(p, agent.cwd))
+    .filter(Boolean)
+  if (codePaths.length === 0) return null
+  try {
+    const readSet = agent._graphFullReadFiles instanceof Set ? agent._graphFullReadFiles : new Set()
+    const noted = agent._graphNotedPaths instanceof Set
+      ? agent._graphNotedPaths
+      : (agent._graphNotedPaths = new Set())
+    const { getEditGraphNote } = await import("../doc-graph.mjs")
+    const note = await getEditGraphNote(agent.cwd, codePaths, readSet, noted)
+    if (note && Array.isArray(note.notedKeys)) {
+      for (const k of note.notedKeys) noted.add(k)
+    }
+    return note?.text ?? null
+  } catch {
+    return null
+  }
+}
 
 /** console 回显预算（AGENT-LOOP.md §5.3 结果 · #863）：采集端 cap = 与 helpers.mjs `TOOL_RESULT_OFFLOAD_LIMIT`
  *  同值（65536 字符）——累计到限停收（超出丢弃）；发生丢弃 ⇒ 回显段尾恰一行截断标记（逐字——两路径同款）。 */
@@ -75,7 +130,12 @@ export async function runPreparedItem(item, agent, depth, signal, callbacks) {
       const routed = await callbacks.toolRouter(item.toolCall.name, item.args)
       if (routed?.handled) {
         const routedOk = !String(routed.result).startsWith("Error:")
-        const routedResult = peerNote && routedOk ? `${routed.result}\n${peerNote.text}` : routed.result
+        if (routedOk && toolName === "read") recordSessionGraphRead(agent, item.args)
+        const routedGraphNote = routedOk && FILE_MUTATORS.has(toolName)
+          ? await computeEditGraphNote(agent, item.tool, item.args)
+          : null
+        const routedNotes = [peerNote && routedOk ? peerNote.text : null, routedGraphNote].filter(Boolean)
+        const routedResult = routedNotes.length > 0 ? `${routed.result}\n${routedNotes.join("\n")}` : routed.result
         if (peerNote && routedOk) markClaimNoted(agent, peerNote.keys) // 提示已附加 ⇒ 落去重标记
         if (isPeerWriteTool && routedOk) recordPeerWrites(agent, item.tool, item.args)
         // fix A：routed 写成功（客户端执行）同样执行期即刻记账（唯一记账点）
@@ -130,11 +190,16 @@ export async function runPreparedItem(item, agent, depth, signal, callbacks) {
     if (isPeerWriteTool && !raw.startsWith("Error:")) {
       recordPeerWrites(agent, item.tool, item.args)
     }
+    if (toolName === "read" && !raw.startsWith("Error:")) {
+      recordSessionGraphRead(agent, item.args)
+    }
     // fix A：FILE_MUTATORS 执行成功即刻记账（唯一记账点——取代 record-results 批后
     // 段 + agent.mjs 中断分支——不双计）——同批 launch 前的写在 launchSeq 之前落地 →
     // async advisor settle 不误判 stale（同批 launch 后写仍保守 stale——T-A2/T-24b9）。
+    let editGraphNote = null
     if (FILE_MUTATORS.has(toolName) && !raw.startsWith("Error:")) {
       noteExecutedMutation(agent, item.tool, item.args)
+      editGraphNote = await computeEditGraphNote(agent, item.tool, item.args)
     }
     // 2026-08-31 工具输出回显 ∥ #863：console 段 ∥ 结果本体拼接先于 offload——并入 64K 判定
     // （超限 ⇒ 落盘 + 预览）；采集端发生过丢弃 ⇒ 段尾恰一行截断标记（逐字——错误路径同款）。
@@ -146,11 +211,12 @@ export async function runPreparedItem(item, agent, depth, signal, callbacks) {
     // channel); everything else offloads oversized text to disk. Flag-driven, not
     // name-driven (consult P3, 2026-08-30).
     const result = item.tool?.multimodal ? spliced : await offloadToolResult(spliced, item.toolCall.id)
-    // R10 L3：冲突 / 认领软提示附在工具结果末尾（模型可见——不阻止写；提示附加成功才落去重标记）
+    // R10 L3 + Context Graph v2：冲突 / 认领与图谱未读关键上下文软提示附在工具结果末尾（模型可见、不阻断、每路径会话内去重）
     const notedOk = Boolean(peerNote) && !raw.startsWith("Error:")
     if (notedOk) markClaimNoted(agent, peerNote.keys)
-    const resultForModel = notedOk
-      ? `${result}\n${peerNote.text}`
+    const softNotes = [notedOk ? peerNote.text : null, editGraphNote].filter(Boolean)
+    const resultForModel = softNotes.length > 0
+      ? `${result}\n${softNotes.join("\n")}`
       : result
     callbacks.onToolResult?.(item.toolCall.name, resultForModel, item.toolCall.id, toolCtx._subagentKey)
     // PostToolUse hooks: fire-and-forget (result not awaited on hook failure)

@@ -173,11 +173,9 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   // 只在链起点复位——续跑（resume:true）不重置、不回退（编号帧公式见 helpers.mjs
   // turnFrame）。与下方 mutation/guard 复位同条件同点（全档唯一复位点）。
   agent._turnSeq = 0
-  // §7.4（AGENT-LOOP.md）：task 运行期陈旧/收尾计数在链起点复位（续跑保留）；
+  // §7.4（AGENT-LOOP.md）：task 未更新轮数在链起点复位（续跑保留）；
   // 新用户回合起点顺手清扫已全员 `done` 的旧清单（例如会话恢复或自动回合遗留）。
   agent._turnsSinceTaskUpdate = 0
-  agent._taskStaleNudgeSent = false
-  agent._taskClosePushbacks = 0
   if (!(autoTurn || upstreamTurn || timerTurn)) {
     clearCompletedTasks(agent)
   }
@@ -218,6 +216,8 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   agent._designTurnNotices = 0
   // F-CC2（§6.16.2）：模型主动压缩的排队槽也是回合级——上一回合末尾未被安全点消费的请求不得跨回合生效
   agent._pendingCompact = null
+  agent._graphReadingPack = []
+  agent._planningRunState = null
 }
 
 export async function beginRun(agent, input, callbacks, opts = {}) {

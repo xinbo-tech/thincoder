@@ -151,7 +151,7 @@ test("prompts require full-file read and internal planning note boundary without
   for (const rel of [
     "thincoder-core/prompts/persona-normal.md",
     "thincoder-core/prompts/discipline-normal.md",
-    "thincoder-core/prompts/knowledge/tool-peek.md",
+    "thincoder-core/prompts/knowledge/tool-repo-graph.md",
     "thincoder-core/prompts/knowledge/normal-delivery-collaboration.md",
   ]) {
     const content = fs.readFileSync(path.join(ROOT, rel), "utf8")

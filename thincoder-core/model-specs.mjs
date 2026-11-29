@@ -7,7 +7,7 @@
  * config-presets.mjs — the core's single preset face, re-exported by config.mjs.)
  */
 
-import { listedContextTokens, manualContextK, positiveIntValue, warnContextOnce } from "./model-context.mjs"
+import { listedContextTokens, manualContextK, warnContextOnce } from "./model-context.mjs"
 import { logEvent } from "./log.mjs"
 
 /**
@@ -297,7 +297,7 @@ function warnUnknownModel(model) {
   const m = (typeof model === "string" ? model : "").toLowerCase()
   if (m && !warnedModels.has(m)) {
     warnedModels.add(m)
-    console.warn(`[config] model "${model}" not found in MODEL_SPECS — using default spec (256K context, 32K output). Check the model ID or add an alias.`)
+    console.warn(`[config] model "${model}" not found in MODEL_SPECS — using default spec (256K context; output falls back to a quarter of the model window). Check the model ID or add an alias.`)
   }
 }
 
@@ -326,7 +326,7 @@ export function formatContextK(tokens) {
   return `${Math.round(tokens / 1024)}K`
 }
 
-/** 人工声明上下文的展示串，**收 K**（`modelContext` ∥ 旧键 `context` 的存储单位）：`128` ⇒ `128K`、
+/** 人工声明上下文的展示串，**收 K**（`modelContext` 的存储单位）：`128` ⇒ `128K`、
  *  `1024` ⇒ `1M`。K→token 的展示换算**只此一处**（内部转 token 再交给 `formatContextK`）——三端读面
  *  把已声明原值直接交进来，不自己换算、不自己拼 K 串（PROVIDER.md §6.15「读面回显」· R31④）。
  *  前提：`k` 是先过 `positiveInt` 的正整数（与读链同一谓词）——非法值本函数不复判。 */
@@ -335,71 +335,60 @@ export function formatDeclaredContextK(k) {
 }
 
 /**
- * providerSpec(provider) — spec with the context resolution chain (PROVIDER.md §6.15, 2026-10-23
- * 五级链). `providerSpecResolution` = the single traversal; `providerSpec` = `resolution.spec`.
+ * providerSpec(provider) — spec with the context resolution chain (PROVIDER.md §6.15).
+ * `providerSpecResolution` = the single traversal; `providerSpec` = `resolution.spec`.
  *
- * Chain (first available wins) — 单位差只在这里乘一次，且**解析乘点**全仓唯一（本函数内 L1 ∥ L2 共用；
+ * Chain (first available wins) — 单位差只在这里乘一次，且**解析乘点**全仓唯一（本函数内 L1；
  * 展示面的另一次在 `formatDeclaredContextK`，不回写解析值）：
- *   L1 `providers[].modelContext[模型]`（人工声明，K）       → ×1024
- *   L2 `providers[].context`（旧键，K；仅未被 L1 点名的模型） → ×1024（同一乘点）
- *   L3 `/models` 自报（三字段任一，token）                   → 不乘
- *   L4 `MODEL_SPECS` 静态表（token）                          → 不乘
- *   L5 `DEFAULT_SPEC`（256K，token）                          → 不乘
+ *   L1 `providers[].modelContext[模型]`（人工声明，K）→ ×1024
+ *   L2 `/models` 自报（三字段任一，token）            → 不乘
+ *   L3 `MODEL_SPECS` 静态表（token）                  → 不乘
+ *   L4 `DEFAULT_SPEC`（256K，token）                  → 不乘
  *
- * L2 位于 L3 之上：旧键也是人工声明（2026-10-23 17:30 裁定「人工声明 > 列表」），只是粒度不对、
- * 单位事故出过两次；`modelContext` 点名的模型一律走 L1，L2 不参与。L2 实际被用到时告警一次
- * （provider 名去重——装载期告警会在 L1 已完全覆盖时误报）。
+ * 旧键 `providers[].context`（渠道级 K 覆盖）已于 2026-11-29 退役（用户裁定）：它不再是本链的一层，
+ * 代码里不留读取面。仍写在配置文件里的该键静默忽略——要声明窗口请用 `modelContext`。
  *
- * 量级守卫（R32）：L1 ∥ L2 的 K 值换算后 > 静态表 ×4（表无行时 = 4 × 256K）⇒ 照用 + 告警一次，
- * 不截断、不拒写——与 L3 的 4× 守卫对称。守卫住在核里：值可能来自手改 JSON（不经任何界面），
+ * 量级守卫（R32）：L1 的 K 值换算后 > 静态表 ×4（表无行时 = 4 × 256K）⇒ 照用 + 告警一次，
+ * 不截断、不拒写——与 L2 的 4× 守卫对称。守卫住在核里：值可能来自手改 JSON（不经任何界面），
  * 端上守不到；手改 ∥ CLI ∥ VSC ∥ 桌面四条来源在这里同判。
  *
- * 同步纯函数、零 IO：L3 读 `model-context.mjs` 的模块级只读缓存（写面在 listModels 成功拉取时），
+* 同步纯函数、零 IO：L2 读 `model-context.mjs` 的模块级只读缓存（写面在 listModels 成功拉取时），
  * 未命中即落下一层——providerSpec 在请求热路径上（每请求算预算），async 等于把 IO 塞进请求路径。
  *
- * Returns a COPY ({ ...spec, context }) when L1 / L2 / L3 supplies the window — the shared spec
+ * Returns a COPY ({ ...spec, context }) when L1 / L2 supplies the window — the shared spec
  * object from SORTED_SPECS ∥ DEFAULT_SPEC must never be mutated, or the override would leak across
- * providers (T-C1). No L1-L3 value ⇒ the shared spec object itself (zero-copy hot path). `maxOutput`
- * 与其余能力位仍取静态表 ∥ DEFAULT_SPEC：本表是 `maxOutput` 的**兜底本体**，自报值不覆盖它。
- * **输出上限另有自报面**：`/models` 的 `max_output_tokens ∥ max_completion_tokens` 经 `listedOutputTokens`
- * 进 `outputReserve` 的 reported 档，排在本表 `maxOutput` 之前（`PROVIDER.md` §6.15）。两条链不互相覆盖：
- * 一条给「模型族的能力上限」，一条给「这个端能接受多少」。
+ * providers (T-C1). No L1-L2 value ⇒ the shared spec object itself (zero-copy hot path).
+ * `maxOutput` 仍取静态表 ∥ `DEFAULT_SPEC`，自报输出值不覆盖它；输出预留链见 `window-policy.mjs`
+ * 的 `outputReserve`（`CONTEXT-COMPACTION.md` §2.2.3）。
  *
- * `source` 闭集五值（`windowSource` 的唯一来源，不并类）：`modelContext` ∥ `provider-override` ∥
- * `list` ∥ `spec` ∥ `default`。`warnUnknownModel` 只在链落到 L4/L5 时触发（L1-L3 供值时 256K 告警为假）。
+ * `matched` = 静态表是否命中该模型（`false` ⇒ `spec` 是 `DEFAULT_SPEC`）。输出预留的兜底分支读它：
+ * 静态表没有该模型时改取「模型窗口 ÷ 4」（同档 §2.2.3）。
+ *
+ * `source` 闭集四值（`windowSource` 的唯一来源，不并类）：`modelContext` ∥ `list` ∥ `spec` ∥ `default`。
+ * `warnUnknownModel` 只在链落到 L3/L4 时触发（L1-L2 供值时 256K 告警为假）。
  */
 export function providerSpecResolution(provider) {
   const model = provider?.model ?? ""
   const hit = lookupSpec(model)
   const base = hit ?? DEFAULT_SPEC
-  // L1 — 人工声明（按模型，K 单位）；L2 — 旧键（渠道级，K 单位）。两种「人工声明」粒度在这里合流：
-  // **解析面的 ×1024 只出现在合流后的那一次换算上**（L3 起是 token，不乘）——加第二个解析乘点 = 下一次单位事故。
-  // （展示面的 K→token 换算另在 `formatDeclaredContextK`，只出词、不回写解析值。）
+  const matched = hit !== null
+  // L1 — 人工声明（按模型，K 单位）。**解析面的 ×1024 只出现在这一处换算上**（L2 起是 token，不乘）
+  // ——加第二个解析乘点 = 下一次单位事故。（展示面的 K→token 换算另在 `formatDeclaredContextK`，只出词、不回写解析值。）
   const manualK = manualContextK(provider)
-  // L2 值域与装载期同一谓词（批 2026-11-29-providers-context-predicate / 台账 #52）：旧 `Number(provider?.context)` 会把 "1e3" 收成 1000、"0x10" 收成 16，而 `Number("")` 是 0。
-  // `positiveIntValue` 只认数字或十进制整数文本（>0）；`provider?.context` 经装载期归一后本就是数字，此处的文本支只是非-loadConfig 调用方的容错。
-  const legacyK = positiveIntValue(provider?.context)
-  const kUnit = manualK ?? legacyK
-  if (kUnit !== null) {
-    if (manualK === null) {
-      warnContextOnce(
-        `legacy-context\0${provider?.name ?? ""}`,
-        `[config] provider "${provider?.name}" uses the legacy context override (K units) for models not listed in modelContext — migrate to modelContext: { "${model}": ${legacyK} } (K units, same as this key)`,
-      )
-    }
-    // R32 — 人工声明的量级守卫（L1 ∥ L2，与 L3 的守卫对称）：换算后 > 静态表 ×4 ⇒ 照用 + 告警一次，
+  if (manualK !== null) {
+    // R32 — 人工声明的量级守卫（与 L2 的守卫对称）：换算后 > 静态表 ×4 ⇒ 照用 + 告警一次，
     // **不截断、不拒写**（异常值也可能为真；截断 = 静默改写真事实）。守卫住核——值可能来自手改 JSON
     // （不经任何界面），端上守不到；四条来源（手改 / CLI / VSC / 桌面）在这里同判。去重键 = 渠道 + 模型 + K 值。
-    const declaredTokens = kUnit * 1024
+    const declaredTokens = manualK * 1024
     if (declaredTokens > base.context * 4) {
       warnContextOnce(
-        `declared-over-4x\0${provider?.name ?? ""}\0${model}\0${kUnit}`,
-        `[config] model "${model}" on provider "${provider?.name ?? ""}" declares context ${kUnit}K (= ${declaredTokens} tokens), over 4x the spec value ${base.context} — using the declared value as-is (not truncated)`,
+        `declared-over-4x\0${provider?.name ?? ""}\0${model}\0${manualK}`,
+        `[config] model "${model}" on provider "${provider?.name ?? ""}" declares context ${manualK}K (= ${declaredTokens} tokens), over 4x the spec value ${base.context} — using the declared value as-is (not truncated)`,
       )
     }
-    return { spec: { ...base, context: declaredTokens }, source: manualK !== null ? "modelContext" : "provider-override" }
+    return { spec: { ...base, context: declaredTokens }, source: "modelContext", matched }
   }
-  // L3 — 列表自报（token，不乘）；异常大值照用 + 告警一次（R27——截断 = 静默改写真事实）
+  // L2 — 列表自报（token，不乘）；异常大值照用 + 告警一次（R27——截断 = 静默改写真事实）
   const listedTokens = listedContextTokens(provider)
   if (listedTokens !== null) {
     const staticValue = base.context
@@ -410,12 +399,12 @@ export function providerSpecResolution(provider) {
         `[config] model "${model}" on ${endpoint} reports context ${listedTokens}, over 4x the spec value ${staticValue} — using the reported value as-is (not truncated)`,
       )
     }
-    return { spec: { ...base, context: listedTokens }, source: "list" }
+    return { spec: { ...base, context: listedTokens }, source: "list", matched }
   }
-  // L4 — 静态表命中；L5 — DEFAULT_SPEC 兜底（未知模型告警只在这里）
-  if (hit) return { spec: hit, source: "spec" }
+  // L3 — 静态表命中；L4 — DEFAULT_SPEC 兜底（未知模型告警只在这里）
+  if (hit) return { spec: hit, source: "spec", matched }
   warnUnknownModel(model)
-  return { spec: DEFAULT_SPEC, source: "default" }
+  return { spec: DEFAULT_SPEC, source: "default", matched }
 }
 
 export function providerSpec(provider) {

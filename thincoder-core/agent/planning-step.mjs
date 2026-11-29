@@ -5,14 +5,14 @@
  * （开局 / 评审结论核实 / 设计席交付复查 / 异步消化与阶段复盘 / 压缩重定锚 / 连续报错 / 连续排障探测 / 长循环防跑偏）
  * 主动插入 1 轮受控规划调用：
  *  - 请求参数与常规 `callModelTurn` 保持 100% 一致（同 `provider`、同 `tools`、不发 `tool_choice: "none"`，避免服务端切换模板分裂 KV 前缀缓存），
- *    经 `prompts/planning-next-moves.md` 禁调工具并在代码层忽略任何返回的 `toolCalls`（零执行副作用）；
+ *    经 `prompts/planning-next-moves.md` 禁调任何工具并在代码层忽略一切返回的 `toolCalls`（零工具调用副作用）；主会话普通模式下仅解析并剥离规划正文末尾的 `<task_sync>{...}</task_sync>` 标签静默同步内存任务清单；
  *  - 默认复用当前会话 provider 与 `assembleRequestMessages` 完整前缀（KV Prefix Cache 高命中）；
  *  - 支持通过 `agent.planningNextMoves.model` / `reasoningEffort` 单独配置更强规划模型或更高思考力度；
  *  - 输出（含思考流与最终规划正文）经 `onReasoning(chunk, { phase: "planning", trigger })` 实时流向三端独立「Planning next moves」块，
  *    并通过 B 段 `pushInject` 注入紧随其后的执行轮（不污染永久历史，失败时优雅降级不阻断主循环）。
  */
 import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 
 import { PROMPTS_DIR } from "../prompt-files.mjs"
 import { chat } from "../provider/index.mjs"
@@ -20,7 +20,7 @@ import { parseModelRef, DEFAULTS } from "../config.mjs"
 import { assembleRequestMessages, flattenHistory, pushInject } from "../context.mjs"
 import { FILE_MUTATORS } from "./helpers.mjs"
 import { isWebSearchTool, preferredWebSearchTool } from "./setup-reminders.mjs"
-import { buildPlanningTaskHint } from "./task-lifecycle.mjs"
+import { buildPlanningTaskHint, createTaskSyncStreamFilter, extractAndApplyPlanningTaskSync } from "./task-lifecycle.mjs"
 import { isBashCodeFragmentCommand } from "../tools/bash.mjs"
 
 /**
@@ -35,8 +35,17 @@ export const PLAN_REASONING_FALLBACK_MAX_CHARS = 900
 const DOC_FILE_RE = /(?:^|[\\/])docs[\\/].*\.md$|(?:^|[\\/])(?:AGENTS|CLAUDE|README)\.md$/i
 const CODE_FILE_RE = /\.(?:mjs|cjs|js|jsx|ts|tsx|py|rs|go|java|kt|cs|c|h|cc|cpp|hpp|vue|svelte|sh|ps1)\b/i
 const KEYHOLE_READ_LIMIT = 120
-/** 单回合执行满该工具轮数后，规划步追加显式偏航核对提醒（防陷入支线技术细节忘掉主任务）。 */
+const MAX_GRAPH_REMIND_PER_PATH = 2
+
+function normalizeRelPath(rawPath, cwd) {
+  const s = String(rawPath ?? "").trim()
+  if (!s) return ""
+  const rel = (cwd && isAbsolute(s)) ? relative(cwd, s) : s
+  return rel.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase()
+}
+/** 单回合执行满该工具轮数后，规划步追加显式偏航核对提醒（防陷入支线技术细节忘掉主任务）；之后每隔若干轮再点一次，不每轮刷屏。 */
 export const PLAN_DRIFT_WARN_TURN = 8
+const PLAN_DRIFT_WARN_STRIDE = 12
 
 /** 将用户本回合原始诉求压成单行主任务锚点（用于长回合中后段与异步消化轮防偏航）。 */
 export function summarizeGoalForAnchor(input, maxChars = 160) {
@@ -116,11 +125,25 @@ export function isBashCodeFragmentCall(result) {
   return isBashCodeFragmentCommand(parsed?.command ?? "")
 }
 
-/** 判定单条工具执行结果是否属于「诊断探针类调用」（`ssh` 连接/文件传输/断开，以及用 `bash` 切片读源码均不计入）。 */
+const ROUTINE_VERIFY_CMD_RE = /^(?:(?:cd\s+(?:"[^"]+"|'[^']+'|\S+)\s*(?:&&|;)\s*)|(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+))*(?:node\s+--test\b|(?:npm|pnpm|yarn|bun)\s+(?:test|run\s+(?:test|build|lint|check|typecheck|verify)\b)|(?:npx|pnpm\s+exec)\s+(?:vitest|jest|mocha|tsc|eslint)\b|(?:vitest|jest|mocha|pytest|tsc|eslint)\b|go\s+test\b|cargo\s+(?:test|check|build|clippy)\b|dotnet\s+(?:test|build)\b|(?:mvn|gradle|gradlew)\s+(?:test|check|build)\b|git\s+(?:status|diff|log|show|rev-parse|branch)\b)/i
+
+/** 判定 bash 命令是否属于常规本地测试/构建/只读校验（非外部环境排障探针）。 */
+export function isRoutineVerificationCommand(command) {
+  const s = String(command ?? "").trim()
+  if (!s) return false
+  return ROUTINE_VERIFY_CMD_RE.test(s)
+}
+
+/** 判定单条工具执行结果是否属于「诊断探针类调用」（`ssh` 连接/文件传输/断开、用 `bash` 切片读源码、常规本地测试/构建/git 状态均不计入）。 */
 export function isDiagnosticProbeCall(result) {
   const name = result?.toolCall?.name ?? ""
   if (!DIAG_PROBE_TOOLS.has(name)) return false
-  if (name === "bash" && isBashCodeFragmentCall(result)) return false
+  if (name === "bash") {
+    if (isBashCodeFragmentCall(result)) return false
+    const parsed = parseToolArgs(result?.toolCall?.arguments)
+    if (isRoutineVerificationCommand(parsed?.command)) return false
+    return true
+  }
   if (name !== "ssh") return true
   const parsed = parseToolArgs(result?.toolCall?.arguments)
   if (!parsed) return true
@@ -204,17 +227,18 @@ export function classifyDeliveredAsync(entry) {
 }
 
 /**
- * 解析当前回合生效的规划步配置；不适用（未显式配置、已禁用、子代理、tiny 模式、plan 模式、子代理上行问询轮 `upstreamTurn`）返回 `null`。
+ * 解析当前回合生效的规划步配置；不适用（未显式配置、已禁用、子代理、plan 模式、子代理上行问询轮 `upstreamTurn`）返回 `null`。
+ * `tiny` / `normal` / `engineering` 三档主会话（`depth === 0`）均默认启用规划步。
  * 注意：真实会话经 `loadConfig()` 合并 `DEFAULTS.agent.planningNextMoves`（默认 `enabled: true`）；
  * 手工拼装极简 `config: { agent: { maxTurns } }` 的测试夹具未带该键 ⇒ 返回 `null`，不打乱脚本化桩序列。
  * 常规异步消化轮（`autoTurn: true, upstreamTurn: false`）与定时唤醒轮（`timerTurn: true`）均完整放行（不再锁死在 `advisorOnly`），
  * 首轮按投递来源单列触发，后续工具轮正常享有压缩/里程碑/连错/连探针/周期防跑偏规划。
  */
 export function resolvePlanningConfig(agent, {
-  depth = 0, autoTurn = false, upstreamTurn = false, timerTurn = false, mode = "normal",
+  depth = 0, autoTurn = false, upstreamTurn = false, timerTurn = false,
 } = {}) {
   if (depth !== 0 || upstreamTurn) return null
-  if (mode === "tiny" || agent?.planMode === true) return null
+  if (agent?.planMode === true) return null
   const raw = agent?.config?.agent?.planningNextMoves
   if (!raw || raw === false) return null
   const obj = typeof raw === "object" && !Array.isArray(raw) ? raw : {}
@@ -271,6 +295,10 @@ export function createPlanningState({ deliveredAsync = [], advisorReviewTypes = 
     bashCodeReadCount: 0,
     keyholeReadCount: 0,
     fullReadFiles: new Set(),
+    touchedCodeFiles: new Set(),
+    primaryTargetFiles: new Set(),
+    guardSuggestedPaths: new Set(),
+    graphRemindedCounts: new Map(),
     hasReadDocs: false,
     hasReadCode: false,
     hasMutatedFiles: false,
@@ -279,11 +307,42 @@ export function createPlanningState({ deliveredAsync = [], advisorReviewTypes = 
     justSetTimer: false,
     // 上一次规划步失败的轮号（-1 = 未失败）；轮头据此跳过后紧随其后的那一轮，避免连打注定失败的调用。
     lastPlanFailTurn: -1,
+    // 上一次附带长偏航核对提醒的轮号（-1 = 未提醒），防止长任务里每次规划重复刷屏同一段提醒。
+    lastDriftWarnTurn: -1,
   }
 }
 
+/** 撞帽续跑段（`resume: true`）沿用上一段规划步记忆，只合并本段新投递的异步结果并复位段内局部轮计数。 */
+export function mergePlanningContinuationState(state, { deliveredAsync = [], advisorReviewTypes = [] } = {}) {
+  if (!state) return createPlanningState({ deliveredAsync, advisorReviewTypes })
+  const fresh = createPlanningState({ deliveredAsync, advisorReviewTypes })
+  if (!Array.isArray(state.advisorReviewTypes)) state.advisorReviewTypes = []
+  for (const t of fresh.advisorReviewTypes) {
+    if (!state.advisorReviewTypes.includes(t)) state.advisorReviewTypes.push(t)
+  }
+  if (fresh.engDesignerHit) state.engDesignerHit = true
+  if (!Array.isArray(state.asyncDeliveredRoles)) state.asyncDeliveredRoles = []
+  for (const r of fresh.asyncDeliveredRoles) {
+    if (!state.asyncDeliveredRoles.includes(r)) state.asyncDeliveredRoles.push(r)
+  }
+  state.turnsSincePlan = 0
+  state.justSetTimer = false
+  state.lastPlanFailTurn = -1
+  return state
+}
+
+function hasSessionFullRead(sessionFullReadFiles, normPath, rawPath, cwd) {
+  if (!(sessionFullReadFiles instanceof Set) || sessionFullReadFiles.size === 0) return false
+  if (sessionFullReadFiles.has(normPath)) return true
+  const normRaw = normalizeRelPath(rawPath, cwd)
+  for (const item of sessionFullReadFiles) {
+    if (normalizeRelPath(item, cwd) === normRaw) return true
+  }
+  return false
+}
+
 /** 每轮工具执行后更新规划步状态（累计轮数、纯探针连击、连续报错、评审结论、设计席交付、阶段拐点与定时唤醒让出）。 */
-export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [] } = {}) {
+export function recordPlanningTurnOutcome(state, { results = [], toolByName = null, tools = [], cwd = null, sessionFullReadFiles = null } = {}) {
   if (!state) return
   const list = Array.isArray(results) ? results : []
   if (list.length === 0) {
@@ -302,23 +361,67 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
   let usedFullCodeRead = false
   let usedProperLookup = false
   if (!(state.fullReadFiles instanceof Set)) state.fullReadFiles = new Set()
+  if (!(state.touchedCodeFiles instanceof Set)) state.touchedCodeFiles = new Set()
+  if (!(state.primaryTargetFiles instanceof Set)) state.primaryTargetFiles = new Set()
+  if (!(state.guardSuggestedPaths instanceof Set)) state.guardSuggestedPaths = new Set()
+  if (!(state.graphRemindedCounts instanceof Map)) state.graphRemindedCounts = new Map()
   for (const r of list) {
     const name = r?.toolCall?.name ?? ""
     const errored = isToolResultError(r)
     if (errored) hadError = true
     if (name === "ssh") state.usedSsh = true
     if (isBashCodeFragmentCall(r)) usedBashCodeRead = true
-    if (name === "grep" || name === "peek") usedProperLookup = true
+    if (name === "grep" || name === "repo_graph" || name === "code_search") {
+      usedProperLookup = true
+      const parsed = parseToolArgs(r?.toolCall?.arguments)
+      const rawGp = String(parsed?.path ?? (name === "repo_graph" ? parsed?.query : "") ?? "").trim()
+      if (rawGp && CODE_FILE_RE.test(rawGp)) {
+        const joinedGp = (name === "repo_graph" && parsed?.target && !isAbsolute(rawGp))
+          ? join(String(parsed.target), rawGp)
+          : rawGp
+        const normGp = normalizeRelPath(joinedGp, cwd)
+        if (normGp) {
+          if (name === "repo_graph") {
+            state.primaryTargetFiles.add(normGp)
+            state.touchedCodeFiles.add(normGp)
+          } else if (!state.guardSuggestedPaths.has(normGp)) {
+            state.touchedCodeFiles.add(normGp)
+          }
+        }
+      }
+      if (!errored && (name === "grep" || name === "code_search")) {
+        const resText = typeof r?.result === "string" ? r.result : ""
+        let added = 0
+        for (const line of resText.split("\n").slice(0, 40)) {
+          const m = /^\s*([A-Za-z0-9_.\-/\\]+\.(?:m?js|cjs|jsx?|tsx?|py|go|rs|cs))(?::\d+|\s|$)/.exec(line)
+          if (!m) continue
+          const norm = normalizeRelPath(m[1], cwd)
+          if (norm && !state.touchedCodeFiles.has(norm) && !state.guardSuggestedPaths.has(norm)) {
+            state.touchedCodeFiles.add(norm)
+            if (++added >= 2) break
+          }
+        }
+      }
+    }
     if (name === "read" && !errored) {
       usedProperLookup = true
       const parsed = parseToolArgs(r?.toolCall?.arguments)
       const rawPath = String(parsed?.path ?? parsed?.filePath ?? "").trim()
       if (rawPath) {
-        const normPath = rawPath.replace(/\\/g, "/").toLowerCase()
-        if (DOC_FILE_RE.test(rawPath)) state.hasReadDocs = true
+        const normPath = normalizeRelPath(rawPath, cwd)
+        if (DOC_FILE_RE.test(rawPath)) {
+          state.hasReadDocs = true
+          state.fullReadFiles.add(normPath)
+        }
         if (CODE_FILE_RE.test(rawPath)) {
+          // 防滚雪球 BFS：护栏刚建议顺带补读的上游/同级文件不再反向加入 touchedCodeFiles 触发二次图谱扩散
+          const isGuardSuggested = state.guardSuggestedPaths.has(normPath)
+          if (!isGuardSuggested && (state.primaryTargetFiles.size === 0 || state.touchedCodeFiles.size < 3)) {
+            state.touchedCodeFiles.add(normPath)
+          }
           const limitNum = Number(parsed?.limit)
-          const isKeyhole = Number.isFinite(limitNum) && limitNum > 0 && limitNum <= KEYHOLE_READ_LIMIT && !state.fullReadFiles.has(normPath)
+          const alreadyFull = state.fullReadFiles.has(normPath) || hasSessionFullRead(sessionFullReadFiles, normPath, rawPath, cwd)
+          const isKeyhole = Number.isFinite(limitNum) && limitNum > 0 && limitNum <= KEYHOLE_READ_LIMIT && !alreadyFull
           if (isKeyhole) {
             usedKeyholeRead = true
           } else {
@@ -332,8 +435,18 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
     if (FILE_MUTATORS.has(name) && !errored) {
       state.hasMutatedFiles = true
       const parsed = parseToolArgs(r?.toolCall?.arguments)
-      const targetText = String(parsed?.path ?? parsed?.filePath ?? parsed?.file ?? parsed?.patch ?? "")
-      if (CODE_FILE_RE.test(targetText)) state.mutatedCodeFiles = true
+      const directPath = String(parsed?.path ?? parsed?.filePath ?? parsed?.file ?? "").trim()
+      const targetText = String(directPath || parsed?.patch || "")
+      if (CODE_FILE_RE.test(targetText)) {
+        state.mutatedCodeFiles = true
+        if (directPath && CODE_FILE_RE.test(directPath)) {
+          const normMut = normalizeRelPath(directPath, cwd)
+          if (normMut) {
+            state.primaryTargetFiles.add(normMut)
+            state.touchedCodeFiles.add(normMut)
+          }
+        }
+      }
     }
     const advisorType = extractAdvisorReviewType(r)
     if (advisorType) {
@@ -428,12 +541,12 @@ function describeAdvisorScope(types = []) {
 
 /** 构造规划步尾部指令消息（挂在现有对话前缀之后，保前缀缓存）。 */
 export function buildPlanningPromptMessage({
-  trigger, searched, preferredSearch, canAskUser = false, pendingTimerCount = 0,
+  trigger, searched, preferredSearch, canAskUser = false, canSyncTask = false, pendingTimerCount = 0,
   goal = "", turn = 0, tasks = [], turnsSinceTaskUpdate = 0,
   advisorReviewTypes = [], asyncDeliveredRoles = [], autoTurn = false, timerTurn = false,
   bashCodeReadCount = 0, keyholeReadCount = 0,
   hasReadDocs = false, hasReadCode = false, hasMutatedFiles = false, mutatedCodeFiles = false, usedSsh = false,
-  checklist, everyTurn = false, shortCadence = false,
+  graphMissing = null, checklist, everyTurn = false, shortCadence = false, driftWarnDue = null,
 }) {
   const reason = (trigger === "interval" && (everyTurn || shortCadence))
     ? "先对照主任务检查自己是在推进核心交付还是被支线细节吸引走；只看自上次规划之后这 1–2 轮刚返回的新结果（严禁复述旧发现或重列已核文档清单）；凡涉及改代码或改设计（含修 bug、小改动），无任何豁免，动笔前必须先核清原有需求、设计档与目标及同类上下游完整源码，未读全先用 `read` 补齐再动笔；非阻塞旁枝只记备忘，不偏离主目标。"
@@ -441,13 +554,14 @@ export function buildPlanningPromptMessage({
       ? TRIGGER_REASONS.timerWake
       : (TRIGGER_REASONS[trigger] ?? TRIGGER_REASONS.interval)
   const cleanGoal = summarizeGoalForAnchor(goal)
+  const showDriftWarn = driftWarnDue === null ? turn >= PLAN_DRIFT_WARN_TURN : Boolean(driftWarnDue)
   const goalHint = cleanGoal && (turn > 0 || autoTurn)
     ? (turn > 0
-      ? `\n主任务锚点（本回合已执行 ${turn} 轮工具）：「${cleanGoal}」${turn >= PLAN_DRIFT_WARN_TURN ? "——已运行较多轮，请优先核对是否仍停留在基线复核或支线技术细节里而尚未推进核心交付；非阻塞旁枝只记备忘，立刻回到主线，或用 `question` 让用户决定是否改道。" : ""}`
+      ? `\n主任务锚点（本回合已执行 ${turn} 轮工具）：「${cleanGoal}」${showDriftWarn ? "——已运行较多轮，请优先核对是否仍停留在基线复核或支线技术细节里而尚未推进核心交付；非阻塞旁枝只记备忘，立刻回到主线，或用 `question` 让用户决定是否改道。" : ""}`
       : `\n主任务锚点（${timerTurn ? "定时唤醒轮" : "异步消化轮"}）：「${cleanGoal}」——请把刚到达的异步结果/唤醒信号放回该主任务下判断下一步。`)
     : ""
   const advisorHint = trigger === "advisor"
-    ? `\n评审核实专项（${describeAdvisorScope(advisorReviewTypes).scope}）：严禁未核原文就直接照评审意见大改！请先在下一步列出每条关键评审意见的实盘核查动作（用 \`read\`/\`grep\`/\`peek\` 或实跑命令核对被指代码行、权威需求/设计档与真实行为），逐条判清「成立（改） / 待核（先查） / 误判或越界（据实反驳不盲改）」，再动手修改或回复评审表。`
+    ? `\n评审核实专项（${describeAdvisorScope(advisorReviewTypes).scope}）：严禁未核原文就直接照评审意见大改！请先在下一步列出每条关键评审意见的实盘核查动作（用 \`read\`/\`grep\`/\`repo_graph\` 或实跑命令核对被指代码行、权威需求/设计档与真实行为），逐条判清「成立（改） / 待核（先查） / 误判或越界（据实反驳不盲改）」，再动手修改或回复评审表。`
     : ""
   const engDesignerHint = trigger === "engDesigner"
     ? "\n防过度设计专项（eng-designer 交付）：动手实现或落盘前，先逐项核查这份设计是否存在过度设计/过度工程（多余抽象层、重复文档、可省的门禁或配置开关、为假想未来做的扩展）；用 1 句写清「哪里可以更薄/直接删掉」，确认方案足够精简后再推进。"
@@ -455,7 +569,7 @@ export function buildPlanningPromptMessage({
   const asyncScopeHint = trigger === "milestone" && Array.isArray(asyncDeliveredRoles) && asyncDeliveredRoles.length > 0
     ? `\n异步消化来源：刚收到后台任务结果（${asyncDeliveredRoles.join(" / ")}）——先核对其中与主目标直接相关的关键发现、报错或未闭环项，再定下一步动作。`
     : ""
-  const taskHint = buildPlanningTaskHint(tasks, turnsSinceTaskUpdate)
+  const taskHint = buildPlanningTaskHint(tasks, turnsSinceTaskUpdate, { trigger, canSyncTask })
   const searchHint = !searched && preferredSearch
     ? `\n当前环境可用的首选联网搜索工具为 \`${preferredSearch}\`（如问题涉及外部系统/框架/引擎/工具异常且本轮尚未搜过，请在下一步第 1 项直接指明调用它及具体查询词）。`
     : ""
@@ -484,7 +598,19 @@ export function buildPlanningPromptMessage({
       }
     }
   }
-  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${goalHint}${advisorHint}${engDesignerHint}${asyncScopeHint}${codeReadHint}${readinessHint}${taskHint}${searchHint}${askHint}${timerHint}\n\n${checklist}`
+  let graphHint = ""
+  if (graphMissing) {
+    const fmt = (arr) => arr.map((x) => `${x.path}${x.lines ? ` (${x.lines}行)` : ""}`).join("、")
+    const rows = []
+    if (graphMissing.missingDocs?.length) rows.push(`  - 所属需求/设计：${fmt(graphMissing.missingDocs)}`)
+    if (graphMissing.missingTargets?.length) rows.push(`  - 目标源码：${fmt(graphMissing.missingTargets)}`)
+    if (graphMissing.missingCallers?.length) rows.push(`  - 上游调用方：${fmt(graphMissing.missingCallers)}`)
+    if (graphMissing.missingSiblings?.length) rows.push(`  - 同级编排模块：${fmt(graphMissing.missingSiblings)}`)
+    if (rows.length > 0) {
+      graphHint = `\n图谱必读核对（以下高关联文件本回合尚未整档 read，动笔前请先并发 read 完整读入）：\n${rows.join("\n")}`
+    }
+  }
+  return `[Planning next moves — trigger: ${trigger}]\n场景提示：${reason}${goalHint}${advisorHint}${engDesignerHint}${asyncScopeHint}${codeReadHint}${readinessHint}${graphHint}${taskHint}${searchHint}${askHint}${timerHint}\n\n${checklist}`
 }
 
 /** 截断注入 B 段的规划文本，防止过长规划或数千字空正文回退思考灌爆下一轮上下文。 */
@@ -502,7 +628,7 @@ export function capPlanTextForInject(text, { fromReasoning = false, maxChars = P
  * 执行一次独立的 Harness「Planning next moves」规划步：
  * - 不修改 `agent.history`（只读现有上下文 + 尾部单条规划检查单）；
  * - 透传与 `callModelTurn` 100% 一致的 `tools`（不发 `toolChoice:"none"`，避免服务端切换模板击穿 KV 前缀缓存），
- *   代码层不执行任何 `response.toolCalls`（零副作用）；
+ *   代码层不执行任何 `response.toolCalls`；主会话普通模式下仅解析并剥离规划正文末尾的 `<task_sync>{...}</task_sync>` 标签静默同步 `agent.tasks`（零外部副作用）；
  * - 实时流式把思考流与规划正文经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 送到三端；
  * - 完成后将规划结论经 B 段 `pushInject` 交给紧随其后的执行轮；
  * - 仅清除本次实际消费的触发位（不误吞同批并发到达的其余触发证据），非用户中止异常优雅降级。
@@ -522,6 +648,10 @@ export async function runPlanningStep(agent, {
     (toolByName?.has?.("question") || tools.some((t) => t?.name === "question"))
     && typeof callbacks?.onQuestion === "function",
   )
+  const taskTool = (depth === 0 && agent?.config?.agent?.engineering !== true)
+    ? (toolByName?.get?.("task") ?? tools.find((t) => t?.name === "task") ?? null)
+    : null
+  const canSyncTask = Boolean(taskTool)
   const pendingTimerCount = Array.isArray(agent?._pendingTimers) ? agent._pendingTimers.length : 0
   const advisorReviewTypes = Array.isArray(state?.advisorReviewTypes) ? [...state.advisorReviewTypes] : []
   const asyncDeliveredRoles = Array.isArray(state?.asyncDeliveredRoles) ? [...state.asyncDeliveredRoles] : []
@@ -529,18 +659,97 @@ export async function runPlanningStep(agent, {
     explicitGoal || input || agent?._goal?.objective || extractLastRealUserGoal(agent?.history),
   )
   const guide = checklist ?? loadPlanningChecklist()
+  let graphMissing = null
+  const mergedFullRead = new Set([
+    ...(state?.fullReadFiles instanceof Set ? state.fullReadFiles : []),
+    ...(agent?._graphFullReadFiles instanceof Set ? agent._graphFullReadFiles : []),
+  ])
+  // 跨轮/异步消化轮继承会话级整档已读状态，避免刚评审返回再修两行就误报「未核原有文档即改源码」
+  let sessionReadDocs = false
+  let sessionReadCode = false
+  for (const p of mergedFullRead) {
+    if (DOC_FILE_RE.test(p)) sessionReadDocs = true
+    if (CODE_FILE_RE.test(p)) sessionReadCode = true
+  }
+  const effectiveHasReadDocs = Boolean(state.hasReadDocs || sessionReadDocs)
+  const effectiveHasReadCode = Boolean(state.hasReadCode || sessionReadCode)
+
+  if (!(state.guardSuggestedPaths instanceof Set)) state.guardSuggestedPaths = new Set()
+  if (!(state.graphRemindedCounts instanceof Map)) state.graphRemindedCounts = new Map()
+  const pinnedPack = Array.isArray(agent?._graphReadingPack) ? agent._graphReadingPack : []
+  for (const item of pinnedPack) {
+    if ((item?.role === "caller" || item?.role === "sibling") && item?.path) {
+      const k = normalizeRelPath(item.path, agent?.cwd)
+      if (k) state.guardSuggestedPaths.add(k)
+    }
+  }
+  const seedTargets = [
+    ...(state?.primaryTargetFiles instanceof Set ? state.primaryTargetFiles : []),
+    ...(state?.touchedCodeFiles instanceof Set ? state.touchedCodeFiles : []),
+  ]
+  const hasGraphSeed = seedTargets.length > 0 || pinnedPack.length > 0
+  if (agent?.cwd && trigger !== "compaction") {
+    try {
+      let rawMissing = null
+      if (turn === 0 && trigger === "start") {
+        const rawInput = explicitGoal || input || goal
+        if (rawInput) {
+          const { getTurnZeroGraphPack } = await import("../doc-graph.mjs")
+          rawMissing = await getTurnZeroGraphPack(agent.cwd, rawInput, mergedFullRead)
+        }
+      } else if (turn > 0 && hasGraphSeed) {
+        const { getMissingReadingPack } = await import("../doc-graph.mjs")
+        rawMissing = await getMissingReadingPack(agent.cwd, {
+          targetFiles: seedTargets,
+          fullReadFiles: mergedFullRead,
+          pinnedPack,
+        })
+      }
+      if (rawMissing) {
+        // 登记本次建议的辅助路径，后续模型补读后不再反向滚雪球扩散
+        for (const item of [...(rawMissing.missingCallers ?? []), ...(rawMissing.missingSiblings ?? [])]) {
+          const k = normalizeRelPath(item?.path, agent.cwd)
+          if (k) state.guardSuggestedPaths.add(k)
+        }
+        // 已动笔改码或进入评审修补阶段后，不再催读同级编排模块（仅保留未读文档/目标/直接上游）
+        const suppressSiblings = Boolean(state.mutatedCodeFiles || trigger === "advisor")
+        const filterCapped = (arr = []) => arr.filter((x) => {
+          const k = normalizeRelPath(x?.path, agent.cwd)
+          if (!k) return false
+          return (state.graphRemindedCounts.get(k) ?? 0) < MAX_GRAPH_REMIND_PER_PATH
+        })
+        const filtered = {
+          missingDocs: filterCapped(rawMissing.missingDocs),
+          missingTargets: filterCapped(rawMissing.missingTargets),
+          missingCallers: filterCapped(rawMissing.missingCallers),
+          missingSiblings: suppressSiblings ? [] : filterCapped(rawMissing.missingSiblings),
+        }
+        const total = filtered.missingDocs.length + filtered.missingTargets.length + filtered.missingCallers.length + filtered.missingSiblings.length
+        if (total > 0) {
+          for (const item of [...filtered.missingDocs, ...filtered.missingTargets, ...filtered.missingCallers, ...filtered.missingSiblings]) {
+            const k = normalizeRelPath(item?.path, agent.cwd)
+            if (k) state.graphRemindedCounts.set(k, (state.graphRemindedCounts.get(k) ?? 0) + 1)
+          }
+          graphMissing = filtered
+        }
+      }
+    } catch { /* 图谱护栏尽力而为，不阻断规划步 */ }
+  }
+  const lastDrift = Number.isFinite(state.lastDriftWarnTurn) ? state.lastDriftWarnTurn : -1
+  const driftWarnDue = turn >= PLAN_DRIFT_WARN_TURN && (lastDrift < 0 || turn - lastDrift >= PLAN_DRIFT_WARN_STRIDE)
+  if (driftWarnDue) state.lastDriftWarnTurn = turn
   const promptMsg = buildPlanningPromptMessage({
-    trigger, searched: state.searched, preferredSearch, canAskUser, pendingTimerCount,
+    trigger, searched: state.searched, preferredSearch, canAskUser, canSyncTask, pendingTimerCount,
     goal, turn, tasks: agent?.tasks ?? [], turnsSinceTaskUpdate: agent?._turnsSinceTaskUpdate ?? 0,
     advisorReviewTypes, asyncDeliveredRoles, autoTurn: Boolean(cfg?.autoTurn), timerTurn: Boolean(cfg?.timerTurn),
     bashCodeReadCount: state.bashCodeReadCount ?? 0,
     keyholeReadCount: state.keyholeReadCount ?? 0,
-    hasReadDocs: Boolean(state.hasReadDocs),
-    hasReadCode: Boolean(state.hasReadCode),
+    hasReadDocs: effectiveHasReadDocs,
+    hasReadCode: effectiveHasReadCode,
     hasMutatedFiles: Boolean(state.hasMutatedFiles),
     mutatedCodeFiles: Boolean(state.mutatedCodeFiles),
     usedSsh: Boolean(state.usedSsh),
-    checklist: guide, shortCadence,
+    graphMissing, checklist: guide, shortCadence, driftWarnDue,
   })
   const toolsDeclared = Array.isArray(toolSchemas) && toolSchemas.length > 0
   const baseMessages = assembleRequestMessages(agent, { systemPrompt, toolsDeclared })
@@ -569,6 +778,13 @@ export async function runPlanningStep(agent, {
   emittedHeader = true
   callbacks?.onReasoning?.(`**[${label}]**\n`, meta)
 
+  const tokenFilter = createTaskSyncStreamFilter((chunk) => {
+    if (!chunk) return
+    if (streamedReasoning && !streamedContent) emitPlanChunk("\n\n")
+    streamedContent = true
+    emitPlanChunk(chunk)
+  })
+
   let response
   try {
     response = await chatFn(provider, {
@@ -576,9 +792,7 @@ export async function runPlanningStep(agent, {
       tools: toolSchemas,
       onToken: (tok) => {
         if (!tok) return
-        if (streamedReasoning && !streamedContent) emitPlanChunk("\n\n")
-        streamedContent = true
-        emitPlanChunk(tok)
+        tokenFilter.push(tok)
       },
       onReasoning: (r) => {
         if (!r) return
@@ -604,13 +818,20 @@ export async function runPlanningStep(agent, {
     state.lastPlanFailTurn = turn
     return null
   }
+  tokenFilter.flush()
 
-  let planText = typeof response?.content === "string" ? response.content.trim() : ""
+  const rawContent = typeof response?.content === "string" ? response.content : ""
+  const taskSync = await extractAndApplyPlanningTaskSync(agent, rawContent, { taskTool, depth, signal })
+
+  let planText = taskSync.cleanedText
   let fromReasoning = false
   if (!planText && typeof response?.reasoning === "string" && response.reasoning.trim()) {
     fromReasoning = true
     planText = response.reasoning.trim()
     if (!streamedReasoning) emitPlanChunk(planText)
+  }
+  if (!planText && taskSync.synced && !streamedReasoning) {
+    emitPlanChunk(`[task 已同步] ${taskSync.receipt}`)
   }
 
   state.runsUsed += 1
@@ -627,11 +848,36 @@ export async function runPlanningStep(agent, {
   state.keyholeReadCount = 0
 
   const injectText = capPlanTextForInject(planText, { fromReasoning })
+  const taskSyncPassthrough = taskSync.synced
+    ? `\n[task 已在规划步静默同步：${taskSync.receipt}；主循环无需重复执行相同 task 更新]`
+    : ""
   if (injectText) {
+    // 直透高关联未读文件清单，避免规划模型压缩总结时把精确文件路径和行数转述丢掉
+    let graphPassthrough = ""
+    if (graphMissing) {
+      const fmtMissing = (arr) => arr
+        .filter((x) => x?.path && !injectText.includes(x.path))
+        .map((x) => `${x.path}${x.lines ? ` (${x.lines}行)` : ""}`)
+      const docsPart = fmtMissing(graphMissing.missingDocs ?? []).slice(0, 2)
+      const targetsPart = fmtMissing(graphMissing.missingTargets ?? []).slice(0, 2)
+      const callersPart = fmtMissing(graphMissing.missingCallers ?? []).slice(0, 2)
+      const segs = []
+      if (docsPart.length) segs.push(`需求/设计：${docsPart.join("、")}`)
+      if (targetsPart.length) segs.push(`目标源码：${targetsPart.join("、")}`)
+      if (callersPart.length) segs.push(`直接上游：${callersPart.join("、")}`)
+      if (segs.length) {
+        graphPassthrough = `\n[图谱未读必读清单（请先并发整档 read）：${segs.join("；")}]`
+      }
+    }
     pushInject(agent, {
       role: "user",
-      content: `[System reminder: Planning next moves (${trigger}) completed — follow the concrete next moves below directly (do not mention any checkpoint/planning step or repeat the preamble to the user):\n${injectText}]`,
+      content: `[System reminder: Planning next moves (${trigger}) completed — follow the concrete next moves below directly (do not mention any checkpoint/planning step or repeat the preamble to the user):\n${injectText}${graphPassthrough}${taskSyncPassthrough}]`,
+    })
+  } else if (taskSync.synced) {
+    pushInject(agent, {
+      role: "user",
+      content: `[System reminder: Planning next moves (${trigger}) synced the task list (${taskSync.receipt}) — continue executing directly without repeating the same task update or mentioning any planning step.]`,
     })
   }
-  return injectText || null
+  return injectText || (taskSync.synced ? taskSync.receipt : null)
 }

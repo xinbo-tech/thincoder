@@ -96,13 +96,13 @@ export function filterToolRouting(prompt, tools) {
     for (const line of lines) {
       if (line.startsWith("- **读写与查找**：")) {
         const parts = []
-        if (has("read")) parts.push("读用 `read`")
-        if (has("peek")) parts.push("批量扫文档/代码骨架或按节/按符号抽取优先用 `peek`（毫秒级、低 token）")
+        if (has("read")) parts.push("读源码/文档用 `read` 整档读入")
+        if (has("repo_graph")) parts.push("查模块全景上下文/调用链/影响面/批量文档章节大纲统一用 `repo_graph`")
         const editList = joinMounted(["edit", "write", "apply_patch", "hashline_edit"])
         if (editList) parts.push(`改用 ${editList}`)
         const opsList = joinMounted(["delete", "file_ops"])
         if (opsList) parts.push(`删改移用 ${opsList}`)
-        const findList = joinMounted(["ls", "glob", "grep", "tree", "doc_search", "code_search", "repo_outline"])
+        const findList = joinMounted(["ls", "glob", "grep", "tree", "doc_search", "code_search"])
         if (findList) parts.push(`找文件与内容用 ${findList}`)
         if (parts.length > 0) out.push(`- **读写与查找**：${parts.join("，")}。`)
         continue

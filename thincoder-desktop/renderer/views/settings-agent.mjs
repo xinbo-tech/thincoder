@@ -1,8 +1,8 @@
 /**
  * settings-agent.mjs — 设置面 agent 段体（「桌面处理流 · VSC 对齐」批 R8 · 自 `renderer/views/settings-sections.mjs`
- * 拆出 —— 300 行层拆分，零语义变化）：可编辑类型闭集 ∕ 具名控件**二十三键**表（`NAMED_FIELDS`）∕
+ * 拆出 —— 300 行层拆分，零语义变化）：可编辑类型闭集 ∕ 具名控件**二十八键**表（`NAMED_FIELDS`，条数以表字面量为准）∕
  * 具名控件行与出值 ∕ `agentBody`。
- * 面形要点（随迁）：agent 参数（**具名控件二十三键** + 即改即存 —— 「对齐第三批」P15 十键 + **R7 增
+ * 面形要点（随迁）：agent 参数（**具名控件二十八键** + 即改即存 —— 「对齐第三批」P15 十键 + **R7 增
  * `agent.autoThink`**〔auto-think 档〕+ **B10 W3 增七键**：S10 子代理模型槽六件（`agent.subagentModel` +
  * `agent.subagentModels.{explore,plan,coder,eng-coder,eng-designer}` —— 模型**选择器**，候选 = `model:list`
  * 投影 · 写 `settings:agent` patch 同键 · 清空 = 删键）+ S14b guard 开关（`agent.advisor.guard` —— 值面 =
@@ -24,7 +24,7 @@ const EDITABLE_KINDS = Object.freeze(["string", "number", "boolean"])
  *  照出空控件，禁假造值）：S10 模型槽 ∕ S11 推理档 ∕ S14b guard 开关。 */
 const SELF_FACED_KINDS = Object.freeze(["mode", "model", "effort", "guard"])
 
-/** agent 具名控件**二十三键**（「对齐第三批」P15 十键 + R7 增 `agent.autoThink`〔auto-think 档〕+ B10 W3 七键 + 注入开关三键（#1420 #1465）
+/** agent 具名控件**二十八键**（「对齐第三批」P15 十键 + R7 增 `agent.autoThink`〔auto-think 档〕+ B10 W3 七键 + 注入开关三键（#1420 #1465）
  *  + 本批增 `agent.keepToolTurns`〔保留窗宽——0 ∥ 缺省 = 全部保留〕
  *  —— 本表 = 键集 / 词键 / 表定控型三面单源）：
  *  `path` = 全点分路径（字段读面同域；缺字段面 ⇒ 表定控型照出空控件）；`kind` = 字段缺位时的控型回退；
@@ -47,6 +47,11 @@ export const NAMED_FIELDS = Object.freeze([
   { path: "agent.poolLimits.other", word: "settings.agent.poolLimits.other", kind: "number" },
   { path: "agent.poolLimits.advisor", word: "settings.agent.poolLimits.advisor", kind: "number" },
   { path: "agent.compactThreshold", word: "settings.agent.compactThreshold", kind: "number" },
+  // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 ∕ CONFIG.md §5.6）：值是正整数 K（tiny 256 / normal 512 / engineering 512 缺省）。
+  // 控制空 = 不回写（键不在盘上 = 缺省生效）；0 ∥ 负 ∥ 小数 ∥ 文本到不了盘（主进程 `settings:agent` 拿核谓词拒）。
+  { path: "agent.contextCaps.tiny", word: "settings.agent.contextCaps.tiny", kind: "number" },
+  { path: "agent.contextCaps.normal", word: "settings.agent.contextCaps.normal", kind: "number" },
+  { path: "agent.contextCaps.engineering", word: "settings.agent.contextCaps.engineering", kind: "number" },
   // 保留窗宽（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）：0 ∥ 缺省 = 全部轮次保留。
   // 取值域判定在主进程 `settings:agent` 写径（renderer 是浏览器环境、零直连核模块）；本行只管采集与显示。
   { path: "agent.keepToolTurns", word: "settings.agent.keepToolTurns", kind: "number" },
@@ -68,6 +73,9 @@ export const NAMED_FIELDS = Object.freeze([
   { path: "agent.injectProjectRules", word: "settings.injectProjectRules", kind: "boolean" },
   { path: "agent.injectDocs", word: "settings.injectDocs", kind: "boolean" },
   { path: "agent.injectMemories", word: "settings.injectMemories", kind: "boolean" },
+  // 规划步（CONFIG.md §5.7 / AGENT-LOOP.md §7.3）：总开关 + 节拍两具名键。写径与其余具名键同一条（`settings:agent` 单键 patch，值域在主进程）。
+  { path: "agent.planningNextMoves.enabled", word: "settings.planningNextMoves", kind: "boolean" },
+  { path: "agent.planningNextMoves.intervalTurns", word: "settings.planningIntervalTurns", kind: "number" },
 ])
 
 /** 列表切片：缺 / 非数组 ⇒ 空表（零节点 —— 禁假数据）。 */
@@ -197,7 +205,7 @@ function namedFieldNode(entry, field, section, handlers) {
   }
 }
 
-/** agent 段体：**具名控件区**（二十三键 · P15 —— 字段缺位亦在场〔空值控件，禁假造值〕；自持值面三型
+/** agent 段体：**具名控件区**（二十八键 · P15 —— 字段缺位亦在场〔空值控件，禁假造值〕；自持值面三型
  *  〔model ∕ effort ∕ guard〕不受读面类型门约束；字段在场而敏感 / 非标量 ⇒ 不落具名控件（零行））。 */
 export function agentBody(section, handlers) {
   const fields = listOf(section?.fields)

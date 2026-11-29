@@ -4,6 +4,8 @@
  * and the context/limit/tail guards in compaction.mjs（第 11 批硬帽拆分——
  * run.mjs 原 498/500；既有 import 面经 re-export 保持不变）。
  */
+import { existsSync } from "node:fs"
+import { isAbsolute, resolve } from "node:path"
 import { findProvider } from "../config.mjs"
 import { prepareAdvisorMessages } from "../advisor.mjs"
 import { buildObjectDeclarationBlock, buildDesignApprovalBlock, reviewHoldsBatchWrite } from "./messages.mjs"
@@ -12,6 +14,38 @@ import { runAdvisorToolLoop } from "./loop.mjs"
 import { estimateTokens } from "./compaction.mjs"
 import { batchDocForReview } from "../agent-tools/batch.mjs"
 import { buildBatchBrief } from "../agent-tools/batch-read.mjs"
+import { projectRootView } from "../manifest-discovery.mjs"
+import { resolveProjectRootForFile } from "../doc-graph.mjs"
+
+/**
+ * 多项目父工作区下对齐 advisor 工作锚：
+ * - 单项目仓（`projectRootView(anchorCwd).state !== "workspace"`）恒原样返回 `anchorCwd`；
+ * - 多项目父工作区（如 `D:\teamcode`）下，若 `boundBatchDoc` / `documents` / `paths` 全部落入同一个子仓根，
+ *   则把 `advisorCwd` 对齐到该子仓根，避免评审员用仓内相对路径 `read` 时报 `ENOENT`。
+ */
+export function resolveAdvisorCwd(anchorCwd, { boundBatchDoc = null, documents = null, paths = null } = {}) {
+  if (!anchorCwd) return anchorCwd
+  const absAnchor = resolve(anchorCwd)
+  try {
+    if (projectRootView(absAnchor).state !== "workspace") return anchorCwd
+    const candidates = [
+      boundBatchDoc,
+      ...(Array.isArray(documents) ? documents : []),
+      ...(Array.isArray(paths) ? paths : []),
+    ].filter((p) => typeof p === "string" && p.trim())
+    if (candidates.length === 0) return anchorCwd
+    const roots = new Set()
+    for (const raw of candidates) {
+      const abs = isAbsolute(raw) ? resolve(raw) : resolve(absAnchor, raw)
+      if (!existsSync(abs)) continue
+      const subRoot = resolveProjectRootForFile(abs, absAnchor)
+      if (subRoot && resolve(subRoot) !== absAnchor) roots.add(resolve(subRoot))
+    }
+    return roots.size === 1 ? [...roots][0] : anchorCwd
+  } catch {
+    return anchorCwd
+  }
+}
 
 // 拆分后 import 面（既有导出名逐一保面——re-export；谓词为本批新增）。
 export { ADVISOR_THINKING_PLACEHOLDER, MAX_RESULT_CHARS, renderTimeline as _renderTimeline } from "./compaction.mjs"
@@ -105,6 +139,8 @@ function buildPinnedBrief(reviewType, documents, batchBrief, object, designToken
 export async function runAdvisorReview(agent, reviewType, callbacks, designToken = null, documents = null, paths = null, object = null, designId = null) {
   const onOutput = callbacks?.onOutput
   const signal = callbacks?.signal
+  // 整会话 usage（docs/cli/design/TUI.md §4）：带回调的调用方（同步 tool 与异步评审池）把父会话 onUsage 传进来，读数进状态行；本身不消费 usage。
+  const onUsage = callbacks?.onUsage ?? null
   const startTime = Date.now()
 
   // Advisor reviews are ALWAYS available (2026-08-21 semantic refactor): the
@@ -115,9 +151,6 @@ export async function runAdvisorReview(agent, reviewType, callbacks, designToken
   // 拒发预检**（原 cap 内防线 + 同 doc-set 连败停止内防线整体退场；轮次仅作提示词衰减与显示）。
   // 失败路径的出口 = 失败结论块（`advisor-settle.mjs` 结算出口，两轨共用——ADVISOR-GUARDS.md §7）。
   const provider = resolveAdvisorProvider(agent)
-  // Advisor always works in the agent's cwd — scope is defined by paths/documents.
-  const advisorCwd = agent.cwd
-
   // BATCH-RECORD.md §4.3 批次档写通道的绑定——**与评审轨无关**：携了可读 `batchDoc` 即绑定
   // （判据单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.15）。同步路径 = 调用方（advisor
   // 工具）传入的 callbacks.batchDoc（本笔发起时点的绑定值）；异步路径 = 池条目 `entry.start()` 传入的
@@ -126,12 +159,14 @@ export async function runAdvisorReview(agent, reviewType, callbacks, designToken
   // `§3` 只能编或永远挂着（用户 2026-11-01 11:43 否掉的那件事）。
   // 绑定先于消息构建算一次：用户消息与定锚简报喂的是同一个判轨值，不是各算一次。
   const boundBatchDoc = batchDocForReview(agent, documents, callbacks)
+  // 单仓恒取 agent.cwd；多项目父工作区下若批档/评审路径落于同一子仓，自动对齐子仓根防相对路径 ENOENT。
+  const advisorCwd = resolveAdvisorCwd(agent.cwd, { boundBatchDoc, documents, paths })
   const writesSection3 = reviewHoldsBatchWrite(agent, reviewType, boundBatchDoc)
   // 批档简报（`ADVISOR-GUARDS.md` §2.5）：**一次算、两处消费**（与 `boundBatchDoc` ∥ `writesSection3` 同款）——
   // 用户消息与压缩定锚简报喂同一个值；未绑定 ⇒ 空串（块不出现，这是调用方算出来的结果，不是签名替他选的默认）。
-  const batchBrief = buildBatchBrief(boundBatchDoc, agent.cwd)
+  const batchBrief = buildBatchBrief(boundBatchDoc, advisorCwd)
 
-  const messages = prepareAdvisorMessages(agent, reviewType, designToken, documents, batchBrief, paths, null, object, designId, writesSection3)
+  const messages = prepareAdvisorMessages(agent, reviewType, designToken, documents, batchBrief, paths, null, object, designId, writesSection3, advisorCwd)
 
   // B 启动断言（fail-closed——`ADVISOR-GUARDS.md §2` #2）：设计评审请求内**必须**携带与本次签发 token 精确
   // 对应的 Approval Signal——构建面补不上就拒绝启动（不发"请回显一个不存在的 token"的请求）。
@@ -158,6 +193,9 @@ export async function runAdvisorReview(agent, reviewType, callbacks, designToken
     // `onStallRound: undefined` ⇒ 环路零行为——同步径（advisor 工具）不供钩子）。
     const result = await runAdvisorToolLoop(provider, messages, onOutput, signal, agent, advisorCwd, null, reviewType, boundBatchDoc, pinned, {
       onStallRound: callbacks?.onStall,
+      // 整会话 usage：评审的模型轮也计进状态行（docs/cli/design/TUI.md §4）。
+      // 调用方没传 onUsage（headless / 直调）⇒ loop 内不交，不吞读数也不造 0。
+      onUsage,
     })
 
     // Host-verified citations (decision d698434): mechanically check every

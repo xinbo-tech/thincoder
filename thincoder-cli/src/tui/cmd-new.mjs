@@ -1,6 +1,6 @@
 import { newSession, resetSessionState, bindRecordStore, slotPath, loadSlotFile } from "@thincoder/core/session.mjs"
 import { C } from "./ansi.mjs"
-import { resolveSessionWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, resolveSessionWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
 import { attachManifest } from "../cli/make-agent.mjs"
 import { flattenHistory } from "@thincoder/core/context.mjs"
 
@@ -24,6 +24,7 @@ export async function handleNewCommand(ctx) {
     // 新会话的运行时模式归一为从槽取到的值；不读回配置默认（注释与 design/SESSION §8 同义）。
     agent.config ??= {}
     setConfigWorkMode(agent.config, initialMode)
+    bindProviderContextPolicy(agent.provider, agent.config) // 档位派生视图随新会话档重绑（CONTEXT-COMPACTION.md §2.1）
     attachManifest(agent, { cwd: agent.cwd })
     agent._slot = slot
     // SESSION.md §6.14：/new 绑定新槽记录存储（baseHistory 空——identity 此时为 null = 待固化；

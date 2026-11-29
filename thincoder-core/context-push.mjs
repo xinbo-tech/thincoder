@@ -227,14 +227,14 @@ export function positionOf(history, flatIndex) {
 }
 
 /**
- * 会话头块的锚点判据（档内私有，判据正文 = 设计档「会话头块」）：这一条是不是「第一条真实用户消息」。
+ * 会话头块的锚点判据（判据正文 = 设计档「会话头块」）：这一条是不是「第一条真实用户消息」。
  * `role === "user"`，且内容不是机器行——字符串形不以 `[System reminder:` 开头；分片数组形取第一个
  * `type === "text"` 分片判同一前缀，一个 text 分片都没有的不合格。内容为空不参与判据（自动回合的用户
  * 消息就是空串，它仍是这一轮的真实用户位置）。
- * `existing but unusable:` 查过 `thincoder-core/history-window.mjs` 的 `isRealUserMsg`——它只认字符串内容，
- * 分片数组形整条落空，直接复用会把那一类用户消息漏掉。
+ * 导出供 `compress-form.mjs#buildCompressMessages` 共用，确保压缩/蒸馏请求与回合请求在完全同一条用户消息上
+ * 贴入 `_sessionHead`，逐字节对齐 KV Prefix Cache。
  */
-function isSessionHeadAnchor(m) {
+export function isSessionHeadAnchor(m) {
   if (m?.role !== "user") return false
   const content = m?.content
   if (typeof content === "string") return !content.startsWith("[System reminder:")
@@ -246,15 +246,26 @@ function isSessionHeadAnchor(m) {
 }
 
 /**
- * 在一段既有 `content` 末尾接一段文本（档内私有；`text` 为空时原样返回）。内容两形各一贴法：
+ * 在一段既有 `content` 末尾接一段文本（`text` 为空时原样返回）。内容两形各一贴法：
  * 字符串 ⇒ 换行接一段；分片数组 ⇒ 末尾加一个 `{ type: "text", text }` 分片（不再拆合已有分片）。
- * `none found:` 查过本档全部导出——没有一条「在一段既有 `content` 末尾接一段文本」的现成面。
+ * 导出供 `compress-form.mjs#buildCompressMessages` 与本档 `assembleRequestMessages` 共用，保字节一致。
  */
-function appendBlock(content, text) {
+export function appendBlock(content, text) {
   if (!text) return content
   if (Array.isArray(content)) return [...content, { type: "text", text }]
   if (typeof content === "string") return content ? `${content}\n${text}` : text
   return text
+}
+
+/**
+ * A 段其余 9 格（除 `compaction-summary` 外，按 `INJECT_SLOTS` 次序）拼成一块。
+ * 导出供 `context.mjs` / `explore-distill.mjs` → `compress-form.mjs#buildCompressMessages` 共用，
+ * 保证蒸馏（及末条 user 落入中段的压缩）与回合请求在末条 `user` 消息副本上逐字节一致。
+ */
+export function turnBlockOf(agent) {
+  const summaryAt = INJECT_SLOTS.indexOf("compaction-summary")
+  const slots = Array.isArray(agent?._inject) ? agent._inject : []
+  return slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")
 }
 
 /**
@@ -301,7 +312,7 @@ export function assembleRequestMessages(agent, { systemPrompt, toolsDeclared } =
   })
   logOriginQuarantine({ site: "turn-request", providerName: agent.provider?.name, reading })
   // A 其余 9 格并成一块（格序即 `INJECT_SLOTS` 的次序）。
-  const turnBlock = slots.filter((m, i) => i !== summaryAt && m).map((m) => m.content).join("\n")
+  const turnBlock = turnBlockOf(agent)
   // 两个锚点：头块贴第一条真实用户消息（判据见 `isSessionHeadAnchor`），每轮块贴最后一条用户消息。
   const headAt = line.findIndex(isSessionHeadAnchor)
   const turnAt = line.findLastIndex((m) => m?.role === "user")

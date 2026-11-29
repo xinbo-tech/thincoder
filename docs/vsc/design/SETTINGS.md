@@ -23,6 +23,13 @@ change-to-save 只发实际编辑字段，屏值相对该控件基线有变化�
 显式空 uri 删除 proxy；System default 删除 shell；自定义 shell 空值不发送。advisor 等部分载荷从磁盘合并，缺席与显式 null 区分。
 
 保存失败经 providerError 到对应设置段；成功回执只恢复相应控件。
+agent 卡的档位上下文上限三键（`agent.contextCaps.{tiny,normal,engineering}`，单位 K，缺省 256 / 512 / 512）：面板逐档一个 number 控制（`ag-cap-tiny` / `ag-cap-normal` / `ag-cap-eng`），改动只发 `contextCaps` 这一组字段；空控件不上送（键不落盘 = 缺省生效）。
+
+值域在写面判：`saveAgentSettingsFromPanel` 过 `positiveIntValue` 逐键收正整数。0 ∥ 负 ∥ 小数 ∥ 表外档名，四者都整载荷零写并点名该键，回串由 `postProviderError` 写到 agent 段。采集层不折值：面板里打下的 `0` 原样上送，不被当成「未填」删键。
+
+读面 `loadAgentSettings` 过 `resolveContextCaps` 逐键归一，快照恒交三键整表。手写只落 tiny 一档的部分表，不会让 `normal` / `engineering` 交成 undefined。
+
+agent 卡的规划步（`agent.planningNextMoves.enabled` 总开关、`agent.planningNextMoves.intervalTurns` 节拍，CONFIG.md §5.7）各一个控件：开关 `id=ag-planning`、节拍 `id=ag-planning-interval`（number，缺省 4），同属 `planningNextMoves` 字段组提交。空节拍控件不上送（键不落盘 = 缺省生效）；值域在写面判 —— `saveAgentSettingsFromPanel` 过 `positiveIntValue` 收正整数，非正整整载荷零写并点名该键。快照 `agentSettings()` 带出该键的整表，面板首帧不靠 `?? 4` 掩默认值。
 
 ## 4. 删除与外部变化
 

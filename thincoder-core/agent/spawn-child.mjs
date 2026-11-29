@@ -5,9 +5,10 @@
  *   - allocRelay / emitRelayModel: relay 取号段 ∥ 出生声明（`[model]`）发射段——两段分离
  *                          （#133 序修：装配面只取号，宣告归 SYNC-CANCEL 单点 arm）；
  *                          makeRelay = 两段组合（escalate / consult 调用点零改）
- *   - wrapChildCallbacks:  onToken/onReasoning/onToolCall/onToolOutput 前缀包装
+ *   - wrapChildCallbacks:  onToken/onReasoning/onToolCall/onToolOutput 前缀包装，外加 onUsage 原值转发
  *                          （onToolOutput 复用 dispatch.mjs 的 onOutput 管线，D1；
  *                          LLM 文本 token strip ⟦ev⟧ 哨兵——防伪造，D7）
+ *                          onUsage 原值转发——usage 是载荷不是文本，不剥前缀（见下「子 agent 回调前缀包装」）
  *   - runWithContinue:     turn-cap ContinueError 循环骨架（askContinue 差异点经参数注入）
  *   - ensureChildApiKey:   provider.apiKey trim/检查（apiKey 检查 ×3 合并）
  *   - clampEffort:         effort 枚举钳制（enum 外丢弃——行为与 escalate/consult 现状逐字一致）
@@ -180,6 +181,8 @@ export function stripEventTokensForCapture(text) {
  * - onToken 先剥伪造的 ⟦ev⟧ 哨兵（D7），再带前缀转发。
  * - onToolOutput 带**已加前缀**的 name 走父 onToolOutput（name 形如
  *   "coder#1/bash"，消费端剥前缀路由进对应区块；chunk 对象/裸串原样透传）。
+ * - onUsage 不带前缀、原值上行：状态行计整会话总流量（TUI.md §4），usage 是载荷不是文本。
+ *   父有则包，父没有就留 null。
  * 父回调缺省时不包装（headless 嵌入）。
  * docs/cli/design/TUI.md §6.8.2 R23 D-R23c1：包装产物在 onToken 上留 `_relayPrefix` 标记——同步收尾段据此
  * 判定"ctx.callbacks 已是嵌套 wrapper"（本 spawn 处于更深一层——eng-coder 内
@@ -199,6 +202,13 @@ export function wrapChildCallbacks(relayPrefix, parentCallbacks = {}) {
       : null,
     onToolOutput: parentCallbacks.onToolOutput
       ? mark((name, chunk) => parentCallbacks.onToolOutput(relayPrefix + name, chunk))
+      : null,
+    // 整会话总流量（用户 2026-11-28 23:21 裁定：状态行 ↑↓/hit% 要算整会话，不只主 agent）。
+    // 子代理 / escalate / consult / eng-coder 审计四处 spawn 共用本包装；turn-loop 每收到一个模型响应就调 callbacks.onUsage(response.usage)。
+    // 不转发时，子代理的 usage 记在它自己 agent 的 `_cacheHitTokens` 上（那份仍按 agent 各自记，供 `context` 工具报缓存效率），
+    // 主状态行只显示主 agent 自己——读数就偏小。转发后，载荷原值上行，不剥文本前缀（usage 不是文本）。
+    onUsage: parentCallbacks.onUsage
+      ? mark((usage) => parentCallbacks.onUsage(usage))
       : null,
   }
   return wrapped

@@ -40,7 +40,7 @@ import { makeDecoder, sanitizeOutput } from "../tools/shared.mjs"
 import { killProcessTree } from "../tools/process-tree.mjs"
 // 过程档标记（TOOLS.md §6.28）：后台径的结算摘要也是输出行——解析基准 = entry 记下的 spawn 局部 `cwd`。
 import { markProcessDocLines } from "../tools/process-doc-mark.mjs"
-import { buildBashEnv } from "../tools/bash.mjs"
+import { buildBashEnv, wrapShellCommandForUtf8 } from "../tools/bash.mjs"
 import {
   bindChildController, buildChildSignal, carrierField, getAsyncPool, parkAsyncPending,
   tombstoneOf, wakeAsyncWaiters, writeTombstone,
@@ -122,8 +122,8 @@ export async function launchBgTask(parent, ctx, { command, timeout = null, shell
   assertPoolKeyFree(pool, id, "bash")
   const logPath = join(dir, `${Date.now()}-bash-${id}.log`)
   const cwd = ctx?.cwd ?? parent.cwd
-  // UTF-8 码页前缀 = 同步径同款（win32 + 默认 shell）；解码走 `makeDecoder`（同源）。
-  const effectiveCommand = process.platform === "win32" && !shell ? `chcp 65001 >nul && ${command}` : command
+  // UTF-8 命令行包装单源（同步径同款：win32 cmd / powershell 统一保 UTF-8）；解码走 `makeDecoder`（同源）。
+  const effectiveCommand = wrapShellCommandForUtf8(command, shell)
   const child = spawn(effectiveCommand, [], {
     cwd,
     shell: shell ?? true,

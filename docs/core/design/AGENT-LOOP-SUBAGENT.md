@@ -69,7 +69,7 @@ batchDoc 与 round 必填。eng-coder 另需匹配 designId/designToken。
 
 非工程角色任务书按读写分层：
 
-- 只读轻派单角色（`explore`）：`goal`、`scope` 必填且为非空白字符串；`knownFacts`、`acceptance`、`reportFormat` 为可选补充（传入时按固定序拼入任务书）；另支持可选 `thoroughness`（`quick` / `medium` / `thorough`）拼入任务书。普通模式开放 `explore` / `coder` / `tester`——`plan` 子代理角色已退役，普通模式规划在主会话通过 `peek` + `task` 微步轻量完成（或通过 `plan` 工具进入只读规划态）；需要继承主会话上下文并复用 KV Prefix Cache 的隔离微循环改由 `step` 工具承担（见 `docs/core/design/STEP-FORK.md`）。
+- 只读轻派单角色（`explore`）：`goal`、`scope` 必填且为非空白字符串；`knownFacts`、`acceptance`、`reportFormat` 为可选补充（传入时按固定序拼入任务书）；另支持可选 `thoroughness`（`quick` / `medium` / `thorough`）拼入任务书。普通模式开放 `explore` / `coder` / `tester`——`plan` 子代理角色已退役，普通模式规划在主会话通过 `repo_graph` + `task` 微步轻量完成（或通过 `plan` 工具进入只读规划态）；需要继承主会话上下文并复用 KV Prefix Cache 的隔离微循环改由 `step` 工具承担（见 `docs/core/design/STEP-FORK.md`）。
 - 写盘/执行角色（`coder` / `tester`）：`goal`、`knownFacts`、`scope`、`acceptance`、`reportFormat` 五项必填且为非空白字符串。
 
 `task`/`context` 均为可选补充。
@@ -156,7 +156,7 @@ tester 使用非工程五项任务书，落 other 池。other 池 = 异步池两
 
 ## 10. 文档工具
 
-全部子代理、consult 和 advisor 获得 doc_check 与只读 doc_graph。depth-0 才有 scan。
+全部子代理、consult、advisor 与 depth-0 主 agent 均获得 `doc_check` 与全只读自动增量同步的 `repo_graph`（`context` / `impact` / `overview` / `outline` / `refs` 五动作，无需手工 `scan`）。
 
 docTools 在 family-tools 单点组合；advisorToolsFor 在自己的装配点加入。同名工具不重复挂载。
 

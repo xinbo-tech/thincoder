@@ -199,8 +199,8 @@ export async function enforceContextFit(agent, ctx, { forceCompact = false } = {
  * 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前，比一次实测优先的
  * `contextUsage.total` 与 `policyBudget(...).limit`。
  *
- * 存量历史可能超过新窗口：用户从 1M 模型切到 256K 模型、把 `providers[].context` 调小，或改
- * `reasoningEffort`（`max` 档把 `reserve` 抬到 131,072）——这几种变更都让 `limit` 变小，而 `agent.history`
+ * 存量历史可能超过新窗口：用户从 1M 模型切到 256K 模型、把 `modelContext` 调小，或换到一个
+ * `maxOutput` 更大的模型（`spec` 档把 `reserve` 抬高，`limit` 随之变小）——这几种变更都让 `limit` 变小，而 `agent.history`
  * 一条没少。不预判就得等下一次请求撞上守卫：报文说 `context_overflow`，用户读到的是「上下文太大」，
  * 真实原因（刚换的配置装不下已有历史）被报文挡在后面。
  *
@@ -227,7 +227,7 @@ export async function preflightWindowFit(agent, ctx) {
   if (usage.total > budget.limit) {
     throw contextOverflowError(
       agent.provider, usage.total, budget,
-      "the stored history does not fit the configuration this run started with (model switch, smaller providers[].context or a larger reasoningEffort reservation); /compact or start a fresh session, or switch back to a larger-window model",
+      "the stored history does not fit the configuration this run started with (model switch, smaller modelContext or a larger output reservation); /compact or start a fresh session, or switch back to a larger-window model",
     )
   }
   return true

@@ -110,18 +110,22 @@ export const grepTool = {
     properties: {
       pattern: { type: "string", description: "Regular expression, or a literal string when literal=true" },
       path: { type: "string", description: "Directory or file to search (default cwd)" },
+      paths: { type: "array", items: { type: "string" }, description: "Multiple files or directories to search in one call (overrides path when non-empty)" },
       glob: { type: "string", description: "Only search files matching this glob — supports **, *, ?, [..], {a,b} braces and space-separated exclusion (\"**/*.js !test/**\")" },
       ignoreCase: { type: "boolean", description: "Case-insensitive match (default false)" },
       literal: { type: "boolean", description: "Literal string match — no regex interpretation (default false)" },
       before: { type: "integer", description: "Lines of context to show before each match (grep -B). Default 0" },
       after: { type: "integer", description: "Lines of context to show after each match (grep -A). Default 0" },
+      limit: { type: "integer", description: "Max matching lines to return (default 200, capped at 200)" },
       includeProcessDocs: { type: "boolean", description: INCLUDE_PROCESS_DOCS_DESC },
     },
     required: ["pattern"],
   },
   readonly: true,
   async execute(args, ctx) {
-    const base = resolveInCwd(ctx, args.path ?? ".")
+    let rawTargets = Array.isArray(args.paths) && args.paths.length > 0
+      ? args.paths.map((p) => String(p ?? "").trim()).filter(Boolean)
+      : [args.path ?? "."]
     let regex
     try {
       const pat = args.literal ? escapeRegExp(String(args.pattern)) : args.pattern
@@ -129,11 +133,24 @@ export const grepTool = {
     } catch (e) {
       throw new Error(`grep pattern /${args.pattern}/ is not a valid regex: ${e.message}`, { cause: e })
     }
-    // §2.5 #65 并入（VSC「路径不存在明确报错」）：目标路径缺失不再静默 "(no matches)"。
-    try {
-      await lstat(base)
-    } catch {
-      return `grep error: path not found: ${base}`
+    // 兼容单字符串内逗号分隔多目标（仅当原串本身不是现存路径时才按逗号拆）
+    if (rawTargets.length === 1 && typeof rawTargets[0] === "string" && rawTargets[0].includes(",")) {
+      const whole = resolveInCwd(ctx, rawTargets[0])
+      let existsWhole = false
+      try { await lstat(whole); existsWhole = true } catch { existsWhole = false }
+      if (!existsWhole) {
+        const split = rawTargets[0].split(",").map((s) => s.trim()).filter(Boolean)
+        if (split.length > 1) rawTargets = split
+      }
+    }
+    const bases = rawTargets.map((t) => resolveInCwd(ctx, t))
+    // §2.5 #65 并入（VSC「路径不存在明确报错」）：任一目标路径缺失不再静默 "(no matches)"。
+    for (const base of bases) {
+      try {
+        await lstat(base)
+      } catch {
+        return `grep error: path not found: ${base}`
+      }
     }
     // TOOLS.md §6.7 调用侧拆分：glob 参数支持空格分隔 include !exclude 多模式（include/exclude 求交）。
     let fileTest = null
@@ -147,6 +164,7 @@ export const grepTool = {
     }
     const before = Math.max(0, Math.floor(args.before ?? 0))
     const after = Math.max(0, Math.floor(args.after ?? 0))
+    const maxHits = Number.isFinite(args.limit) && args.limit > 0 ? Math.min(200, Math.floor(args.limit)) : 200
     const wantCtx = before > 0 || after > 0
     const includeProcessDocs = args.includeProcessDocs === true
     const hits = [] // { file, line(1-based), text }
@@ -164,7 +182,7 @@ export const grepTool = {
       } catch {
         return // Skip unreadable files; binary files will be read as UTF-8 and searched (may produce garbled matches)
       }
-      // 默认排除在**命中处**生效：被排除的档不占 200 条配额，也不进上下文区。
+      // 默认排除在**命中处**生效：被排除的档不占配额，也不进上下文区。
       // 首次命中时才判定（整仓 grep 不必为每个扫到的档付一次属辖声明探测）。
       let skipProcess = null
       const lines = content.split("\n")
@@ -174,12 +192,12 @@ export const grepTool = {
         if (skipProcess === null) skipProcess = !includeProcessDocs && isProcessDocPath(file, procCache)
         if (skipProcess) { excludedRows += 1; continue }
         hits.push({ file, line: i + 1, text: lines[i] })
-        if (hits.length >= 200) break
+        if (hits.length >= maxHits) break
       }
     }
 
     async function walk(target, rel) {
-      if (hits.length >= 200) return
+      if (hits.length >= maxHits) return
       // Use lstat to avoid following symlinks — prevents ./evil → /etc from making grep scan the entire system
       let s
       try { s = await lstat(target) } catch { return }
@@ -201,7 +219,10 @@ export const grepTool = {
       }
     }
 
-    await walk(base, "")
+    for (const base of bases) {
+      if (hits.length >= maxHits) break
+      await walk(base, "")
+    }
 
     // §7.1：一次调用一个档记忆表；命中行与上下文行都在原有文案前镀前缀（判据是**档**不是行——
     // 不标则同一档的上下文行读起来像普通档的内容）。层标识紧随既有过程档前缀之后：

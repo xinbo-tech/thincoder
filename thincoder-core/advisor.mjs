@@ -194,12 +194,17 @@ export { escapeLiteralEscapes }
  * @param {boolean} writesSection3 — 本评审实例是否持有 `§3` 写通道（`reviewHoldsBatchWrite` 的取值，由
  *   `advisor/run.mjs` 算一次传进来）；透传给同档两处 `buildAdvisorUserMessage`。**不给默认值**。
  */
-export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, batchBrief, paths = null, priorParam = null, object = null, designId = null, writesSection3) {
+export function prepareAdvisorMessages(agent, reviewType, designToken = null, documents = null, batchBrief, paths = null, priorParam = null, object = null, designId = null, writesSection3, advisorCwd = null) {
   // Deterministic convergence state (decision 2026-08-08): round 2+ requires
   // _advisorRound > 0 AND a stored prior review output. No history parsing.
   // priorParam (direct callers) wins over the stored output — same derivation
   // as buildAdvisorSystemPrompt (single source of truth for round semantics).
   const prior = (agent._advisorRound || 0) > 0 ? (priorParam ?? agent._lastAdvisorOutput) : null
+  // 多项目父工作区下，run.mjs 已把 advisorCwd 对齐到唯一子仓根；消息构造侧只读视图同步复用该 cwd，
+  // 防止项目指南注释仍打印父工作区路径误导评审员把子仓相对路径拼错；对 agent._advisorRound 等写操作仍落原 agent。
+  const msgAgent = advisorCwd && advisorCwd !== agent.cwd
+    ? Object.create(agent, { cwd: { value: advisorCwd, enumerable: true } })
+    : agent
 
   // Design review — EVERY round: the dedicated full-scope review, with the
   // approval token re-injected (an async fix-round continuation must be able to
@@ -210,7 +215,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
   if (reviewType === "design") {
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
-      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)) },
+      { role: "user", content: escapeLiteralEscapes(buildAdvisorUserMessage(msgAgent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)) },
     ]
   }
 
@@ -236,7 +241,7 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
       agent._advisorRound = 0
     }
     // Mutations exist → KEEP the round (attempts keep advancing through retries).
-    const user = buildAdvisorUserMessage(agent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)
+    const user = buildAdvisorUserMessage(msgAgent, prior, reviewType, designToken, documents, batchBrief, paths, object, designId, writesSection3)
     return [
       { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
       {
@@ -264,8 +269,8 @@ export function prepareAdvisorMessages(agent, reviewType, designToken = null, do
   // keeps _advisorRound so the convergence prompt matches the attempt count.
   // scopeFiles gives the fallback (agent gave no response table) a concrete
   // review surface.
-  const scopeFiles = resolveScopeFiles(agent, paths)
-  const followUp = buildAdvisorFollowUp(agent, prior, scopeFiles, object)
+  const scopeFiles = resolveScopeFiles(msgAgent, paths)
+  const followUp = buildAdvisorFollowUp(msgAgent, prior, scopeFiles, object)
   return [
     { role: "system", content: buildAdvisorSystemPrompt(agent, prior, reviewType) },
     { role: "user", content: escapeLiteralEscapes(followUp) },

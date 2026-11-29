@@ -12,6 +12,9 @@ import {
 import { loadRaw, resolveProviders, addProviderEntry, removeProviderEntry, conflictError, CONFIG_CONFLICT_HINT } from "@thincoder/core/config-io.mjs"
 import { probeTargetOf } from "@thincoder/core/provider-flows.mjs"
 import { DEFAULTS, loadConfig, normalizeProxy } from "@thincoder/core/config.mjs"
+// 档位上下文上限的逐键归一（CONTEXT-COMPACTION.md §2.1）：手写部分表（只落 tiny 一档）时，读面必须交回三键齐全的整表——
+// 不归一的话，快照里 `normal` / `engineering` 是 undefined，面板只能靠视图层的 `?? 512` 掩过去。
+import { resolveContextCaps } from "@thincoder/core/window-policy.mjs"
 import { loadMcpServers, addMcpServer, updateMcpServer, removeMcpServer } from "../config-mcp.mjs"
 import { vscPersistRaw, saveAgentSettingsFromPanel, saveShellSettingsFromPanel } from "./settings-panel-write.mjs"
 import { providerContextFields } from "./provider-context.mjs"
@@ -56,6 +59,15 @@ export function loadAgentSettings() {
     advisor: a?.advisor ?? d.advisor,
     consultModels: keep, // F-4：过滤后合法池（未知渠道条目不进面板/运行态）
     poolLimits: a?.poolLimits ?? d.poolLimits,
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 / CONFIG.md §5.6）：逐键回缺省（缺键 ⇒ 256 / 512 / 512），读面恒交三键整表。
+    contextCaps: resolveContextCaps({ agent: { contextCaps: a?.contextCaps } }),
+    // 规划步（CONFIG.md §5.7）：装载期同一套归一（`false` 简写 = 关，对象局部覆写叠 DEFAULTS），快照恒交整表。
+    planningNextMoves: (() => {
+      const d = DEFAULTS.agent.planningNextMoves
+      const raw = a?.planningNextMoves
+      if (raw === false) return { ...d, enabled: false }
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? { ...d, ...raw } : { ...d }
+    })(),
   }
 }
 
@@ -190,6 +202,10 @@ export function agentSettings(session) {
     advisor: { ...(s.advisor ?? {}), guard: slotData?.advisor?.guard ?? (s.advisor?.guard === true) },
     consultModels: s.consultModels ?? [],
     poolLimits: s.poolLimits ?? { engCoder: 4, other: 4, advisor: 4 }, // async pool per-role-domain limits + advisor 评审池（面板并发池三域项——回退显 4/4/4）
+    // 档位上下文上限：三键随快照下发（读面形 = `loadAgentSettings` 的 `a?.contextCaps ?? d.contextCaps`）。
+    contextCaps: s.contextCaps ?? { tiny: 256, normal: 512, engineering: 512 },
+    // 规划步（CONFIG.md §5.7）：开关 + 节拍随快照下发（面板首帧不靠 `?? 4` 掩默认值）。
+    planningNextMoves: s.planningNextMoves ?? { enabled: true, intervalTurns: 4 },
     // Spec-derived effort enums — offline, always available; the webview's model list
     // (network probe) may not have arrived when the panel opens, and the effort dropdown
     // must not depend on that timing.

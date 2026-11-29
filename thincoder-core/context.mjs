@@ -15,7 +15,7 @@ import { chat } from "./provider/index.mjs"
 import { buildCompressMessages } from "./compress-form.mjs"
 import { contextUsage, estimateTokens, keepTailSize, splitHistory, COMPACTION_SUMMARY_TOKEN_ESTIMATE, rebaseMeasured, tailBudgetTokens, tokenRatioOf } from "./token-window.mjs"
 // 写面单点（机器线按轮嵌套）：压缩只做结构编辑，消息怎么进线归 `context-push.mjs`；三段回注住 A 段格位。
-import { flattenHistory, flatIndexOf, positionOf, setInject } from "./context-push.mjs"
+import { flattenHistory, flatIndexOf, positionOf, setInject, turnBlockOf } from "./context-push.mjs"
 // 会话头块的两个单点（`CONTEXT-COMPACTION.md` §1.1「会话头块」）：写入方 = `pushSessionHeadBlock`，
 // 大纲正文 = `sessionOutlineOf`。压缩是本批的第二个刷新点——切走第一条真实用户消息所在轮之后重算一次，
 // 下一次装配就贴到压缩边界后的新锚点上。
@@ -25,7 +25,7 @@ import { syncPlanSlot } from "./agent-tools/plan.mjs"
 import { logEvent } from "./log.mjs"
 // 压缩后回注的工作状态块（§6.1「工作状态的找回」）：块怎么生成住 `compaction-work-state.mjs`；
 // 本档只负责「注在哪」——三段回注的唯一落点是下面的 `reinjectAfterCompaction`。
-import { workStateBlock } from "./compaction-work-state.mjs"
+import { collectWorkStateHintPaths, workStateBlock } from "./compaction-work-state.mjs"
 import { pruneStaleToolOutputs, shrinkOversized } from "./context-degrade.mjs"
 // 固定开销越线判据的另一半（#2398）：`limit` 单源 = `policyBudget`（有效窗口——与守卫面同一个数）。
 import { policyBudget } from "./config.mjs"
@@ -222,6 +222,25 @@ function postCompactionTotal(agent, usage, middle) {
 }
 
 /**
+ * 压缩切分选点（保留窗优先、容量硬边界兜底）：
+ * 1. 先按 `protectFrom`（`keepToolTurns` 保留窗起点）切分，保留窗未超载时完整保护最近 N 轮工具过程；
+ * 2. 若保留窗本身吃掉全部中段（如 `history.length === keep` 导致 `protectFrom === 0` → `split === null`），
+ *    或只压保留窗之前仍压不回 `threshold`（`post > threshold`），说明保留窗自身已撑爆压缩线；
+ *    此时放宽 `protectFrom = flat.length`，按 `keepTail` + `tailBudget` 切分，避免保留窗锁死压缩导致爆窗。
+ */
+function selectCompactionSplit(agent, flat, keepTail, tailBudget, usage, threshold) {
+  const protectFrom = protectFromOf(agent, flat)
+  const split = splitHistory(flat, keepTail, tailBudget, protectFrom)
+  if (protectFrom >= flat.length) return split
+  const blockedByRetention = !split
+    || postCompactionTotal(agent, usage, flat.slice(split.headEnd, split.tailStart)) > threshold
+  if (!blockedByRetention) return split
+  const relaxed = splitHistory(flat, keepTail, tailBudget, flat.length)
+  if (!split) return relaxed
+  return relaxed && relaxed.tailStart > split.tailStart ? relaxed : split
+}
+
+/**
  * 压缩链（`CONTEXT-COMPACTION.md` §5.1）：越线不等于要付一次摘要请求——越线之后先做一次零成本、
  * 确定性的 prune，再重测。裁 → 摘要 → 丢弃，三步串联，每步之后重测，够则停：
  *
@@ -255,7 +274,7 @@ function postCompactionTotal(agent, usage, middle) {
 export async function compressIfNeeded(agent, threshold, callbacks, extras, signal) {
   // `extras` 必填、无缺省（§2.3 的同一纪律）：本函数的每一次读数与每一条门都按 `fixed` 算，
   // 缺这一段即 system ∥ tools 两段记 0——读数偏低而看起来正常。缺参在 `contextUsage` 那里抛出并点名。
-  // 窗口 = 有效窗口（恒等于模型窗口，§2.1）——守卫、尾预算、固定开销判据都从它派生。
+  // 窗口 = 有效窗口（= min(模型窗口, 档位上限)，§2.1）——守卫、尾预算、固定开销判据都从它派生。
   const ratio = tokenRatioOf(agent)
   // 单源（§6.16.4）：total 与 stats 面同一函数（既有内联式改调 contextUsage，判定语义零改）。
   // ① 阈值早退（force 跳过）
@@ -263,7 +282,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   if (!extras.force && usage.total <= threshold) return false
   // ② 固定开销单独越线（#2398 · §5）：history 归零后 `total` 仍等于固定开销 ⇒ 压缩无解。强压面也不放行
   // （压一次白付一次摘要请求，压完仍抛同一个错）。判据是 `fixedFloor > limit`（有效窗口的装填上限）。
-  // `budgetOf` 把 `reserve` 封在 `window − threshold` 以下 ⇒ `limit ≥ threshold`，这道门与压缩线同源同面，
+  // `budgetOf` 把 `reserve` 封在半窗（`floor(window ÷ 2)`）以下 ⇒ `limit ≥ threshold`，这道门与压缩线同源同面，
   // 不再「先于压缩线开火」。算式的唯一实现是 `window-policy.mjs` 的 `compactLineOf`，这里不重写第二份。
   if (usage.fixedFloor > policyBudget(agent.provider).limit) return false
   // ③ prune 一次 → 基线按 §3.1 重定（在 prune 内部）→ 重测
@@ -272,14 +291,15 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
   if (!extras.force && usage.total <= threshold) return false
   const tokens = usage.total
 
-  // 切点在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），保护尾由位置换算一次（§1.2）。
+  // 切点在拍平视图上算（配对修复与 `suffixTokens` 都在拍平序），保留窗优先、超载时放宽避免锁死压缩。
   const flat = flattenHistory(agent.history)
   const keepTail = keepTailSize(agent.provider, flat.length)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
+  const tailBudget = tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio, threshold)
+  const split = selectCompactionSplit(agent, flat, keepTail, tailBudget, usage, threshold)
   if (!split) {
     // History is too short (≤KEEP_HEAD+keepTail+1 messages) to find a middle section, but tokens exceed threshold — typically a single giant message
-    // (large paste / huge injection). When summarization has no room, degrade to deterministic shrinking to ensure context always reduces
-    return shrinkOversized(agent)
+    // (large paste / huge injection). When summarization has no room even after relaxing retention, degrade to deterministic shrinking to ensure context always reduces
+    return shrinkOversized(agent, undefined, { ignoreRetention: true })
   }
 
   const middle = flat.slice(split.headEnd, split.tailStart)
@@ -290,7 +310,12 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
 
   // 工作状态块（§6.1「消费者表」）：计算点绑在可达性门之后、摘要请求之前——没压缩的回合零 I/O，
   // 一次压缩只读一次盘、开一次库。第 ⑥ 步转 `compressFallback` 复用这个值，不重读；它不抛（降级给 `null`）。
-  const workState = await workStateBlock({ cwd: agent.cwd, boundary: agent.cwd })
+  // 多项目父工作区下透传本会话触达路径 `hintPaths`，在 `boundary` 内定位活跃子仓根，避免误跳 `no-project-root`。
+  const workState = await workStateBlock({
+    cwd: agent.cwd,
+    boundary: agent.cwd,
+    hintPaths: collectWorkStateHintPaths(agent, flat),
+  })
   // 会话头块的依赖大纲同在这一刻重建（与 workState 同一处 I/O 面：压缩之后才付这份成本）。
   const outline = await sessionOutlineOf(agent)
 
@@ -324,6 +349,7 @@ export async function compressIfNeeded(agent, threshold, callbacks, extras, sign
     spec,
     isThinkingRequest({ ...agent.provider, thinking: null }, spec),
     Array.isArray(extras?.tools) && extras.tools.length > 0,
+    { sessionHead: agent._sessionHead, retained: agent._retained, turnBlock: turnBlockOf(agent) },
   )
   if (extras.focus) {
     const last = messages.at(-1)
@@ -392,7 +418,8 @@ export function compressFallback(agent, workState, outline) {
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const flat = flattenHistory(agent.history)
   const keepTail = keepTailSize(agent.provider, flat.length)
-  const split = splitHistory(flat, keepTail, tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio), protectFromOf(agent, flat))
+  const tailBudget = tailBudgetTokens(agent.provider, usage.fixed - usage.compactionSummary, ratio, usage.threshold)
+  const split = selectCompactionSplit(agent, flat, keepTail, tailBudget, usage, usage.threshold)
   if (!split) return false
   const tailMessages = flat.length - split.tailStart
   const discardedMessages = split.tailStart - split.headEnd

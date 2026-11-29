@@ -62,6 +62,10 @@ export function createProvider(config) {
     chatPath: config.chatPath,
     proxy: config.proxy,
     proxyUri: config.proxyUri,
+    // 派生运行视图（CONTEXT-COMPACTION.md §2.1 档位上限）：档位与档位上限表随这次白名单拷贝走。
+    // 丢掉这两个键的后果不是「少一个只读字段」，是封顶回落到 normal 档缺省表——tiny 会话会少封一半。
+    ...(config.mode !== undefined ? { mode: config.mode } : {}),
+    ...(config.contextCaps !== undefined ? { contextCaps: config.contextCaps } : {}),
   }
 }
 

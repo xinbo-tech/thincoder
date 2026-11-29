@@ -83,7 +83,10 @@ export const readTool = {
   },
   readonly: true,
   async execute(args, ctx) {
-    const p = args.path ?? args.filePath
+    const p = args?.path ?? args?.filePath
+    if (typeof p !== "string" || !p.trim()) {
+      throw new Error("read: path is required (pass a non-empty file path string via `path`)")
+    }
     const abs = args.allowExternal ? resolveExternal(ctx, p) : resolveInCwd(ctx, p)
     // Large file guard: check size first, reject reading entire file if >10MB (offset/limit only affect the returned slice, not buffering)
     const st = await stat(abs).catch(() => null)

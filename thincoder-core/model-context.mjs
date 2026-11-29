@@ -1,14 +1,14 @@
 /**
- * model-context.mjs — 模型上下文解析的运行时事实面（`PROVIDER.md` §6.15 · 五级链 L1/L3 两层来源）。
+ * model-context.mjs — 模型上下文解析的运行时事实面（`PROVIDER.md` §6.15 · 解析链 L1/L2 两层来源）。
  *
  * 组成三件：模块级 `baseURL → (归一 id → 条目表)` 只读缓存 · 键归一（末段 + 小写）· 值域校验
- * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `providers[].context` 归一用）。零本地 import（只碰运行时内建）⇒ 零 import 环。
+ * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `providers[].modelContext` 归一用）。零本地 import（只碰运行时内建）⇒ 零 import 环。
  *
  *  - L1 `providers[].modelContext[模型]`（人工声明，**K** 单位）→ `manualContextK`（返 K）
- *  - L3 `/models` 自报窗口（**token**）→ `listedContextTokens`（返 token）
- *  - L3 `/models` 自报输出上限（**token**）→ `listedOutputTokens`（返 token）
+ *  - L2 `/models` 自报窗口（**token**）→ `listedContextTokens`（返 token）
+ *  - L2 `/models` 自报输出上限（**token**）→ `listedOutputTokens`（返 token）
  * 同一份自报里的两个量（窗口预算 / 单次输出天花板）住两张表、两条读面，一个端报窗口不代它报输出上限。
- * 单位进函数名：乘点唯一在 `model-specs.mjs`（L1 ∥ L2 ×1024，L3 不乘）——读函数名即知单位。
+ * 单位进函数名：乘点唯一在 `model-specs.mjs`（L1 ×1024，L2 不乘）——读函数名即知单位。
  *
  * 缓存触发 = 既有列表拉取（写面只在 `provider/list-models.mjs` 成功返回时调 `recordListedContext`）：
  * 六个消费面本来就要拉列表，顺带把窗口留在核里，**零新增请求**（D2）。读面是同步纯查表：未命中返
@@ -20,7 +20,7 @@
  * 不比较；R29④）——不拒、不告警、不落下一层。
  */
 
-/** 值域校验单点（L1 K ∥ L3 token 共用谓词）：正整数才收，其余一律 `null`（= 未提供）。
+/** 值域校验单点（L1 K ∥ L2 token 共用谓词）：正整数才收，其余一律 `null`（= 未提供）。
  *  只认 `number`——写面交互输入是字符串，须先 `Number(String(v).trim())` 再判（调用侧责任）。 */
 export function positiveInt(v) {
   return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null
@@ -29,13 +29,13 @@ export function positiveInt(v) {
 /**
  * 配置计数值的**唯一**取值域谓词（`CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2）：
  * 数字或数字串、有限非负整数 ⇒ 该数；其余（负数 ∥ 小数 ∦ 非数字 ∥ 布尔 ∥ 对象 ∥ `null` ∥ 空串）⇒ `null`。
- * `agent.compactThreshold` / `agent.keepToolTurns` / `providers[].context` 与三端输入面共用这一份，另写一个
+ * `agent.compactThreshold` / `agent.keepToolTurns` / `providers[].modelContext` 与三端输入面共用这一份，另写一个
  * 等价判断就是同一规则的第二个实现（改一处、别处不跟，正是不一致的老路）。
  * 数字串按十进制整数文本收（`"1e3"` ∥ `"0x10"` ∥ `"+5"` 一律 `null`）：配置里手写的这两种形是笔误，
  * 静默转数会把「想写哪个量」藏起来。空串先返回 `null`——`Number("")` 是 0，不先判就变成一个合法的 0。
  *
  * **本体的家为什么是本档**（2026-11-29，批 `2026-11-29-providers-context-predicate` / 台账 #52）：
- * 调用面已经跨到 `config-io.mjs`（装载期的 `resolveProviders`）与 `model-specs.mjs`（L2 读面），
+ * 调用面已经跨到 `config-io.mjs`（装载期的 `resolveProviders`）与 `model-specs.mjs`（L1 读面），
  * 而 `config-io` **不能** import `window-policy`——`window-policy` → `config-defaults` → `config-io` 是现存的
  * 导入环，`config-defaults` 在顶层读 `configDir`，config-io 作为入口时该绑定还在 TDZ。本档零本地 import，
  * 两侧引它都不会成环；`window-policy.mjs` 以 import + re-export 转口，既有导入面（`config.mjs` 第 56 行等）逐字不变。
@@ -50,7 +50,7 @@ export function nonNegativeIntValue(raw) {
 }
 
 /** 计数值的正整谓词（同上，`> 0` 一支）：`"0"` ∥ 负数 ∥ 小数 ∥ `"1e3"` ∥ `"0x10"` ∥ 空串 ⇒ `null`。
- *  装载期 `agent.contextCaps` 循环、`/config` 写支、`resolveContextCaps`、`contextCapTokens`、`providers[].context` 归一五处共调这一份。 */
+ *  装载期 `agent.contextCaps` 循环、`/config` 写支、`resolveContextCaps`、`contextCapTokens`、`providers[].modelContext` 归一五处共调这一份。 */
 export function positiveIntValue(raw) {
   const n = nonNegativeIntValue(raw)
   return n === null || n <= 0 ? null : n
@@ -75,7 +75,7 @@ export function warnContextOnce(key, message) {
   console.warn(message)
 }
 
-// ─── L3 缓存：归一 baseURL → (归一 id → 条目表) ───────────────────────────────────
+// ─── L2 缓存：归一 baseURL → (归一 id → 条目表) ───────────────────────────────────
 // 键 = 归一后的 baseURL（列表是端点的事实，不是本地别名的事实——探针目标常缺 name）。
 // 写 = 每次成功拉取**整条替换**（不合并）：列表不再报某模型 ⇒ 该模型回到 L4；拉取失败不写、
 // 不清空上次成功值（上次自报比静态表更接近事实）。归一索引在写时建好 ⇒ 读面是一次 `Map` 查表
@@ -101,7 +101,7 @@ function indexOf(entries) {
   return index
 }
 
-/** L3 写面（唯一入口）：记录一个端点的列表自报表。`windows` / `outputs` 都是 `Map<id, tokens>`
+/** L2 写面（唯一入口）：记录一个端点的列表自报表。`windows` / `outputs` 都是 `Map<id, tokens>`
  *  或 `[id, tokens]` 可迭代（Map ∥ 数组）；非法值当场丢弃（= 该模型列表未报）。空表也写入
  *  ——「这次一条都没报」是事实；传 `undefined` 与传空表同判（两表都落成空索引，读面落下一层）。 */
 export function recordListedContext(baseURL, windows, outputs) {
@@ -111,7 +111,7 @@ export function recordListedContext(baseURL, windows, outputs) {
   listedOutputByEndpoint.set(base, indexOf(outputs))
 }
 
-/** L3 读面：列表自报窗口（token，不乘）。未报 ⇒ `null`（落下一层）；同端点两 id 末段相撞
+/** L2 读面：列表自报窗口（token，不乘）。未报 ⇒ `null`（落下一层）；同端点两 id 末段相撞
  *  ⇒ 取列表序第一条即用（同一模型，R29④——不排序、不比较、不告警）。 */
 export function listedContextTokens(provider) {
   const base = normalizeBaseURL(provider?.baseURL)
@@ -121,7 +121,7 @@ export function listedContextTokens(provider) {
   return bucket ? positiveInt(bucket[0].tokens) : null
 }
 
-/** L3 读面（输出上限）：列表自报的单次输出天花板（token，不乘）。未报 ⇒ `null`（落回静态表档）。
+/** L2 读面（输出上限）：列表自报的单次输出天花板（token，不乘）。未报 ⇒ `null`（落回静态表档）。
  *  与 `listedContextTokens` 同形但**不同表**：一个端报窗口不代它报输出上限。 */
 export function listedOutputTokens(provider) {
   const base = normalizeBaseURL(provider?.baseURL)
@@ -143,7 +143,7 @@ export function manualContextK(provider) {
   return null
 }
 
-/** 测试缝：清空 L3 缓存 + 告警去重（单元档用；生产零调用）。 */
+/** 测试缝：清空 L2 缓存 + 告警去重（单元档用；生产零调用）。 */
 export function _resetModelContextForTest() {
   listedByEndpoint.clear()
   listedOutputByEndpoint.clear()

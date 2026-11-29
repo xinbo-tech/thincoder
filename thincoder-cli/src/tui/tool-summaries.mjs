@@ -9,7 +9,7 @@ export function formatToolSummary(name, result) {
   if (name === "bash") return _bashSummary(result)
   if (name === "advisor") return _advisorSummary(result)
   if (name === "step") return _stepSummary(result)
-  if (name === "peek") return _peekSummary(result)
+  if (name === "repo_graph") return _repoGraphSummary(result)
   if (name === "read" || name === "read_file") return _readSummary(result)
   if (name === "write" || name === "write_file") return _writeSummary(result)
   if (name === "grep" || name === "search") return _grepSummary(result)
@@ -130,11 +130,7 @@ function _stepSummary(result) {
   return `${label}: ${parts.join(" · ")}`
 }
 
-function _peekSummary(result) {
+function _repoGraphSummary(result) {
   const first = result.split("\n").find((l) => l.trim())?.trim() ?? ""
-  if (!first) return null
-  const m = first.match(/^peek\(([^)]+)\):\s*scanned\s+(\d+)\s+file\(s\)/)
-  if (!m) return `peek: ${first.slice(0, 100)}`
-  const count = Number(m[2])
-  return `peek(${m[1]}): ${count} ${count === 1 ? "file" : "files"}`
+  return first ? first.slice(0, 100) : null
 }

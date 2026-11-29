@@ -31,6 +31,6 @@ export { consultStartTool, consultStopTool } from "./agent-tools/consult.mjs"
 // （depth>0 段装配——`agent/family-tools.mjs`；depth-0 / consult 不装配）。
 export { parentChannelTool } from "./agent-tools/parent-channel.mjs"
 export { docCheckTool } from "./agent-tools/doc-check.mjs" // 文档纪律机检（DOC-DISCIPLINE.md §3.20 条目 S——产品内建 · 报告态 · 非门禁）
-// 文档锚点图（DOC-GRAPH.md §2.5——扫描 ∥ 正向 ∥ 反向 ∥ 链路；边表与台账同库）。两变体互斥装配：全量四动作挂
-// depth-0 ∥ 只读三动作（无 `scan`）挂全部 depth>0 角色段与 advisor 面（AGENT-LOOP-SUBAGENT.md §6.60.2）。
-export { docGraphTool, docGraphReadTool } from "./agent-tools/doc-graph.mjs"
+// 项目知识图谱（`repo_graph`，设计 `docs/core/design/REPO-GRAPH.md`）：五动作全只读、按 mtime 自动增量同步，
+// depth-0、全部 depth>0 子代理与 advisor 同享。
+export { repoGraphTool, repoGraphReadTool, docGraphTool, docGraphReadTool } from "./agent-tools/doc-graph.mjs"

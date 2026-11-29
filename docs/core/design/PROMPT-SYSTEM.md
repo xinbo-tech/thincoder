@@ -83,7 +83,7 @@ prompts/knowledge、core/knowledge、槽母版与知识工具描述都进入 @th
 
 别名声明只有两种形态：没有这一行（该主题没有别名），或首行是一行 `aliases:` 加至少一个非空词。首行以 `aliases` 开头却不成形时，加载期明确失败并点名该主题。两种手误就是这条判据的场景：`aliases batch record` 漏了冒号，`aliases: , ，` 切不出一个非空词。**为什么**：静默当作无别名，作者看到的是「这个词查不到」——与声明写坏在检索回执上长得一样。非首行的 `aliases:` 是正文，不参与声明解析。
 
-工具描述展开面的主题标识 = `tool-<工具描述档名>`，档名里的 `_` 换成 `-`：`tool-docs/doc_graph-read.md` 的展开面落在 `prompts/knowledge/tool-doc-graph-read.md`。同标识的失败处置归 §2 的加载规则。
+工具描述展开面的主题标识 = `tool-<工具描述档名>`，档名里的 `_` 换成 `-`：`tool-docs/repo_graph-read.md` 的展开面落在 `prompts/knowledge/tool-repo-graph-read.md`。同标识的失败处置归 §2 的加载规则。
 
 ## 4. 极简槽
 
@@ -93,7 +93,7 @@ prompts/knowledge、core/knowledge、槽母版与知识工具描述都进入 @th
 
 tiny 始终使用普通微循环工作流（`Explore → Plan → Act → Verify`），不加载工程 discipline，也不启用工程设计令牌或工程写门。
 
-`normal` 专属的「主会话轻量微循环（`peek` 毫秒级轻探 + `task` 切小微步逐片验证）」、「一批一档（开工建批、多轮迭代保持开启、整批收口才评审关批）」与双报表护栏经无键知识锚（`batch-before-write` / `normal-batch-discipline`）在 `normal` 自动内联、在 `tiny` 自动收为锚行，无需为 `tiny` 另设槽文件。
+`normal` 专属的「主会话轻量微循环（`repo_graph` 图谱与大纲 + `task` 切小微步逐片验证）」、「一批一档（开工建批、多轮迭代保持开启、整批收口才评审关批）」与双报表护栏经无键知识锚（`batch-before-write` / `normal-batch-discipline`）在 `normal` 自动内联、在 `tiny` 自动收为锚行，无需为 `tiny` 另设槽文件。
 
 `normal` 的 `subagent` 角色枚举同步收窄为 `explore`/`coder`/`tester`（退役 `plan` 子代理角色）；normal 与 engineering 继续使用既有完整场景槽。
 
@@ -199,7 +199,7 @@ search 的检索面是标识、标题、别名（§3）与正文四处的并集�
 
 ## 7. 自动注入策略
 
-tiny 下 prepareRun 跳过相关文档、历史记忆和项目目录大纲的自动注入。模型需要时使用 doc_search、memory、repo_outline 主动查询。
+tiny 下 prepareRun 跳过相关文档、历史记忆和项目目录大纲的自动注入。模型需要时使用 doc_search、memory、repo_graph 主动查询。
 
 项目 AGENTS 与项目规则全文仍按现有入口进入系统提示词。技能清单与 `.cursor/rules` 作用域规则正文当下不进系统提示词：技能经 `skill` 工具装载，作用域规则不进上下文。
 
@@ -238,7 +238,9 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 
 公共三观的落地面是 `common.md` 的 base 清单，即「## 成文规则沉默时的原则」那一节首句「成文规则沉默时用这些原则；规则开口时，它们就是规则背后的理由：」之后承接的清单。
 
-主 agent 的身份与协作立场住执行席 persona 头部 `## 角色与协作立场` 节，`persona-engineering.md` 与 `persona-normal.md` 各一份。一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
+主 agent 的身份与协作立场住执行席 persona 头部的身份节，`persona-engineering.md` 与 `persona-normal.md` 各一份。现盘工程人格档该节名为 `## 身份与能力边界`（2026-11-28 核）；`## 角色与协作立场` 在工程那份 72 行三组版里不在，普通模式那一份仍在。
+
+一条三观对应清单一条，正文按落地物改写，不搬需求档原文。一条三观带方向相反的两半时，两半写进同一条、在条目内前后相邻——不另起一条：两半分处两条时，模型按哪一条都能自证有理。
 
 界线句随第二半一起写进该条目自己的正文，不靠引用需求档。**为什么**：清单是模型唯一读到的落地面，只落一半，模型就按那一半把工作放大，或者拿另一半当理由连该跟着改的调用点都不改；两半同条、界线同处，读一半也不走偏。
 
@@ -562,7 +564,9 @@ persona 里那一句只写时点、声明条件与键名，不复述层的构成
 判据正本在 `docs/core/standards/TERMINOLOGY.md` 的词表：该说清的位置落成模型轮或会话轮，或落成由它们构成的复合词。
 
 - **已迁移面**：`common.md` 的定义段与这两句判据本身；§11.1 列的机器坐标按原字面保留。
-- **尚待迁移面**：`persona-*.md`、`advisor-*.md`、`discipline-*.md` 与 `subagent-base.md` 里仍有裸「轮」与裸「轮次」——例如 `persona-engineering.md` 的节标题 `## 轮次收尾、提交纪律与修复轮派单`，与节内的「修复轮」「每一轮」「本轮」。这些位置按上面那句条件句读：上下文说清了就照原话成立，读的人还得猜才是缺陷。
+- **尚待迁移面**：`persona-*.md`、`advisor-*.md`、`discipline-*.md` 与 `subagent-base.md` 里仍有裸「轮」与裸「轮次」。例如 `persona-engineering.md` 的节标题 `## 轮次收尾、提交纪律与决策前查证`（2026-11-28 核；旧引的 `## 轮次收尾、提交纪律与修复轮派单` 是瘦身前节名，现盘不在）。
+
+该节正文里还有裸「修复轮」的用法（第 2 条「修复轮派单必带三句」）。这些位置按上面那句条件句读：上下文说清了就照原话成立，读的人还得猜才是缺陷。
 
 迁成两个词是一条独立的工作面：它要动 `persona-*.md` 与 `advisor-*.md` 的多处句子，与本节判的「哪些位置该说清、哪些机器坐标按原字面保留」不是同一件事。本节只判后者。
 

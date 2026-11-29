@@ -21,6 +21,7 @@ import { injectPostTurn, createWebSearchNudgeState } from "./post-turn.mjs"
 import {
   resolvePlanningConfig,
   createPlanningState,
+  mergePlanningContinuationState,
   pickPlanningTrigger,
   recordPlanningTurnOutcome,
   runPlanningStep,
@@ -95,7 +96,11 @@ async function runTurnLoopBody(agent, {
   const planningCfg = resolvePlanningConfig(agent, {
     depth, autoTurn, upstreamTurn, timerTurn, mode: agent.config?.agent?.mode ?? "normal",
   })
-  const planningState = createPlanningState({ deliveredAsync, advisorReviewTypes: legacyAdvisorTypes })
+  // 撞帽续跑段（`resume: true`）：`run-start.mjs` 在非续跑链起点才清 `agent._planningRunState`，
+  // 续跑段直接沿用上一段已读/护栏/修改记忆，防止第 2 段失忆误报切片读码或重启图谱催读。
+  const planningState = agent._planningRunState
+    ? mergePlanningContinuationState(agent._planningRunState, { deliveredAsync, advisorReviewTypes: legacyAdvisorTypes })
+    : (agent._planningRunState = createPlanningState({ deliveredAsync, advisorReviewTypes: legacyAdvisorTypes }))
   const lastInitial = flattenHistory(agent.history).at(-1)
   const initialUserInput = !autoTurn && lastInitial?.role === "user"
     ? (typeof lastInitial.content === "string"
@@ -106,7 +111,7 @@ async function runTurnLoopBody(agent, {
     : ""
   const anchorGoal = initialUserInput || agent?._goal?.objective || extractLastRealUserGoal(agent.history)
 
-  // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `providers[].context`
+  // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `modelContext`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是
   // 装备点（参数按 run 现算），一处覆盖三条来路，不必为每条各立钩子。越线 ⇒ 跑与安全点同一条处置链。
   await preflightWindowFit(agent, { threshold, callbacks, compactionOverhead, recentCallSigs, signal })
@@ -423,7 +428,11 @@ async function runTurnLoopBody(agent, {
     // Commit tool results (pairing, multimodal deferral, mutation accounting, reindex)
     await recordToolResults(agent, toolByName, results)
 
-    if (planningCfg) recordPlanningTurnOutcome(planningState, { results, toolByName })
+    if (planningCfg) {
+      recordPlanningTurnOutcome(planningState, {
+        results, toolByName, cwd: agent.cwd, sessionFullReadFiles: agent._graphFullReadFiles,
+      })
+    }
     injectPostTurn(agent, results, recentCallSigs, callbacks, turn, {
       suspDriven, depth, toolByName, searchNudgeState: planningCfg ? null : searchNudgeState,
     })

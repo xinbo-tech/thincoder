@@ -65,7 +65,7 @@ function makeProject() {
 }
 
 function providerOf(port) {
-  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL, context: 1000 }
+  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL, modelContext: { [MODEL]: 1000 } }
 }
 
 /** 注入块正文（请求体里那段 `[Relevant documentation…]`；模型面别处不会产生这个头）。 */

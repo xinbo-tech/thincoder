@@ -27,9 +27,9 @@ chat/createProvider 对 OpenAI 兼容、Anthropic、Google、Responses 提供统
 
 - 静态查表按模型名最后一个 `/` 段、大小写不敏感和当前前缀规则。
 - modelContext 与列表 id 按末段相等，不向同族长名发散。
-- 上下文优先级：modelContext[K] → 旧 provider.context[K] → 列表自报 token → 静态表 → DEFAULT_SPEC。
+- 上下文优先级：modelContext[K] → 列表自报 token → 静态表 → DEFAULT_SPEC。旧键 provider.context 已于 2026-11-29 退役，不再参与解析（写在配置里的该键静默忽略）。
 - 列表字段兼容 context_window/context_length/max_model_len。输出上限字段兼容 max_output_tokens/max_completion_tokens。
-- 输出预留优先级（独立于上下文五层链，人显式最高）：providers[].maxTokens → 端自报的输出上限 → anthropic 面 spec.maxOutput → absent 档 min(spec.maxOutput, 服务端默认)。自报值超过静态表 4 倍时告警，照用不截断。
+- 输出预留优先级（人显式最高）：providers[].maxTokens → 端自报的输出上限 → 静态表 maxOutput → 静态表未命中该模型时取模型窗口 ÷ 4。自报值超过静态表 4 倍时告警，照用不截断。
 - 非法值落下一层；异常大值照用并告警，不静默截断。
 - modelContext 的写、清、显示在各端设置 UI 可用，单位统一 K。
 
@@ -50,4 +50,4 @@ Google 原生回放将 assistant `tool_calls` 转为 model 角色的 `functionCa
 
 ## 7. 验收
 
-验证各 transport、流帧、配对、错误分类、无 key、窗口五层、模型放行、列表失败、请求头、图像自愈和跨端一致性。具体模型能力以当前一手来源与实测为准。
+验证各 transport、流帧、配对、错误分类、无 key、窗口四层、模型放行、列表失败、请求头、图像自愈和跨端一致性。具体模型能力以当前一手来源与实测为准。

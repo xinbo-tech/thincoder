@@ -6,7 +6,7 @@
  */
 import { isAbsolute, join } from "node:path"
 import { runAgent } from "@thincoder/core/agent.mjs"
-import { loadConfig, configPath } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, loadConfig, configPath } from "@thincoder/core/config.mjs"
 // 批 1 CORE-DEFECT-FIXES B3：onWait 相位值域 + 文案单源（消费面禁各自枚举——PROVIDER.md §6.20）
 import { waitStatusText } from "@thincoder/core/provider/wait-status.mjs"
 import { assembleAgent, attachManifest, teamConfig, gitAuthor, validateProvider } from "./cli/make-agent.mjs"
@@ -59,6 +59,7 @@ export async function chatCommand(args, ctx) {
       return
     }
     agent.provider = p
+    bindProviderContextPolicy(agent.provider, agent.config) // 派生视图：档位与档位上限表（CONTEXT-COMPACTION.md §2.1）
     agent.activeProvider = p.name
     // Wizard may have configured an embedding key: attach vector search
     const fresh = loadConfig()

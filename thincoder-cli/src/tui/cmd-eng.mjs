@@ -5,7 +5,7 @@ import { activeSlot } from "@thincoder/core/session.mjs"
 import { setSlotMode } from "@thincoder/core/session-slot-write.mjs"
 import { purgeExpiredDesignTokens } from "@thincoder/core/token-ttl.mjs"
 import { resolveEngineeringManifest } from "@thincoder/core/manifest.mjs"
-import { resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
 import { ENG_OFF_REMINDER } from "@thincoder/core/agent.mjs"
 import { clearPlanMode } from "@thincoder/core/agent-tools/plan.mjs"
 import { pushInject } from "@thincoder/core/context.mjs"
@@ -36,6 +36,8 @@ async function selectWorkMode(ctx, target, command) {
   }
   if (enteringEngineering) agent.manifest = engineeringManifest
   setConfigWorkMode(agent.config, target)
+  // 档位写面的另一半（CONTEXT-COMPACTION.md §2.1）：运行时 provider 的派生视图随档重绑——不重绑，切档后命中上限仍按上一档算。
+  bindProviderContextPolicy(agent.provider, agent.config)
   const planReset = target === "engineering" ? clearPlanMode(agent) : false
   if (previous !== target && (enteringEngineering || leavingEngineering)) agent._advisorRuns = new Map()
   if (leavingEngineering) {

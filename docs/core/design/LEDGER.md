@@ -36,7 +36,7 @@
 
 items 保存以下持久字段：id、kind、status、title、board、req_doc、task_book、evidence、trigger、executor、resume_when、created_at、updated_at、closed_at。
 
-同库另有 `doc_edges` 表，与 items 同一文件、同一 `db.exec` 建表。它的字段、scope 与台账四列投影归 `docs/core/design/DOC-GRAPH.md` §3「存储」与 §4「台账投影」，本档不重述。
+同库保留历史 `doc_edges` 表结构以兼容旧库；现役项目知识图谱（`repo_graph`）采用独立轻量 SQLite 缓存库，存储与同步设计归 `docs/core/design/REPO-GRAPH.md`，本档不重述。
 
 数据库约束覆盖 kind、status、trigger 和活跃行 task_book 非空。工具层另负责指针在本笔写入时的解析与存在性。
 

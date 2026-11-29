@@ -23,7 +23,7 @@ aliases: 工具纪律, 工具选择, 检索优先级
 在线核实要求工具表里有一个可用的在线入口。
 
 ### 代码库探索顺序
-repo_outline → doc_search → code_search。结构 → 意图 → 细节。
+`repo_graph(action="overview"|"context"|"outline")` → `read`（完整源码/文档）→ `doc_search` / `code_search` / `grep`。全景结构与调用链 → 完整实现与设计 → 细节补查。
 
 ### 文档搜索 —— 找一份文档 vs 定位一行
 `doc_search` 用于发现：哪份文档写了某条规则、某个标准存不存在、某个决策在哪里做出、它落在哪个仓库。
@@ -70,7 +70,7 @@ repo_outline → doc_search → code_search。结构 → 意图 → 细节。
 | `delete` | 删一个文件，或一个空目录（追踪文件需要 force） | `del`、`rm` |
 | `file_ops` | 移动 / 复制 / 改名文件或目录 | `mv`、`cp`、`ren` |
 | `ls` / `glob` / `grep` / `tree` | 列目录 / 按模式找文件 / 正则搜索 / 目录树 | bash 的 `dir`/`find`/`findstr`/`grep -rn` |
-| `repo_outline` / `code_search` / `doc_search` | 模块依赖图 / 代码搜索 / 文档搜索 | 临时脚本、grep 体操 |
+| `repo_graph` / `code_search` / `doc_search` | 全仓多语言代码+文档知识图谱与大纲 / 代码搜索 / 文档搜索 | 临时脚本、grep 体操 |
 | `read_image` | 看一张图（视觉模型） | 外部看图程序 |
 | `execute` | 跑 JS（内联或 scriptFile；`node --test`/`--check` 另加 nodeArgs） | `bash node -e` |
 | `bash` | 包管理器 / CLI 子进程、服务器、TTY 程序、没有专用工具能表达的临时管道 | 看这张表 —— 专用工具优先 |

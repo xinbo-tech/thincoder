@@ -4,7 +4,7 @@
  * 判据原文 = `test/RTM.md` 第 30 节与 `test/rtm/tooling.md` 故事 30 两行；30-1 机制 =
  * `docs/core/design/AGENT-LOOP-SUBAGENT.md` §6.59（工具面 §6.59.2 ④ · 报告形态 §6.59.10 · 集成行设计
  * §6.59.9），30-2 机制 = 同档 §6.60（文档工具面装配 · 集成行 §6.60.9，需求回指 =
- * `docs/core/requirements/DOC-GRAPH.md` §4 AC-10）。
+ * `docs/core/requirements/REPO-GRAPH.md`）。
  *
  * **进入口 = 父侧工具面**（`subagent` 走 `executeToolCalls` 的真门与真装配——不直调 `buildSpawnChild`）：
  * 本档要的是「父侧派一个读数子代理跑一条必败断言」这件事的业务可观察结果——
@@ -261,7 +261,7 @@ test("CLI 30-1 派一个 tester 跑一条必败 ∥ 必过断言：受理 · 工
   assert.match(passReport, /\(exit code 0\)/, `报告须带这次的 exit code 0：${passReport.slice(-500)}`)
 })
 
-test("CLI 30-2 子代理的工具表里有 doc_check 与 doc_graph（枚举只三值、无 scan），同一次派单的父侧 depth-0 仍四值", { timeout: 180_000 }, async (t) => {
+test("CLI 30-2 子代理与父侧 depth-0 均获得全只读自动增量同步的 repo_graph 五动作（无 scan）", { timeout: 180_000 }, async (t) => {
   const root = makeProject("30-2")
   const runs = []
   t.after(async () => {
@@ -280,19 +280,19 @@ test("CLI 30-2 子代理的工具表里有 doc_check 与 doc_graph（枚举只�
   const childTools = testerReq.body.tools ?? []
   const childNames = childTools.map((tool) => tool.name ?? tool?.function?.name)
   assert.ok(childNames.includes("doc_check"), `子代理工具表须含 doc_check：${JSON.stringify(childNames)}`)
-  assert.ok(childNames.includes("doc_graph"), `子代理工具表须含 doc_graph：${JSON.stringify(childNames)}`)
+  assert.ok(childNames.includes("repo_graph"), `子代理工具表须含 repo_graph：${JSON.stringify(childNames)}`)
 
   // 枚举读的是子代理真收到的那份 schema（anthropic 形 = input_schema）
-  const childGraph = childTools.find((tool) => (tool.name ?? tool?.function?.name) === "doc_graph")
+  const childGraph = childTools.find((tool) => (tool.name ?? tool?.function?.name) === "repo_graph")
   const childSchema = childGraph?.input_schema ?? childGraph?.function?.parameters
-  assert.deepEqual(childSchema?.properties?.action?.enum, ["forward", "reverse", "chain"], `子代理面只三值：${JSON.stringify(childSchema?.properties?.action)}`)
-  assert.ok(!JSON.stringify(childSchema?.properties?.action?.enum).includes("scan"), "子代理面的枚举不得含 scan")
+  assert.deepEqual(childSchema?.properties?.action?.enum, ["context", "impact", "overview", "outline", "refs"], `子代理面须为五只读动作：${JSON.stringify(childSchema?.properties?.action)}`)
+  assert.ok(!JSON.stringify(childSchema?.properties?.action?.enum).includes("scan"), "枚举不得含 scan")
 
-  // 同一次派单的父侧 depth-0 家族段（核在同一处按 depth 追加——父表只喂基础集）
+  // 同一次派单的父侧 depth-0 家族段（与子代理统一为全只读五动作，自动按 mtime 懒同步）
   const parentFamily = await assembleFamilyTools({ depth: 0, engineering: true, consultModels: [], batchDoc: null })
-  const parentGraph = parentFamily.find((tool) => tool.name === "doc_graph")
-  assert.ok(parentGraph, "父侧 depth-0 家族段须有 doc_graph")
-  assert.deepEqual(parentGraph.parameters.properties.action.enum, ["scan", "forward", "reverse", "chain"], "父侧 depth-0 的 doc_graph 仍四值（含 scan）")
-  assert.equal(parentGraph.readonly, false, "父侧 depth-0 的 doc_graph 仍是写面工具")
+  const parentGraph = parentFamily.find((tool) => tool.name === "repo_graph")
+  assert.ok(parentGraph, "父侧 depth-0 家族段须有 repo_graph")
+  assert.deepEqual(parentGraph.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"], "父侧 depth-0 的 repo_graph 亦为五只读动作")
+  assert.equal(parentGraph.readonly, true, "repo_graph 为全只读自动同步工具")
 })
 

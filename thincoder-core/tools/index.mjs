@@ -13,7 +13,6 @@ import { lspTool } from "./lsp.mjs";
 import { executeTool } from "./execute.mjs";
 import { fileOpsTool, processTool, getCurrentTimeTool, waitForTool } from "./ops.mjs";
 import { treeTool } from "./tree.mjs";
-import { peekTool } from "./peek.mjs";
 import { browserTool } from "./browser.mjs";
 import { sshTool } from "./ssh.mjs";
 
@@ -26,7 +25,7 @@ export const builtinTools = [
   gitTool, questionTool,
   lintTool, lspTool, executeTool,
   fileOpsTool, processTool, getCurrentTimeTool, waitForTool,
-  treeTool, peekTool,
+  treeTool,
   browserTool,
   sshTool,
 ];
@@ -38,7 +37,7 @@ export {
   gitTool, questionTool,
   lintTool, lspTool, executeTool,
   fileOpsTool, processTool, getCurrentTimeTool, waitForTool,
-  treeTool, peekTool,
+  treeTool,
   browserTool,
   sshTool,
 };
@@ -64,7 +63,6 @@ export {
 export async function assembleBuiltinTools({ memory, cwd, projectDir = null, author = "unknown", team = null, model = null } = {}) {
   const { specForModel } = await import("../model-specs.mjs");
   const { memoryTools, codeSearchTool, docSearchTool } = await import("../memory.mjs");
-  const { repoOutlineTool } = await import("./repomap.mjs");
   const { settingsTool } = await import("../agent-tools/settings.mjs");
   const { peerInstancesTool } = await import("../peer-instances.mjs");
   // 投递面工具两件（MULTI-INSTANCE-COLLAB §5.2 / §5.8）：装配点 = `peer_instances` 同点——核基集一处，
@@ -78,12 +76,10 @@ export async function assembleBuiltinTools({ memory, cwd, projectDir = null, aut
     ...memoryTools(memory, { cwd, projectDir, author, team }),
     codeSearchTool(memory),
     docSearchTool(memory),
-    // memory 缺位容错：组装期零解引用（memory?.db）；缺位不抛（懒失败留执行期——与 memory ∕ code_search ∕ doc_search 同族，dispatch 收成 Error 回模型）；有 memory 逐字零变
-    repoOutlineTool(memory?.db, cwd),
     settingsTool(),
     peerInstancesTool,
     instanceListTool,
     instanceSendTool,
-    // 台账工具面（统一入口 `ledger`——含读二）随家族段 `agent/family-tools.mjs`（2026-10-05 统一入口批：本基集清零）
+    // 台账与项目知识图谱工具面（`ledger` / `repo_graph`）随家族段 `agent/family-tools.mjs` 统一装配
   ];
 }

@@ -186,8 +186,8 @@ const turnCalls = (stub) => stub.requests.filter((r) => !r.compress)
 test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发、无 400', { timeout: 120_000 }, async (t) => {
   const s = await session(t, {
     history: historyWithGiant(620_000),
-    // 窗口压到 320K（`CONTEXT-COMPACTION.md` §2.2 的用户现场档）：absent 档 reserve = 服务端默认 65,536
-    // ⇒ limit 262,144、压缩线 212,144。620,039 > 262,144 ⇒ 起跑预判（§5.2）当场处置存量历史。
+    // 窗口压到 320K（`CONTEXT-COMPACTION.md` §2.2 的用户现场档）：静态表命中、比例 1 ⇒ 预留取 maxOutput 384,000 撞半窗封顶 163,840
+    // ⇒ limit 163,840、压缩线 = floor(0.8 × 327,680) − 163,840 = 98,304。620,039 > 163,840 ⇒ 起跑预判（§5.2）当场处置存量历史。
     providerFields: { modelContext: { "deepseek-flash": 320 } },
     // 显式压缩线 750,000 抬到估算之上 ⇒ 阈值面早退，那一次压缩只可能来自 run 起跑的切换预判/安全点守卫。
     compactThreshold: 750_000,
@@ -216,7 +216,7 @@ test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发�
 test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在上限内', { timeout: 120_000 }, async (t) => {
   const s = await session(t, {
     history: historyWithGiant(620_000),
-    // 同上：窗口 320K ⇒ limit 262,144；阈值面早退（显式线 750,000），处置由起跑预判发起。
+    // 同上：窗口 320K ⇒ limit 163,840；阈值面早退（显式线 750,000），处置由起跑预判发起。
     // 摘要桩回逐字 2,800,000 字符（按现口径 3 字符/token ≈ 933,000 token ⇒ 远超 limit）——
     // `CONTEXT-COMPACTION.md` §5.1 第 ⑥ 步：摘要压不到线下就当场丢弃，不等连续失败。
     providerFields: { modelContext: { "deepseek-flash": 320 } },
@@ -239,7 +239,8 @@ test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在�
   // 不等于「发出去的那条合规」。本行预期红（设计缺口）：压缩摘要住 `_inject`，压缩判定与这个读数都看不见它；
   // 源档不在本批笔下，故不在此例改口径，只把读数名写成它真量的那个量。
   const after = contextUsage(s.agent, s.agent._ctxBasis.overhead)
-  assert.ok(after.total <= 262_144, `压后的估算 ${after.total} 应落在 limit 262,144 之内`)
+  const limit = policyBudget(s.agent.provider).limit
+  assert.ok(after.total <= limit, `压后的估算 ${after.total} 应落在 limit ${limit} 之内`)
   assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "absent 档也发出预留（计数与实发同一个数）")
 })
 
@@ -279,7 +280,7 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
     return { stub, events, error }
   }
 
-  // 半段一（越线，620,000，320K 窗 ⇒ limit 262,144）：强压一次，回合请求照发、无 400
+  // 半段一（越线，620,000，320K 窗 ⇒ limit 163,840，静态表命中 ⇒ 预留撞半窗封顶）
   const WIN320 = { modelContext: { "deepseek-flash": 320 } }
   const over = await safetyPoint("deepseek-flash", 620_000, ({ compress }) => ({ content: compress ? "SUMMARY: compressed." : "handled" }), WIN320)
   const overError = over.error
@@ -289,19 +290,20 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
   assert.equal(turnCalls(over.stub).length, 1, "回合请求恰一次")
   assert.ok(over.stub.requests.every((r) => r.status === 200), "零 400")
 
-  // 半段二（未越线，100,000 < limit 262,144）：零压缩、零抛、请求照发
+  // 半段二（未越线，100,000 < limit 163,840）：零压缩、零抛、请求照发
   const under = await safetyPoint("deepseek-flash", 100_000, () => ({ content: "handled" }), WIN320)
   assert.equal(under.error, null, "未越线不得抛")
   assert.equal(under.events.compress.length, 0, "零压缩")
   assert.equal(compressCalls(under.stub).length, 0, "零压缩请求")
   assert.equal(turnCalls(under.stub).length, 1, "请求照发")
-  assert.equal(turnCalls(under.stub)[0].body.max_tokens, 65_536, "absent 档也发出预留：计数与实发同一个数（不再留服务端默认）")
+  assert.equal(turnCalls(under.stub)[0].body.max_tokens, 163_840, "absent 档也发出预留：计数与实发同一个数（按 maxOutput 取量后撞半窗封顶）")
 
-  // 半段三（256K 窗 / 256K 最大回答的模型 + 100,000）：absent 档 reserve = min(maxOutput, 65,536) = 65,536
-  // ⇒ limit 196,608、压缩线 max(96,000, floor(0.6 × 262,144)) = 157,286 ⇒ 100,039 既未到线也未越限，不误伤
+  // 半段三（256K 窗 / 256K 最大回答的模型 + 100,000）：静态表命中 ⇒ 基准 256,000 撞半窗封顶
+  // ⇒ reserve 128,000、limit 128,000、派生压缩线 = floor(0.8 × 256,000) − 128,000 = 76,800；
+  // 本半段把阈值面抬到天上，只量守卫：100,039 < limit 128,000 ⇒ 不误伤
   const degenerate = await safetyPoint("doubao-seed-2-1-turbo-260628", 100_000, () => ({ content: "handled" }))
   assert.equal(degenerate.error, null, "窄窗档不得被自己的上限卡死")
-  assert.equal(degenerate.events.compress.length, 0, "零压缩（100,039 未到压缩线 157,286）")
+  assert.equal(degenerate.events.compress.length, 0, "零压缩（100,039 未越过 limit 128,000）")
   assert.equal(turnCalls(degenerate.stub).length, 1, "请求照发")
 })
 
@@ -362,18 +364,20 @@ test('CLI 11-4b 二次越窗：typed 错误浮出、不再压、不截断', { ti
 
 /** 真上游的计法比本机估算高 `TRUE_RATIO` 倍——现场读数 = 723,272 / 491,000（`provider/rate.mjs` 头注同记这一对）：
  *  「本机估 491,000 < 压缩线」而「服务端眼里 723,272 > limit」正是样本存在的理由，也是本行要断的那一跳。
- *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线改由六成窗口单支派生后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
+ *  样本值照现场原样落盘；缩放的是夹具的历史体量——压缩线改由窗口与输出预留两量派生后，现场那对体量在 1M 窗上落不进上面那个缺口。 */
 const TRUE_RATIO = 723_272 / 491_000
 
 test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次，不吃 400', { timeout: 120_000 }, async (t) => {
   // RTM 11-5 行的三个数：槽样本 num 723_272 / den 491_000（比 ≈1.473）· 窗档 `providers[].modelContext: 320`
-  // ⇒ window 327,680 · absent 档 reserve 65,536 ⇒ limit 262,144 ·
-  // 压缩线 = max(96,000, floor(0.6 × 327,680) = 196,608) = 196,608（比例臂接管；窗口低于 160,000 时由 96,000 接管）。
+  // ⇒ window 327,680 · 显式预留 65,536（explicit 档，模型窗口 = 窗口 ⇒ 不缩）⇒ limit 262,144 ·
+  // 压缩线 = floor(0.8 × 327,680) − 65,536 = 196,608。
   // 「未校准在线上、校准后越线」这个前提要一个非空的缺口：raw < 压缩线且 raw × 1.473 > limit
   // ⇒ raw ∈ (≈177,959, 196,608)；夹具取 195,000——落在窗档的交叉段，前提才可达。
+  // 为何用显式预留：默认（静态表命中撞半窗封顶）下 limit 163,840、压缩线 98,304，
+  // limit ÷ 压缩线 = 1.667 > 样本比 1.473 ⇒ 缺口为空，这一格在默认档上构造不出来。
   const GIANT = 195_000
   const SAMPLE = { num: 723_272, den: 491_000 }
-  const provider = { model: "deepseek-flash", apiKey: "sk-test", modelContext: { "deepseek-flash": 320 } }
+  const provider = { model: "deepseek-flash", apiKey: "sk-test", maxTokens: 65_536, modelContext: { "deepseek-flash": 320 } }
   // 前提三数读生产面同一出口 `policyBudget`（有效窗口那一侧）：压缩线、守卫与尾预算都读它——
   // `requestBudget` 取的是同一算式，与它只在窗口那一边合流（有效窗口恒等于模型窗口，两个出口因此在窗口上同值）。
   const budget = policyBudget(provider)
@@ -463,6 +467,9 @@ test('CLI 11-7 边界：固定开销逼近压缩线、中段可摘够 ⇒ 压缩
   const s = await session(t, {
     // 开销逼近线（约 0.8 倍线）但仍在线下：门该放行，且这靠的是「中段够大」而不是「开销小」
     tools: [giantTool(300_000)],
+    // 显式预留 65,536（explicit 档）：静态表命中时 absent 档按 maxOutput 取量会撞封顶、limit 收窄到 314,572，
+    // 固定开销 340,549 就装不下了（那是另一格）。本行要量的是「开销逼近线但仍在线下」。
+    providerFields: { maxTokens: 65_536 },
     compactThreshold: 420_000,
     history: historyWithGiantAndTailResult(500_000),
     handler: ({ compress, body }) => ({ content: compress ? "SUMMARY: earlier work compressed." : `handled: ${lastToolResult(body)}` }),

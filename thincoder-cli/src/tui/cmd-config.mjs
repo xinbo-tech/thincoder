@@ -2,10 +2,10 @@ import { ansi, C } from "./ansi.mjs"
 import { embeddingPatch, poolCur, compactThresholdSuffix, compactThresholdHint } from "./config-helpers.mjs"
 // 四子菜单（代理 ∥ 会诊池 ∥ 并发池 ∥ 默认模型）已迁 `cmd-config-menus.mjs`（§6.16.9 —— C2）
 import { createProxyMenu, createConsultMenu, createPoolMenu, createDefaultModelMenu } from "./cmd-config-menus.mjs"
-import { resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
 // 两个计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // 本端只采集与展示，取值域不在这里重写一份。
-import { nonNegativeIntValue } from "@thincoder/core/window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
 
 /** /config command: view and set agent/embedding/proxy config. */
 export async function handleConfigCommand(ctx, args = []) {
@@ -73,6 +73,8 @@ export async function handleConfigCommand(ctx, args = []) {
       agent.provider = cfg.provider.name ? { ...cfg.provider } : {}
     }
     // 运行时重建后同步注入结果（cfg.provider 系 loadConfig 内建——injectProxy 后建）
+    // 派生视图（CONTEXT-COMPACTION.md §2.1 档位上限）：reload 之后 provider 是新的拷贝，档位与档位上限表随它重绑。
+    bindProviderContextPolicy(agent.provider, agent.config)
     agent.provider.proxyUri = cfg.providersList.find((p) => p.name === agent.activeProvider)?.proxyUri
     // §2.2：auto 派生值永不回写 agent.compactThreshold——只刷新显示面 compactThresholdResolved
     // （每 run 的判定阈值由 setup.mjs 现算，本处只管 /config 显示面与显式键隔离）
@@ -98,6 +100,12 @@ export async function handleConfigCommand(ctx, args = []) {
   // ── 四子菜单（代理 ∥ 会诊池 ∥ 并发池 ∥ 默认模型）已迁 `cmd-config-menus.mjs`（§6.16.9 —— C2）：
   // 工厂形接收 ctx 袋——saveProxy 在本处已建好，四个菜单各建一次、主循环复用（行为零变）──
   const menuCtx = { agent, DEFAULTS, showPicker, askQuestion, pushLine, pushLabel, saveProxy, pickModelForSlot }
+  /** 盘上 `agent.planningNextMoves` 两种盘形的摊开面（两个 handler 共用单函数，不各写一份）：
+   *  对象 ⇒ 原样渡开（含 `enabled` 与其余键）；`false` 简写 ⇒ `{ enabled: false }`（装载期同读法：简写 = 关）。
+   *  不把简写摊成 `{}` —— 那会让 `{ intervalTurns: N }` 落盘后被装载期补上 `enabled: true`，把「关」静默改成「开」。 */
+  const spreadPlan = (prev) => ({
+    ...(prev === false ? { enabled: false } : prev && typeof prev === "object" && !Array.isArray(prev) ? prev : {}),
+  })
   const proxyMenu = createProxyMenu(menuCtx)
   const consultMenu = createConsultMenu(menuCtx)
   const poolMenu = createPoolMenu(menuCtx)
@@ -120,6 +128,11 @@ export async function handleConfigCommand(ctx, args = []) {
     ec = agent.config?.embedding ?? {}
     tc = agent.config?.traces ?? {}
     dc = agent.config?.diagnostics ?? {}
+    /** 档位上限现值串（主菜单、子菜单、view 三处同源）：非法或键缺 ⇒ DEFAULTS 的同键，与核 resolveContextCaps 同一种回退。 */
+    const capsK = (mode) => {
+      const k = agent.config?.agent?.contextCaps?.[mode]
+      return Number.isInteger(k) && k > 0 ? `${k}K` : `${DEFAULTS.agent.contextCaps[mode]}K`
+    }
     const consultCount = (ac.consultModels ?? []).length
     const pl = ac.poolLimits ?? {}
     const cur = poolCur(pl, DEFAULTS)
@@ -140,9 +153,12 @@ export async function handleConfigCommand(ctx, args = []) {
       { type: "item", text: `并发池 agent.poolLimits = engCoder ${cur("engCoder")} / other ${cur("other")} / advisor ${cur("advisor")}（async 分域上限）`, action: "pool" },
       { type: "item", text: `agent.compactThreshold = ${ctDisplay}${ctSuffix}`, action: "agent.compactThreshold" },
       { type: "item", text: `agent.keepToolTurns = ${keepDisplay}`, action: "agent.keepToolTurns" },
+      { type: "item", text: `agent.contextCaps = tiny ${capsK("tiny")} / normal ${capsK("normal")} / engineering ${capsK("engineering")}（档位上下文上限——模型窗口大于它时按它算）`, action: "contextCaps" },
       { type: "item", text: `config.defaultModel = ${agent.config?.defaultModel ?? "(未设置 — 新会话起点)"}`, action: "defaultModel" },
       { type: "item", text: `agent.mode = ${defaultMode}（新会话默认工作模式；当前会话 ${ac.mode ?? "normal"}）`, action: "agent.mode" },
       { type: "item", text: `agent.verifyGuard = ${ac.verifyGuard === true ? "on" : "off"}`, action: "agent.verifyGuard" },
+      { type: "item", text: `agent.planningNextMoves.enabled = ${ac.planningNextMoves?.enabled === true ? "on" : "off"}（规划步——独立规划模型轮，触发面：开局 / 评审后 / 里程碑 / 压缩后）`, action: "agent.planningNextMoves" },
+      { type: "item", text: `agent.planningNextMoves.intervalTurns = ${ac.planningNextMoves?.intervalTurns ?? DEFAULTS.agent.planningNextMoves.intervalTurns} 轮（距上次规划满节拍即插入一次规划轮）`, action: "agent.planningNextMoves.intervalTurns" },
       { type: "item", text: `traces.enabled = ${tc.enabled === false ? "off" : "on"}（轨迹存档——发布默认关——隐私）`, action: "traces.enabled" },
       { type: "item", text: `traces.retentionHours = ${tc.retentionHours ?? 24} h（超期文件启动时清理）`, action: "traces.retentionHours" },
       { type: "item", text: `diagnostics.heapSnapshot = ${dc.heapSnapshot === true ? "on" : "off"}（堆快照采集——默认关——桌面会话即时生效）`, action: "diagnostics.heapSnapshot" },
@@ -171,7 +187,9 @@ export async function handleConfigCommand(ctx, args = []) {
       pushLine(`agent.subagentTurns: ${ac.subagentTurns ?? 100}`, C.dim)
       pushLine(`agent.compactThreshold: ${ctDisplay}${ctSuffix}`, C.dim)
       pushLine(`agent.keepToolTurns: ${keepDisplay}（保留窗宽——0 或缺省 = 全部轮次保留）`, C.dim)
+      pushLine(`agent.contextCaps: tiny ${capsK("tiny")} / normal ${capsK("normal")} / engineering ${capsK("engineering")}（请求窗口 = min(模型窗口, 上限)；模型窗口小于上限时用模型窗口）`, C.dim)
       pushLine(`agent.verifyGuard: ${ac.verifyGuard === true ? "on" : "off"}`, C.dim)
+      pushLine(`agent.planningNextMoves: ${ac.planningNextMoves?.enabled === true ? "on" : "off"}（间隔 ${ac.planningNextMoves?.intervalTurns ?? DEFAULTS.agent.planningNextMoves.intervalTurns} 轮 · 独立规划模型轮 · 模型档 ${ac.planningNextMoves?.model ?? "继承会话"}）`, C.dim)
       pushLine(`traces.enabled: ${tc.enabled === false ? "off" : "on"}（默认 off——发布隐私——本地分析可开）`, C.dim)
       pushLine(`traces.retentionHours: ${tc.retentionHours ?? 24}（超期文件启动清理——D-TR10）`, C.dim)
       pushLine(`diagnostics.heapSnapshot: ${dc.heapSnapshot === true ? "on" : "off"}（堆快照采集——默认关——桌面会话即时生效）`, C.dim)
@@ -242,6 +260,49 @@ export async function handleConfigCommand(ctx, args = []) {
       continue // 回主菜单（Esc 退出）
     }
 
+    if (choice.action === "agent.planningNextMoves") {
+      // 规划步开关（AGENT-LOOP.md §7.3）；键面 = DEFAULTS.agent.planningNextMoves.enabled，默认 true。
+      // 判据与 turn-loop 同向：`enabled === false` 才是关（缺键 / 对象里未写 enabled 都算开）。
+      const plan = ac.planningNextMoves ?? {}
+      const newVal = plan.enabled === false // 现为关 ⇒ 写 true；现为开（含缺省）⇒ 写 false
+      try {
+        await saveProxy((raw) => {
+          raw.agent ??= {}
+          // 盘上两种盘形（对象 / `false` 简写）过同一摊开面：简写视为「关」，不被摊成空对象。
+          // 只写 enabled，其余 11 键（触发面 / 模型 / 思考力度 / 上限）交装载期 DEFAULTS 补齐，不一并覆写。
+          raw.agent.planningNextMoves = { ...spreadPlan(raw.agent.planningNextMoves), enabled: newVal }
+        })
+        pushLabel("❯ Config", ansi.bold + C.tool)
+        pushLine(`agent.planningNextMoves.enabled = ${newVal ? "on" : "off"}（下一轮主循环生效；关掉后主循环业务结果不变）`, C.tool)
+      } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
+      continue // 回主菜单（Esc 退出）
+    }
+
+    if (choice.action === "agent.planningNextMoves.intervalTurns") {
+      // 节拍：距上次规划满这么多轮就插一次规划轮。值域 = 正整数（三端同一谓词 `positiveIntValue`，不在本端重写一份）。
+      const plan = ac.planningNextMoves ?? {}
+      const curTurns = Number.isInteger(plan.intervalTurns) && plan.intervalTurns > 0
+        ? plan.intervalTurns
+        : DEFAULTS.agent.planningNextMoves.intervalTurns
+      const val = await askQuestion(`agent.planningNextMoves.intervalTurns (current: ${curTurns} 轮；只收正整数——例 4 = 每 4 轮):`)
+      if (!val) continue
+      const turns = positiveIntValue(String(val).trim())
+      if (turns === null) {
+        pushLine("只收正整数（例：4 = 每 4 轮）——0、负数、小数与非数字都不落盘", C.error)
+        continue
+      }
+      try {
+        await saveProxy((raw) => {
+          raw.agent ??= {}
+          // 盘上两种盘形过同一摊开面（`spreadPlan`）：`false` 简写保留为「关」；否则改一次节拍就会把开关改成开。
+          raw.agent.planningNextMoves = { ...spreadPlan(raw.agent.planningNextMoves), intervalTurns: turns }
+        })
+        pushLabel("❯ Config", ansi.bold + C.tool)
+        pushLine(`agent.planningNextMoves.intervalTurns = ${turns} 轮（下次主循环生效）`, C.tool)
+      } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
+      continue // 回主菜单（Esc 退出）
+    }
+
     if (choice.action === "traces.enabled") {
       const newVal = tc.enabled === false // 显式写布尔（默认 off——DEFAULTS 合并后必有值）
       try {
@@ -282,6 +343,32 @@ export async function handleConfigCommand(ctx, args = []) {
       continue // 回主菜单（Esc 退出）
     }
 
+    if (choice.action === "contextCaps") {
+      const mode = await showPicker("Context cap per work mode (K)", [
+        { type: "header", text: "请求窗口 = min(模型窗口, 上限) —— 上限不是模型规格，改它不动模型表" },
+        { type: "item", text: `tiny — ${capsK("tiny")}`, action: "tiny" },
+        { type: "item", text: `normal — ${capsK("normal")}`, action: "normal" },
+        { type: "item", text: `engineering — ${capsK("engineering")}`, action: "engineering" },
+      ])
+      if (!mode) continue
+      const input = await askQuestion(`agent.contextCaps.${mode.action} (current: ${capsK(mode.action)} — positive K, e.g. 256 = 256K):`)
+      if (!input) continue
+      const k = positiveIntValue(input)
+      if (k === null) {
+        pushLine("\u53ea\u6536\u6b63\u6574\u6570 K\uff08\u4f8b\uff1a256 = 256K\uff09\u2014\u2014 0\u3001\u8d1f\u6570\u3001\u5c0f\u6570\u4e0e\u975e\u6570\u5b57\u90fd\u4e0d\u843d\u76d8", C.error)
+        continue
+      }
+      try {
+        await saveProxy((raw) => {
+          raw.agent ??= {}
+          raw.agent.contextCaps = { ...(raw.agent.contextCaps ?? {}), [mode.action]: k }
+        })
+        pushLabel("\u275e Config", ansi.bold + C.tool)
+        pushLine(`agent.contextCaps.${mode.action} = ${k}K\uff08\u8bf7\u6c42\u7a97\u53e3 = min(\u6a21\u578b\u7a97\u53e3, ${k}K)\uff09`, C.tool)
+      } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
+      continue
+    }
+
     // Embedding model is fixed (BAAI/bge-m3, SiliconFlow) — no picker; it's over-engineering
     // to expose model choice when the vector index format assumes one embedding space.
 
@@ -311,7 +398,7 @@ export async function handleConfigCommand(ctx, args = []) {
       try {
         await saveProxy((raw) => { if (raw.agent) delete raw.agent.compactThreshold })
         pushLabel("❯ Config", ansi.bold + C.tool)
-        pushLine("agent.compactThreshold = (auto)（键已删除——压缩线取窗口的六成，按在用模型的窗口每轮现算）", C.tool)
+        pushLine("agent.compactThreshold = (auto)（键已删除——压缩线按当前窗口与输出预留现算，每轮现算）", C.tool)
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
       continue
     }
@@ -320,7 +407,7 @@ export async function handleConfigCommand(ctx, args = []) {
     if (isCompact || isKeep) {
       const value = nonNegativeIntValue(String(val).trim())
       if (value === null) {
-        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线取窗口的六成）", C.error)
+        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线按当前窗口与输出预留现算）", C.error)
         continue
       }
       try {
@@ -329,7 +416,7 @@ export async function handleConfigCommand(ctx, args = []) {
           raw.agent[isKeep ? "keepToolTurns" : "compactThreshold"] = value
         })
         pushLabel("❯ Config", ansi.bold + C.tool)
-        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 自动——压缩线取窗口的六成）") : ""}`, C.tool)
+        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 自动——压缩线按当前窗口与输出预留现算）") : ""}`, C.tool)
         if (isCompact && value > 0) pushLine("显式阈值——auto 派生线不再生效（压缩线改按该显式值判定）", C.dim)
         pushLine("(restart to apply)", C.dim)
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }

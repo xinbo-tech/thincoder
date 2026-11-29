@@ -37,14 +37,19 @@ import { fakeAnthropic } from "./fixtures/anthropic-endpoint.mjs"
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const SCRATCH = join(ROOT, ".thincoder/tmp")
 mkdirSync(SCRATCH, { recursive: true })
-const { _setLedgerDirForTest, _resetLedgerDirForTest, ledgerKey } = await import("../../thincoder-core/ledger.mjs")
+const { _setLedgerDirForTest, _resetLedgerDirForTest } = await import("../../thincoder-core/ledger.mjs")
+const { _setGraphDirForTest, _resetGraphDirForTest } = await import("../../thincoder-core/doc-graph/store.mjs")
 const ledgerDir = mkdtempSync(join(SCRATCH, "49-ledger-"))
+const graphDir = mkdtempSync(join(SCRATCH, "49-graph-"))
 _setLedgerDirForTest(ledgerDir)
+_setGraphDirForTest(graphDir)
 const fixtures = []
 after(() => {
   _resetLedgerDirForTest()
+  _resetGraphDirForTest()
   for (const p of fixtures) removeTempDirBestEffort(p)
   removeTempDirBestEffort(ledgerDir)
+  removeTempDirBestEffort(graphDir)
 })
 
 const MODEL = "claude-fake-1"
@@ -177,38 +182,31 @@ test("CLI 49-1 只读角色的四个族拿到只读动作（真跑成功）、�
   assert.ok(deriveReadonlyTools(builtins, readonlyActionTest).some((x) => x.name === "git"), "只读变体面含 git（explore/plan/consult 面）")
 })
 
-test("CLI 49-2 未建图仓的只读查询返回可区分空态、不要求父代；scan 与写参数不在只读面；读取失败不伪装空图", { timeout: 180_000 }, async (t) => {
+test("CLI 49-2 repo_graph 全只读五动作、无需手工 scan 即开箱可用、非法 action 与缺 query 明确拒绝", { timeout: 180_000 }, async (t) => {
   const root = makeProject("49-2")
-  // 只读面：三个查询动作、无 scope
-  assert.deepEqual(docGraphReadTool.parameters.properties.action.enum, ["forward", "reverse", "chain"])
-  assert.ok(!Object.hasOwn(docGraphReadTool.parameters.properties, "scope"), "只读面不出现只有 scan 消费的 scope")
-  assert.deepEqual(docGraphTool.parameters.properties.action.enum, ["scan", "forward", "reverse", "chain"], "depth-0 面仍四动作（含 scan）")
-  for (const text of [docGraphReadTool.description, docGraphReadTool.parameters.properties.action.description]) {
-    assert.ok(!text.includes("ask the parent"), "只读面不得把父代往返写进描述")
-    assert.ok(!text.includes("collects the edges into the ledger database"), "只读面不得描述 scan 这个动作用什么用")
-  }
+  assert.equal(docGraphTool.name, "repo_graph")
+  assert.deepEqual(docGraphReadTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"])
+  assert.deepEqual(docGraphTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"])
+  assert.equal(docGraphReadTool.readonly, true)
+  assert.equal(docGraphTool.readonly, true)
+  assert.ok(!Object.hasOwn(docGraphReadTool.parameters.properties, "scope"), "v2 面不再暴露旧 scan 的 scope 参数")
 
-  // ⑧ 子代理真拿到的面与上面同一份（经真派单读请求体）
-  const run = await spawnExplore({ root, calls: [{ id: "tu_graph", name: "doc_graph", input: { action: "forward", target: root, node: "req:F16" } }] })
+  // 子代理真拿到的面与上面同一份，且未手工 scan 即可直接拿到 overview
+  const run = await spawnExplore({ root, calls: [{ id: "tu_graph", name: "repo_graph", input: { action: "overview", target: root } }] })
   t.after(() => run.endpoint.close())
   assert.equal(run.res.ok, true, `派 explore 必须受理：${run.report.slice(0, 300)}`)
-  const graph = schemaOf(run.body, "doc_graph")
-  assert.deepEqual(graph.properties.action.enum, ["forward", "reverse", "chain"], "子代理面只三值")
-  assert.ok(!Object.hasOwn(graph.properties, "scope"), "子代理面不带 scope")
-  // ① 未建图 ⇒ 可区分空态，且子代理不必上抛（报告里就是那句空态）
-  const EMPTY = "doc_graph: graph not built yet (read-only empty state) — no edges are asserted because this repository has not been scanned. Retry after the existing scan entry updates the graph."
-  assert.ok(run.report.includes(EMPTY), `未建图须回可区分空态：${run.report.slice(0, 600)}`)
-  // ④ 直接 scan 仍拒（动作不在面内），拒句点名取值集
+  const graph = schemaOf(run.body, "repo_graph")
+  assert.deepEqual(graph.properties.action.enum, ["context", "impact", "overview", "outline", "refs"], "子代理面须为五只读动作")
+  assert.ok(run.report.includes("[Repo Overview]"), `未手工 scan 时 overview 须自动增量建图并出结果：${run.report.slice(0, 600)}`)
+
+  // 旧 scan 动作直接拒绝，拒句点名可用动作集合
   await assert.rejects(() => docGraphReadTool.execute({ action: "scan", target: root }, { agent: { cwd: root } }), (e) => {
-    assert.ok(e.message.includes("forward, reverse, chain"), `拒句须给出可用取值集：${e.message}`)
+    assert.ok(e.message.includes("context, impact, overview, outline, refs"), `拒句须给出可用取值集：${e.message}`)
     return true
   })
-  // ⑤ 读取失败不变成空图：库文件坏档 ⇒ 读失败原样抛
-  const dbPath = join(ledgerDir, `${ledgerKey(root)}.db`)
-  writeFileSync(dbPath, "not a sqlite database at all")
-  await assert.rejects(() => docGraphReadTool.execute({ action: "forward", target: root, node: "req:F16" }, { agent: { cwd: root } }), (e) => {
-    assert.ok(!e.message.includes("graph not built yet"), `读失败不得伪装未建图：${e.message}`)
-    assert.match(e.message, /读不到/)
+  // 缺 query 时拒绝
+  await assert.rejects(() => docGraphReadTool.execute({ action: "context", target: root }, { agent: { cwd: root } }), (e) => {
+    assert.ok(e.message.includes("query"), `缺 query 须明确提示：${e.message}`)
     return true
   })
 })

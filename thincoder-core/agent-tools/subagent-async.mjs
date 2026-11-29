@@ -91,7 +91,7 @@ export function resolvePoolLimits(raw) {
   return limits
 }
 
-/** One-time fallback warn dedupe (warnedModels / warnedContextProviders precedent). */
+/** One-time fallback warn dedupe (warnedModels / warnedContextCaps precedent). */
 const warnedPoolConfigs = new Set()
 
 /**

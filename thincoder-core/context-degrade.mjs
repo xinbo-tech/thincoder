@@ -10,7 +10,7 @@
  * 命中项直接改那一轮自己的内层元素（外层数组与内层数组的引用都不换）。
  */
 import { collectStaleToolOutputs, contextUsage, estimateTokens, rebaseMeasured, tokenRatioOf } from "./token-window.mjs"
-// 保护尾跟着**有效窗口**走（`CONTEXT-COMPACTION.md` §2.1 / §4）：有效窗口恒等于模型窗口，档位不是入参。
+// 保护尾跟着**有效窗口**走（`CONTEXT-COMPACTION.md` §2.1 / §4）：有效窗口 = min(模型窗口, 档位上限)。
 // 保留窗起点（#2431）：prune 的合格集与压缩同一个切点——保留窗内那几轮的工具输出不被选中（§1.2）。
 import { retentionWindowStart } from "./agent/turn-projection.mjs"
 // 拍平投影与两向换算（写面单点档）：本档只读投影、只改结构。
@@ -94,9 +94,9 @@ const OVERSIZE_CONTENT_LIMIT = 8_000
  * 消息一条不改——保留窗承诺的那两轮工具过程原文逐字留着。取不到起点（等于拍平条数）时等于不收紧。
  * 代价写明：那一轮离开前，一条超大消息可能让压缩无事可做，由越窗守卫如实报错（§4 的已知边界）。
  */
-export function shrinkOversized(agent, limit = OVERSIZE_CONTENT_LIMIT) {
+export function shrinkOversized(agent, limit = OVERSIZE_CONTENT_LIMIT, { ignoreRetention = false } = {}) {
   const flat = flattenHistory(agent.history)
-  const protectFrom = protectFromOf(agent, flat)
+  const protectFrom = ignoreRetention ? flat.length : protectFromOf(agent, flat)
   let shrunk = false
   const measuredEnd = measuredEndOf(agent, flat)
   let estBefore = 0

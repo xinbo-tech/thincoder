@@ -54,6 +54,16 @@ provider 错误显示脱敏原因、Provider/Model 和 Retry；重入清当前�
 
 状态栏组合模式、耗时、usage、上下文、标题、timer、团队态与当前 busy/队列提示；所有读数缺失时不伪造。
 
+usage 段的刷新点：每个模型响应一到（`tool-events.mjs` 的 `onUsage`，由 `agent/turn-loop.mjs` 在响应处直接调）就排一帧。旧做法只在累加后不排帧，读数落到下一个可见事件或 ticker 拍——旧行为最多滞后一个 ticker 拍（`agent-turn.mjs` 的 1s ticker 兜底），刷新点不在 usage 到达时刻。排帧口名是 `scheduleRender`，它实绑 `render`（`turn-face.mjs` 的 `scheduleRender: render`）；`render` 先置 `renderRequested` 再转给 `render-loop.mjs` 的 `scheduleRender` 出帧（16ms 节流 + 行 diff）。直接调后者而 `renderRequested` 为假时，它在 `if (!renderRequested) return` 处静默返回，不出帧。
+
+usage 段的口径：**整会话总流量**（用户 2026-11-28 23:21 裁定）。
+
+计的是：主 agent 自身的每次响应，加上 spawn 子代理 / escalate / consult / eng-coder 审计——四处 spawn 共用 `spawn-child.mjs` 的 `wrapChildCallbacks`，它把子代理的 `onUsage` 转给父回调（载荷原值，不剥文本、不加前缀）。以 `step` 分叉的 usage 也走父 callbacks 单计（`step.mjs` 的 `onUsage`），不双算。
+
+内核的 `agent._cacheHitTokens` / `_cacheMissTokens` / `_usageTurns` 仍按每个 agent 各自记（`turn-loop.mjs`「every agent (parent or child) keeps its own hit/miss」）——那是 `context` 工具报缓存效率的口径。两个口径不同不相混：状态行显示整会话，内核 tally 服务单 agent 的上下文自助日报。
+
+advisor 评审的模型轮同样计入：`advisor/loop.mjs` 每拿到一轮模型响应、在分派工具之前把 `response.usage` 交给 `seams.onUsage`，两个调用点（`agent-tools/advisor.mjs` 的同步评审、`advisor-async.mjs` 的异步评审条目）把它接到父会话的 `onUsage`。评审轮常常一轮就吃满上下文，不接它，读数就少了主会话里最长的那一段。缺 `usage` 的响应（夹具 / 旧 provider）不交，也不补 0：读数缺失时状态行应留白。拒发与无模型响应的失败路径自无 usage 可交。
+
 跨实例待取提示：本端有一轮在飞且 inbox 里有未取消息时，状态栏出一段待取条数（沿「已排队 N 条消息」一脉，归同一行组），条数归零即摘除。它与受阻行（`inboxBlockedLine` 那一条一次性行）是两件事，互不顶替。
 
 attention 由审批、提问和回合结束派生。子代理运行块在底部，终态冻结入流；普通工具块使用 TUI-TOOL-OUTPUT。

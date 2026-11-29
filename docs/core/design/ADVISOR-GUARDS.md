@@ -203,7 +203,7 @@ limit = floor(usable * 0.8)
 compactAt = floor(limit * 0.8)
 ```
 
-窗口取 providerSpec 与 provider.context 覆盖。outputReserve 取显式 provider.maxTokens、规格 maxOutput 或零。
+窗口与输出预留都取自 `requestBudget(provider)`（与主模型同一条四档链：`explicit` → `reported` → 静态表 `maxOutput` → 模型窗口 ÷ 4，见 `CONTEXT-COMPACTION.md` §2.2.3）；窗口的模型级覆盖只认 `modelContext`。
 
 未知模型回退默认规格并给可见告警。压缩与判死线使用同一可用窗口，不改变服务端协议。
 

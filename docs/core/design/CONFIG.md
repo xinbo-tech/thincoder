@@ -144,7 +144,9 @@ VSC：面板写支 `saveAgentSettingsFromPanel` 以 `positiveIntValue` 逐键判
 
 `agent.planningNextMoves` 是独立规划步的键面：`enabled`（总开关，默认 true）、`intervalTurns`（距上次规划满几轮插一次，默认 4），以及触发面与上限键。语义与判据归 `docs/core/design/AGENT-LOOP.md` §7.3；本节只记键面与三端各自的落地。
 
-端面现状（2026-11-29 三面补面）：**三端同键** —— CLI `/config` 主菜单、VSC 设置面板 agent 卡、桌面设置页 agent 段各有一个 `enabled` 开关与一个 `intervalTurns` 节拍。写面各走本端通道：CLI `saveProxy` 直写；VSC `saveAgentSettingsFromPanel` 经 `positiveIntValue` 判值域（空控件不回写，非正整整载荷零写并点名该键）；桌面 `settings:agent` 单键 patch，主进程 `POSITIVE_INT_PATHS` 判值域（`null` = 回缺省）。三面的读面都回装后整表。
+端面现状（2026-11-29 三面补面）：**三端同键** —— CLI `/config` 主菜单、VSC 设置面板 agent 卡、桌面设置页 agent 段各有一个 `enabled` 开关与一个 `intervalTurns` 节拍。
+
+写面各走本端通道：CLI `saveProxy` 直写；VSC `saveAgentSettingsFromPanel` 经 `positiveIntValue` 判值域（空控件不回写，非正整整载荷零写并点名该键）；桌面 `settings:agent` 单键 patch，主进程 `POSITIVE_INT_PATHS` 判值域（`null` = 回缺省）。三面的读面都回装后整表。
 
 值域：`enabled` 与触发面各键为布尔；`intervalTurns` / `probeThreshold` / `errorThreshold` / `maxPerRun` 为正整数，`minCooldownTurns` 为非负整数；`model` / `reasoningEffort` 为空或字符串（空 = 继承会话模型）。装载期支持 `false` 简写与对象局部覆写两种盘形（`config.mjs`“独立「Planning next moves」规划步配置归一”一段）。
 

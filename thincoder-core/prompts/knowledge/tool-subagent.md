@@ -12,7 +12,7 @@ aliases: 子代理, 派单, 派活
 - `panel`：诊断并修复子代理面板（无头 / VS Code 降级成「无面板」的池视图）。`view`：活块（`running` | `queued` | `done` | `awaitingDigest`）。`freeze`：传一个卡在摘要上的块键 —— 只对没有任何活池条目、也没有待送报告的 awaitingDigest 块放行。
 
 可用角色（按模式开放；`spawn` 必须有一个 —— 缺失或拼错即被拒绝）：
-- explore —— 只读的搜索与分析（常规批量扫骨架/抽节优先用本地毫秒级 `peek`）；git 访问只读；不注入工作树上下文，所以证据来自读取与任务书。它的报告必须列出它搜了什么、**没有**找到什么。说清 quick / medium / thorough（默认 medium）。
+- explore —— 只读的搜索与分析（常规查模块上下文、依赖与批量文档大纲优先用本地 `repo_graph`）；git 访问只读；不注入工作树上下文，所以证据来自读取与任务书。它的报告必须列出它搜了什么、**没有**找到什么。说清 quick / medium / thorough（默认 medium）。
 - coder —— 完整实施：父侧的工具集减去交互式主会话工具（`question` · `ssh`），加上 verify 与 advisor 自审。它的报告带需求点表，每条需求一行（Done / Simplified / Not done —— 没有暂缓列）。普通模式：可选的 `batchDoc` 绑定这次派生的 §5 写通道。
 - eng-coder —— 仅工程模式（替代 coder）：同一套工具集加上设计驱动叠加层，交付协议完全在子代理内部跑。**要求**一个来自已通过的 `advisor(type='design')` 评审的有效 designToken。缺失或不匹配被拒绝；过期被拒绝并指名过期。在交付报告里回显 designId。**要求**一个解析到可读记录、且没有派生在飞的 batchDoc。
 - eng-designer —— 仅工程模式：设计文档与批次档设计小节的**唯一**作者（需求文档仍归主 agent）。不写代码、不改提示词、不发起评审、**不需要** designToken。自己勘察；只能派生只读的 explore 子代理（同步，每批 ≤6）。**要求**一个 batchDoc。
@@ -40,7 +40,7 @@ aliases: 子代理, 派单, 派活
 subagent(role="eng-coder", round="initial", batchDoc="<batch record>", designToken="…", files=[…], async=true)
 subagent(role="explore", goal="…", scope="…", thoroughness="medium", async=false)
 
-模式过滤：普通模式开放 explore / coder / tester；工程模式开放 explore / eng-designer / eng-coder / tester。模式未开放的角色被拒绝（普通模式规划在主会话用 `peek` + `task` 轻量完成，不再派 `plan` 子代理；工程模式 `coder` 被 `eng-coder` 替代；`tester` 两种模式都可派）。
+模式过滤：普通模式开放 explore / coder / tester；工程模式开放 explore / eng-designer / eng-coder / tester。模式未开放的角色被拒绝（普通模式规划在主会话用 `repo_graph` + `task` 轻量完成，不再派 `plan` 子代理；工程模式 `coder` 被 `eng-coder` 替代；`tester` 两种模式都可派）。
 
 异步派生：
 - 传 `async: true` —— 派生立即返回 {id, status:"running"}，报告自动送达；下一步需要它时，结束这一轮，让摘要送进来。省略 `async` 被拒绝。

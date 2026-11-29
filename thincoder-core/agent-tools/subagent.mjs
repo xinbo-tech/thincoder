@@ -253,7 +253,7 @@ export const subagentTool = {
     throw new Error("Engineering mode: role='coder' is disabled — use role='eng-coder' for implementation tasks (or role='eng-designer' for design writing).")
   }
   if (role === "plan") {
-    throw new Error("role='plan' subagent is retired — plan micro-steps directly in the main session with `peek` + `task` (or enter read-only plan mode via the `plan` tool).")
+    throw new Error("role='plan' subagent is retired — plan micro-steps directly in the main session with `repo_graph` + `task` (or enter read-only plan mode via the `plan` tool).")
   }
     if (!parent.config?.agent?.engineering && role === "eng-coder") {
       throw new Error("Engineering mode is not active — use role='coder' for implementation tasks.")

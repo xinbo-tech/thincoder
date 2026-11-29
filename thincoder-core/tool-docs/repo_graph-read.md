@@ -1,0 +1,3 @@
+Primary multi-language CODE + DOC knowledge & architecture graph (read-only; JS/TS including monorepo workspaces & tsconfig paths, Python, C# including same-namespace & global using, Go, Rust + Markdown docs; auto-synced by mtime, zero manual scan): get a file/symbol/doc/topic-keyword's must-read context pack (`context`, supports Chinese/English concepts & space-separated multi-keywords via Markdown H1-H4 headings), check reverse change impact (`impact`), inspect repo architecture hubs & directory deps (`overview`), batch-inspect Markdown section outlines or extract matching doc sections (`outline`), or list file/doc refs & broken links (`refs`).
+
+{{knowledge:tool-repo-graph-read}}

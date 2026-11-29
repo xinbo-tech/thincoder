@@ -66,21 +66,26 @@ MODEL_SPECS 声明 context/maxOutput/thinking/续写/multimodal/reasoningEcho/ef
 
 lookupSpec 取末段、小写并按当前前缀匹配；specMatch 暴露是否命中。未知模型使用 DEFAULT_SPEC 并告警。
 
-## 6. 上下文五层
+## 6. 上下文四层
 
 providerSpecResolution 依次读取：
 
 1. modelContext 的模型级 K 值。
-2. 旧 provider.context 的 K 值。
-3. listModels 缓存的 token 值。
-4. 静态表 token 值。
-5. DEFAULT_SPEC。
+2. listModels 缓存的 token 值。
+3. 静态表 token 值。
+4. DEFAULT_SPEC。
+
+**旧键 provider.context 已退役**（2026-11-29 用户裁定）：它不是这四层里的任何一层，代码里不留读取面；仍写在配置文件里的该键不参与解析，要声明窗口请用 modelContext。
+
+**档位上限是策略面，不在这四层里**：有效窗口 = min(providerSpec 的上下文, `agent.contextCaps[档位]` × 1024)，缺省 tiny 256 / normal 512 / engineering 512（K）。四层回答的是「模型窗口」这个事实，档位不改变它；封顶在 `CONTEXT-COMPACTION.md` §2.1 的 `effectiveWindow` ∥ `budgetOf` 上落一次。
 
 listModels 在既有成功拉取后按归一 baseURL 整条替换缓存；失败不清旧缓存。providerSpec 保持同步，未命中落下一层。
 
+**返回形状门**：listModels 只在载荷形状读得出来（`data[]` ∥ `models[]` 是数组）时返回；形状读不出即**明确抛出**，不返回伪空清单（需求 §2 逐字）。「渠道如实报零个模型」（数组且空）照常返回 `[]`，与「载荷读不出」不同判。抛出后走既有失败面：`channelUnavailableMessage` 出失败长句，`classifyProbeFailure` 落 `malformed`；`probeChannelModels` 因此回 `{ ok:false, error }` 而非「可用但零候选」。
+
 formatDeclaredContextK 统一 K/M 展示。异常值用当前阈值告警但照用。
 
-**输出上限与这条链正交**：同一份 `/models` 自报里还有第二个量——`max_output_tokens ∥ max_completion_tokens`。它走平行的 `listedOutputTokens` 读面进 `outputReserve` 的 reported 档，**不改本表的 `maxOutput` 本体**。自报值超过本表 `maxOutput` 四倍时告警一次，照用不截断。预算面判定（含四个档的优先级表与实调读数）见 `CONTEXT-COMPACTION.md` §2.2.3。
+**输出上限分两个面**：静态表的 `maxOutput` 是**能力面**（模型族最多能输出多少），现在同时是输出预留链的第三档（`CONTEXT-COMPACTION.md` §2.2.3）；同一份 `/models` 自报里的 `max_output_tokens ∥ max_completion_tokens` 走平行的 `listedOutputTokens` 读面进 reported 档，不改本表的 `maxOutput` 本体。自报值超过本表 `maxOutput` 四倍时告警一次，照用不截断。预算面判定（含四个档的优先级表与实调读数）见 `CONTEXT-COMPACTION.md` §2.2.3。
 
 ## 7. 模型选择
 
@@ -91,6 +96,18 @@ resolveProviderPlan({providers,defaultModel,slot}) 返回 state/source/channel/m
 state=ok/fallback/invalid。fallback 必须明示，invalid 给配置引导。无 name 的条目在装载时过滤并记录 providersDropped，不改写原配置。
 
 /model 打开时 reloadProviders 重读盘面，按 name 保留会话态；读失败明确报错，不拿旧表冒充现况。
+
+### 7.1 切换回显的基准
+
+切换成功后那一行报两个量，各读自己的单一出口：`ctx` = `policyBudget().window`（有效窗口，已过档位封顶——`CONTEXT-COMPACTION.md` §2.1）；`out` = `requestBudget().maxTokens`（本次实发 `max_tokens`——同档 §2.2）。单点实现 = `model-picker.mjs` 的 `modelEchoText`。
+
+封顶生效时两栅都连封顶前的数一并写出：`ctx 1M→256K`（模型窗口 → 有效窗口）、`out 102K (capped from 128K)`（封顶前的请求量 → 封顶后的实发）。只报小了的那个数，读的人会以为模型本来就只有这么大。
+
+等比缩过的输出另附一句 `scaled from <基准>`：`out 96K (spec, scaled from 384K)`；封顶与缩放同时生效时两段并写。缩前量读预算对象的 `requested`（同档 §2.2），基准读 `scaledFrom`（只在比例真的小于 1 时非 `null`）。不附基准，读的人会把「按档位缩过的量」当成模型能力。
+
+未封顶的 `out` 附来源词 `explicit ∥ reported ∥ spec ∥ absent`（同档 §2.2.3 四档）。`spec.maxOutput` 不上这一行：它是模型**最多能**输出多少，不是这次请求会输出多少（同档 §2.2.1）；写上去就把能力当成了读数。
+
+模型窗口只以「封顶前」那一栅的来源出现在这一行；一切派生读数（`limit` ∥ `threshold` ∥ 百分比分母）仍只从 `policyBudget` 取，端侧不另立算式。
 
 ## 8. 请求头
 
@@ -116,4 +133,4 @@ Google `convertMessages` 在保留文本和图像投影的同时，将 assistant
 
 ## 11. 验证
 
-使用本地假端点验证四种 format、流与工具配对、重试负例、窗口五层、配置重读、请求头、缺钥零请求、wait 映射和图像一次自愈。
+使用本地假端点验证四种 format、流与工具配对、重试负例、窗口四层、配置重读、请求头、缺钥零请求、wait 映射和图像一次自愈。

@@ -33,6 +33,10 @@ export const DEFAULTS = {
     // keepToolTurns: 键缺省 = 全部保留（CONTEXT-COMPACTION.md §1「保留窗与跨轮清理」）——这里同样不添默认值：
     // 缺省即「一条工具过程也不删」，而补一个 2 就把「未配置」静默改成保留两轮，方向与这条键的缺省相反。
     // 这条注记本身就是那件要说的事——没有它，下一位维护者会把空位当成漏项补回来。
+    // 档位上下文上限（K，CONTEXT-COMPACTION.md §2.1）：有效窗口 = min(模型窗口, 上限 × 1024)。
+    // 三键与 `WORK_MODES` 同一闭集（tiny / normal / engineering），值只收正整数 K；0、负数、小数与数字串以外的值在装载期回落到本表的同一个键，并告警一条点名键与取值。
+    // 有默认值是这条规则本身的输入：没有上限就无所谓「按档封顶」。
+    contextCaps: { tiny: 256, normal: 512, engineering: 512 },
     verifyGuard: false,  // push model back to verify when files were mutated but verify not run (opt-in)
     // Multi-model consultation ("会诊") + escalate ("飞刀") — CLI parity with the VS Code plugin.
     // consultModels: candidate pool for BOTH consult and escalate ({ provider, model, effort? }, up to 5).
@@ -66,14 +70,14 @@ export const DEFAULTS = {
     injectDocs: true,
     injectProjectRules: true,
     injectMemories: true,
-    // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：默认开（normal/engineering 生效，tiny/子代理自动跳过）；
+    // Harness 独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）：默认开（tiny/normal/engineering 三档主会话均生效，子代理与 plan 模式跳过）；
     // model / reasoningEffort 为空时复用当前会话 provider 与 KV 前缀缓存，可单独配强模型或更高思考力度。
     planningNextMoves: {
       enabled: true,
       onStart: true,
       onAdvisor: true,
       onMilestone: true,
-      intervalTurns: 2,
+      intervalTurns: 4,
       probeThreshold: 3,
       errorThreshold: 2,
       onCompaction: true,

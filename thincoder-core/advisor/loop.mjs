@@ -13,8 +13,8 @@ import { providerSpec, assistantEchoMessage, isThinkingRequest } from "../config
 import { toOpenAISchema } from "../tools/index.mjs"
 import { truncateAdvisorResult } from "./truncate.mjs"
 import { batchTool } from "../agent-tools/batch.mjs"
-// 文档工具面（`docs/core/design/AGENT-LOOP-SUBAGENT.md` §6.60.2 ③ · 需求 `docs/core/requirements/DOC-GRAPH.md`
-// §4 AC-10）：评审段拿到两件只读工具：`doc_check` 本体 ∥ `doc_graph` 只读变体（三动作、无 `scan`）。
+// 文档与项目图谱工具面（`docs/core/design/AGENT-LOOP-SUBAGENT.md` · 需求 `docs/core/requirements/REPO-GRAPH.md`）：
+// 评审段拿到两件只读工具：`doc_check` 本体 ∥ `repo_graph`（五动作全只读）。
 // **工具在场 ≠ 义务**：评审的判据来自文档本体（读那一节、与代码和需求对出来），机检的 PASS 只说明锚点与段长
 // 合规、`doc_graph` 只回答「谁引了谁」——两者都不是判据面。拿到它们是为了「核一个锚在不在盘」这类局部事实时
 // 不必上抛，而不是给它一条结论捷径；没有机制禁止它调用，也不该有。静态 import（同 `batchTool` 那条）：
@@ -92,12 +92,15 @@ export { advisorToolsFor, advisorToolsFor as _advisorToolsFor }
  * frozen through every tool-call phase and the review appears to have stalled.
  *
  * @param {string|null} [pinned] — 第 11 批：压缩定锚简报（评审参数构建——F13/`ADVISOR-GUARDS.md §2` #3）。
- * @param {{now?: Function, chat?: Function, describeArgs?: Function}} [seams] — 测试缝 + ④ 端差注入点
+ * @param {{now?: Function, chat?: Function, describeArgs?: Function, onUsage?: Function}} [seams] — 测试缝 + ④ 端差注入点
  *   （默认 Date.now / chat / 无进度行——生产调用不传时进度行由端装配层补齐）。
+ *   `seams.onUsage(usage)` 是同一注入面：每轮模型响应一到就交一次，供状态行按整会话读数（docs/cli/design/TUI.md §4）。
+ *   缺省零行为（headless 嵌入没有这个读者）。
  */
 async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, cwd, toolsOverride = null, reviewType, batchDoc = null, pinned = null, seams = {}) {
   const now = seams.now ?? Date.now
   const chatCall = seams.chat ?? chat
+  const onUsage = seams.onUsage ?? null
   // ④ 端差注入点（CORE-UNIFICATION §2.5 #109「进度行按端注入」）：工具进度行的参数摘要
   // 是**展示面**（单源 = 核 `tool-args.mjs` `describeToolArgs`（B7 1a）；CLI 取核件转口，VSC = 卡片头），不进核。
   // 未注入 ⇒ 不发进度行（核内零端名分支——契约 5 / 10）。端在装配层传入自己的格式化器。
@@ -221,6 +224,13 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
     // 不得按普通结果收尾：墙触发（复合信号已中止）同判。
     if (callSignal.aborted && response?.partial) {
       return renderTimeline(timeline, timeoutTail(timeoutMs, turns, toolCallCount, reviewTextProduced))
+    }
+
+    // 状态行整会话总流量（docs/cli/design/TUI.md §4，用户 2026-11-28 23:21）：评审是主会话里跑得最久的一族模型会话，
+    // 它不交 usage，状态行标着「整会话」而读数少了它。转发挂在「响应已拿到、尚未分派」这一点上：工具轮与收尾轮各算一 resp；
+    // 缺 usage（夹具 / 旧 provider）就不交，不造一个 0（TUI.md §4「所有读数缺失时不伪造」）。
+    if (response?.usage) {
+      try { onUsage?.(response.usage) } catch { /* 读数转发不得把一次评审上抛成 failed 面 */ }
     }
 
     // No tool calls — this is the final review text. The report is this round's
