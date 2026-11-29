@@ -2,7 +2,7 @@ import { ansi, C } from "./ansi.mjs"
 import { embeddingPatch, poolCur, compactThresholdSuffix, compactThresholdHint } from "./config-helpers.mjs"
 // 四子菜单（代理 ∥ 会诊池 ∥ 并发池 ∥ 默认模型）已迁 `cmd-config-menus.mjs`（§6.16.9 —— C2）
 import { createProxyMenu, createConsultMenu, createPoolMenu, createDefaultModelMenu } from "./cmd-config-menus.mjs"
-import { bindProviderContextPolicy, resolveWorkMode, setConfigWorkMode } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, resolveWorkMode, setConfigWorkMode, resolveCompactThreshold } from "@thincoder/core/config.mjs"
 // 两个计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // 本端只采集与展示，取值域不在这里重写一份。
 import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
@@ -76,12 +76,9 @@ export async function handleConfigCommand(ctx, args = []) {
     // 派生视图（CONTEXT-COMPACTION.md §2.1 档位上限）：reload 之后 provider 是新的拷贝，档位与档位上限表随它重绑。
     bindProviderContextPolicy(agent.provider, agent.config)
     agent.provider.proxyUri = cfg.providersList.find((p) => p.name === agent.activeProvider)?.proxyUri
-    // §2.2：auto 派生值永不回写 agent.compactThreshold——只刷新显示面 compactThresholdResolved
-    // （每 run 的判定阈值由 setup.mjs 现算，本处只管 /config 显示面与显式键隔离）
-    if (agent.config?.agent?.compactThresholdAuto) {
-       const { resolveCompactThreshold } = await import("@thincoder/core/config.mjs")
-       agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider).value
-    }
+    // §2.2：auto 派生值永不回写 agent.compactThreshold——判定阈值每 run 现算，`/config` 显示面也现算
+    // （核 `resolveCompactThreshold` 一问，端侧零自算式）。显示面不设缓存：档位切换只重绑 provider，
+    // 缓存会停在旧档那条线上，`/config` 与状态行于是报两个数。
   }
 
   /** 保存 config（mutate 改 raw）→ reloadConfig（provider 代理无需重启即生效）。
@@ -136,11 +133,12 @@ export async function handleConfigCommand(ctx, args = []) {
     const consultCount = (ac.consultModels ?? []).length
     const pl = ac.poolLimits ?? {}
     const cur = poolCur(pl, DEFAULTS)
-    // §2.2 显示面（一处助手，四处共用）：数值 = compactThresholdResolved（缺场 ⇒ `(unavailable)`——
-    // 链尾不产数、不回落任何默认数——回落 100000 会造一条 10% 假线；该支不可达，纯护栏）；
-    // auto 旗 ⇒ 缀 ` (auto)`。写入数值 = 固定为显式阈值（保存回显明示）。
-    const ctResolved = ac.compactThresholdResolved
-    const ctDisplay = ctResolved === undefined ? "(unavailable)" : String(ctResolved)
+    // §2.2 显示面（一处助手，四处共用）：数值按在用 provider 现算——auto 档 = 派生线（窗口 × 0.8 减输出预留），
+    // 显式档 = 该显式值；算式只在核 `resolveCompactThreshold` 里，端侧不重写。auto 旗 ⇒ 缀 ` (auto)`。
+    // 不缓存：档位切换（`/tiny` ∥ `/eng`）只重绑 provider，缓存会停在旧档那条线上。
+    const ctExplicit = ac.compactThresholdAuto === true ? null : nonNegativeIntValue(ac.compactThreshold)
+    const ctValue = resolveCompactThreshold(ctExplicit, agent.provider).value
+    const ctDisplay = String(ctValue)
     const ctSuffix = compactThresholdSuffix(ac.compactThresholdAuto)
     // 保留窗宽（§1「保留窗与跨轮清理」）：0 ∥ 缺省 = 全部轮次保留——显示面用 `(all)` 说这件事，
     // 不显示一个 0（0 在界面上读不出「不删」这层意思）。值经同一个谓词取，读面不重判规则。
@@ -379,8 +377,8 @@ export async function handleConfigCommand(ctx, args = []) {
     const isKeep = label === "agent.keepToolTurns"
     const current = label === "agent.maxTurns" ? (ac.maxTurns ?? 200)
       : label === "agent.subagentTurns" ? (ac.subagentTurns ?? 100)
-      // §2.2 编辑初值 = 同一数值（resolved 缺场 ⇒ 留空——不预填任何默认数）
-      : label === "agent.compactThreshold" ? (ctResolved ?? "")
+      // §2.2 编辑初值 = 显示面同一个数（现算，与上面 ctValue 同一出处）
+      : label === "agent.compactThreshold" ? ctValue
       : isKeep ? keepValue
       : label === "agent.consultTurns" ? (ac.consultTurns ?? 40)
       : label === "traces.retentionHours" ? (tc.retentionHours ?? 24)
@@ -409,6 +407,15 @@ export async function handleConfigCommand(ctx, args = []) {
       if (value === null) {
         pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线按当前窗口与输出预留现算）", C.error)
         continue
+      }
+      // ⑥（§2.2）：显式线高过当前输入上限 ⇒ 拒写并点名上限。那条线永远不会触发（请求先撞 limit），
+      // 写下去等于把压缩关掉——不是「更早压」，是「不压」。判据 = 核 `resolveCompactThreshold` 的 overLimit。
+      if (isCompact && value > 0) {
+        const over = resolveCompactThreshold(value, agent.provider).overLimit
+        if (over) {
+          pushLine(`压缩阈值 ${value} 高过当前输入上限 ${over.limit}——那样的线永远不会触发（请求先撞上限）；请填不超过 ${over.limit} 的值，或 0 = 自动`, C.error)
+          continue
+        }
       }
       try {
         await saveProxy((raw) => {

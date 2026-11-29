@@ -182,11 +182,11 @@ test("CLI 49-1 只读角色的四个族拿到只读动作（真跑成功）、�
   assert.ok(deriveReadonlyTools(builtins, readonlyActionTest).some((x) => x.name === "git"), "只读变体面含 git（explore/plan/consult 面）")
 })
 
-test("CLI 49-2 repo_graph 全只读五动作、无需手工 scan 即开箱可用、非法 action 与缺 query 明确拒绝", { timeout: 180_000 }, async (t) => {
+test("CLI 49-2 repo_graph 全只读六动作、无需手工 scan 即开箱可用、非法 action 与缺 query 明确拒绝", { timeout: 180_000 }, async (t) => {
   const root = makeProject("49-2")
   assert.equal(docGraphTool.name, "repo_graph")
-  assert.deepEqual(docGraphReadTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"])
-  assert.deepEqual(docGraphTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"])
+  assert.deepEqual(docGraphReadTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs", "symbol"])
+  assert.deepEqual(docGraphTool.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs", "symbol"])
   assert.equal(docGraphReadTool.readonly, true)
   assert.equal(docGraphTool.readonly, true)
   assert.ok(!Object.hasOwn(docGraphReadTool.parameters.properties, "scope"), "v2 面不再暴露旧 scan 的 scope 参数")
@@ -196,7 +196,7 @@ test("CLI 49-2 repo_graph 全只读五动作、无需手工 scan 即开箱可用
   t.after(() => run.endpoint.close())
   assert.equal(run.res.ok, true, `派 explore 必须受理：${run.report.slice(0, 300)}`)
   const graph = schemaOf(run.body, "repo_graph")
-  assert.deepEqual(graph.properties.action.enum, ["context", "impact", "overview", "outline", "refs"], "子代理面须为五只读动作")
+  assert.deepEqual(graph.properties.action.enum, ["context", "impact", "overview", "outline", "refs", "symbol"], "子代理面须为六只读动作")
   assert.ok(run.report.includes("[Repo Overview]"), `未手工 scan 时 overview 须自动增量建图并出结果：${run.report.slice(0, 600)}`)
 
   // 旧 scan 动作直接拒绝，拒句点名可用动作集合

@@ -47,7 +47,7 @@ applySession 的恢复权威顺序单点定义如下，三支按序判、命中�
 
 装线前过一次 `mergeAdjacentAssistantEchoes`（`CONTEXT-COMPACTION.md` §6 的 D-CC18 ∥ D-CC19，与 VSC 端同一口径）：干净输入返回同一引用，只有盘上带着病态相邻 `assistant` 的线会被归并——那是为一道实测 400 守的门，不是对线的再加工。
 
-打开态读数 `sessionReading` 按同一顺序选线（`contextHistory` 非空取之，否则由 `history` 播种），也同过这一道归并：同一个槽在打开时与恢复后读的是同一条线，状态行百分比不因换了消费者而换一条。
+打开态读数 `sessionReading` 按同一顺序选线（`contextHistory` 非空取之，否则由 `history` 播种），也同过这一道归并：同一个槽在打开时与恢复后读的是同一条线，状态行百分比不因换了消费者而换一条。分母按槽档封顶：`sessionReading` 把档位绑在经过合并的那份拷贝上（`caps` 入参 = `config.agent.contextCaps`），有效窗口 = `min(模型窗口, 档位上限)`——两个方向（打开态 ∥ 恢复后）读数因此各自等于核读数，且不同档的会话读数不同。
 
 恢复也把压缩状态播种回 agent：`agent._compactCheckpoint` = 槽里的 `compactCheckpoint`（键缺 ⇒ 不设，与「本会话还没压过」同义）；`agent._turns` = 归一后的轮记录。
 

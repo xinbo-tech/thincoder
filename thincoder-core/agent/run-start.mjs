@@ -176,6 +176,8 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   // §7.4（AGENT-LOOP.md）：task 未更新轮数在链起点复位（续跑保留）；
   // 新用户回合起点顺手清扫已全员 `done` 的旧清单（例如会话恢复或自动回合遗留）。
   agent._turnsSinceTaskUpdate = 0
+  // §7.4 收尾自检的一次性位同点复位：一个用户回合链只提醒一次（续跑保留——与 `_turnsSinceTaskUpdate` 同点同条件）。
+  agent._taskSweepReminded = false
   if (!(autoTurn || upstreamTurn || timerTurn)) {
     clearCompletedTasks(agent)
   }

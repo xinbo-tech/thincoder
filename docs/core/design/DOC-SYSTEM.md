@@ -78,7 +78,7 @@
 
 这条规则针对的病灶：模型把全部文档同等看待时，过程记录会挤掉标准与需求，而判据来源正是后两层。动手前读文档先问 manifest 取需求层和设计层，不以批档当依据。
 
-- 判据单源 = `isExcludedRelPath`（声明前缀排除集 ∪ 批次段序列），与输出面上的 `[process doc: not a design basis]` 打标同一集合。两处口径分家，读者就要在两种说法之间推理同一件事。
+- 判据单源 = `isExcludedRelPath`（声明前缀排除集 ∪ 批次段序列），与输出面上的 `[process doc: not a design basis]` 打标同一集合。两处口径分家，读者就要在两种说法之间推理同一件事。图谱面（`repo_graph` 与图库同步）的取法 = `doc-graph/process-docs.mjs` 的 `processDocPredicate`：它在同一声明面的基础上并进两族旧判（任意深度 `batches/` 段、任意深度 `changelog.md`），为什么留这两族住 `docs/core/design/REPO-GRAPH.md` §6。
 - 省略即排除是本条规则的语义，显式请求则取回。参数名、schema 形态与文案属工具面，住 `docs/core/design/TOOLS.md` §7.1。
 - 报数：结果集里的过程档行数大于零时说清这一批被排除或被取回多少；为零时不加行。
 

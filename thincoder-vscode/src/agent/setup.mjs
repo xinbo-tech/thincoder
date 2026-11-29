@@ -18,7 +18,7 @@ import { loadSlot } from "../extension/session-io.mjs"
 import { expandHome } from "@thincoder/core/expand-home.mjs"
 import { resolveEngineeringManifest, projectView } from "@thincoder/core/manifest.mjs"
 import { loadRaw, resolveProviders } from "@thincoder/core/config-io.mjs"
-import { DEFAULTS, normalizeProxy, sanitizeSubagentModel, sanitizeSubagentModels } from "@thincoder/core/config.mjs"
+import { DEFAULTS, bindProviderContextPolicy, normalizeProxy, sanitizeSubagentModel, sanitizeSubagentModels } from "@thincoder/core/config.mjs"
 import { resolveWorkMode } from "@thincoder/core/config-migrate.mjs"
 import { loadConsultPool } from "../extension/presets.mjs"
 import { setSlotEngDesignTokens, setSlotPlanMode } from "../extension/session-slot-write.mjs"
@@ -116,6 +116,9 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   let cfgEngineering = false
   let cfgVerifyGuard = false
   let cfgCompactThreshold = null
+  // §2.1 档位上下文上限（`CONTEXT-COMPACTION.md` §2.1）：本端原本一个键都没读——有效窗口因此
+  // 恒等于模型裸窗口，tiny ∥ normal ∥ engineering 三档的读数与压缩线一模一样。
+  let cfgContextCaps = undefined
   let cfgProxy = undefined
   let cfgShell = null
   let cfgSubagentModel = null
@@ -153,6 +156,7 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
     cfgEngineering = raw.agent?.engineering ?? false
     cfgVerifyGuard = raw.agent?.verifyGuard === true // opt-in, CLI parity
     cfgCompactThreshold = raw.agent?.compactThreshold ?? null // null = auto from model context
+    cfgContextCaps = raw.agent?.contextCaps // 档位上限三键（缺键 ⇒ 核 `resolveContextCaps` 取缺省 256/512/512）
     cfgProxy = normalizeProxy(raw.proxy) // web tools consult agent.config.proxy (resolveWebProxy)
     cfgShell = typeof raw.shell === "string" && raw.shell ? expandHome(raw.shell) : null // bash tool shell override (CLI parity)——群 A 批 A2：`~` 单点归一（只读——不写回）
     const smCfg = sanitizeSubagentModel(raw.agent?.subagentModel), smsCfg = sanitizeSubagentModels(raw.agent?.subagentModels) // #861（§6.7.1）：核内单源清洗（与 CLI loadConfig 同判）
@@ -192,7 +196,7 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
     advisor: advisorCfg,
     agentFields: {
       subagentModel: cfgSubagentModel, subagentModels: cfgSubagentModels, subagentTurns: cfgSubagentTurns,
-      maxTurns: cfgMaxTurns, verifyGuard: cfgVerifyGuard, compactThreshold: cfgCompactThreshold,
+      maxTurns: cfgMaxTurns, verifyGuard: cfgVerifyGuard, compactThreshold: cfgCompactThreshold, contextCaps: cfgContextCaps,
       consultModels: cfgConsultModels, consultTurns: cfgConsultTurns, consultTimeoutMs: cfgConsultTimeoutMs,
       waitForTimeoutMs: cfgWaitForTimeoutMs, poolLimits: cfgPoolLimits, autoThink: cfgAutoThink, timerWake: cfgTimerWake,
       // #1420 #1465：注入开关三键（默认开——判据 `!== false`；消费点 = 核 `agent/setup.mjs` 判点）
@@ -213,6 +217,10 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   // #45（WEBVIEW-PROTOCOL.md §3.3 判据①）：`_modeShown` = 已展示基线（槽应用之后取值）；
   // 工具驱动翻转的比对起点（写入面 = agent-state 同步 cell）。
   agent._modeShown = mode
+  // §2.1 档位上限进运行时 provider：槽档已经在手（`mode`），上限表刚随 `agentFields` 建成——
+  // 拷一份绑上去，档位参与有效窗口 `min(模型窗口, 档位上限)`。不绑，VSC 端每一个读数
+  // （状态行 ∥ 压缩线）都按模型裸窗口算，档位上限在这个端上形同虚设。
+  bindProviderContextPolicy(provider, agent.config)
   // D2 触发③：restore/水合发现槽内过期项 → 回写权威台账清 expired（幂等；map 可能已含内存项）
   if (droppedExpired && bind?.cwd && bind?.slot) {
     try {

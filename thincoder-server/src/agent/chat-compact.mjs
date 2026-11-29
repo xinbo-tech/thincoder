@@ -12,7 +12,8 @@
  * 压缩垫片（§17.3 A3.2）＝ `{ history, provider, config: { traces: { enabled: false } }, cwd, tasks: [] }`——**专用垫片**，
  * 勿与 env 垫片混用；`tasks: []` = `applyCompression` 读 `agent.tasks.length` 的注入面（服务面零任务重注入）。
  * 阈值口径 = **核 `resolveCompactThreshold` 现算**（与客户端同源，服务端不自持）：值 = `resolveCompactThreshold(undefined, provider).value`，
- * 算式不收档位（§2.1）：垫片的 `config` 没有 `agent` 段不改变任何一条线。
+ * provider = 会话档位已绑的那一份（`mode` 入参 ⇒ `bindProviderContextPolicy` 副本）——有效窗口 = `min(模型窗口, 档位上限)`，
+ * 与客户端状态行 ∥ 压缩线同一个窗口。`mode` 缺位（旧行 ∥ 未设）⇒ 不绑，按 normal 档缺省表算。
  * 不读客户端的 `agent.compactThreshold`：服务端配置面没有那一项，且那个数是按客户端窗口派生的。
  * 落库单源 = 压缩标记行（`role="user"` ∥ `data.kind="compaction"` ∥ `data.covers=[seq首, seq尾]` ∥ 内容 = 压缩产物文本）——
  * 回放面解析 = `chat-store.mjs`（覆盖区间以标记行代；嵌套标记自然消解）；**原行不删**（审计面原文留存）。
@@ -114,16 +115,18 @@ export async function loadCoreCompact({ coreCompact = null } = {}) {
 
 /** A3 阈值面核件装载（`config.mjs`——压缩线入口；同上一档先例）。服务端不自持阈值常量：
  *  它的线由核 `resolveCompactThreshold` 现算，与客户端同一份算式、同一个函数。
- *  档位不是入参（§2.1 ∥ §2.2.2）：算式不收档位，核件面因此只装配阈值那一个入口。 */
+ *  档位（§2.1 ∥ §2.2.2）：会话档位由 `agent_chats.mode`（v27）随回合传入，经核 `bindProviderContextPolicy`
+ *  落到 provider 副本上——有效窗口因此与客户端同值（不绑 ⇒ 三档一条线）。 */
 export async function loadCorePolicy({ corePolicy = null } = {}) {
   if (corePolicy !== null) return corePolicy
   if (corePolicyCache !== null) return corePolicyCache
   if (corePolicyError !== null) throw corePolicyError
   try {
     const mod = await import("@thincoder/core/config.mjs")
-    assertCoreFace(mod, ["resolveCompactThreshold"], "config")
+    assertCoreFace(mod, ["resolveCompactThreshold", "bindProviderContextPolicy"], "config")
     corePolicyCache = Object.freeze({
       resolveCompactThreshold: mod.resolveCompactThreshold,
+      bindProviderContextPolicy: mod.bindProviderContextPolicy,
     })
     return corePolicyCache
   } catch (e) {
@@ -292,6 +295,7 @@ export async function compactTurnHistory({
   entries = [],
   history = [],
   provider = null,
+  mode = null,
   systemPrompt = null,
   tools = null,
   signal,
@@ -313,9 +317,19 @@ export async function compactTurnHistory({
   }
   const provenance = alignProvenance(entries, history) // 压缩前算定（压缩后数组重建）
   const before = [...history]
+  // 会话档位（v27）：档位落到 provider **副本**上（不改调用方那份）⇒ 有效窗口 = `min(模型窗口, 档位上限)`。
+  // 不绑的话垫片的 `config` 没有 `agent` 段，三档的线一模一样（本档要闭的就是这条缝）。
+  let policy
+  try {
+    policy = await loadCorePolicy({ corePolicy })
+  } catch (e) {
+    noteCoreFaceDegraded(log, "compact", e)
+    return skip("core_missing")
+  }
+  const scoped = mode === null || mode === undefined ? provider : policy.bindProviderContextPolicy({ ...provider }, { agent: { mode } })
   const compactPad = {
     history,
-    provider,
+    provider: scoped,
     config: { traces: { enabled: false } }, // 轨迹面关（§17.3 A3.2——压缩调用不落 trace）
     cwd,
     tasks: [], // `applyCompression` 读 `agent.tasks.length`（空注入面——零任务重注入）
@@ -324,15 +338,8 @@ export async function compactTurnHistory({
   }
   let compressed = false
   // 压缩线 = 核现算（与客户端同源）：服务端不读客户端的 `agent.compactThreshold`——服务端配置面没有那一项，
-  // 而那个数是按客户端窗口派生的。算式不收档位，垫片的 `config` 有没有 `agent` 段都不改变这条线。
-  let policy
-  try {
-    policy = await loadCorePolicy({ corePolicy })
-  } catch (e) {
-    noteCoreFaceDegraded(log, "compact", e)
-    return skip("core_missing")
-  }
-  const threshold = policy.resolveCompactThreshold(undefined, provider).value
+  // 而那个数是按客户端窗口派生的。窗口 = 档位已绑的那一份（`scoped`）。
+  const threshold = policy.resolveCompactThreshold(undefined, scoped).value
   try {
     compressed = await core.compressIfNeeded(
       compactPad,

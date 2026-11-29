@@ -8,7 +8,7 @@
 
 管理 chat 仅 admin，会话与消息存 agent_chats/agent_chat_messages，逐条落库。POST messages 以 NDJSON 返回 turn/delta/usage/call/result/ask/end，断连不影响回合。
 
-同会话在途拒第二回合，模型/档位/自动审批为会话字段。异常、预算、空回合、中止和重启均有真实终态与 notice/audit。
+同会话在途拒第二回合，模型/档位/自动审批/工作档位为会话字段。工作档位（`agent_chats.mode`，结构 v27，`null` = 未设按 normal 判）参与压缩线：回合起跑段把它绑到 provider 副本上，有效窗口 = `min(模型窗口, 档位上限)`（`CONTEXT-COMPACTION.md` §2.1 ∥ §2.2.2）。异常、预算、空回合、中止和重启均有真实终态与 notice/audit。
 
 ## 2. 工具与审批
 

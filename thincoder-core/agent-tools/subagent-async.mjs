@@ -41,6 +41,8 @@ import { injectBgResult } from "./bash-async.mjs"
 // 批 browser-async-fix：后台浏览器动作注入器（同族——role="browser" 分发到 browser-async.mjs）。
 import { injectBrowserResult } from "./browser-async.mjs"
 import { mergeAttribution } from "../agent/batch-attribution.mjs" // 归属表合入（收口取材的判据一；子代理记在自己的 agent 上，并回父侧）
+// 值告警的唯一出口（`CONFIG.md` §2.4）：stderr 不是终端时静默。
+import { warnConfig } from "../config-warn.mjs"
 
 // agent-tools 共享：并行子代理的审批/继续弹窗经 owner 上命名 promise 链串行——
 // 永不叠弹窗（返回链供调用方 .then 续接）。
@@ -121,7 +123,7 @@ export function poolLimitsFor(agent) {
 function warnPoolFallback(what, sig) {
   if (warnedPoolConfigs.has(sig)) return
   warnedPoolConfigs.add(sig)
-  console.warn(`[config] agent.poolLimits: ${what} — must be a positive integer ≥1 — falling back to default ${JSON.stringify(ASYNC_POOL_LIMITS)}`)
+  warnConfig(`[config] agent.poolLimits: ${what} — must be a positive integer ≥1 — falling back to default ${JSON.stringify(ASYNC_POOL_LIMITS)}`)
 }
 
 /** Running count within ONE pool domain (口径同 AGENT-LOOP-SUBAGENT.md §6.7.3 T6: queued 与已完成不计入；

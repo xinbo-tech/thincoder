@@ -125,7 +125,7 @@ tiny、normal 与 engineering 的工具面都包含 knowledge。三档共用同�
 
 ## 7. 自动注入与工具面
 
-tiny 停止自动注入相关文档、历史记忆和项目目录大纲，改为使用现有 doc_search、memory、repo_outline 等入口按需查询。
+tiny 停止自动注入相关文档、历史记忆和项目目录大纲，改为使用现有 doc_search、memory、repo_graph 等入口按需查询。
 
 项目 AGENTS 与项目规则仍须保留；skills 清单按现有项目能力入口提供。不能因为极简而跳过项目专属约束。
 

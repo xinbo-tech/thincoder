@@ -17,7 +17,9 @@ import { planQueuedInput } from "./queued-merge.mjs"
  * 不可达支（斜杠 busy 禁发——`key-handler-busy.mjs` ∕ `key-handler-edit.mjs` 双门禁；
  * `TUI-INPUT-BOX.md` §3 busy 与挂起 条件 3）⇒ 不消费，留给既有消费点（回合尾 queue / driver）。呈现 =
  * 回执行 + `❯ You:` + 本批文本（与 `agent-turn.mjs` 回合起点同形——下一步 LLM 请求即含该消息）。
+ * 返回值 = 本次是否真的消费了一条（`true`）∥ 没取到（`undefined`）——核据此判定要不要为这次插话插一次规划步。
  * @param {object} ctx TUI 上下文（agent / state / pushLine / pushLabel / render）
+ * @returns {boolean|undefined}
  */
 export function pickupQueuedAtStepBoundary(ctx) {
   const { agent, state, pushLine, pushLabel, render } = ctx
@@ -31,4 +33,5 @@ export function pickupQueuedAtStepBoundary(ctx) {
   pushLabel(`❯ You:`, ansi.bold + C.user)
   pushLine(action.text, C.text)
   render()
+  return true
 }

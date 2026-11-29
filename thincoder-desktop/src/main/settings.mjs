@@ -34,7 +34,7 @@ import { thinkOffPath, applyAdvisorEffort } from "@thincoder/core/think-off.mjs"
 import { _checkKnownKeyValue } from "@thincoder/core/agent-tools/settings.mjs"
 // 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // renderer 是浏览器环境、零直连核模块，判定因此落在本写径——不在这里另写一份规则。
-import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue, resolveCompactThreshold } from "@thincoder/core/window-policy.mjs"
 import { readIndexCounts } from "./index-status.mjs"
 // 值面 ∕ 遮罩族（R7 先拆后改拆出 —— 导出面零改：本档同名 re-export）。
 import { SLOT_AUTHORITY_PATHS, agentFields, deleteKeyPath, isConfigured, setKeyPath } from "./settings-values.mjs"
@@ -282,8 +282,18 @@ export function settingsAgent(payload) {
   for (const [path, value] of entries) {
     // 两个计数值键的取值域 = 核谓词（§1 三端通道表 ∥ §2.2）：非法值 ⇒ 回执点名该键与规则、零写盘。
     // 提示：`value === null` 是**显式清除**（删键、回缺省语义，既有写链约定），与「谓词给 null」不是一回事。
-    if (COUNT_VALUE_PATHS.has(path) && value !== null && nonNegativeIntValue(value) === null) {
-      return { ok: false, reason: `${path} must be a non-negative integer`, fields: agentFields(config), models: modelsFace(config) }
+    if (COUNT_VALUE_PATHS.has(path) && value !== null) {
+      if (nonNegativeIntValue(value) === null) {
+        return { ok: false, reason: `${path} must be a non-negative integer`, fields: agentFields(config), models: modelsFace(config) }
+      }
+      // ⑥（CONTEXT-COMPACTION.md §2.2）：显式压缩线高过当前输入上限 ⇒ 拒写并点名上限。
+      // 那条线永远不会触发（请求先撞 limit）——写下去等于把压缩关掉。判据 = 核 `resolveCompactThreshold`。
+      if (path === "agent.compactThreshold") {
+        const over = resolveCompactThreshold(nonNegativeIntValue(value), config.provider).overLimit
+        if (over) {
+          return { ok: false, reason: `${path} must be at most ${over.limit} (the input limit for the current window — a line above it never triggers)`, fields: agentFields(config), models: modelsFace(config) }
+        }
+      }
     }
     // 规划步节拍：正整数。判据直接引用核谓词 `positiveIntValue`（与 /config 编辑面、装载期同一条），端侧不另立类型副本。
     if (POSITIVE_INT_PATHS.has(path) && value !== null && positiveIntValue(value) === null) {

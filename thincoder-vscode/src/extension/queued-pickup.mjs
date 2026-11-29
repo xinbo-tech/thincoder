@@ -28,8 +28,11 @@ const hasImages = (q) => Array.isArray(q?.images) && q.images.length > 0
  * **贴图批让位**：本回调是同步面（F-1 视觉降级 = 异步读图，不可达）⇒ 批内任一条目携
  * `images` 即不消费，留给既有送达路径（driver 步骤 1 / 装载② / 退出残余——同过降级判定），
  * 不静默丢图片。
+ * 返回值 = 本次是否真的消费了一条（`true`）∥ 没取到（`undefined`）——核据此判定要不要为这次插话插一次规划步。
+ * 本端 `slash` 首动作照常消费 ⇒ 亦返回 `true`（CLI 与之相反：斜杠 busy 双门禁 ⇒ 不消费、返回 `undefined`）。
  * @param {object} panel 面板（`_busyQueued` / `_susp.pendingInput` 两载体）
  * @param {{history: Array, fullHistory: Array}} lines 历史双线（runTurnLoop 实参）
+ * @returns {boolean|undefined}
  */
 export function pickupQueuedAtStepBoundary(panel, { history, fullHistory }) {
   const queue = carrier(panel)
@@ -39,4 +42,5 @@ export function pickupQueuedAtStepBoundary(panel, { history, fullHistory }) {
   queue.splice(0, action.count)
   pushReal(history, fullHistory, { role: "user", content: action.text }) // 下一步生效（非中断通道）
   pushBusyQueued(panel, action.text) // 快照：pending:false + 剩余实况 + merged（webview 消费成形）
+  return true
 }

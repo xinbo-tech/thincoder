@@ -58,8 +58,10 @@ function sanitizeText(text, dropStamp) {
   return kept.join("\n")
 }
 
-/** 段尾定位 + 插入（append-only；仅 §3 盖工具轮次戳）。 */
-function insertIntoSection(src, seg, text, blockLead = "") {
+/** 段尾定位 + 插入（append-only；仅 §3 盖工具轮次戳）。
+ *  `roundLabel` = 戳里的写入者身份：评审实例写 ⇒ 「评审子代理」，depth-0 主 agent 代记结论块 ⇒ 「主 agent」。
+ *  留着硬编码会把主 agent 写的块标成评审写的——作者身份写错比不写更坏。 */
+function insertIntoSection(src, seg, text, blockLead = "", roundLabel = "评审子代理") {
   const hdr = sectionHeaderRe(seg).exec(src)
   if (!hdr) throw new Error(missingSectionError(seg))
   const nextRe = /^## §\d/gm
@@ -67,7 +69,7 @@ function insertIntoSection(src, seg, text, blockLead = "") {
   const next = nextRe.exec(src)
   const endIdx = next ? next.index : src.length
   const roundN = seg === 3 ? nextRoundNumber(src, 3) : 0
-  const stamp = seg === 3 ? `### 轮次 ${roundN}（评审子代理）\n\n` + (blockLead ? `${blockLead}\n\n` : "") : ""
+  const stamp = seg === 3 ? `### 轮次 ${roundN}（${roundLabel}）\n\n` + (blockLead ? `${blockLead}\n\n` : "") : ""
   const payload = stamp + text
   const before = src.slice(0, endIdx)
   const after = src.slice(endIdx)
@@ -95,11 +97,11 @@ function assertWritableSegment({ rawSegment, depth0, engineering, ownSeg, op }) 
   if (n === null) {
     if (depth0) {
       if (op === "edit") {
-        throw new Error(`batch: unknown segment ${JSON.stringify(rawSegment ?? null)} — depth-0 edit rewrites a section of the in-flight record that you author (${engineering ? "§1/§4/§6" : "§1/§2/§4/§5/§6"} — pass the section number you write, e.g. "§4"). Nothing was written.`)
+        throw new Error(`batch: unknown segment ${JSON.stringify(rawSegment ?? null)} — depth-0 edit rewrites a section of the in-flight record that you author (${engineering ? "§1/§4/§6" : "§1/§2/§3/§4/§5/§6"} — pass the section number you write, e.g. "§4"). Nothing was written.`)
       }
       throw new Error(engineering
         ? `batch: unknown segment ${JSON.stringify(rawSegment ?? null)} — depth-0 append writes §1/§4/§6 of the in-flight record (pass the section number you write, e.g. "§4").`
-        : `batch: unknown segment ${JSON.stringify(rawSegment ?? null)} — in normal mode depth-0 append writes §1/§2/§4/§5/§6 of the in-flight record (pass the section number you write, e.g. "§4").`)
+        : `batch: unknown segment ${JSON.stringify(rawSegment ?? null)} — in normal mode depth-0 append writes §1/§2/§3/§4/§5/§6 of the in-flight record (pass the section number you write, e.g. "§4").`)
     }
     throw new Error(`batch_segment: unknown segment ${JSON.stringify(rawSegment ?? null)} — pass the section number you write (e.g. "§${ownSeg}").`)
   }
@@ -109,11 +111,11 @@ function assertWritableSegment({ rawSegment, depth0, engineering, ownSeg, op }) 
       if (op === "edit") {
         throw new Error(engineering
           ? `batch: §${n} is not yours to write — in engineering mode depth-0 edit rewrites §1/§4/§6 (一段一作者: §2 = eng-designer, §3 = design review, §5 = eng-coder). Nothing was written.`
-          : `batch: §${n} is not yours to write — in normal mode depth-0 edit rewrites §1/§2/§4/§5/§6 (一段一作者: §3 = design review only). Nothing was written.`)
+          : `batch: §${n} is not yours to write — in normal mode depth-0 edit rewrites §1/§2/§3/§4/§5/§6 (no one-section-one-author rule here; §3 = 评审结论块，主 agent 代记). Nothing was written.`)
       }
       throw new Error(engineering
         ? `batch: §${n} is not yours to write — depth-0 append writes §1/§4/§6 only (一段一作者: §2 = eng-designer, §3 = design review, §5 = eng-coder).`
-        : `batch: §${n} is not yours to write — in normal mode depth-0 append writes §1/§2/§4/§5/§6 (一段一作者: §3 = design review only). Nothing was written.`)
+        : `batch: §${n} is not yours to write — in normal mode depth-0 append writes §1/§2/§3/§4/§5/§6 (no one-section-one-author rule here; §3 = 评审结论块，主 agent 代记). Nothing was written.`)
     }
   } else if (n !== ownSeg) {
     throw new Error(`batch_segment: §${n} is not yours to write — this caller writes §${ownSeg} only (一段一作者: eng-designer → §2, design review → §3, eng-coder → §5).`)
@@ -148,8 +150,13 @@ function readOpenRecord(abs) {
 
 // ─── 纯内存段变换（单笔 append / edit 与批量 update 共用单源）───────────────
 
+/** §3 轮次戳里的写入者标签：depth-0 主 agent 代记 ⇒ 「主 agent」，其余（评审实例）⇒ 「评审子代理」。 */
+function roundLabelFor(depth0) {
+  return depth0 ? "主 agent" : "评审子代理"
+}
+
 /** 对内存中的记录文本应用一笔 `append`（含全部校验、净化、§5/§3 门与状态行被动写）。 */
-function applyAppendInMemory(src, { n, text, engineering, date, checkResidues = true }) {
+function applyAppendInMemory(src, { n, text, engineering, date, checkResidues = true, roundLabel = "评审子代理" }) {
   if (typeof text !== "string") {
     throw new Error("batch_segment: text must be a string (the markdown to append).")
   }
@@ -172,7 +179,7 @@ function applyAppendInMemory(src, { n, text, engineering, date, checkResidues = 
     if (gap === "无裁定行" || gap === "两者同携") throw new Error(SECTION3_VERDICT_GAP_ERROR)
   }
   const plan = statusResetPlan(src, n, body, date) ?? statusPassPlan(src, n, body, date)
-  const { written: inserted, roundN } = insertIntoSection(src, n, body, plan?.traceLine ?? "")
+  const { written: inserted, roundN } = insertIntoSection(src, n, body, plan?.traceLine ?? "", roundLabel)
   const done = plan ? null : statusDonePlan(inserted, n)
   const written = plan
     ? updateSectionStatusLine(inserted, n, plan.statusValue)
@@ -238,15 +245,16 @@ export function appendBatchRecord({ args, ctx, review, reviewTrack, batchDoc, on
   const n = assertWritableSegment({ rawSegment: args?.segment, depth0, engineering, ownSeg: seg, op: "append" })
   const abs = resolveWriteTarget({ args, depth0, cwd, batchDoc })
   const src = readOpenRecord(abs)
+  const label = roundLabelFor(depth0)
   const { written, bodyLen, roundN, done } = applyAppendInMemory(src, {
-    n, text: args?.text, engineering, date: todayLocal(),
+    n, text: args?.text, engineering, date: todayLocal(), roundLabel: label,
   })
   const gate = engineering ? runBatchGate({ abs, cwd, agent, scope: "writer", pending: { section: n, body: written } }) : null
   if (gate?.state === "refused") throw new Error(gateRefusalMessage(gate, "append"))
   writeFileSync(abs, written)
   agent._batchWrites = (agent._batchWrites ?? 0) + 1
   onWritten?.(agent, abs)
-  return `batch_segment: appended ${bodyLen} characters to §${n} of the batch record${roundN ? ` (### 轮次 ${roundN}（评审子代理）)` : ""}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${n === 1 ? `${goAheadReceiptLine(written)}${goAheadEndLine(src, written)}` : ""}${gateReceiptLine(gate)}`
+  return `batch_segment: appended ${bodyLen} characters to §${n} of the batch record${roundN ? ` (### 轮次 ${roundN}（${label}）)` : ""}.${done ? ` §${n} 状态行 = ${done.statusValue}（同笔置位——不另调 status）.` : ""}${n === 1 ? `${goAheadReceiptLine(written)}${goAheadEndLine(src, written)}` : ""}${gateReceiptLine(gate)}`
 }
 
 /** 单段就地改（action=edit）。 */
@@ -331,7 +339,7 @@ export function updateBatchRecord({ args, ctx, review, reviewTrack, batchDoc, on
     try {
       n = assertWritableSegment({ rawSegment: entry.segment, depth0, engineering, ownSeg: own, op })
       if (op === "append") {
-        const res = applyAppendInMemory(cur, { n, text: entry.text, engineering, date, checkResidues: false })
+        const res = applyAppendInMemory(cur, { n, text: entry.text, engineering, date, checkResidues: false, roundLabel: roundLabelFor(depth0) })
         cur = res.written
         summaries.push(`append §${n} +${res.bodyLen} chars${res.roundN ? ` (轮次 ${res.roundN})` : ""}`)
         if (res.done) autoStatuses.set(n, res.done.statusValue)

@@ -2,7 +2,7 @@
  * agent/planning-step.mjs — Harness 驱动的独立「Planning next moves」规划步（AGENT-LOOP.md §7.3）。
  *
  * 目标：补齐轻量推理模型在长链路/复杂任务中容易隧道视野、盲从评审或过度工程的短板——由 Harness 在高价值节点
- * （开局 / 评审结论核实 / 设计席交付复查 / 异步消化与阶段复盘 / 压缩重定锚 / 连续报错 / 连续排障探测 / 长循环防跑偏）
+ * （开局 / 评审结论核实 / 设计席交付复查 / 异步消化与阶段复盘 / 压缩重定锚 / 连续报错 / 连续排障探测 / 长循环防跑偏 / 用户插话重定锚）
  * 主动插入 1 轮受控规划调用：
  *  - 请求参数与常规 `callModelTurn` 保持 100% 一致（同 `provider`、同 `tools`、不发 `tool_choice: "none"`，避免服务端切换模板分裂 KV 前缀缓存），
  *    经 `prompts/planning-next-moves.md` 禁调任何工具并在代码层忽略一切返回的 `toolCalls`（零工具调用副作用）；主会话普通模式下仅解析并剥离规划正文末尾的 `<task_sync>{...}</task_sync>` 标签静默同步内存任务清单；
@@ -87,6 +87,7 @@ const TRIGGER_LABELS = Object.freeze({
   probe: "连续排障探测复盘",
   compaction: "上下文压缩后重定锚",
   interval: "长循环防跑偏复盘",
+  queuedInput: "用户插话后重定锚",
 })
 
 const TRIGGER_REASONS = Object.freeze({
@@ -99,6 +100,7 @@ const TRIGGER_REASONS = Object.freeze({
   probe: "已连续多轮跑本地探针却仍未定根因或改盘——警惕隧道视野！先跳出当前命令链做两件事：① 立刻查本项目相关文档核对前置约定，并上网搜外部软件/引擎/硬件/驱动的已知 issue 与官方文档（不要从零硬猜）；② 设计能一次区分两个竞争假设的对照实验，而不是继续打同类探针。",
   compaction: "上下文刚经过压缩，细节可能已被折叠：先重新对齐用户原始目标、已证伪的死路（避免重踩）以及尚未核查的项目文档或未落盘/未验证挂账，再定接下来最关键的推进动作。",
   interval: "本回合已连续执行多轮工具：先对照用户原始任务检查有没有被支线技术细节带偏，只补会直接推进核心交付的关键缺口，非阻塞旁枝只记备忘不深挖。",
+  queuedInput: "用户刚在回合进行中插话（步边界 pickup——非中断通道，那条消息已作为普通用户消息进入上下文，在飞工具未被打断）：先逐字读这条最新用户消息，判断它是补充信息、修正前提，还是改道换目标——补充或修正就并入当前主线继续；改道就先停下旧主线、按新诉求重排下一步。主任务锚点框里仍是本回合起点那条输入，新旧关系由你按内容判断，不要默认新插话是旁枝。",
 })
 
 let _cachedChecklist = null
@@ -305,6 +307,8 @@ export function createPlanningState({ deliveredAsync = [], advisorReviewTypes = 
     mutatedCodeFiles: false,
     usedSsh: false,
     justSetTimer: false,
+    // 用户在回合进行中被步边界 pickup 到一条排队消息 ⇒ 下一轮规划步按「插话」触发一次（只清本次消费）。
+    queuedInputHit: false,
     // 上一次规划步失败的轮号（-1 = 未失败）；轮头据此跳过后紧随其后的那一轮，避免连打注定失败的调用。
     lastPlanFailTurn: -1,
     // 上一次附带长偏航核对提醒的轮号（-1 = 未提醒），防止长任务里每次规划重复刷屏同一段提醒。
@@ -481,7 +485,7 @@ export function recordPlanningTurnOutcome(state, { results = [], toolByName = nu
   if (hitMilestone) state.milestoneHit = true
 }
 
-/** 判定当前轮头是否应触发一次规划步；返回触发键（`advisor|engDesigner|start|compaction|milestone|error|probe|interval`）或 `null`。 */
+/** 判定当前轮头是否应触发一次规划步；返回触发键（`queuedInput|advisor|engDesigner|start|compaction|milestone|error|probe|interval`）或 `null`。 */
 export function pickPlanningTrigger(state, cfg, { turn = 0, input = "" } = {}) {
   if (!state || !cfg) return null
   if (state.runsUsed >= cfg.maxPerRun) return null
@@ -491,6 +495,7 @@ export function pickPlanningTrigger(state, cfg, { turn = 0, input = "" } = {}) {
   const hasAdvisor = Array.isArray(state.advisorReviewTypes) && state.advisorReviewTypes.length > 0
   const hasAsyncDelivery = Array.isArray(state.asyncDeliveredRoles) && state.asyncDeliveredRoles.length > 0
   if (turn === 0) {
+    if (state.queuedInputHit && cfg.onQueuedInput !== false) return "queuedInput"
     if (hasAdvisor && cfg.onAdvisor !== false) return "advisor"
     if (state.engDesignerHit) return "engDesigner"
     if (hasAsyncDelivery && cfg.onMilestone !== false) return "milestone"
@@ -498,6 +503,8 @@ export function pickPlanningTrigger(state, cfg, { turn = 0, input = "" } = {}) {
     if (cfg.autoTurn) return null
     return cfg.onStart && shouldPlanOnStart(input) ? "start" : null
   }
+  // 用户插话优先于一切机器信号：人当下说的话比评审结论、timer 等待态与冷却节拍都新，也不该被它们压住。
+  if (state.queuedInputHit && cfg.onQueuedInput !== false) return "queuedInput"
   // 刚设完非阻塞 timer 唤醒时让出本轮收口机会，不插入规划步打断等待态（防诱导模型 sleep 阻塞轮询）
   if (state.justSetTimer) return null
   if (hasAdvisor && cfg.onAdvisor !== false) return "advisor"
@@ -842,6 +849,7 @@ export async function runPlanningStep(agent, {
   else if (trigger === "engDesigner") state.engDesignerHit = false
   else if (trigger === "compaction") state.justCompacted = false
   else if (trigger === "milestone") { state.milestoneHit = false; state.asyncDeliveredRoles = [] }
+  else if (trigger === "queuedInput") state.queuedInputHit = false
   else if (trigger === "probe") state.probeStreak = 0
   else if (trigger === "error") state.errorStreak = 0
   state.bashCodeReadCount = 0

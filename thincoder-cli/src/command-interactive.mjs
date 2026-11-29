@@ -139,8 +139,8 @@ export async function tuiCommand(ctx) {
   if (agent.config?.providerState === "invalid") agent.provider = null
   const config = loadConfig()
   if (data) {
-    // applySession 内部已按槽复合刷新显示面 compactThresholdResolved（auto 时）——判定阈值由
-    // setup.mjs 每 run 现算（§6.17），此处不再需要 switched 分支
+// 判定阈值与 `/config` 显示面都在读数上现算（§2.2 ∥ §6.17）——applySession 只管按槽订正 config.mode
+    // 与运行时 provider 的派生视图，不缓存派生线
     // TUI-OOM-ROOTCAUSE（SESSION.md §6.14）：传 slot → 绑定记录存储（身份核验 + 对账）
     // ——人读线 = 尾窗（磁盘为准）；未传 = 模式 F（全量数组）
     applySession(agent, data, { slot })

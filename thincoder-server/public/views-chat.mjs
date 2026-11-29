@@ -55,6 +55,12 @@ const coreStrings = () => (langTag() === "en" ? EN_CORE : ZH_CORE)
 function openNewChatModal(ctx, { chats, created }) {
   const { h } = ctx
   const select = h("select", {}, h("option", { value: "", text: t("admin.chat.modelPick") }))
+  // 会话工作档位（v27——压缩线按档位封顶的有效窗口算）：空值 = 缺省（normal），三档名不翻译（技术名词）。
+  const modeSelect = h("select", {},
+    h("option", { value: "", text: "normal（缺省）" }),
+    h("option", { value: "tiny", text: "tiny" }),
+    h("option", { value: "normal", text: "normal" }),
+    h("option", { value: "engineering", text: "engineering" }))
   const note = h("p", { class: "hint error", hidden: true })
   const submitBtn = h("button", { type: "submit", text: t("admin.chat.create") })
   const modal = openModal({
@@ -62,6 +68,7 @@ function openNewChatModal(ctx, { chats, created }) {
     body: h("div", {},
       h("form", { class: "provider-form stacked", novalidate: true, onsubmit: submit },
         h("label", {}, h("span", { text: t("admin.chat.modelLabel") }), select),
+        h("label", {}, h("span", { text: "mode" }), modeSelect),
         note, submitBtn)),
   })
   // 模型下拉源（provider 注册表展平——零新端点）；空/失败 ⇒ 提示项 + 提交门（前端先行）
@@ -81,7 +88,7 @@ function openNewChatModal(ctx, { chats, created }) {
     if (model === "") return showNote(note, t("admin.chat.modelRequired")) // 提交门（空选不提交）
     submitBtn.disabled = true
     try {
-      const data = await ctx.api("/api/admin/agent/chats", { method: "POST", body: { model } })
+      const data = await ctx.api("/api/admin/agent/chats", { method: "POST", body: { model, ...(modeSelect.value === "" ? {} : { mode: modeSelect.value }) } })
       modal.close()
       await created(data?.chat)
     } catch (error) {
@@ -107,6 +114,7 @@ export async function renderChat(ctx, mount) {
   let liveTools = new Map()
   let turnLabeled = false // 一回合一个助手标签（本回合已画 ⇒ 真）
   let reasoningWrite = null // 在飞档位写（单变量串行——发送前 await；选中即改 ⇒ 下回合生效——KD-SV-110）
+  let modeWrite = null // 在飞工作档位写（同形串行——压缩线按档位算，发送前必须落地）
   let liveReader = null // 在途读流（切会话 ⇒ cancel——服务端 res close 同拍结算在决 ask，KD-SV-227）
 
   mount.append(h("h2", { text: t("admin.chat.title") }))
@@ -120,7 +128,15 @@ export async function renderChat(ctx, mount) {
   const newChatBtn = h("button", { type: "button", text: t("admin.chat.newChat"), onclick: () => openNewChatModal(ctx, { chats, created }) })
   const hostCredBtn = h("button", { type: "button", class: "tiny", text: t("admin.chat.hostCred"), onclick: () => openHostCredentialPicker(ctx) }) // 主机凭据（弹窗件与沙盒页同件——KD-SV-134）
   const rereadBtn = h("button", { type: "button", class: "tiny", text: t("admin.chat.reread"), disabled: true, onclick: () => { if (activeId !== null) { composer.resetTurn(); loadDetail(activeId) } } })
-  mount.append(h("div", { class: "chat-bar" }, selector, newChatBtn, hostCredBtn, rereadBtn))
+  // 会话工作档位选择器（v27——`PATCH { mode }` 一次一件；空值 = 清回未设，读面按 normal 判）。
+  // 档位名不翻译（技术名词）；下回合生效（压缩线在回合起跑段现算）。
+  const modeSelect = h("select", { class: "tiny", "aria-label": "mode", title: "会话工作档位（压缩线按档位封顶的有效窗口算）" },
+    h("option", { value: "", text: "mode: —" }),
+    h("option", { value: "tiny", text: "tiny" }),
+    h("option", { value: "normal", text: "normal" }),
+    h("option", { value: "engineering", text: "engineering" }))
+  modeSelect.addEventListener("change", () => { void onSelectMode(modeSelect.value) })
+  mount.append(h("div", { class: "chat-bar" }, selector, newChatBtn, modeSelect, hostCredBtn, rereadBtn))
 
   // ── ② 消息流（文档流平铺——无卡无框）────────────────────────────────────────
   const threadBox = h("div", { class: "chat-thread" }, h("p", { class: "hint", text: t("admin.chat.noChatSelected") }))
@@ -186,6 +202,7 @@ export async function renderChat(ctx, mount) {
       }))))
     if (activeId !== null) selector.value = String(activeId)
     rereadBtn.disabled = activeId === null
+    modeSelect.value = String(currentChat()?.mode ?? "") // 档位面随会话行（`null` = 未设 ⇒ 空值项）
     composer.syncModel() // 当刻会话模型 ⇒ 核模型钮面字（显示面重派生——零槽写）
   }
 
@@ -311,6 +328,7 @@ export async function renderChat(ctx, mount) {
   async function onSend(text, images = []) {
     if (activeId === null) return { accepted: false, ended: false }
     await reasoningWrite // 在飞档位写落地（选中即改 ⇒ 本回合生效——单变量串行；无在飞 ⇒ 直过）
+    await modeWrite // 在飞工作档位写落地（压缩线按档位算——不落地则本回合仍按旧档）
     const chatId = activeId
     liveReset()
     const payload = Array.isArray(images) && images.length > 0 ? { content: text, images } : { content: text }
@@ -395,6 +413,17 @@ export async function renderChat(ctx, mount) {
     const write = (reasoningWrite ?? Promise.resolve()).then(() => ctx.api(`/api/admin/agent/chats/${chatId}`, { method: "PATCH", body: { reasoning } }))
     reasoningWrite = write.then(() => {}, () => {}) // 尾链吞错（不阻断后续 ∥ 发送前 await 不炸）
     return write.then((data) => { if (activeId === chatId && detail !== null && data?.chat) { detail.chat = data.chat; renderSelector() } return true }, (error) => { ctx.fail(error); return false })
+  }
+
+  /** 设会话工作档位（v27——`PATCH …/:id { mode }` 一次一件；空值 = 清回未设）。
+   *  连写按序串行（单变量链——`onSend` 发送前 await 尾）：压缩线按档位算，写未落地就发回合会按旧档判。
+   *  回执会话卫（同 `onSelectModel`）：在飞期切走 ⇒ 回执零写他会话。 */
+  function onSelectMode(mode) {
+    if (activeId === null) return false
+    const chatId = activeId
+    const write = (modeWrite ?? Promise.resolve()).then(() => ctx.api(`/api/admin/agent/chats/${chatId}`, { method: "PATCH", body: { mode: mode === "" ? null : mode } }))
+    modeWrite = write.then(() => {}, () => {}) // 尾链吞错（不阻断后续 ∥ 发送前 await 不炸）
+    return write.then((data) => { if (activeId === chatId && detail !== null && data?.chat) { detail.chat = data.chat; renderSelector() } return true }, (error) => { ctx.fail(error); renderSelector(); return false })
   }
 
   /** 新会话弹窗（斜径 `/new` 同门——`run` 返真 = 已受理）。 */

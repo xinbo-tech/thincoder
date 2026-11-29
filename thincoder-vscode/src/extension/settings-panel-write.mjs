@@ -19,7 +19,8 @@ import { specForModel } from "../specs.mjs"
 import { WORK_MODES } from "@thincoder/core/config-migrate.mjs"
 // 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
 // 本端是纯 Node 档、已直引核模块，判定走同一份谓词——不在这里另写一个 if。
-import { nonNegativeIntValue, positiveIntValue } from "@thincoder/core/window-policy.mjs"
+import { nonNegativeIntValue, positiveIntValue, resolveCompactThreshold } from "@thincoder/core/window-policy.mjs"
+import { loadConfig } from "@thincoder/core/config.mjs"
 
 /** VSC 端 `$schema` 指针（§2.5 #80 端差——本端写盘注入；CLI 不注入）。 */
 export const VSC_CONFIG_SCHEMA = "https://thincoder.dev/schemas/config.json"
@@ -95,6 +96,12 @@ export function saveAgentSettingsFromPanel(payload) {
     if (text === "") { patch[field] = undefined; continue }
     const value = nonNegativeIntValue(text)
     if (value === null) return `${key} must be a non-negative integer`
+    // ⑥（CONTEXT-COMPACTION.md §2.2）：显式压缩线高过当前输入上限 ⇒ 整载荷零写并点名上限。
+    // 那条线永远不会触发（请求先撞 limit）——写下去等于把压缩关掉。判据 = 核 `resolveCompactThreshold`。
+    if (field === "compactThreshold" && value > 0) {
+      const over = resolveCompactThreshold(value, loadConfig().provider).overLimit
+      if (over) return `${key} must be at most ${over.limit} (the input limit for the current window — a line above it never triggers)`
+    }
     patch[field] = value
   }
   // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：值是正整数 K。空 control = 不回写；逐键非法 ⇒ 整载荷零写并点名该键（先例 = `agent.mode` 非法值的零写）。

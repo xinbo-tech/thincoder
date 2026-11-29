@@ -45,6 +45,7 @@ export function chatView(db, row) {
     id: row.id,
     model: row.model,
     reasoning: row.reasoning ?? null, // 会话级思考档位（v16——`null` = 未设；KD-SV-110）
+    mode: row.mode ?? null, // 会话工作档位（v27——`null` = 未设，读面按 normal 判；压缩线按档位封顶的有效窗口算）
     autoApprove: row.auto_approve === 1, // 审批免问旗（v25——`always` ∥ PATCH 两写径；KD-SV-226）
     status: row.status,
     createdAt: row.created_at,
@@ -93,11 +94,18 @@ export function getChatDetail(db, id) {
   return { chat: chatView(db, row), messages: listMessages(db, row.id).map(messageView) }
 }
 
-/** 建会话（`model` 合法性归路由面——KD-SV-87 同判）：出 = 会话行。 */
-export function createChat(db, { model, createdBy = null, now = Date.now } = {}) {
+/** 建会话（`model` 合法性归路由面——KD-SV-87 同判；`mode` = 会话工作档位，`null` = 未设）：出 = 会话行。 */
+export function createChat(db, { model, mode = null, createdBy = null, now = Date.now } = {}) {
   const ts = new Date(now()).toISOString()
-  const info = db.prepare("INSERT INTO agent_chats (model, status, created_by, created_at, updated_at) VALUES (?, 'idle', ?, ?, ?)").run(String(model), createdBy, ts, ts)
+  const info = db.prepare("INSERT INTO agent_chats (model, mode, status, created_by, created_at, updated_at) VALUES (?, ?, 'idle', ?, ?, ?)").run(String(model), mode === null ? null : String(mode), createdBy, ts, ts)
   return db.prepare("SELECT * FROM agent_chats WHERE id = ?").get(Number(info.lastInsertRowid))
+}
+
+/** 会话工作档位写（v27——`null` = 清回未设；值域归路由面）：出 = 行。 */
+export function setChatMode(db, id, mode, { now = Date.now } = {}) {
+  const ts = new Date(now()).toISOString()
+  db.prepare("UPDATE agent_chats SET mode = ?, updated_at = ? WHERE id = ?").run(mode === null ? null : String(mode), ts, Number(id))
+  return db.prepare("SELECT * FROM agent_chats WHERE id = ?").get(Number(id))
 }
 
 /** 追加一条消息（`seq` = 会话内自增——逐条增量落库）。出 = 行。 */

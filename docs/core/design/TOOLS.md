@@ -42,7 +42,7 @@ consult 子代理与主链共用 prepareRun（`thincoder-core/agent-tools/consul
 
 plan 留在工程模式之外：工程模式的计划面就是批次记录 §2 与设计档，表内再来一份计划，同一个问题就有两个答案。普通模式下的 `plan` 工具（`thincoder-core/agent-tools/plan.mjs`）提供结构化审批闭环：`action="enter"` 开启只读规划态并经 `syncPlanSlot` 写入 A 段 `plan` 稳态槽（`PLAN_MODE_POLICY`，不再每 2/5 轮往消息流刷 reminder，且工具 schema 保持不变以护住 KV Prefix Cache）；`action="exit"` 须携带以 `# <Title>` 起头的完整 Markdown `plan`，先经 `ctx.onOutput` 流式输出全文再走三端共用的 `ctx.onQuestion` 审批卡（`Approve & implement` / `Keep planning (revise)` / 自由修订意见 / 取消），仅用户明确批准时退出 `planMode` 并清空 `plan` 槽，退回修改、取消或无交互 UI 均保持只读不放行；Desktop `agent-bridge.mjs` 与 VSC `panel-turn-loop.mjs` 在工具结算后同步推送旗标刷新工具栏徽标。
 
-task 只在普通模式入表（tiny 与 normal 走同一支）：它是一份会话内的轻量进度与微步清单，追踪权威仍是批次记录与台账。运行期未更新轮数记账、独立规划步经末尾 `<task_sync>{...}</task_sync>` 标签的静默协同同步（跨多轮未完成任务可视情况保留或继续推进，已完结或切题时可清空/重置；参数面兼容字符串化数组 `complete`/`items`）及全员 `done` 完工自动清表由 `thincoder-core/agent/task-lifecycle.mjs` 统一承接（见 `AGENT-LOOP.md` §6 与 §7.3–§7.4）；执行期与交卷前均不再向对话流注入陈旧提醒或回推重跑。工程模式已有批次记录 §2／§5 与台账三套权威记录，因此不提供 task。
+task 只在普通模式入表（tiny 与 normal 走同一支）：它是一份会话内的轻量进度与微步清单，追踪权威仍是批次记录与台账。运行期未更新轮数记账、独立规划步经末尾 `<task_sync>{...}</task_sync>` 标签的静默协同同步（跨多轮未完成任务可视情况保留或继续推进，已完结或切题时可清空/重置；参数面兼容字符串化数组 `complete`/`items`）、全员 `done` 完工自动清表、以及收尾自检（清单还有未闭项时注入一次提醒并多给一轮，由模型核对清不清）由 `thincoder-core/agent/task-lifecycle.mjs` 统一承接（见 `AGENT-LOOP.md` §6 与 §7.3–§7.4）；执行期不向对话流注入陈旧提醒，收尾只判一次（不在完成守卫每轮催更，D-AL30）。工程模式已有批次记录 §2／§5 与台账三套权威记录，因此不提供 task。
 
 提示词面同此结论：`thincoder-core/prompts/discipline-engineering.md` 的追踪条只留批档与台账的权威；`thincoder-core/prompts/knowledge/tool-task.md` 的模式句写明工程模式不提供 task、普通模式可用。
 

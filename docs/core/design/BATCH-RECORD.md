@@ -75,7 +75,7 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 
 | 身份 | 可写段 |
 |---|---|
-| 主 agent | 工程：§1/§4/§6；普通：§1/§2/§4/§5/§6 |
+| 主 agent | 工程：§1/§4/§6；普通：§1/§2/§3/§4/§5/§6 |
 | eng-designer | §2 |
 | eng-coder | §5 |
 | 普通 coder，已绑定 | §5 |
@@ -83,6 +83,8 @@ eng-coder 与 eng-designer 必须携带可读 batchDoc。普通模式 coder 可�
 | 普通模式评审席 | §3 |
 
 工程模式的设计轨 `§3` 没有席位写者：轮次块只由设计评审结算写（§4.4）。工程模式的代码轨评审与普通模式评审仍写 `§3`——那两条路没有设计结算可代写，而收口的门读的是 `§3` 末轮轮次块自己写下的裁定行。
+
+**普通模式的主 agent 也写 `§3`**：工程模式的「一段一作者」是为了让设计评审的结论块只能由评审它的席位写；普通模式没有设计席与实施席的硬分权，评审报告回的结论表本来就由主 agent 落档。再拦一道只会逼出「把评审结论写进 §5」这笔歪账——段归错了作者，读者还把实施记录当成了评审证据。工程模式三个席位的段域不受此影响，一个字不变。
 
 create/attach/close/supersede 只由 depth-0 主 agent 执行。check 与 read 只读；read 与 append/edit 同一个绑定面，但不是写入——它对每个持有批工具的席位都开着（§4.25）。
 
@@ -115,7 +117,7 @@ append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 
 
 块形三件，按序：
 
-1. 工具戳 `### 轮次 N（评审子代理）`——`N` 取骨架档 `nextRoundNumber`，不另立第二套计数。
+1. 工具戳 `### 轮次 N（<写入者>）`——`N` 取骨架档 `nextRoundNumber`，不另立第二套计数；括号里写的是**谁写的这一块**：评审实例写 ⇒ `（评审子代理）`，普通模式主 agent 代记评审结论块 ⇒ `（主 agent）`。把主 agent 写的块标成评审写的，比不盖戳更坏——作者身份写错，读者就把它当独立评审过了的凭据。
 2. 结算头一行：`**结算**：<已签发|未签发>（<原因>）· <日期>`。
 3. 本轮结论三件，按序：结论表行 → 裁定行 → 计数行。评审的推理正文不进块——它留在评审报告里。
 
@@ -266,7 +268,7 @@ append/edit/update 使用同一身份段域。append 在段尾添加；edit 用 
 | `engineering` | `discipline-engineering.md` 的 `## 批次循环（唯一的权威节：循环、它的闸、它的作者）` 节（六条正文在其内）+ 各席正文 | 主节在纪律槽常驻可读；`batch-cycle-register` 经 `common.md` 以 `expand=lazy` 锚按需取回 |
 | `eng-designer` | 同上纪律槽主节 + `persona-eng-designer.md` 的 `## 你收到什么，什么时候弹回` 首条 + 段时点两表（`project-records` 经 `common.md` `expand=lazy` 按需取回） | 主节在纪律槽常驻可读；登记题按需取回 |
 | `eng-coder` | 同上纪律槽主节 + `persona-eng-coder.md` 的 `## 批档纪律（六段，自写 · 执行者退回）` + 段时点两表（`project-records` 经 `common.md` `expand=lazy` 按需取回） | 主节在纪律槽常驻可读；登记题按需取回 |
-| `normal` | 装配面 = `persona-normal.md` + `common.md` + `discipline-normal.md`，主节不在其槽位；普通模式工作流主干常驻在 `discipline-normal.md`，完整细则 `knowledge/normal-work-management.md` 经 `expand=lazy` 按需取回；`discipline-normal.md` 的 `## 批次进展与会话总账 —— 本批、本会话（仅主 agent）` 常驻主干并用 `batch-progress-ledger` 懒加载详表 | 登记题与细则均以 `expand=lazy` 锚按需 `knowledge get` 取回 |
+| `normal` | 装配面 = `persona-normal.md` + `common.md` + `discipline-normal.md`，主节不在其槽位；普通模式工作流主干常驻在 `discipline-normal.md`，完整细则 `knowledge/normal-work-management.md` 经 `expand=lazy` 按需取回；`knowledge/normal-batch-discipline.md` 的「批次进展与会话总账 —— 本批、本会话」条（经 `discipline-normal.md` 的无键锚内联；该档节标题为「普通模式规划、批档、评审与双报表护栏（仅主 agent）」）常驻主干并用 `batch-progress-ledger` 懒加载详表 | 登记题与细则均以 `expand=lazy` 锚按需 `knowledge get` 取回 |
 | `tiny`（mode，不是场景行） | 取所在场景的行 | `SCENARIO_SLOT_FILES` 没有 `tiny` 键；全部槽位经 `expandKnowledgeTopics` 把独占一行的锚行原样交回 |
 
 装配面的展开行，逐字取自 `thincoder-core/prompt-overlays.mjs`：
@@ -335,7 +337,8 @@ REFUSED 或无法形成有效通过结果时不得写成成功。检查范围按
 - 段写权不削弱。
 - 凭证不落档。
 - 工具生成轮次。
-- 工程模式设计轨的 `§3` 写者只有结算；代码轨与普通模式的写者是绑定评审席位。
+- 工程模式设计轨的 `§3` 写者只有结算；代码轨的写者是绑定评审席位，普通模式的写者是绑定评审席位或主 agent（代记）。
+- §3 轮次戳的写入者标签按写者落（评审实例 ⇒ `评审子代理`，主 agent ⇒ `主 agent`），不写一个与写者不符的标签。
 - 状态行只有一个可读值（主动 status 与被动同笔写同一词表、同一段头区）。
 - 失败明示。
 - 并发批次隔离。

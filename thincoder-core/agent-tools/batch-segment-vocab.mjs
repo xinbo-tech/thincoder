@@ -85,11 +85,13 @@ export function sectionThreeDesignTrackError(prefix) {
   return `${prefix}: §3 is closed to this caller — in engineering mode the design-track round block is written by the settlement: the tool stamps the round heading, adds the settlement header line and the review's report verbatim, in the same stroke that decides the token. §3 is read-only for every tool channel on that track (a block you add would sit beside the settlement's and the record would read as two rounds). The code track and normal mode keep the §3 channel. Nothing was written.`
 }
 
-/** depth-0 段白名单（§4.16——**模式键两集**；工程面判定字面逐字保持、普通面新增）：
- *  append：工程 = §1/§4/§6 ∥ 普通 = §1/§2/§4/§5/§6（§2 = 设计师席并入主 agent；§5 = 直做实施记录）；
- *  status：工程 = §1 ∥ 普通 = §1/§2/§5（写域仍「调用者自己段」；`segment` 缺省 = §1）。 */
+/** depth-0 段白名单（§4.16——**模式键两集**；工程面「一段一作者」字面逐字保持、普通面不再受该约束）：
+ *  append：工程 = §1/§4/§6 ∥ 普通 = §1/§2/§3/§4/§5/§6（§2 = 设计师席并入主 agent；§3 = 代码/设计评审结论块由主 agent 代记；§5 = 直做实施记录）；
+ *  status：工程 = §1 ∥ 普通 = §1/§2/§5（写域仍「调用者自己段」；`segment` 缺省 = §1）。
+ *  普通模式纳入 §3 的理由：工程模式一句一作者是为了让设计评审的结论块只能由评审它的人写；普通模式没有设计席与实施席的硬分权，
+ *  评审报告回的结论块本来就由主 agent 落档，再拦一道只会逼出「把结论写进 §5」这笔歪账。*/
 export const DEPTH0_SEGMENTS = Object.freeze({
-  append: Object.freeze({ engineering: Object.freeze([1, 4, 6]), normal: Object.freeze([1, 2, 4, 5, 6]) }),
+  append: Object.freeze({ engineering: Object.freeze([1, 4, 6]), normal: Object.freeze([1, 2, 3, 4, 5, 6]) }),
   status: Object.freeze({ engineering: Object.freeze([1]), normal: Object.freeze([1, 2, 5]) }),
 })
 

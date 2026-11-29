@@ -111,8 +111,12 @@ function anchorText(agent) {
  * @param {string|null} workState — 已生成的工作状态块；`null` = 台账面读失败 ⇒ 整块不出现
  */
 function reinjectAfterCompaction(agent, workState) {
-  setInject(agent, "tasks", agent.tasks.length > 0
-    ? `${TASK_REINJECT_PREFIX}\n${agent.tasks.map((t) => `- [${t.status}] ${t.title}`).join("\n")}\nContinue from where you left off.]`
+  // `tasks` 按同档既有约定读（`agent/turn-projection.mjs` 的 `buildTurnRecord` 同形）：缺字段的 agent 就是
+  // 没有任务表，列表的空值是 `[]`——这不是「读失败」，也不是把失败的门变成成功（`tasks` 不是业务门）。
+  // 直接读 `.length` 会让一个缺字段的 agent 在切完线之后抛，而那一步的错会被读成「摘要失败」（见 `applyCompression`）。
+  const tasks = Array.isArray(agent.tasks) ? agent.tasks : []
+  setInject(agent, "tasks", tasks.length > 0
+    ? `${TASK_REINJECT_PREFIX}\n${tasks.map((t) => `- [${t.status}] ${t.title}`).join("\n")}\nContinue from where you left off.]`
     : null)
   syncPlanSlot(agent)
   setInject(agent, "work-state", workState)
@@ -191,7 +195,14 @@ export function applyCompression(agent, headEnd, tailStart, compactionSummary, w
   agent.history = cutTurns(before, from, to)
   setInject(agent, "compaction-summary", compactionSummary)
   // 三段回注（任务表 → plan 提醒 → 工作状态块）：顺序与落点在 `reinjectAfterCompaction` 一处。
-  reinjectAfterCompaction(agent, workState)
+  // 与下面头块同一条纪律：它是压缩后的注入写入，不是压缩本体——它抛了只记一行日志。线已经切完，
+  // 此刻把错抛出去会被 `compressIfNeeded` 读成「摘要失败」，再走一遍 `compressFallback`：第二次切同一条线，
+  // 并把刚写好的摘要换成降级文本（实测形态 = 第二次切时 `_usageAt` 还停在切前的线上 ⇒ `flatIndexOf: invalid msg …`）。
+  try {
+    reinjectAfterCompaction(agent, workState)
+  } catch (err) {
+    logEvent("compaction:reinject-skip", { reason: err?.message ?? String(err) })
+  }
   // 会话头块（§1.1「会话头块」）：切完元素、`compaction-summary` 格也已写好——第一条真实用户消息所在轮
   // 刚被切走，重算重存一次，下一次装配就贴到压缩边界后的新锚点上（不叠加第二处：整段替换）。
   // 它是可选注入的写入，不是压缩本体：它抛了只记一行日志——不让一次头块写入失败把一次已成功的压缩

@@ -43,6 +43,18 @@
 ### 2.4 冻结三段注入且跨分钟不覆写 `time` 格
 分叉浅拷贝主会话当刻的 `_sessionHead`、`_retained`、`_inject`，并置 `_forkedStep = true` 与空 `_pendingInject`。`agent/run-stages.mjs` 的 `injectTurnReminders` 在 `agent._forkedStep === true` 时跳过 `syncPlanSlot(agent)` 与 `pushTimeReminder(agent)`，避免分叉运行修改 `_inject["plan"]` 或 `_inject["time"]` 槽位而击穿前缀缓存；同时分叉不借用 `planMode: true`。
 
+### 2.5 压缩面状态继承
+
+分叉是同一段对话的延续，压缩在分叉里必须看到与主会话同一份状态。`buildForkedAgent` 因此另继承九个字段：`tasks` ∥ `goal` ∥ `_turns` ∥ `_compactCheckpoint` ∥ `_tok` ∥ `_tokRatio` ∥ `_slot` ∥ `_logId` ∥ `_sessionStart`。
+
+**为什么必须继承 `tasks`**：分叉不走 `createAgent` 的构造初值、不走 `session-lifecycle.mjs` 的槽装回、也不走 `task` 工具——三条赋值面一条都不经过它，所以分叉的 `tasks` 恒缺。读面已由 `Array.isArray(agent.tasks) ? agent.tasks : []` 守卫（`CONTEXT-COMPACTION.md` §6.1），缺字段不再抛；继承的理由是**分叉与主会话看到同一份任务表**：压缩后的任务表回注块在分叉里必须贴出主会话那张表，否则模型在分叉内压过一次之后丢掉任务清单。
+
+**改动前的实测形态**（本批修复的缺陷，留作回归判据）：守卫与继承都缺位时，分叉内每一次成功的摘要都会在切完线之后抛 `TypeError: Cannot read properties of undefined (reading 'length')`，被 `compressIfNeeded` 读成「摘要失败」，再走一遍 `compressFallback`：第二次切同一条线，并把刚写好的摘要换成降级文本——第二次切时 `_usageAt` 还停在切前的线上，于是抛 `flatIndexOf: invalid msg …`。
+
+**为什么必须继承 `_compactCheckpoint`**：分叉的第一次压缩会传 `previousSummary: null`，合并摘要丢掉主会话此前压出来的全部事实（`CONTEXT-COMPACTION.md` §6.2）。缺 `_tok` ∥ `_tokRatio` 让估算退回中性值 1，压缩判定比主会话偏晚。缺 `_slot` ∥ `_logId` ∥ `_sessionStart` 则让分叉压缩后重写的会话头块少掉 `· slot: <值>` 一项、压缩轨迹丢掉 child ∥ session 关联。
+
+**隔离**：`tasks` ∥ `goal` ∥ `_tok` 的写面是整体赋值（`agent.tasks = items` ∥ `agent.goal = {…}` ∥ `recordTokenSample` 的 `agent._tok.num += …`），浅拷贝即隔离；`_compactCheckpoint` 由 `applyCompression` 整体换新对象，取引用即可；`_slot` ∥ `_logId` ∥ `_sessionStart` 是标量。`_turns` 是例外：`agent/turn-projection.mjs` 的 `registerCompletedTurn` 里有 `delete expiring.toolProcess`，就地改的是**条目对象**，浅拷贝共享条目挡不住它——分叉的隔离靠「分叉不登记轮次」这一事实（分叉没有 `_turnLedger`，`registerCompletedTurn` 首句 `if (!ledger) return null`；且分叉直接调 `runTurnLoop`、不经 `agent.mjs` 的登记点），不靠拷贝。`_usageAt` ∥ `_lastPromptTokens` ∥ `_usageFixedBase` 的继承规则不变（三者同写同清，全存在才整体继承）。
+
 ## 3. 并发、权限与变更回流
 
 - **只读分类**：`agent/dispatch-gates.mjs` 的 `isReadonlyAction("step", args)` 返回 `args?.readonly === true`。`readonly: true` 的 `step` 自动免外层写审批并在 `planMode` 放行。

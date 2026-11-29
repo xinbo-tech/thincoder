@@ -285,7 +285,7 @@ VERIFY → 实际验证声明
 - 提示词面的机检：`node scripts/prompt-refs-check.mjs` 扫的是这份提示词里对文档名与节号的引用。放行详述以同文件内的节标题指位、不写文档名与节号，就落在该检查覆盖的形状之内；该检查命中的其他引用属既有档面，不由本节收回。
 - 收口由交付核验触发：实施席交付并通过核验后，§6 写入、交付门、台账结算和批档冻结在同一轮完成，不等用户指令；交付未经核验通过则不收口。
 - 本批进展与会话总账两张表可读（普通模式与 tiny 同一规则）：触发点是「一条用户指令执行完毕的最终回复」，以及只带摘要的中间轮次（子代理报告送达、其中没有用户消息）；两处都是两张表各自出现、列名与列序按 E10 的表（本批进展六列、会话总账五列，末列都读 `Your action`）；该轮没有写入时每张表的正文行读到 `无`，而不是少一张表；每张表下读到一段 `**Next step**`，无事时该段写 `无`。本批进展每行一条需求点，`Status` 列读到 ✅ 已达成 ∥ ⚠️ 简化交付 ∥ ❌ 未达成之一；全文读不到独立的交付表；`Ledger row` 为 `无` 的行，`Result` 列读到 `无`。
-- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、节标题相同且为 `## 批次进展与会话总账 —— 本批、本会话`、节内写明这两张表只由主 agent 出：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/discipline-normal.md` 的同一标题一节；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」。
+- 两张表在两个落面各自写全规则、只有这一节定义本机制（读到第二处定义或第三张表即错）、条目标题相同且为「批次进展与会话总账 —— 本批、本会话」、节内写明这两张表只由主 agent 出：工程模式 = `thincoder-core/prompts/discipline-engineering.md` 的该节；普通模式 = `thincoder-core/prompts/knowledge/normal-batch-discipline.md` 的同名条（经 `discipline-normal.md` 的无键锚内联；该档节标题为「普通模式规划、批档、评审与双报表护栏（仅主 agent）」）；tiny 读普通模式那份，提示词面不存在第三份。判据在需求 `docs/core/requirements/ENGINEERING-MODE-V2.md` §13.30「本批进展与会话总账（FR52）」与 `docs/core/requirements/NORMAL-MODE.md` §3「工作管理统一（批次档 + 台账 · 两模式同口径）」。
 - eng-coder 参数缺失、错误和过期。
 - 批次收口与工作项结算的成功和失败回滚。
 - 普通模式与工程模式的工具差异。

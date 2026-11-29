@@ -16,7 +16,7 @@
 - set_config_option 响应含全量 configOptions。
 - select 项含 type/currentValue/options；boolean 项含 type/currentValue。
 - current_mode_update 使用 currentModeId；config_option_update 使用全量 configOptions。
-- usage_update 同时含 used/size。
+- usage_update 同时含 used/size；`size` = **有效窗口** `min(模型窗口, 档位上限)`（`policyBudget(provider).window`），不是模型裸窗口——报裸窗口会让客户端算出的占用率低于真实值。
 
 ## 3. prompt 与扩展
 

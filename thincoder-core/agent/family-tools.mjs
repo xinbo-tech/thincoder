@@ -152,7 +152,7 @@ export async function assembleFamilyTools({
     : []
 
   // 文档与项目图谱工具面（`AGENT-LOOP-SUBAGENT.md` · 需求 `docs/core/requirements/REPO-GRAPH.md`）：
-  // **一处写、五处展开**——`doc_check` 与 `repo_graph`（五动作全只读）同挂全部 depth>0 角色段；
+  // **一处写、五处展开**——`doc_check` 与 `repo_graph`（六动作全只读）同挂全部 depth>0 角色段；
   // depth-0 段由下方直挂。
   const docTools = [docCheckTool, docGraphReadTool]
   // 同步阻塞子代理（sync=true）期间父代理被 await 阻塞无法响应 send，不挂载 notify_parent

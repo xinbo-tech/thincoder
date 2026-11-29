@@ -573,6 +573,7 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
       entries,
       history,
       provider: deps.compactProvider ?? modelExit.provider ?? null, // loopback 描述子（缺位 ⇒ 跳过压缩）
+      mode: chat.mode ?? null, // 会话工作档位（v27——压缩线按档位封顶的有效窗口算；`null` = 未设，按 normal 判）
       systemPrompt: CHAT_SYSTEM_BRIEF,
       tools: tools.schemas,
       signal: controller.signal,

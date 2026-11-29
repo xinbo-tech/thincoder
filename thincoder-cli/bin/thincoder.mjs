@@ -9,6 +9,8 @@
  *   thincoder completion <sh> Shell completion: bash / zsh / fish
  *   thincoder session gc    Session dir GC: --dry-run report / --confirm delete cold projects (SESSION.md §6.12)
  *   thincoder session index  Derived session index: --status report / --rebuild (SESSION.md §6.19)
+ *   thincoder graph gc      repo_graph cache GC: --dry-run report / --confirm delete stale DBs + optional --vacuum
+ *   thincoder graph rebuild  Recompute the graph edge table from what is already stored (no re-read of sources)
  *   thincoder acp             Agent Client Protocol server (stdio, for Zed/JetBrains/Paseo)
  *   thincoder -v              Print version
  *   thincoder --help          Print help
@@ -146,6 +148,12 @@ Usage:
   thincoder ledger audit                           Read-only ledger dir audit (classify every db + suggestions)
   thincoder ledger list --json [--full] [--family] [--cwd <dir>]
                             Read-only ledger export as single-segment JSON (--full adds evidence; --family exports the discovered family)
+  thincoder graph gc [--dry-run | --confirm] [--vacuum] [--stale-days <N>] [--keep <key>] [--dir <path>]
+                            repo_graph cache GC: report/delete graph DBs idle past the threshold (default 30d) and
+                            optionally VACUUM the ones kept (VACUUM is a write and needs ~2x free disk)
+  thincoder graph rebuild [--root <dir>]
+                            Recompute the edge table from files/exports/raw_refs already in the graph DB
+                            (does not re-read sources; --root defaults to the project root found from cwd)
   thincoder upgrade         Update to the latest version from npm
   thincoder completion <sh>  Generate shell completion script (bash / zsh / fish)
   thincoder team login [--server <url>] [--user <name>]  Log in to a team server (password prompt — hidden echo)

@@ -38,7 +38,12 @@ export function extractAgentResponseTable(history, since) {
   const entries = flattenHistory(turns)
   let start
   if (since && typeof since === "object") {
-    start = since.turn >= turns.length ? 0 : flatIndexOf(turns, since)
+    // 位置越过线尾的两种形态都要回落 0：① 那个轮元素已被摘要切走（`since.turn` 越界）；
+    // ② 该轮内层因压缩变短（`since.msg` 越界）。只判 turn 不够——`flatIndexOf` 对 msg 越界是
+    // 抱错不夹取，一个过时水位就会把评审子代理当场打挂（实测形态：`invalid msg 20 in turn 7 (0..15)`）。
+    const turnMsgs = Array.isArray(turns[since.turn]?.messages) ? turns[since.turn].messages.length : 0
+    const stale = since.turn >= turns.length || !Number.isInteger(since.msg) || since.msg > turnMsgs
+    start = stale ? 0 : flatIndexOf(turns, since)
   } else if (typeof since === "number") {
     start = since
   }

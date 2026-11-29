@@ -9,6 +9,8 @@
 
 import { listedContextTokens, manualContextK, warnContextOnce } from "./model-context.mjs"
 import { logEvent } from "./log.mjs"
+// 值告警的唯一出口（`CONFIG.md` §2.4）：stderr 不是终端时静默。
+import { warnConfig } from "./config-warn.mjs"
 
 /**
  * Known model capability spec table (prefix match within the model's last "/"-segment, longer first).
@@ -297,7 +299,7 @@ function warnUnknownModel(model) {
   const m = (typeof model === "string" ? model : "").toLowerCase()
   if (m && !warnedModels.has(m)) {
     warnedModels.add(m)
-    console.warn(`[config] model "${model}" not found in MODEL_SPECS — using default spec (256K context; output falls back to a quarter of the model window). Check the model ID or add an alias.`)
+    warnConfig(`[config] model "${model}" not found in MODEL_SPECS — using default spec (256K context; output falls back to a quarter of the model window). Check the model ID or add an alias.`)
   }
 }
 

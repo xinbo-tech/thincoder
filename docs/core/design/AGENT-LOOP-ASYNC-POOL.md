@@ -28,7 +28,7 @@ startSuspension 是 CLI、VSC、Desktop 共用驱动。宿主注入 carrier、ru
 
 ## 2. 用户排队输入
 
-用户回合的步边界只消费排队用户消息。当前工具完成后再消费，不中断在飞工具。
+用户回合的步边界只消费排队用户消息。当前工具完成后再消费，不中断在飞工具。消费成功时端侧 pickup 返回真值，核据此给规划步置一次「用户插话后重定锚」触发位（`docs/core/design/AGENT-LOOP.md` §7.3），插话因此在下一轮即得到一次规划；取不到（空队列、携图批让位）不置位；返回值形态三端不一（CLI / VSC 未消费为 `undefined`，desktop 为 `false`），核只按真值判定；斜杠首动作 CLI 不消费而 VSC / desktop 照常消费，故该键是否置位随端而异。该通道与 Ctrl+I 中断无关。
 
 条数帽与合并预算的具体数值住 core `queued.mjs`，文字面在 `docs/cli/design/TUI.md` §5「队列与历史数值」——三端读同一份，本节不复述数值。
 

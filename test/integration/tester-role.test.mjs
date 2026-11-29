@@ -285,14 +285,14 @@ test("CLI 30-2 子代理与父侧 depth-0 均获得全只读自动增量同步�
   // 枚举读的是子代理真收到的那份 schema（anthropic 形 = input_schema）
   const childGraph = childTools.find((tool) => (tool.name ?? tool?.function?.name) === "repo_graph")
   const childSchema = childGraph?.input_schema ?? childGraph?.function?.parameters
-  assert.deepEqual(childSchema?.properties?.action?.enum, ["context", "impact", "overview", "outline", "refs"], `子代理面须为五只读动作：${JSON.stringify(childSchema?.properties?.action)}`)
+  assert.deepEqual(childSchema?.properties?.action?.enum, ["context", "impact", "overview", "outline", "refs", "symbol"], `子代理面须为六只读动作：${JSON.stringify(childSchema?.properties?.action)}`)
   assert.ok(!JSON.stringify(childSchema?.properties?.action?.enum).includes("scan"), "枚举不得含 scan")
 
-  // 同一次派单的父侧 depth-0 家族段（与子代理统一为全只读五动作，自动按 mtime 懒同步）
+  // 同一次派单的父侧 depth-0 家族段（与子代理统一为全只读六动作，自动按 mtime 懒同步）
   const parentFamily = await assembleFamilyTools({ depth: 0, engineering: true, consultModels: [], batchDoc: null })
   const parentGraph = parentFamily.find((tool) => tool.name === "repo_graph")
   assert.ok(parentGraph, "父侧 depth-0 家族段须有 repo_graph")
-  assert.deepEqual(parentGraph.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs"], "父侧 depth-0 的 repo_graph 亦为五只读动作")
+  assert.deepEqual(parentGraph.parameters.properties.action.enum, ["context", "impact", "overview", "outline", "refs", "symbol"], "父侧 depth-0 的 repo_graph 亦为六只读动作")
   assert.equal(parentGraph.readonly, true, "repo_graph 为全只读自动同步工具")
 })
 

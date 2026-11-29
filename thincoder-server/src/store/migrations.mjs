@@ -23,6 +23,7 @@ import {
   DDL_V20,
 } from "./migrations/ddl-v12-v20.mjs"
 import { DDL_V21, DDL_V22, DDL_V23, DDL_V24, DDL_V25, DDL_V26 } from "./migrations/ddl-v21-v26.mjs"
+import { DDL_V27 } from "./migrations/ddl-v27.mjs"
 
 /** v18 回填移交（存量 `keep` ∧ 成功行 ⇒ 主机行七列 + run 行密列零化 + `'moved'`——`sandbox/SANDBOX.md` §3 主机凭据块）。
  *  同类两口径：**接收行** = 逐列值（同 runner 多行 ⇒ 后者胜——id 序）∥ **未接收行**（`keep` 未成功 ∥ 密文已零化 ∥ 余既有行）⇒ 新列 NULL/`'none'`（零伪造回填）。
@@ -68,6 +69,7 @@ export const MIGRATIONS = [
   { v: 24, up: (db) => db.exec(DDL_V24) }, // v24：`mcp_servers` 建表 + 审计 CHECK 重建（十七型：+ mcp_event；语义单源 = store/STORE.md §2 v24 段）
   { v: 25, up: (db) => db.exec(DDL_V25) }, // v25：`agent_chats.auto_approve` 增列（审批免问旗——KD-SV-226；语义单源 = store/STORE.md §2 v25 段）
   { v: 26, up: (db) => db.exec(DDL_V26) }, // v26：审计 CHECK 重建（十八型：+ security_event——publicnet 批 · 台账 #1243；语义单源 = store/STORE.md §2 v26 段）
+  { v: 27, up: (db) => db.exec(DDL_V27) }, // v27：`agent_chats.mode` 增列（会话工作档位——压缩线按档位封顶的有效窗口算；语义单源 = store/STORE.md §2 v27 段）
 ]
 
 /** 当前结构版本（= 链尾段号——store/STORE.md §1）。 */

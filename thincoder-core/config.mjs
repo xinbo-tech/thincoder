@@ -46,13 +46,15 @@ import { isThinkingRequest } from "./think-off.mjs"
 export { isThinkingRequest }
 // 上下文解析链的取值校验单点（PROVIDER.md §6.15）：装载归一与读面共用一个谓词。
 import { positiveInt, warnContextOnce } from "./model-context.mjs"
+// 值告警的唯一出口（`CONFIG.md` §2.4）：stderr 不是终端时静默——装载期告警的读者是改文件的人，
+// 被当子进程拉起时它只是调用方回执里的噪声。
+import { warnConfig } from "./config-warn.mjs"
 
 
 // 预算族（`outputReserve` ∥ `scaledOutputReserve` ∥ `usableWindow` ∥ `requestBudget` ∥ `policyBudget` ∥ `effectiveWindow` ∥
 // `resolveCompactThreshold` ∥ `COMPACT_TOTAL_RATIO` ∥ 两个注入余量常量）居 `window-policy.mjs`——`CONTEXT-COMPACTION.md` §2.1 ∥
 // §2.2 把「窗口事实」与「窗口策略」两件事分开，本档越 500 行硬限按设计给的候选线抽出；以下 re-export
-// 保既有导入面（同 `model-specs.mjs` 拆分形态）。`resolveCompactThreshold` 在本档装载期自用
-// （auto 档派生 `compactThresholdResolved`——按在用渠道的模型窗口现算），故先 import 再转口。
+// 保既有导入面（同 `model-specs.mjs` 拆分形态）。`resolveCompactThreshold` 在本档装载期自用（auto 档判定：显式值还是派生线），故先 import 再转口。
 import { nonNegativeIntValue, positiveIntValue, resolveCompactThreshold, resolveContextCaps } from "./window-policy.mjs"
 export {
   COMPACT_TOTAL_RATIO, OUTPUT_RESERVE_FLOOR_TOKENS, INJECT_HEADROOM_MAX_TOKENS, INJECT_HEADROOM_RATIO, effectiveWindow, outputReserve, scaledOutputReserve, usableWindow, requestBudget, policyBudget, resolveCompactThreshold,
@@ -112,13 +114,24 @@ export { sanitizeSubagentModel, sanitizeSubagentModels, normalizeProxy, normaliz
 const warnedConfigCounts = new Set()
 /** 档位上下文上限三键（`agent.contextCaps.*`）的装载期告警去重：一个进程内同一个键只响一条。 */
 const warnedContextCaps = new Set()
+/** 显式压缩线越上限（`agent.compactThreshold > policyBudget().limit`）的装载期告警去重：
+ *  去重键 = `取值:上限`——换了档位或换了模型，新的组合该单独响一条。 */
+const warnedThresholdOverLimit = new Set()
+/** 显式压缩线高过输入上限：装载期回落 auto，并被告知为什么（`resolveCompactThreshold` 交回的
+ *  `overLimit` 读数）。不报不管：键由调用点清出内存镜像。 */
+function warnThresholdOverLimit(resolved, raw) {
+  const key = `${resolved.overLimit.value}:${resolved.overLimit.limit}`
+  if (warnedThresholdOverLimit.has(key)) return
+  warnedThresholdOverLimit.add(key)
+  warnConfig(`[config] agent.compactThreshold = ${JSON.stringify(raw)} is above the input limit ${resolved.overLimit.limit} for the current window — ignored: a line above it never triggers (requests hit the limit first); using the derived line ${resolved.value}`)
+}
 function warnConfigCountOnce(key, raw) {
   if (warnedConfigCounts.has(key)) return
   warnedConfigCounts.add(key)
   const semantics = key === "compactThreshold"
     ? "留空或 0 = 按当前窗口派生压缩线"
     : "留空或 0 = 全部轮次保留"
-  console.warn(`[config] agent.${key} must be a non-negative integer — got ${JSON.stringify(raw)} — ignored: ${semantics}`)
+  warnConfig(`[config] agent.${key} must be a non-negative integer — got ${JSON.stringify(raw)} — ignored: ${semantics}`)
 }
 
 /**
@@ -347,15 +360,20 @@ export function loadConfig() {
 
   // Compaction threshold 三档落值（CONTEXT-COMPACTION.md §2.2）：过同一个取值域谓词与同一个解析函数——
   // 「显式」= 有限正数。正数 ⇒ 原样落 `compactThreshold`；0 ∥ 缺省 ∥ 手改的非法值 ⇒ auto 支，
-  // 键清出内存镜像（`delete`，与下面 `keepToolTurns` 同一做法），派生值只进 `compactThresholdResolved`、不落盘。
+  // 键清出内存镜像（`delete`，与下面 `keepToolTurns` 同一做法），派生值不落任何字段、也不落盘。
   // 非法值（负数 ∥ 小数 ∥ 非数字）与 0 在内存镜像里同形（键不存 + `auto: true`），另告警一条点名键与取值：
   // 磁盘上的 0 是用户的选择，磁盘上的 -1 是笔误，两者取值相同但只有后者该被说出来。
   const rawThreshold = config.agent?.compactThreshold
   const thresholdValue = nonNegativeIntValue(rawThreshold)
-  const thresholdResolved = resolveCompactThreshold(thresholdValue, merged.provider)
+  // ⑥ 越界判据按**会话档位**取上限：此刻 `merged.provider` 还没绑派生视图（`bindProviderContextPolicy` 在函数尾），
+  // 直接传档位与上限表——否则回落到 normal 缺省，tiny 档的越界值会静默放行（那正是这道门要接住的一格）。
+  const thresholdScope = { ...merged.provider, mode: resolveWorkMode(merged.agent), contextCaps: resolveContextCaps(merged) }
+  const thresholdResolved = resolveCompactThreshold(thresholdValue, thresholdScope)
+  if (thresholdResolved.overLimit) warnThresholdOverLimit(thresholdResolved, thresholdValue)
   if (thresholdResolved.auto) delete merged.agent.compactThreshold
   else merged.agent.compactThreshold = thresholdResolved.value
-  merged.agent.compactThresholdResolved = thresholdResolved.value
+  // 派生线**不落字段**：显示面与判定面各自在读数上现算（`resolveCompactThreshold` / `policyBudget`）。
+  // 曾经缓存成 `compactThresholdResolved`，档位一换就停在旧档那条线上——`/config` 与状态行报两个数。
   merged.agent.compactThresholdAuto = thresholdResolved.auto
   if (rawThreshold != null && rawThreshold !== "" && thresholdValue === null) warnConfigCountOnce("compactThreshold", rawThreshold)
 
@@ -372,7 +390,7 @@ export function loadConfig() {
     if (k !== null) continue
     if (!warnedContextCaps.has(mode)) {
       warnedContextCaps.add(mode)
-      console.warn(`[config] agent.contextCaps.${mode} must be a positive integer in K (e.g. 256 = 256K) — got ${JSON.stringify(raw)} — ignored, using ${DEFAULTS.agent.contextCaps[mode]}K`)
+      warnConfig(`[config] agent.contextCaps.${mode} must be a positive integer in K (e.g. 256 = 256K) — got ${JSON.stringify(raw)} — ignored, using ${DEFAULTS.agent.contextCaps[mode]}K`)
     }
   }
   // 归一一次：合法值（数字或十进制整数文本）写成数字进内存镜像，非法键清掉、回落该档缺省。

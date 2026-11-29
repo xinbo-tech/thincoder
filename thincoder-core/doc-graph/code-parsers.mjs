@@ -35,12 +35,6 @@ export function isTestFilePath(relPath) {
   return false
 }
 
-/** 判定文档是否属于过程/批档（不作为「所属需求与设计」权威文档推荐）。 */
-export function isProcessDocPath(relPath) {
-  const p = String(relPath ?? "").replace(/\\/g, "/").toLowerCase()
-  return /(?:^|\/)docs\/batches\//.test(p) || /(?:^|\/)batches\//.test(p) || /(?:^|\/)changelog\.md$/.test(p)
-}
-
 /** 轻量去注释（保留引号内字符串与换行，保持行号不变）。 */
 function stripCStyleComments(text) {
   return String(text ?? "").replace(
@@ -77,6 +71,52 @@ function extractJsImportSymbols(clause) {
     if (def && def[1] !== "from") out.push(def[1])
   }
   return [...new Set(out)]
+}
+
+// 设计档指路：源码头注 / 行注释里写出的 `docs/.../*.md` 路径，抽成本档 docCites 面（P0-2 落点）。
+const DOC_CITE_PATH_RE = /docs\/[A-Za-z0-9_.\-/]+\.md/g
+
+/** 从原始 `text`（未去注释）抽块注释与行注释里的 `docs/*.md` token。 */
+function extractJsDocCites(text) {
+  const src = String(text ?? "")
+  const out = []
+  const seen = new Set()
+  const push = (raw, line) => {
+    if (!raw) return
+    if (raw.includes("...")) return // 示意性路径（`docs/.../design/foo.md`）：盘上不存在，落了也是悬空
+    if (/^https?:\/\//i.test(raw)) return // 绝对 URL
+    // 大小写保留：`store` 的断链探针要拿它做 `existsSync`，小写化会在大小写敏感文件系统上
+    // 把「盘上存在、只是被挡在图外」的档误报成断链（`doc-path` 面同样保留原文）。
+    const norm = raw.replace(/^\.\//, "")
+    const key = `${norm.toLowerCase()}\0${line}` // 去重仍按忽略大小写的形
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({ raw: norm, line })
+  }
+  let m
+  // 块注释（含头注 `/** ... */`）：设计档指路的常见位置。
+  const blockRe = /\/\*\*?[\s\S]*?\*\//g
+  while ((m = blockRe.exec(src)) !== null) {
+    const blockStart = lineNumberAt(src, m.index)
+    const inner = m[0]
+    DOC_CITE_PATH_RE.lastIndex = 0
+    let lm
+    while ((lm = DOC_CITE_PATH_RE.exec(inner)) !== null) {
+      const before = inner.slice(0, lm.index)
+      const offsetLines = (before.match(/\n/g) ?? []).length
+      push(lm[0], blockStart + offsetLines)
+    }
+  }
+  // 行注释：`// ... docs/...md`（与块注释同形取全部 token —— 一行写两条指路时不得只取第一条，
+  // 否则第二条永远不会成为 `code-cites` 边，断链面也跟着看不到它）
+  const lineRe = /\/\/[^\n]*/g
+  while ((m = lineRe.exec(src)) !== null) {
+    const line = lineNumberAt(src, m.index)
+    DOC_CITE_PATH_RE.lastIndex = 0
+    let lm
+    while ((lm = DOC_CITE_PATH_RE.exec(m[0])) !== null) push(lm[0], line)
+  }
+  return out
 }
 
 /** 解析 JS / TS (ESM / CJS / 动态 import)。 */
@@ -141,7 +181,7 @@ export function parseJsTs(text) {
   const cjsNamedRe = /\b(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g
   while ((m = cjsNamedRe.exec(clean)) !== null) exports.add(m[1])
 
-  return { imports, exports: [...exports], namespace: null, refs: [] }
+  return { imports, exports: [...exports], namespace: null, refs: [], docCites: extractJsDocCites(text) }
 }
 
 /** 解析 Python。 */
@@ -286,12 +326,27 @@ export function parseCodeFile(lang, text) {
 const DOC_PATH_RE = /(?:^|[\s`("'\[\u300c\u300a（【：:])([A-Za-z0-9_.\-][A-Za-z0-9_.\-/]*\.(?:mjs|cjs|js|jsx|ts|tsx|py|cs|go|rs|md))(?=$|[\s`)"'\]#§\u300d\u300b）】。，,；;:?])/gu
 const BACKTICK_RE = /`([^`\n]+)`/g
 const IDENT_CANDIDATE_RE = /^[A-Za-z_][A-Za-z0-9_]{2,60}$/
+/** 点分属性路径：`agent.planningNextMoves`（配置键 / 字段路径的常见写法）。 */
+const PROP_PATH_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$/
+const KNOWN_EXT_LOWER = new Set([...CODE_EXTENSIONS, ...DOC_EXTENSIONS].map((e) => e.toLowerCase()))
+
+/**
+ * 反引号内的点分属性路径（`agent.planningNextMoves`）——`IDENT_CANDIDATE_RE` 只认单词字符，
+ * 带点整段被挡在候选面之外，`repo_graph(context)` 因此查不到 `planningNextMoves` 这类字面量。
+ * 末段是已知文件扩展名时**排除**：`planning-step.mjs` 是档 token，归 `doc-path` 面；
+ * 重复收进候选会让查询面用候选命中覆盖既有 suffix 语义。
+ */
+function isPropPathToken(raw) {
+  if (raw.length > 80 || !PROP_PATH_RE.test(raw)) return false
+  const last = raw.slice(raw.lastIndexOf(".") + 1)
+  return !KNOWN_EXT_LOWER.has(`.${last.toLowerCase()}`)
+}
 const MD_HEADING_RE = /^\s*(#{1,4})\s+(.+?)\s*#*\s*$/
 
 /**
  * 解析 Markdown 文档：
  * - pathRefs：文档中明确提到的源码/文档路径 token（含行号）
- * - symbolCandidates：反引号内合法标识符候选（最终仅与仓内真实代码导出表求交集后才成边，零噪音）
+ * - symbolCandidates：反引号内合法标识符候选与点分属性路径候选（最终仅与仓内真实代码导出表求交集后才成边，零噪音；点分路径必然查不到导出表，故只作候选面、不入边）
  * - headings：H1–H4 章节标题（含层级与行号），供 `repo_graph(context)` 支持中文概念与多词主题检索
  */
 export function parseMarkdownDoc(text) {
@@ -332,7 +387,8 @@ export function parseMarkdownDoc(text) {
     BACKTICK_RE.lastIndex = 0
     while ((m = BACKTICK_RE.exec(line)) !== null) {
       const raw = m[1].trim()
-      if (!IDENT_CANDIDATE_RE.test(raw)) continue
+      // 两支候选：单词形标识符（既有）∥ 点分属性路径（配置键 / 字段路径）。
+      if (!IDENT_CANDIDATE_RE.test(raw) && !isPropPathToken(raw)) continue
       if (seenSym.has(raw)) continue
       seenSym.add(raw)
       symbolCandidates.push({ symbol: raw, line: i + 1 })

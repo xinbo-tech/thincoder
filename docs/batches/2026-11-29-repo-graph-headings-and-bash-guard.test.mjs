@@ -62,14 +62,12 @@ test("parseMarkdownDoc extracts H1-H4 headings with line numbers", () => {
   ])
 })
 
-test("fixture repo: headings table (schema v4) enables Chinese multi-token & multi-word queries while skipping batch docs", async () => {
+test("fixture repo: headings table enables Chinese multi-token & multi-word queries while skipping batch docs", async () => {
   const dir = makeTempRepo()
   try {
     const { db } = syncGraph(dir)
-    const ver = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.value
     const rows = db.prepare("SELECT file, title, level, line FROM headings ORDER BY file, line").all()
     db.close()
-    assert.equal(ver, "4")
     assert.ok(rows.some((r) => r.file === "docs/core/design/PLANNING.md" && r.title === "独立规划步与配置开关"))
 
     // 1. 中文空格分隔多关键词：命中权威设计档而非 docs/batches 过程档

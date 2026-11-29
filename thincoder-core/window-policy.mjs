@@ -27,7 +27,7 @@
  */
 import { providerSpec, providerSpecResolution } from "./model-specs.mjs"
 import { listedOutputTokens, nonNegativeIntValue, positiveIntValue, warnContextOnce } from "./model-context.mjs"
-// 计数值谓词的转口（2026-11-29，批 `2026-11-29-providers-context-predicate` / 台账 #52）：本体已迁入 `model-context.mjs`（零 import，`config-io` 亦可安全引用），
+// 计数值谓词的转口（2026-11-29，批 `2026-11-29-providers-context-predicate` / 台账 #52）：本体已迁入 `model-context.mjs`（`config-io` 亦可安全引用：它唯一的本地 import 是零依赖的 `config-warn.mjs`），
 // 本档任持原有导入面——`config.mjs` 等 34 处从本档取 `nonNegativeIntValue` / `positiveIntValue` 的写法逐字不变。
 export { nonNegativeIntValue, positiveIntValue } from "./model-context.mjs"
 // 档位闭集（写面与读面同一把尺）与缺省上限表：`WORK_MODES` 是纯函数档（零 import），DEFAULTS 是这张表的唯一出处。
@@ -307,12 +307,19 @@ export function policyBudget(provider, spec) {
  *  非数字）一律走 auto 支，`value = policyBudget().threshold`（§2.2 的 `floor(0.8 × window) − reserve`，over the EFFECTIVE window，
  *  §2.1）。0 与缺省同义，都表示「不覆盖派生线」。
  *  装载期（`config.mjs`）与三端输入面都调本函数/本谓词，不另写一份同形判断。
+ *  显式线**高过输入上限** `limit` 时不是「更早压」，是把压缩关掉：判定面永远到不了那条线（请求先撞
+ *  `limit`）。本函数因此交回派生线 + 一个 `overLimit` 读数 `{ value, limit }`——装载期据它告警一条并
+ *  回落 auto，三端输入面据它拒写。判据只此一处，各处不另写 if。
  *  Second param accepts EITHER a model name string (pure spec lookup —
  *  compat shape, no caller passes a string today) OR a provider object (providerSpec — the
  *  modelContext override in K units is honored, PROVIDER.md §6.15). */
 export function resolveCompactThreshold(explicit, modelOrProvider) {
-  const v = nonNegativeIntValue(explicit)
-  if (v !== null && v > 0) return { value: v, auto: false }
   const provider = typeof modelOrProvider === "string" ? { model: modelOrProvider } : (modelOrProvider ?? {})
-  return { value: policyBudget(provider).threshold, auto: true }
+  const v = nonNegativeIntValue(explicit)
+  if (v !== null && v > 0) {
+    const budget = policyBudget(provider)
+    if (v > budget.limit) return { value: budget.threshold, auto: true, overLimit: { value: v, limit: budget.limit } }
+    return { value: v, auto: false, overLimit: null }
+  }
+  return { value: policyBudget(provider).threshold, auto: true, overLimit: null }
 }

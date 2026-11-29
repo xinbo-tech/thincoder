@@ -33,17 +33,33 @@ export const EXPLORE_TOOLS = new Set([
 ])
 
 /** Summary prompt for turning a burst of exploration results into a semantic summary. */
-export const EXPLORE_SUMMARY_PROMPT = `You are distilling exploration tool results. Summarize the following read-only codebase exploration into a compact semantic summary for the main agent's own context.
+export const EXPLORE_SUMMARY_PROMPT = `You are distilling the read-only exploration already present in the preceding messages of this request.
 
-Requirements:
-- Capture WHAT was discovered, WHERE (which files / directories / symbols), and the KEY CONCLUSIONS — do not list tool calls mechanically
-- Keep actionable facts the main agent needs to continue: code locations, function names, file paths, structure, and open questions the exploration raised
-- Drop raw tool-output noise, repeated lines, and verbatim file dumps — keep only what must be remembered
-- Be honest: mark anything not actually verified as "unverified"; do not present guesses as facts
-- Use bullet points; aim for information completeness, not a hard word limit
+Those preceding read, grep, glob, ls, code_search, doc_search, and repo_graph results are the exploration. Nothing follows this instruction, so do not report the exploration log as empty when those results are present.
 
-Exploration log:
+Summarize only facts those results actually show: what was found, where (files, directories, symbols), and the key conclusions. Do not list tool calls mechanically. Drop raw dumps and repeated lines. Mark anything those results do not verify as "unverified".
+
+This request ends at the last read-only exploration block. Later edits, batch or ledger changes, verification, and the final answer are absent. Do not state batch status, ledger status, or whether the task is finished. Later messages stay in history and override this summary.
+
+Use bullet points.
 `
+
+const EXPLORATION_SUMMARY_HEAD = "[Exploration summary — historical evidence only; later messages in this turn override this summary]"
+
+/** Names of tool calls that happen after the distilled exploration and therefore stay authoritative. */
+function laterAuthorityLine(history, cut) {
+  const names = []
+  for (const message of history.slice(cut)) {
+    if (message?.role !== "assistant" || !Array.isArray(message.tool_calls)) continue
+    for (const call of message.tool_calls) {
+      const name = toolCallName(call)
+      if (name && !names.includes(name)) names.push(name)
+    }
+  }
+  return names.length === 0
+    ? ""
+    : `\n[Later actions remain in history and override this summary: ${names.join(", ")}]`
+}
 
 /** tool_calls name across both stored shapes ({function:{name}} and flat {name}). */
 function toolCallName(tc) {
@@ -145,7 +161,10 @@ async function distillExplorations(history, start, provider, signal, agent, dept
 
   const drop = new Set()
   for (const b of blocks) for (let k = b.start; k < b.end; k++) drop.add(k)
-  const note = { role: "user", content: "[Exploration summary]\n" + summary }
+  const note = {
+    role: "user",
+    content: `${EXPLORATION_SUMMARY_HEAD}\n${summary}${laterAuthorityLine(history, cut)}`,
+  }
   const next = []
   let inserted = false
   for (let k = 0; k < history.length; k++) {

@@ -12,7 +12,7 @@
  * 走显式形状表（_NULL_LEAF_SHAPES 相等面 / _SIBLING_SHAPES 存在性面——按各自真实消费形态
  * 校验，完备性机械锁 + 一次性警告；SETTINGS-TOOL.md §8）；set 侧效走审批门（dispatch 动作级分类）。
  */
-import { DEFAULTS, WORK_MODES, configPath, promoteAgentViews, resolveWorkMode, setConfigWorkMode, writeConfigAtomic } from "../config.mjs"
+import { DEFAULTS, WORK_MODES, bindProviderContextPolicy, configPath, promoteAgentViews, resolveWorkMode, setConfigWorkMode, writeConfigAtomic } from "../config.mjs"
 import { DESC } from "../tools/shared.mjs" // #15 描述外置：文本单点 = tool-docs/settings.md
 
 /** 敏感键段判定（完整点分路径的段级匹配——两句取或：词表段 ∨ 开口键族段；SETTINGS-TOOL.md §2.4）。
@@ -386,6 +386,14 @@ export function settingsTool(opts = {}) {
       // mode and its derived boolean unchanged; session commands and host controls switch slots.
       const modeDefaultWrite = args.key === "agent.mode" || args.key === "agent"
       if (modeDefaultWrite) setConfigWorkMode(config, sessionMode)
+      // 档位上限是运行面派生视图的输入（`provider.contextCaps`；`window-policy` 的每一处读数现读它）：
+      // 写完就重绑。不重绑，回执里的「已生效」就是句谎——本次会话的下一次读数仍按旧表封顶。
+      const capsWrite = String(args.key) === "agent.contextCaps" || _CONTEXT_CAP_PATH.test(String(args.key))
+        || (args.key === "agent" && value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "contextCaps"))
+      if (capsWrite) {
+        bindProviderContextPolicy(config.provider, config)
+        if (ctx.agent.provider) bindProviderContextPolicy(ctx.agent.provider, config)
+      }
       const sensitive = isSensitiveKey(String(args.key))
       const shown = sensitive ? MASKED : value
       const suffix = value === null

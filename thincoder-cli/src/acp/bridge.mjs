@@ -11,7 +11,7 @@
  * - tool start   → `tool_call`  { toolCallId, title, kind, status: "in_progress", rawInput, content }
  * - tool result  → `tool_call_update`  { toolCallId, status: "completed"|"failed", content } (REPLACE semantics)
  * - usage        → `usage_update` { used, size } (used = prompt + completion tokens;
- *                  size = the model's context window — providerSpec single source)
+ *                  size = the **effective** window `min(model window, tier cap)` — `policyBudget` single source)
  * - permission   → reverse-RPC request `session/request_permission`
  *                  { sessionId, options, toolCall } → client responds with
  *                  { outcome: { outcome: "selected", optionId } | { outcome: "cancelled" } }
@@ -35,8 +35,9 @@ import { makeBufferedEditFace } from "./buffered-edit.mjs"
 import { parseRelayPath } from "@thincoder/core/agent/relay-prefix.mjs"
 // 批 1 CORE-DEFECT-FIXES B3：onWait 相位值域 + 文案单源（本面仅日志——PROVIDER.md §6.20）
 import { waitStatusText } from "@thincoder/core/provider/wait-status.mjs"
-// §2.1（ACP-PROTOCOL-COMPLIANCE）：usage_update.size = 模型上下文窗口单源（含 providers[].context 覆写）。
-import { providerSpec } from "@thincoder/core/config.mjs"
+// §2.1（ACP-PROTOCOL-COMPLIANCE）：usage_update.size = **有效窗口** `min(模型窗口, 档位上限)`——
+// `policyBudget` 单源（与状态行 ∥ 压缩线 ∥ 桌面打开态读数同一个窗口；档位另有 §2.1 裁决参与）。
+import { policyBudget } from "@thincoder/core/config.mjs"
 // 2026-10-04 批（ACP 协议面补全）：事件 token 文法单源（形态判据 ∥ 逐事件投影——
 // ACP-CLIENT.md §12.4）——剥离判据经本调用唯一决定，本档不再自持 ⟦ev⟧ 判据副本。
 import { parseSubagentEvent } from "@thincoder/core/agent/subagent-event.mjs"
@@ -89,7 +90,7 @@ function subagentMetaPayload(path, ev) {
  *           clientCaps?: { fs?: { readTextFile?: boolean, writeTextFile?: boolean } },
  *           onSecretInput?: Function }} deps
  *   `agent` = 会话的活引用（§2.4——`set_config_option` 切模型后 `usage_update.size` 随动；
- *   不得在构造期固化数值）；`clientCaps` = the §3.4 snapshot (taken at `session/new`); capabilities omitted by the
+ *   不得在构造期固化数值；同理档位切换后 `size` 也随动）；`clientCaps` = the §3.4 snapshot (taken at `session/new`); capabilities omitted by the
  *   client are UNSUPPORTED ⇒ the fs reverse-RPC face stays local (§11.4 — never 30s 干等)；
  *   `onSecretInput` = 凭据窗注入缝（SSH-SESSION 批 §6.22 ⑧——无 UI 通道由装配侧给拒件；缺省零注入）。
  */
@@ -198,12 +199,13 @@ export function buildAcpCallbacks({ sessionId, agent, notify, request, log = () 
       update("agent_thought_chunk", { content: { type: "text", text: payload } })
     },
     // §2.1（ACP-PROTOCOL-COMPLIANCE）：`UsageUpdate.required = ["used","size"]`——
-    // used = 本轮 prompt + completion（量级近似「当前在上下文中的 token」）；size = 模型上下文
-    // 窗口（`providerSpec` 单源——含 providers[].context 覆写；未知模型 262_144 兜底）。
-    // agent 为活引用：切模型后 size 随动（不得构造期固化）。
+    // used = 本轮 prompt + completion（量级近似「当前在上下文中的 token」）；size = **有效窗口**
+    // （`policyBudget(provider).window` = min(模型窗口, 档位上限)——与状态行分母 ∥ 压缩线同一个窗口；
+    // 报模型裸窗口会让客户端算出的占用率低于真实值，正是本档要闭的那条缝）。
+    // agent 为活引用：切模型 ∥ 切档后 size 随动（不得构造期固化）。
     onUsage: (usage) => update("usage_update", {
       used: (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0),
-      size: providerSpec(agent?.provider).context,
+      size: policyBudget(agent?.provider).window,
     }),
     onWait: (ev) => {
       const s = waitStatusText(ev)

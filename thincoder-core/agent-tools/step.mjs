@@ -168,6 +168,25 @@ export function buildForkedAgent(parent, { toolCallId, goal, verify = "", readon
     _usageAt: (parent._lastPromptTokens != null && parent._usageFixedBase != null && parent._usageAt) ? { ...parent._usageAt } : null,
     _usageFixedBase: (parent._lastPromptTokens != null && parent._usageFixedBase != null && parent._usageAt) ? parent._usageFixedBase : null,
     _tokenSamples: Array.isArray(parent._tokenSamples) ? [...parent._tokenSamples] : [],
+    // 压缩面读的会话状态（`context.mjs` 的 `compressIfNeeded` ∥ `applyCompression` ∥ `reinjectAfterCompaction`）：
+    // 分叉是同一段对话的延续，压缩在分叉里必须看到与主会话同一份状态。
+    // - 缺 `tasks`：`reinjectAfterCompaction` 在切完线之后抛（`agent.tasks.length`），压缩被报成摘要失败，
+    //   再走一遍 `compressFallback`——第二次切同一条线，并把好摘要换成降级文本。
+    // - 缺 `_compactCheckpoint`：分叉的第一次压缩传 `previousSummary: null`，合并摘要丢掉主会话此前压出来的事实（§6.2）。
+    // - 缺 `_tok` / `_tokRatio`：估算退回中性值 1，压缩判定比主会话偏晚。
+    // 写面全是整体赋值（`agent.tasks = items` ∥ `agent._compactCheckpoint = {…}`），浅拷贝即隔离——分叉的写入不回主会话。
+    tasks: Array.isArray(parent.tasks) ? [...parent.tasks] : [],
+    goal: parent.goal ? { ...parent.goal } : null,
+    _turns: Array.isArray(parent._turns) ? [...parent._turns] : [],
+    _compactCheckpoint: parent._compactCheckpoint ?? null,
+    _tok: parent._tok ? { ...parent._tok } : null,
+    _tokRatio: parent._tokRatio ?? 1,
+    // 压缩路径上另读的三个标量：`pushSessionHeadBlock` 的 `agent?._slot`、`compressIfNeeded` 的 `logCtx`
+    // 里的 `agent._logId` 与 `agent._sessionStart`。不继承的话，分叉压缩后重写的头块少掉 `· slot: <值>` 一项，
+    // 压缩轨迹也丢掉 child / session 关联。三者都是标量，无隔离问题。
+    _slot: parent._slot ?? null,
+    _logId: parent._logId ?? null,
+    _sessionStart: parent._sessionStart ?? null,
     _stepContext: null,
   }
 }

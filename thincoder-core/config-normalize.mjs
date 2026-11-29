@@ -2,8 +2,9 @@
  * config-normalize.mjs — load-time normalization: pure functions that wash a dirty disk face
  * into a canonical shape (and the one-time warn flags that report what was dropped). Split out
  * of config.mjs by responsibility (CONTEXT-COMPACTION.md §6.16.9 — C1): defaults (data) ∥ these
- * rules (logic) ∥ request-budget arithmetic. Zero core imports — every function here is pure
- * (the warn flags are process-level once-only guards), so the module adds no cycle.
+ * rules (logic) ∥ request-budget arithmetic. Its only core import is the zero-dependency
+ * `config-warn.mjs` (the warn outlet) — every function here is pure (the warn flags are process-level
+ * once-only guards), so the module adds no cycle.
  *
  * config.mjs re-exports the four load-bearing ones (`sanitizeSubagentModel` ·
  * `sanitizeSubagentModels` · `normalizeProxy` · `normalizeTeamSection`) — importers keep their
@@ -12,6 +13,8 @@
  * part of the public config.mjs surface — `reloadProviders` shares that one judgement by going through
  * `loadConfig`, it does not import them itself.
  */
+
+import { warnConfig } from "./config-warn.mjs"
 
 /** 渠道条目丢弃原因（`docs/core/design/PROVIDER.md` §6.29「丢弃要看得见」）：返回闭集四种之一，
  *  可进使用面 ⇒ `null`。**判据单源**——准入谓词 `isUsableProviderEntry` 就是本函数的 `null` 判定，
@@ -70,7 +73,7 @@ let warnedConsultModels = false
 export function warnConsultModelsFiltered(dropped, path) {
   if (warnedConsultModels || dropped.length === 0) return
   warnedConsultModels = true
-  console.warn(`[config] agent.consultModels: ${dropped.length} invalid entr${dropped.length === 1 ? "y ignored" : "ies ignored"} (filtered — startup continues; no crash):\n` +
+  warnConfig(`[config] agent.consultModels: ${dropped.length} invalid entr${dropped.length === 1 ? "y ignored" : "ies ignored"} (filtered — startup continues; no crash):\n` +
     dropped.map((d) => `  - ${d}`).join("\n") +
     `\n  Fix: clean agent.consultModels in ${path} or use /config → consult/escalate pool menu.`)
 }
@@ -96,7 +99,7 @@ let warnedSubagentModels = false // #861：清洗警告——进程级一次性�
 export function warnSubagentModelsFiltered(dropped, path) {
   if (warnedSubagentModels || dropped.length === 0) return
   warnedSubagentModels = true
-  console.warn(`[config] agent.subagentModel/subagentModels: ${dropped.length} invalid entr${dropped.length === 1 ? "y ignored" : "ies ignored"} (filtered — startup continues; no crash):\n` +
+  warnConfig(`[config] agent.subagentModel/subagentModels: ${dropped.length} invalid entr${dropped.length === 1 ? "y ignored" : "ies ignored"} (filtered — startup continues; no crash):\n` +
     `${dropped.map((d) => `  - ${d}`).join("\n")}\n  Fix: clean it in ${path} — "provider:model" | model.`)
 }
 

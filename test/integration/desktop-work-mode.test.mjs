@@ -167,22 +167,24 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
   assert.equal(readFileSync(slotPath(cwd, 1), "utf8"), before, "engineering 下开 PLAN 零写")
   assert.equal(wire.failure()?.reason, "invalid-patch")
 
-  // ── 打开态分母（本用例 12-1 面 · §2「实施后裁决（第 4 轮）· 一」）─────────────────────────
-  // 判据：打开会话显示的用量百分比只由该会话槽里的渠道那一行决定。档位不是读数的入参（§2.1）：
-  // 有效窗口恒等于模型窗口，槽 `mode` 与配置档 `mode` 都不挪分母。
+  // ── 打开态分母（本用例 12-1 面 · §2「实施后裁决（第 4 轮）· 一」）─────────────────────
+  // 判据：打开会话显示的用量百分比 = 核 `sessionReading` 读数，分母按**槽档**封顶
+  // （有效窗口 = min(模型窗口, 槽档上限)，CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）。
   // 读数点 = 首屏回执 `seed.usage`，该键是**百分比数值**（有效门 = 数字 ∧ `> 0`，分母不随回执带出）
-  // ⇒ 与同一槽数据经核 `sessionReading` 算出的候选值对拍。
-  // 夹具：1M 窗渠道。本块临时改写模块级共享配置档（`configPath`），块尾还原——不让残留配置漏到同档后一个用例。
+  // ⇒ 与同一槽数据经核 `sessionReading`（同入参：槽档 + 配置上限表）算出的候选值对拍。
+  // 夹具：1M 窗渠道、缺省上限表 256/512/512 — 两个方向的窗口应分别是 256K 与 512K。
+  // 本块临时改写模块级共享配置档（`configPath`），块尾还原——不让残留配置漏到同档后一个用例。
   const channel = { name: "probe", apiKey: "probe-key", model: "probe-model", modelContext: { "probe-model": 1024 } }
   const writeConfig = (mode) => writeFileSync(configPath, JSON.stringify({
     providers: [channel], defaultModel: `${channel.name}:${channel.model}`, agent: { mode },
   }, null, 2))
   const history = Array.from({ length: 400 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(400) }))
-  /** 同一槽数据、同一入参：`openingSeed` 的候选值（档位不在入参里）。 */
+  /** 同一槽数据、同一入参：`openingSeed` 的候选值（槽档 + 配置上限表都入参）。 */
   const candidate = () => {
     const config = loadConfig()
     return sessionReading(loadSlotFile(cwd, 1), {
       providers: config.providersList, fallback: config.provider, defaultModel: config.defaultModel,
+      caps: config.agent?.contextCaps,
     })
   }
   const openAt = () => {
@@ -191,19 +193,20 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
     return receipt
   }
 
-  // 方向 A：槽 tiny ∥ 配置 normal
+  // 方向 A：槽 tiny ∥ 配置 normal —— 分母按槽档封顶（min(1M, 256K)），配置档不挪分母
   writeConfig("normal")
   saveSlot(1, { mode: "tiny", history })
   const tinyOpen = openAt()
-  assert.equal(tinyOpen.seed.usage, candidate(), "槽 tiny：打开态百分比 = 核读数（分母与档无关）")
+  assert.equal(tinyOpen.seed.usage, candidate(), "槽 tiny：打开态百分比 = 核读数（槽档与上限表同一入参）")
   assert.equal(tinyOpen.flags.mode, "tiny", "同回执的模式位仍是槽里的档")
 
-  // 方向 B：槽 normal ∥ 配置 tiny ⇒ 同一份槽数据两方向读数逐位相同（只翻配置档，槽档也翻）
+  // 方向 B：槽 normal ∥ 配置 tiny ⇒ 分母跟着槽档放大到 512K，读数因此更低（配置档反向不奏效）
   writeConfig("tiny")
   saveSlot(1, { mode: "normal", history })
   const normalOpen = openAt()
   assert.equal(normalOpen.seed.usage, candidate(), "槽 normal：读数 = 同一个核读数")
-  assert.equal(normalOpen.seed.usage, tinyOpen.seed.usage, "两方向读数逐位相同——切档不挪分母")
+  assert.ok(normalOpen.seed.usage < tinyOpen.seed.usage,
+    `槽档参与分母：同一份历史在 tiny ${tinyOpen.seed.usage}% 应高于 normal ${normalOpen.seed.usage}%`)
   assert.equal(normalOpen.flags.mode, "normal", "同回执的模式位仍是槽里的档")
 
   // 夹具收尾：共享配置档还原成档顶那份（`providers: []` / `agent.mode: normal`）。

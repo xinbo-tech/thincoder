@@ -414,6 +414,8 @@ A 段逐格存这个形不变：`setInject` 与 `agent._inject` 不动，十格�
 
 非法值分两条路处置，主路径是拒写：三端输入面只收空值或非负整数，负数 ∥ 小数 ∥ 非数字在输入处被拒绝并说明原因，一个字节也不落盘。手改配置与旧版本落盘的键绕过输入面，这一路不阻断启动——装载期（`thincoder-core/config.mjs`）把该键清出内存镜像、按缺省语义取值（`keepToolTurns` = 全部保留，`compactThreshold` = 自动派生），并告警一条点名键名与取值；一次进程内同一个键只响一条。运行期读点仍过同一个谓词，那是兜底，不是主处理路径。
 
+**显式线高过输入上限 `limit` 是另一条门**：那样的线永远不会触发（请求先撞 `limit`），写下去等于把压缩关掉，不是「更早压」。判据单源 = `resolveCompactThreshold` 交回的 `overLimit` 读数 `{ value, limit }`，三端输入面据它拒写并点名上限（CLI `/config` 数值项、桌面 `settings:agent` 段级失败面、VSC 面板整载荷零写）；手改配置绕过输入面时，装载期告警一条并回落 auto（派生线），与非法值同一条路。上限 = `policyBudget(provider).limit`，按当前窗口与输出预留现算——换模型或换档位后同一个数可能从合法变越界，所以判据在写入那一刻取，不缓存。
+
 这个键不进 `thincoder-core/config-defaults.mjs` 的 `DEFAULTS.agent`。缺省即全保留，表里再留一个 2 就是第二个默认值，而「默认保留两轮」与「未配置 = 全部保留」方向相反——补一个回去，等于把这条键的缺省静默改成保留两轮。表里这个位置只留一条注释，内容就是这两句（缺省 = 全部保留；补一个默认值即推翻本键的缺省），与同表 `compactThreshold` 处那条「无默认值」注记同形；没有这条注记，后来的人会当成漏项补回去。
 
 `agent.keepToolTurns` 的三端写面与文案（三份控件，文案同义）：
@@ -727,6 +729,8 @@ verification 面只收真正执行过命令的工具（bash、execute）。
 
 绑定点闭集 = `loadConfig` / `createAgent` / `applySession` / `/config` 的 `reloadConfig` / `/model` 的 `selectModel`；档位写面（`/tiny` ∥ `/eng` ∥ `/new` ∥ ACP workMode）之后必须重绑，不重绑就按上一档的上限封顶。
 
+端侧装配面同样在闭集里：VSC 的 `agent/setup.mjs` 在槽档落定（`applySlotSessionState` 返回 `mode`）之后绑一次——它原本一个键都不读，有效窗口因此恒等于模型裸窗口，三档读数一模一样；桌面打开态读数由 `openingSeed` 把 `config.agent.contextCaps` 带进 `sessionReading`，档位绑在经过合并的那份拷贝上。服务端压缩垫片按 §2.2.2 绑在 provider 副本上。
+
 缺字段 ⇒ normal 与 DEFAULTS 表（`providerWorkMode` / `contextCapTokens` 同一句回退）。
 
 上限的装载期归一（`config.mjs`）：数字串归一为数字，0 与非法值清出内存镜像、回落该档缺省，并告警一条点名键与取值；磁盘原文不改。
@@ -844,13 +848,13 @@ threshold = max(1, floor(COMPACT_TOTAL_RATIO × window) - reserve)
 
 `reserve` 已被封在半窗以下，`limit ≤ 0` 因此不可达。守卫面拿到的 `limit` 恒为正；absent 档的 `limit` 就是 `window − reserve` 本身，没有第二个算式。
 
-显式 compactThreshold 优先；auto 派生只写运行时 compactThresholdResolved，不回写用户配置。
+显式 compactThreshold 优先；auto 派生只在读数上现算（`resolveCompactThreshold` ∥ `policyBudget().threshold`），不回写用户配置，也不缓存成配置字段。
 
 「显式」的判据是**有限正数**：`agent.compactThreshold` 为正数才覆盖派生线；0 ∥ 空值 ∥ 手改落盘的负数都不覆盖，回落 `policyBudget().threshold`。
 
 判据只有一处 = `nonNegativeIntValue(raw)` 给取值域、`resolveCompactThreshold(explicit, modelOrProvider)` 给语义（本体住 `thincoder-core/model-context.mjs`，`window-policy.mjs` 转口）：谓词收空值 ∥ 数字 ∥ 数字串里的非负整数，其余给 `null`；解析函数把 0 与 `null` 都归一成 `{ value: 派生线, auto: true }`，正数归一成 `{ value, auto: false }`。
 
-装载期（`thincoder-core/config.mjs`）不另写一份同形判断——它调同一个谓词与同一个函数，按 `auto` 落 `compactThreshold` ∥ `compactThresholdResolved` ∥ `compactThresholdAuto` 三档。判据只此一处：两处各判一次，就是磁盘上两种口径的开始。
+装载期（`thincoder-core/config.mjs`）不另写一份同形判断——它调同一个谓词与同一个函数，按 `auto` 落 `compactThreshold` ∥ `compactThresholdAuto` 两档（派生值不落字段：显示面与判定面各自在读数上现算）。判据只此一处：两处各判一次，就是磁盘上两种口径的开始。
 
 非法值在主路径上到不了配置：三端输入面只收空值或非负整数，负数 ∥ 小数 ∥ 非数字在输入处被拒绝并说明原因，不写进配置。0 是合法值，与空值同义（自动派生），因此输入面不拦它，也不把它改写成删键。
 
@@ -878,9 +882,7 @@ threshold = max(1, floor(COMPACT_TOTAL_RATIO × window) - reserve)
 
 用户的 `agent.compactThreshold` 是客户端会话设置，按客户端的窗口派生；服务端的请求经它自己的 provider 行发出。把客户端的数搬过来，等于把为另一个窗口算出的线贴到这条请求上。
 
-压缩线算式收档位（§2.1）——服务端因此多一个跨端问题，而它本轮没解：`thincoder-server/src/agent/chat-compact.mjs` 的垫片 `config` 只有 `{ traces: { enabled: false } }`、没有 `agent` 段，
-
-`resolveCompactThreshold(undefined, provider)` 因此落到档位缺字段的回退（normal 档 512K 上限），而客户端 tiny 会话按 256K 两处在 tiny 档下不同；这不是新面——评审预算本来就与主模型行不同源——但这里是同一个机制被两种配置归属拉开。要收扑，得给垫片补上会话档位（服务端不读客户端配置，接不了）或让服务端另派一个上限表；两条都不在本档的改面上。读到的人应当知道：tiny 会话的压缩客户端按 256K 判，服务端垫片按 512K 判。
+压缩线算式收档位（§2.1）——服务端因此多一个跨端问题，2026-11-29 批已收：会话档位落 `agent_chats.mode`（结构 v27，`null` = 未设、读面按 normal 判），随回合传入 `compactTurnHistory`，由核 `bindProviderContextPolicy` 绑到 provider **副本**上（不改调用方那份），有效窗口因此 = `min(模型窗口, 档位上限)`——与客户端状态行 ∥ 压缩线同一个窗口。档位上限表取核 `DEFAULTS.agent.contextCaps`（服务端配置面没有 `agent` 段，也不该有：上限表是客户端策略）。
 
 垫片不带 `agent` 段还有第二个后果：`toolProcessWindow(pad)` 给 0——服务端不按轮裁工具过程、全部保留，与「未配置 = 全部保留」同义（§1「保留窗与跨轮清理」）。
 
@@ -1423,9 +1425,10 @@ Continue from where you left off; read the batch record before acting on these.]
 
 - `WORK_STATE_REINJECT_PREFIX`（`thincoder-core/compaction-work-state.mjs`）——回注块的前缀常量，生成块用；摘旧版本由 `agent._inject` 固定次序上的那一格接手，不再按前缀过滤。
 - `workStateBlock({ cwd, boundary, hintPaths })` → `Promise<string | null>`：成功给整块文本，降级给 `null`；**不抛**（抛就是把可选事实源的失败升级成压缩失败）。单仓下沿既有 `resolveLedgerRoot(cwd, boundary)` 取根；多项目父工作区容器（`discoverProjects(cwd)` 判 `workspace` 且 `matched === "manifest"`）下，允许在 `boundary` 内部按 `hintPaths`（由 `collectWorkStateHintPaths(agent, flat)` 从 `_graphFullReadFiles` 与历史工具参数采集）定位活跃子仓项目根（或在容器仅含唯一带 manifest 子仓时取该子仓），并在输出条目路径前附子仓相对前缀；项目内层子目录（非 `workspace` 容器）仍严格止步于 `boundary` 返回 `null`。
-- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression`（切完元素、写好 `compaction-summary` 格之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。
+- `reinjectAfterCompaction(agent, workState)`（`thincoder-core/context.mjs`，档内不导出）——压缩后三段回注的唯一落点，唯一调用点 = 同档 `applyCompression`（切完元素、写好 `compaction-summary` 格之后调它一次）；三段都写进 `agent._inject`、不落机读线；顺序即上文「任务表 → plan 提醒 → 工作状态块」。它不读盘：`workState` 是调用方给的同一个值，与 `applyCompression` 的那个参数同源。它抛了只记一行 `logEvent`（`compaction:reinject-skip`），不升级成压缩失败——与 `pushSessionHeadBlock` 同一条纪律，理由见下「切完线之后不再抛」。`tasks` 按 `Array.isArray(agent.tasks) ? agent.tasks : []` 读（与 `turn-projection.mjs` 的 `buildTurnRecord` 同形）：缺字段的 agent 就是没有任务表，列表的空值是 `[]`，不是「读失败」。
 - `applyCompression(agent, headEnd, tailStart, compactionSummary, workState, outline)`——`workState: string | null` 与 `outline: string` **都必填、无默认**：`workState` 非字符串且非 `null` 即抛，`outline` 非字符串即抛，两者都点名各自的参数名。默认值等于替调用方决定「这一格要不要指针」，与「压缩面一处拼装」相反。
   它是导出面，`workState` 这条契约就住在这个函数上（`compressFallback` 的入参由它的调用方备好，见下表）：不导出就只剩经 `compressFallback` 间接触达一条路，而那条路上 `workState` 已经不是它自己的参数。
+  **切完线之后不再抛**：`agent.history = cutTurns(...)` 之后的每一步（三段回注 ∥ 会话头块 ∥ 检查点 ∥ 基线重定）都不许把错交给调用方。理由不是「错误不该冒出来」，而是调用方拿到的那个错会被读成「摘要失败」：`compressIfNeeded` 第 ⑥ 步随即走 `compressFallback`，在**已经切短的线**上再切一次，并把刚写好的摘要换成降级文本（实测形态 = 第二次切时 `_usageAt` 还停在切前的线上 ⇒ `flatIndexOf: invalid msg …`）。两处注入写入因此各包一层 `try/catch` 并各落一行 `logEvent`（`compaction:reinject-skip` ∥ `session-head:write-skip`）；检查点与基线重定排在它们之后，无条件执行。
 - `compressFallback(agent, workState, outline)`——同一条契约，`workState` 与 `outline` 都必填无默认。它在 `thincoder-server/src/agent/chat-compact.mjs` 只有转口、零调用点（装载期 `assertCoreFace(mod, ["compressIfNeeded", "compressFallback"], "context")` 校验加 face 绑定）；唯一调用点是 `context.mjs` 的 `if (compressFallback(agent, workState, outline)) return true`，在核内，`workState` 与 `outline` 都是 `compressIfNeeded` 自己算好的那两个值。`compressIfNeeded` 的 server 调用点（`core.compressIfNeeded(compactPad, threshold, …)`）签名不变——`workState` 是它在核内自己算的。
 
 `workState` 谁算、用哪两个坐标（与 §2.3 那张消费点表同形）：
@@ -1589,6 +1592,8 @@ focus 自动附当前 task/goal。成功不另落重复压缩摘要；no-op 与�
 ## 8. 探索蒸馏
 
 summarizeRunExplorations 在 run 最终返回前处理本轮探索突发，把配对结果替换为 Exploration summary。
+
+蒸馏请求切在最后一个纯探索块末尾，所以探索之后的 edit、batch、ledger 与收口回复不进入摘要请求。摘要因此只许记录已见探索证据，不许把读到的旧批次或台账状态写成当前状态。落回机读线的注记带历史证据边界；切点之后实际发生的工具名附在注记末尾，那些消息本身保持原位并覆盖摘要。
 
 失败保留原机读线并跳过；全史不动。与自动压缩相互独立。
 

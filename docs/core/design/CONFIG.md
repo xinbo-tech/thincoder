@@ -33,7 +33,7 @@
 
 读取期的展开与归一一律不写回用户原文。计数值键的取值域谓词单源 = `thincoder-core/model-context.mjs` 的 `nonNegativeIntValue` / `positiveIntValue`：数字或十进制整数文本，`"1e3"` / `"0x10"` / `"+5"` 一律不收。装载期归一、`config-io.mjs` 的 `resolveProviders` 与 `model-specs.mjs` 的 L2 读面三处同调这一份。
 
-谓词本体住零 import 的 `model-context.mjs` 而不在 `window-policy.mjs`：后者 → `config-defaults.mjs` → `config-io.mjs` 是现存导入环，`config-io` 反向引它会踩 `configDir` 的 TDZ。`window-policy.mjs` 以 import + re-export 转口，既有导入面逐字不变。
+谓词本体住 `model-context.mjs`（它唯一的本地 import 是零依赖的告警出口档 `config-warn.mjs`）而不在 `window-policy.mjs`：后者 → `config-defaults.mjs` → `config-io.mjs` 是现存导入环，`config-io` 反向引它会踩 `configDir` 的 TDZ。`window-policy.mjs` 以 import + re-export 转口，既有导入面逐字不变。
 
 需要保存时由明确写动作执行。
 
@@ -43,7 +43,21 @@
 
 失败时不得让调用方认为写入和热应用已经成功。默认值不应因为一次点改被无条件固化到磁盘。
 
-### 2.3 派生视图
+### 2.4 值告警的出口
+
+装载期「用户文件里某个值不合法 ⇒ 回落默认」这一类告警有且只有一个出口：`thincoder-core/config-warn.mjs` 的 `warnConfig`。
+
+家族成员 = `providers[].modelContext` 的形状与取值、`agent.contextCaps`、`agent.compactThreshold` 越输入上限与非法值、`agent.keepToolTurns`、`agent.consultModels` 与 `agent.subagentModel(s)`、`agent.poolLimits`，以及运行期 `modelContext` 与端点自报的 4× 量级守卫与未知模型回落。
+
+出口判据 = `process.stderr.isTTY`：终端那头有人，照常出词；stderr 被管道接管时静默。理由：这类告警的读者是改 `config.json` 的人。本进程被当子进程拉起（工具调用、CI、端壳）时，这句话只能落在调用方的回执里，而调用方既无权改用户配置，也不该把「有一个值不对」读成一件要处理的事——同一句话每拉起一次就重复一次。
+
+去重仍属各自调用点（每进程每键一条的 `Set`）；闸只管说不说，不管说几次。
+
+不归这道闸的：迁移写回失败与跳过、自写订阅失败、配置监视回调失败。那是故障，不是用户文件里的笔误，静默掉就等于吞掉一次失败——它们仍走 `console.warn`。
+
+代价：VSC 与服务端这类 stderr 非终端的宿主里，这一族告警不再出现在进程输出上。它们的可见性由配置面板与数据层载体承担（同 `providersDropped` 的先例），不靠 stderr。
+
+### 2.5 派生视图
 
 `agent.advisor` 等嵌套配置可形成顶层运行视图。settings 写入时必须同步对应派生视图，同时保留运行期会话级值。
 
@@ -136,7 +150,9 @@ VSC：面板写支 `saveAgentSettingsFromPanel` 以 `positiveIntValue` 逐键判
 
 值域 = 正整数 K。0、负数、小数、表外档名三处各拒一次，拒绝句都点名键与规则。两面写法只差值形：整对象腿（`agent.contextCaps`）只收 number，逐键写面容十进制整数文本并归一后落盘。
 
-装载期归一：数字串归一为数字，0 与其余非法值清出内存镜像、回落该档缺省并告警一条（一次进程内每键一条）；磁盘原文不改。派生视图（`provider.mode` ∥ `provider.contextCaps`）由 `config.mjs` 的 `bindProviderContextPolicy` 写到运行时 provider 上，磁盘不携。
+装载期归一：数字串归一为数字，0 与其余非法值清出内存镜像、回落该档缺省并告警一条（一次进程内每键一条，出口见 §2.4）；磁盘原文不改。派生视图（`provider.mode` ∥ `provider.contextCaps`）由 `config.mjs` 的 `bindProviderContextPolicy` 写到运行时 provider 上，磁盘不携。
+
+端侧绑定三处（`CONTEXT-COMPACTION.md` §2.1 的闭集）：VSC 在 `agent/setup.mjs` 槽档落定后绑一次（`agentFields.contextCaps` 随 `agent.config` 进 `bindProviderContextPolicy`）；桌面打开态读数由 `openingSeed` 把 `contextCaps` 带进 `sessionReading`；服务端压缩垫片按会话档位绑在 provider 副本上（`agent_chats.mode`，结构 v27）。三处都不读磁盘原文，只读装载期归一后的内存镜像。
 
 **为什么键按档而不按渠道**：上限是会话档位的策略，不是一张渠道的事实；同一张渠道在 tiny 与 normal 两个会话里应当封出两个不同的窗口。
 

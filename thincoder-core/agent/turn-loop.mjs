@@ -29,7 +29,7 @@ import {
 } from "./planning-step.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
-import { clearCompletedTasks } from "./task-lifecycle.mjs"
+import { clearCompletedTasks, summarizeTaskList, buildTaskSweepReminder } from "./task-lifecycle.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
 import { recordTokenSample, faceEstimate } from "../token-window.mjs"
 import { callModelTurn } from "./chat-call.mjs"
@@ -93,8 +93,10 @@ async function runTurnLoopBody(agent, {
     : []
   agent._deliveredAsyncItems = []
   agent._deliveredAdvisorReviews = []
+  // 三档主会话（tiny/normal/engineering）一律生效，不再按 mode 特判；子代理 / plan 模式 / 上行问询轮
+  // 分别由 depth、agent.planMode、upstreamTurn 排除。曾经传过的 `mode` 实参已随特判拆除而删除（形参从未接收它）。
   const planningCfg = resolvePlanningConfig(agent, {
-    depth, autoTurn, upstreamTurn, timerTurn, mode: agent.config?.agent?.mode ?? "normal",
+    depth, autoTurn, upstreamTurn, timerTurn,
   })
   // 撞帽续跑段（`resume: true`）：`run-start.mjs` 在非续跑链起点才清 `agent._planningRunState`，
   // 续跑段直接沿用上一段已读/护栏/修改记忆，防止第 2 段失忆误报切片读码或重启图谱催读。
@@ -213,7 +215,10 @@ async function runTurnLoopBody(agent, {
     // ③ 用户 → 主会话投递（步边界 pickup——queue-visible 批 fix 轮 2026-09-24 · F16）：循环头
     // 回合边界缝（核只给缝、不给策略——取批 / pushReal / 呈现归端侧闭包）；缺省 null，系统轮不传
     // （`AGENT-LOOP-ASYNC-POOL.md` §6.8「步边界 pickup」· 适用面 = 用户回合）。
-    consumeQueuedInput?.(agent)
+    // 闭包真值返回 = 本步真取到了一条排队消息（端侧只在消费成功时 `return true`；空队列 / 斜杠首动作 /
+    // 贴图让位都返回 falsy）⇒ 置插话触发位，紧接其后的规划步据此出一次「用户插话后重定锚」。
+    // 旧端壳回调无返回值 ⇒ 不置位（向后兼容，行为与改动前一致）。
+    if (consumeQueuedInput?.(agent)) planningState.queuedInputHit = true
 
     const lastRole = flattenHistory(agent.history).at(-1)?.role
     if (lastRole === "user" || lastRole === "tool") {
@@ -341,6 +346,17 @@ async function runTurnLoopBody(agent, {
       advisorPushbacks = cr.advisorPushbacks
       if (cr.action === "continue") continue
       if (depth === 0) {
+        // §7.4（AGENT-LOOP.md）收尾自检：「活干完但状态没跟上」落不进 `clearCompletedTasks` 的
+        // `every(done)` 判据（那一条只覆盖「模型已把每项都标成 done」），而「干完没有」代码判不了、
+        // 只有模型答得了 —— 有未闭项且本链未提醒过，就注入一次提醒并多给一轮，由模型自己核对。
+        // 一次性位（`_taskSweepReminded`，链起点复位）防止「提醒 → 改 → 再提醒」自旋。
+        // 只在收尾段判一次，**不在完成守卫每轮判**——后者就是 D-AL30 当年退掉的执行期骚扰。
+        // `turn + 1 < maxTurns`：最后一轮不提醒，不把一次正常收尾变成撞帽续跑（提醒会白变成 ContinueError）。
+        if (!agent._taskSweepReminded && turn + 1 < maxTurns && summarizeTaskList(agent.tasks).open > 0) {
+          agent._taskSweepReminded = true
+          pushInject(agent, { role: "user", content: buildTaskSweepReminder(agent.tasks) })
+          continue
+        }
         // §7.4（AGENT-LOOP.md）：正常收尾时全员 `done` 的任务清单自动清空并经 `_onTaskUpdate([])` 同步四端，不留陈旧面板。
         clearCompletedTasks(agent)
         // End-of-run exploration distillation (CONTEXT-COMPACTION §5 + SEND-STALL-DISTILL

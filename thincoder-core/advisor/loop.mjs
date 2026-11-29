@@ -14,7 +14,7 @@ import { toOpenAISchema } from "../tools/index.mjs"
 import { truncateAdvisorResult } from "./truncate.mjs"
 import { batchTool } from "../agent-tools/batch.mjs"
 // 文档与项目图谱工具面（`docs/core/design/AGENT-LOOP-SUBAGENT.md` · 需求 `docs/core/requirements/REPO-GRAPH.md`）：
-// 评审段拿到两件只读工具：`doc_check` 本体 ∥ `repo_graph`（五动作全只读）。
+// 评审段拿到两件只读工具：`doc_check` 本体 ∥ `repo_graph`（六动作全只读）。
 // **工具在场 ≠ 义务**：评审的判据来自文档本体（读那一节、与代码和需求对出来），机检的 PASS 只说明锚点与段长
 // 合规、`doc_graph` 只回答「谁引了谁」——两者都不是判据面。拿到它们是为了「核一个锚在不在盘」这类局部事实时
 // 不必上抛，而不是给它一条结论捷径；没有机制禁止它调用，也不该有。静态 import（同 `batchTool` 那条）：

@@ -10,7 +10,7 @@
 
 产品主链经 `assemblePrompt(scenario, mode)`（`thincoder-core/agent/setup.mjs` 的 `prepareRun` 传入会话 `mode`）。展开器 `expandKnowledgeTopics` 覆盖全部非空槽位文件（不含锚的槽原样透传，`expand=lazy` 与 tiny 下锚行原样保留）。
 
-模块顶层导出 `COMMON = expandKnowledgeTopics(SLOT_CONTENTS["common.md"])` 不传 `tiny`，等于完整档展开。`agent.mjs` 再出口它，本档自身零消费；会话提示词不走这条常量。
+模块顶层导出 `COMMON = expandKnowledgeTopics(SLOT_CONTENTS["common.md"])` 不传 `tiny`，等于完整档展开。`agent.mjs` 再出口它，本档自身零消费；会话提示词不走这条常量——槽字节与知识主题各自的读取时机见 `docs/core/design/PROMPT-SYSTEM.md` §1「槽母版的读取时机」，本档不复制。
 
 母版按四个顶级组排：概念与术语、行为准则、工作流程、工具与系统边界。组标题是 `# 一、` 到 `# 四、`；义务仍各占一个 `##`，不按时点并节。知识锚节在第一组，且排在文件里第一条真锚之前。
 

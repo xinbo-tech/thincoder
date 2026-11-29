@@ -156,7 +156,7 @@ tester 使用非工程五项任务书，落 other 池。other 池 = 异步池两
 
 ## 10. 文档工具
 
-全部子代理、consult、advisor 与 depth-0 主 agent 均获得 `doc_check` 与全只读自动增量同步的 `repo_graph`（`context` / `impact` / `overview` / `outline` / `refs` 五动作，无需手工 `scan`）。
+全部子代理、consult、advisor 与 depth-0 主 agent 均获得 `doc_check` 与全只读自动增量同步的 `repo_graph`（`context` / `impact` / `overview` / `outline` / `refs` / `symbol` 六动作，无需手工 `scan`）。
 
 docTools 在 family-tools 单点组合；advisorToolsFor 在自己的装配点加入。同名工具不重复挂载。
 

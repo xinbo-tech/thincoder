@@ -1,12 +1,14 @@
 /**
  * agent/task-lifecycle.mjs — 任务清单规划步协同同步与完工清理的单源纯逻辑。
  *
- * 三项职责（零外部 import，供 `planning-step.mjs` / `post-turn.mjs` / `turn-loop.mjs` / `run-start.mjs` / `agent-tools/task.mjs` 共用）：
+ * 四项职责（零外部 import，供 `planning-step.mjs` / `post-turn.mjs` / `turn-loop.mjs` / `run-start.mjs` / `agent-tools/task.mjs` 共用）：
  * 1. 未更新轮数记账：`advanceTaskUpdateTurns`（仅维护 `agent._turnsSinceTaskUpdate` 供规划步判断是否陈旧，不向消息流注入任何打扰提醒）；
  * 2. 规划步协同同步：`buildPlanningTaskHint` + `createTaskSyncStreamFilter` + `extractAndApplyPlanningTaskSync`
  *    （规划步全程禁止调用任何工具；清单非空时由模型按需在规划文本末尾附 `<task_sync>{...}</task_sync>`，
  *    流式渲染与注入均自动剥离该标签并静默调用 `task` 更新内存态与四端 UI，跨多轮任务可视情况保留或继续，绝不机械清空）；
- * 3. 完工自动清理：`clearCompletedTasks`（全员 `done` 时于正常收尾或新用户回合起点清空 `agent.tasks` 并经 `_onTaskUpdate([])` 同步四端）。
+ * 3. 完工自动清理：`clearCompletedTasks`（全员 `done` 时于正常收尾或新用户回合起点清空 `agent.tasks` 并经 `_onTaskUpdate([])` 同步四端）；
+ * 4. 收尾自检：`buildTaskSweepReminder`（清单还有未闭项时构造一次提醒，交 `turn-loop.mjs` 收尾段注入并多给一轮，
+ *    由模型自己判断「真没干完」还是「干完了状态没跟上」——上一条只盖得住「已全员 done」，这一条盖「状态没跟上」）。
  */
 
 export const MAX_PLANNING_TASK_CALLS = 3
@@ -241,6 +243,29 @@ export async function extractAndApplyPlanningTaskSync(agent, text, { taskTool = 
   }
 
   return { cleanedText: cleaned, synced: applied > 0, applied, ignored, receipt: lastReceipt }
+}
+
+/**
+ * 收尾自检提醒：清单还有未闭项时构造一次，交给收尾段注入。
+ * 判据不是「谁做完了」而是「清单状态跟没跟上」——只有模型答得了，本函数只把问题摆清楚。
+ * 三条出口都给：状态落后 ⇒ `complete` 结清；全部做完 ⇒ `clear` 清表；确实没做完 ⇒ 不动清单、在交付里说明。
+ * 空清单与全员 `done` 都返回空串：前者无事可做，后者该走 `clearCompletedTasks` 的自动清表，不该拿它去问模型。
+ * 末行是诚实边界：留着陈旧清单可以补救，标错状态会把没做的活记成做完。
+ * @param {Array<{title?:string, status?:string}>} tasks
+ * @returns {string}
+ */
+export function buildTaskSweepReminder(tasks) {
+  const info = summarizeTaskList(tasks)
+  if (info.total === 0 || info.open === 0) return ""
+  return [
+    "[Task list sweep: 任务清单还有未闭项]",
+    `当前清单 ${info.done}/${info.total} done，未闭：${info.summary}。`,
+    "本回合即将收尾，请对照上面每一行判断它到底做完没有：",
+    "① 已经做完、只是状态没跟上 ⇒ 用 `task({ complete: [\"N\"] })` 结清（可同时带 `start` / `result`）；",
+    "② 全部做完 ⇒ `task({ clear: true })` 清掉整张表；",
+    "③ 确实没做完、要跨轮继续 ⇒ 不要动清单，在交付回复里说明剩余项与下一步。",
+    "不要为了清表把没做的项标成 done —— 留着一张陈旧清单可以补救，标错状态会把没做的活记成做完。",
+  ].join("\n")
 }
 
 /**

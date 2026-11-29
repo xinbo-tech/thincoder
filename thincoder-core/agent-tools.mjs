@@ -31,6 +31,6 @@ export { consultStartTool, consultStopTool } from "./agent-tools/consult.mjs"
 // （depth>0 段装配——`agent/family-tools.mjs`；depth-0 / consult 不装配）。
 export { parentChannelTool } from "./agent-tools/parent-channel.mjs"
 export { docCheckTool } from "./agent-tools/doc-check.mjs" // 文档纪律机检（DOC-DISCIPLINE.md §3.20 条目 S——产品内建 · 报告态 · 非门禁）
-// 项目知识图谱（`repo_graph`，设计 `docs/core/design/REPO-GRAPH.md`）：五动作全只读、按 mtime 自动增量同步，
+// 项目知识图谱（`repo_graph`，设计 `docs/core/design/REPO-GRAPH.md`）：六动作全只读、按 mtime 自动增量同步，
 // depth-0、全部 depth>0 子代理与 advisor 同享。
 export { repoGraphTool, repoGraphReadTool, docGraphTool, docGraphReadTool } from "./agent-tools/doc-graph.mjs"

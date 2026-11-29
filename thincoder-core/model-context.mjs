@@ -2,7 +2,8 @@
  * model-context.mjs — 模型上下文解析的运行时事实面（`PROVIDER.md` §6.15 · 解析链 L1/L2 两层来源）。
  *
  * 组成三件：模块级 `baseURL → (归一 id → 条目表)` 只读缓存 · 键归一（末段 + 小写）· 值域校验
- * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `providers[].modelContext` 归一用）。零本地 import（只碰运行时内建）⇒ 零 import 环。
+ * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `providers[].modelContext` 归一用）。
+ * 本地 import 只有一个零依赖档 `config-warn.mjs`（告警出口闸）——它零 import，所以本档不成环。
  *
  *  - L1 `providers[].modelContext[模型]`（人工声明，**K** 单位）→ `manualContextK`（返 K）
  *  - L2 `/models` 自报窗口（**token**）→ `listedContextTokens`（返 token）
@@ -19,6 +20,8 @@
  * 同侧两条键归一后相撞 = 同一模型的两种写法 ⇒ **命中即取**（对象键序 ∥ 列表序第一条，不排序、
  * 不比较；R29④）——不拒、不告警、不落下一层。
  */
+
+import { warnConfig } from "./config-warn.mjs"
 
 /** 值域校验单点（L1 K ∥ L2 token 共用谓词）：正整数才收，其余一律 `null`（= 未提供）。
  *  只认 `number`——写面交互输入是字符串，须先 `Number(String(v).trim())` 再判（调用侧责任）。 */
@@ -37,7 +40,7 @@ export function positiveInt(v) {
  * **本体的家为什么是本档**（2026-11-29，批 `2026-11-29-providers-context-predicate` / 台账 #52）：
  * 调用面已经跨到 `config-io.mjs`（装载期的 `resolveProviders`）与 `model-specs.mjs`（L1 读面），
  * 而 `config-io` **不能** import `window-policy`——`window-policy` → `config-defaults` → `config-io` 是现存的
- * 导入环，`config-defaults` 在顶层读 `configDir`，config-io 作为入口时该绑定还在 TDZ。本档零本地 import，
+ * 导入环，`config-defaults` 在顶层读 `configDir`，config-io 作为入口时该绑定还在 TDZ。本档唯一的本地 import 是零依赖的 `config-warn.mjs`（告警出口），
  * 两侧引它都不会成环；`window-policy.mjs` 以 import + re-export 转口，既有导入面（`config.mjs` 第 56 行等）逐字不变。
  */
 export function nonNegativeIntValue(raw) {
@@ -67,12 +70,13 @@ function normalizeBaseURL(baseURL) {
   return (typeof baseURL === "string" ? baseURL : "").replace(/\/+$/, "")
 }
 
-/** 告警一次（模块级去重键）——本模块唯一告警出口；去重键决定「一次」的射程。 */
+/** 告警一次（模块级去重键）——本模块唯一告警出口；去重键决定「一次」的射程。
+ *  出词经 `config-warn.mjs` 的 `warnConfig`：stderr 不是终端时静默（出口判据见 `CONFIG.md` §2.4）。 */
 const warned = new Set()
 export function warnContextOnce(key, message) {
   if (warned.has(key)) return
   warned.add(key)
-  console.warn(message)
+  warnConfig(message)
 }
 
 // ─── L2 缓存：归一 baseURL → (归一 id → 条目表) ───────────────────────────────────

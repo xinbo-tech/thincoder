@@ -86,7 +86,7 @@
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 12-1 | 经 session:flags 写三档与非法补丁，读取 history:page 和 ev:flags，并恢复旧槽（打开态分母两方向：槽档与配置档写成相反两档，各读一次首屏回执） | 三档在页读/回执/事件一致；非法整笔零写；旧 engineering 只读迁移；engineering 清 PLAN；打开态百分比（首屏回执 `seed.usage`）只由会话槽里的渠道那一行决定——档位不是读数入参：槽 tiny ∥ 配置 normal 与反向两个方向都等于核 `sessionReading` 的同一个读数，且两方向读数逐位相同 | 红侧读数 = 分母取槽档且 tiny 压窗口：两方向读数不同 | `test/integration/desktop-work-mode.test.mjs` |
+| 12-1 | 经 session:flags 写三档与非法补丁，读取 history:page 和 ev:flags，并恢复旧槽（打开态分母两方向：槽档与配置档写成相反两档，各读一次首屏回执） | 三档在页读/回执/事件一致；非法整笔零写；旧 engineering 只读迁移；engineering 清 PLAN；打开态百分比（首屏回执 `seed.usage`）= 核 `sessionReading` 读数，分母按槽档封顶（有效窗口 = min(模型窗口, 槽档上限)，CONTEXT-COMPACTION §2.1）：槽 tiny ∥ 配置 normal 得 256K 窗口、槽 normal ∥ 配置 tiny 得 512K 窗口，两方向读数因此不同（小窗那份更高） | 红侧读数 = 分母丢弃档位（不封顶或取配置档）：两方向读数逐位相同 | `test/integration/desktop-work-mode.test.mjs` |
 | 12-2 | 在渲染进程分别执行 /tiny、/eng、/normal 和 MODE 控件动作，再读设置与状态行 | 命令与控件共用 setMode；切换矩阵正确；状态显示当前 MODE；设置页全局默认不覆盖当前槽 | 无 | `test/integration/desktop-work-mode.test.mjs` |
 
 ## Server 2. Web 三档模式通过真实 PATCH 与盒内槽生效

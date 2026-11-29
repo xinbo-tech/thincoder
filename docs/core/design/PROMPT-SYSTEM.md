@@ -13,6 +13,11 @@ prompt-files.mjs 以 import.meta.url 定位 prompts、prompts/knowledge、core/k
 
 prompts/knowledge、core/knowledge、槽母版与知识工具描述都进入 @thincoder/core 包。极简档不另设槽文件：它由同一批母版经极简展开得到（§2）。VSIX 与 Desktop 物化资源时沿用同一边界。
 
+**槽母版的读取时机**：`prompt-overlays.mjs` 的 `SLOT_CONTENTS` 是模块顶层常量，12 个槽文件在模块求值时经 `loadSlot` 各读一次，进程内不再重读。其中五个——`PERSONA_ENGINEERING` / `PERSONA_NORMAL` / `COMMON` / `DISCIPLINE_ENGINEERING` / `DISCIPLINE_NORMAL`——在顶层做一次完整档展开，`CONSULT_BASE` 只 `loadSlot` 不展开。会话提示词不走那五个展开导出：`assemblePrompt` 每次调用取 `SLOT_CONTENTS[file]` 再做知识锚展开，装配由 `prepareRun` 在每次 run 发起；`CONSULT_BASE` 是例外——consult 场景由装配入口的 `files === null` 分支直接返回它。
+
+由此两条时机不同，不能并成一句：**槽母版**（`prompts/*.md`）改动后需新进程；**知识主题**（`prompts/knowledge/*.md`）在装配调用期经 `loadKnowledgeTopic` 读盘，下一次 run 即生效。**为什么**：字节稳定的槽文本是稳定前缀缓存的前提，代价就是槽母版编辑后必须重启；把两条混为一谈，会让人以为改主题也要重启，或以为改了槽母版下一轮就生效。
+
+
 ## 2. 完整档与知识单源
 
 完整档源文件同时是完整与极简的母版：正文由必须常驻的硬规则、详细知识主题和内部包含锚组成。装配器从 prompts/knowledge 读取主题，完整档把不带键或 `expand=inline` 的锚行替换成主题正文；写明 `expand=lazy` 的锚行原样留着、不内联，模型按需经 `knowledge get` 取回；极简档移除主题正文、锚行原样留着，最后执行既有 overlay 和运行时注入。

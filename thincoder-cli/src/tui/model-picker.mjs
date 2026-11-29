@@ -22,7 +22,7 @@
  *      closePicker, renderPickerLines, confirmDelete }（后四者为 pickers.mjs 通用 picker 绑定——闭包入参，环安全）。
  */
 import { sliceByWidth } from "./render.mjs"
-import { bindProviderContextPolicy, providerSpec, specMatch, resolveCompactThreshold, formatContextK, reloadProviders, configPath, requestBudget, policyBudget } from "@thincoder/core/config.mjs"
+import { bindProviderContextPolicy, providerSpec, specMatch, formatContextK, reloadProviders, configPath, requestBudget, policyBudget } from "@thincoder/core/config.mjs"
 import { saveSession, loadSlotFile } from "@thincoder/core/session.mjs"
 import { carryoverDefaultModel } from "./config-helpers.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
@@ -263,11 +263,8 @@ export function createModelPicker(ctx) {
     agent.provider.model = item.model
     // 派生视图（CONTEXT-COMPACTION.md §2.1 档位上限）：换 provider 是一次拷贝，档位与档位上限表随拷贝重绑。
     bindProviderContextPolicy(agent.provider, agent.config)
-    // §6.17：auto 派生线随模型跟手——只刷新显示面 compactThresholdResolved，显式键 agent.compactThreshold 永不被改写
-    // （档位取本会话当前档：切模型不换模式，但阈值要按当前档的有效窗口算，否则显示面与实际压缩线分家）
-    if (agent.config?.agent?.compactThresholdAuto) {
-      agent.config.agent.compactThresholdResolved = resolveCompactThreshold(null, agent.provider).value
-    }
+    // §6.17：显式键 agent.compactThreshold 永不被改写；auto 派生线在读数上现算（`/config` 显示面同源），
+    // 本处不缓存——换了模型只重绑 provider，缓存会停在旧模型那条线上。
     // 写会话槽（saveSession——槽双字段恒非空）——写回单点在其后（槽先配置后）
     saveSession(agent)
     // 选定写回（判据句 6——定序槽先配置后；失败不反扑会话写、记错零静默）

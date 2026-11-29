@@ -7,7 +7,7 @@
 - 文件：read/write/edit/insert_after/hashline_edit/apply_patch/delete/file_ops/read_image。
 - 质量：lint/lsp/verify/execute。
 - Shell 与搜索：bash/glob/grep/ls/tree/websearch/fetch。
-- 代码理解：repo_outline/code_search/doc_search。
+- 代码理解：repo_graph/code_search/doc_search。
 - 记忆与配置：memory/settings。
 - Agent：task/plan/goal/subagent/timer/advisor/eng/question/skill/read_history/recent_changes/batch/consult_start/consult_stop/peer_instances。
 - 版本控制：git 与 checkpoint。

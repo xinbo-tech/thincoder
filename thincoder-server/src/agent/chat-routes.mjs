@@ -19,12 +19,14 @@
  * 注入口径（单元测试档替身）：`deps`（`chat` 假模型出口 ∥ `tools` 假工具面 ∥ `imageGate` 图片门核件替身 ∥ `runtime`/`config`/`env`/`fetchImpl`/`guard` 工具面装配上下 ∥ `budget`）。
  */
 import { recordAudit } from "../accounts/audit.mjs"
+import { WORK_MODES } from "./member-routes.mjs" // 档位值域单源（服务端本地一份——`@thincoder/core` 在服务端只走动载，不静态 import）
 import { requireAdmin } from "../accounts/session.mjs"
 import { HttpError, sendJson } from "../gateway/errors.mjs"
 import { listProviderEntries } from "../gateway/providers.mjs"
 import { levelsOfRef } from "../gateway/reasoning-levels.mjs"
 import { readJsonBody } from "../gateway/server.mjs"
 import { assertChatIdle, chatRowOr404, claimChatTurn, createChat, getChatDetail, listChats, requestChatAbort, resumeRunningChats, runChatTurn } from "./chat.mjs"
+import { setChatMode } from "./chat-store.mjs"
 import { answerChatAsk, closeChatAskStream, setAutoApprove } from "./chat-asks.mjs"
 import { pumpChatWake } from "./chat-wake.mjs"
 import { providerModelRefs } from "./run.mjs"
@@ -73,12 +75,17 @@ export function registerChatRoutes(routes, { db, log = null, deps = {}, now = Da
     const body = await readJsonBody(req)
     const model = typeof body?.model === "string" ? body.model.trim() : ""
     if (model === "") throw new HttpError("invalid_request_error", "model 必填（建会话时选择——下拉源 = 服务模型页开放清单）")
+    // 会话工作档位（v27）：`mode` 缺省 = 未设（读面按 normal 判）；值域 = `WORK_MODES`（与成员面同集）。
+    const mode = body?.mode === undefined || body?.mode === null ? null : body.mode
+    if (mode !== null && !WORK_MODES.includes(mode)) {
+      throw new HttpError("invalid_request_error", `mode 须为 ${WORK_MODES.join(" ∥ ")} 之一（或缺省）——库零变`)
+    }
     try {
       assertChatModelAvailable(db, model)
     } catch (e) {
       throw new HttpError("invalid_request_error", e.message) // 400（KD-SV-87 同判——库零变）
     }
-    const row = createChat(db, { model, createdBy: admin.id, now })
+    const row = createChat(db, { model, mode, createdBy: admin.id, now })
     recordAudit(db, {
       type: "agent_event",
       actor: admin.name,
@@ -87,7 +94,7 @@ export function registerChatRoutes(routes, { db, log = null, deps = {}, now = Da
       detail: { kind: "chat_start", chatId: row.id },
       ts: now(),
     })
-    sendJson(res, 200, { chat: { id: row.id, model: row.model, reasoning: row.reasoning ?? null, autoApprove: row.auto_approve === 1, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at } })
+    sendJson(res, 200, { chat: { id: row.id, model: row.model, reasoning: row.reasoning ?? null, mode: row.mode ?? null, autoApprove: row.auto_approve === 1, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at } })
   })
 
   routes.add("GET", "/api/admin/agent/chats", (req, res) => {
@@ -156,14 +163,15 @@ export function registerChatRoutes(routes, { db, log = null, deps = {}, now = Da
     requireAdmin(db, req)
     const row = chatRowOr404(db, ctx.params.id)
     const body = await readJsonBody(req)
-    const present = ["model", "reasoning", "autoApprove"].filter((key) => body?.[key] !== undefined)
+    const present = ["model", "reasoning", "autoApprove", "mode"].filter((key) => body?.[key] !== undefined)
     if (present.length > 1) {
-      throw new HttpError("invalid_request_error", `一次一件：body 不得同携 ${present.join(" ∥ ")}（会话设置面——换模型/设档位/免问旗分开提交）`)
+      throw new HttpError("invalid_request_error", `一次一件：body 不得同携 ${present.join(" ∥ ")}（会话设置面——换模型/设档位/免问旗/工作档位分开提交）`)
     }
     const ts = new Date(now()).toISOString()
     const hasModel = present.includes("model")
     const hasReasoning = present.includes("reasoning")
     const hasAutoApprove = present.includes("autoApprove")
+    const hasMode = present.includes("mode")
     if (hasModel) {
       const model = typeof body.model === "string" ? body.model.trim() : ""
       if (model === "") throw new HttpError("invalid_request_error", "model 必填（会话内换模型——下回合生效）")
@@ -193,11 +201,19 @@ export function registerChatRoutes(routes, { db, log = null, deps = {}, now = Da
     } else if (hasAutoApprove) {
       if (typeof body.autoApprove !== "boolean") throw new HttpError("invalid_request_error", "autoApprove 须为布尔（true = 写类免问 ∥ false = 恢复弹卡）")
       setAutoApprove(db, row.id, body.autoApprove, { now }) // 免问旗写（KD-SV-226——下回合生效）
+    } else if (hasMode) {
+      // 会话工作档位（v27）：值域 = `WORK_MODES`；`null` = 清回未设（读面按 normal 判）。
+      // 下回合生效（压缩线在回合起跑段现算——在途回合零触）。
+      const mode = body.mode
+      if (mode !== null && !WORK_MODES.includes(mode)) {
+        throw new HttpError("invalid_request_error", `mode 须为 ${WORK_MODES.join(" ∥ ")} 之一或 null（null = 清回未设）——库零变`)
+      }
+      setChatMode(db, row.id, mode, { now })
     } else {
-      throw new HttpError("invalid_request_error", "会话设置面：body 须携 model ∥ reasoning ∥ autoApprove 之一（一次一件）")
+      throw new HttpError("invalid_request_error", "会话设置面：body 须携 model ∥ reasoning ∥ autoApprove ∥ mode 之一（一次一件）")
     }
     const updated = chatRowOr404(db, row.id)
-    sendJson(res, 200, { chat: { id: updated.id, model: updated.model, reasoning: updated.reasoning ?? null, autoApprove: updated.auto_approve === 1, status: updated.status, createdAt: updated.created_at, updatedAt: updated.updated_at } })
+    sendJson(res, 200, { chat: { id: updated.id, model: updated.model, reasoning: updated.reasoning ?? null, mode: updated.mode ?? null, autoApprove: updated.auto_approve === 1, status: updated.status, createdAt: updated.created_at, updatedAt: updated.updated_at } })
   })
 
   // 请求中止在途回合（KD-SV-107）：在途门（非 `running` ⇒ 400「本会话不在执行中」——零副作用）；置登记表 ⇒ 环内检查点/在途信号任一即刻生效；

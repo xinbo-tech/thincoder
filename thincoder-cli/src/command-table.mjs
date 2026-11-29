@@ -157,6 +157,28 @@ export async function runCommandTable(command, args, ctx) {
       break
     }
 
+    case "graph": {
+      // 知识图谱缓存库的显式维护面（P2-8 挂账收尾）：`graph gc [--dry-run|--confirm] [--vacuum] …`。
+      // 自动清理只在 sync 内按 7 天节流跑且不压实；压实没有入口时，唯一办法是改代码。
+      // `graph rebuild [--root <dir>]`（#65-4）：只从已落库的 raw_refs 重算边表，不重读源档。
+      // 壳侧只分发（判据与落盘全在 `doc-graph/`，先例 = `session gc` 双档）。
+      if (args[0] === "gc") {
+        const { runGraphGc } = await import("@thincoder/core/doc-graph/gc-cmd.mjs")
+        const code = await runGraphGc(args.slice(1))
+        if (code) exitSoon(code)
+        break
+      }
+      if (args[0] === "rebuild") {
+        const { runGraphRebuild } = await import("@thincoder/core/doc-graph/rebuild-cmd.mjs")
+        const code = await runGraphRebuild(args.slice(1))
+        if (code) exitSoon(code)
+        break
+      }
+      console.error("Usage: thincoder graph gc [--dry-run | --confirm] [--vacuum] [--stale-days <N>] [--keep <key>] [--dir <path>] | thincoder graph rebuild [--root <dir>]")
+      exitSoon(1)
+      break
+    }
+
     case "ledger": {
       // LEDGER.md §2.2（2026-09-25 批）：台账存量收正面——变体键合并迁移（migrate）/ 残档审计（audit）；
       // 核内实现（ledger-migrate.mjs），壳侧只分发（先例 = `session gc` 双档：--dry-run 只读 / --confirm 执行）。
