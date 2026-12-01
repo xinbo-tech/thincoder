@@ -21,11 +21,14 @@
  * `settings.addProvider`；原两形常显表单退场 ⇒ 添加入口 = `settings:addProvider` 开专用弹窗）；单表改供
  * **添加弹窗体**（`providerAddBody` —— 形状 ∥ 暂存值 ∥ 候选三源同住 `providers` 切片；`views/settings.mjs`
  * `providerAdd` 支消费）。
- * 纪律：零 DOM（描述符树）；文案一律经 `t()`；零 `node:` ∕ 零裸包 ∕ 零 `store.mjs` import；新增词键仅同域内增（轮六 2 键：`okShort` ∥ `failShort`；三端对齐批 1 键：`addProvider`；上下文写面批 6 键：`context*`——字面登记 = `renderer/i18n-settings.mjs`）。
+ * 纪律：零 DOM（描述符树）；文案一律经 `t()`；零 `node:` ∕ 零裸包 ∕ 零 `store.mjs` import；新增词键仅同域内增（轮六 2 键：`okShort` ∥ `failShort`；三端对齐批 1 键：`addProvider`；上下文写面批 6 键：`context*`；Google 搜索接地批 2 键：`groundingRow` ∥ `groundingRowTitle`——字面登记 = `renderer/i18n-settings.mjs`）。
  * **上下文写面批（2026-10-23 · 台账 #1739 · `PROVIDER.md` §6.15「写面」）**：渠道行增 `Context…` 钮 + 卡面上下文回显
  * （父裁：逐条 `模型: NK`；单条即 `NK`；无声明 ⇒ `未声明`——**不显示 `providerSpec().context`**：渠道粒度没有模型窗口）；
  * 弹窗体 = `providerContextBody`（渠道行已定 → 模型 → K 值；空值 = 清除）。候选源 = 渲染面既有
  * `settings.model.models` 切片（零新增请求——父裁 A）；该渠无候选 ⇒ 手填模型 ID（`contextNoCandidates` 词）。
+ * **Google 搜索接地批（2026-12-01）**：Google 格式渠道行尾增「Google 搜索接地」复选（`groundingNode`——仅
+ * `row.format === "google"` 渲出；缺 handler ⇒ `disabled`，与 `proxyNode` 同形）；写面 = `provider:setGrounding`
+ * （`true` 写 ∥ `false` 删键；三端同判据，发送面单源 = 核 `google.mjs` `provider.grounding === true`）。
  */
 import { t } from "../i18n.mjs"
 import { wire } from "./chat-tool.mjs"
@@ -71,7 +74,7 @@ function subLineWord(row) {
   return baseURL
 }
 
-/** 副行节点：串（省略中段）+ 不可用标 + 行尾代理开关（编辑态由调用面抽去代理件；三段皆空 ⇒ 零节点）。
+/** 副行节点：串（省略中段）+ 不可用标 + 行尾代理 ∥ 接地（仅 Google 格式）开关（编辑态由调用面抽去开关；三段皆空 ⇒ 零节点）。
  *  **S3 分档（#673 · 2026-09-29 —— 消）**：`failure === "hostBusy"` ⇒ 状态词「宿主繁忙」（≠ 渠道故障词）+
  *  **抑制渠道故障句**（载体为宿主忙，不得渲渠道故障文案 —— 载具 = `data-failure` 机检锚 + 词键分档；
  *  判据同 VSC `updateProviderStatus`；单源 = `docs/vsc/design/SETTINGS.md` §2.12 展示面分档）。 */
@@ -85,7 +88,7 @@ function subRowNode(row, handlers, editing) {
     unavailable
       ? { tag: "span", props: { class: "settings-mark", "data-available": "false", "data-failure": failure }, children: [t(hostBusy ? "settings.reason.hostBusy" : "settings.reason.unavailable")] }
       : null,
-    ...(editing ? [] : [proxyNode(row, handlers)]),
+    ...(editing ? [] : [proxyNode(row, handlers), groundingNode(row, handlers)]),
   ]
   if (children.every((child) => child === null)) return null
   return { tag: "div", props: { class: "settings-row-sub" }, children }
@@ -129,6 +132,22 @@ function proxyNode(row, handlers) {
     tag: "label",
     props: { class: "settings-field-label", title: t("settings.proxyRowTitle") },
     children: [{ tag: "input", props }, t("settings.proxyRow")],
+  }
+}
+
+/** 渠级接地复选（Google 搜索接地批）：仅 `format === "google"` 的渠道渲出（`google_search` 是 Gemini 服务端
+ *  内置工具，其它格式服务端没有该工具——判据与核发送面 `google.mjs` `provider.grounding === true` 同源）；
+ *  `change-to-save`（值 ⇒ `onSetGrounding(name, checked)`）；缺 handler ⇒ `disabled`（与 `proxyNode` 同形）。
+ *  三端同判据：CLI `setProviderGroundingFlow` ∥ VSC 行面复选框 ∥ 桌面本控件。 */
+function groundingNode(row, handlers) {
+  if (row?.format !== "google") return null
+  const props = { type: "checkbox", class: "settings-field", "data-provider-grounding": "", checked: row.grounding === true ? true : undefined }
+  if (typeof handlers?.onSetGrounding === "function") props.onChange = (event) => handlers.onSetGrounding(row.name, event?.target?.checked === true)
+  else props.disabled = true
+  return {
+    tag: "label",
+    props: { class: "settings-field-label", title: t("settings.groundingRowTitle") },
+    children: [{ tag: "input", props }, t("settings.groundingRow")],
   }
 }
 

@@ -2,9 +2,9 @@
  * model-picker.mjs — /model two-level picker + provider management + session-slot model
  * selection（MODEL-MERGE-SESSION 拆分产物——/model 两级面自 pickers.mjs 迁出）。
  *
- * 语义（2026-09-10 MODEL-SELECTION v2）：selectModel 写**会话槽**（agent 内存态 + saveSession）；
- * 会话级模型面**实变** ⇒ 同拍写回 config.defaultModel（判据句 6——写面单点 = `config-helpers.mjs`
- * `carryoverDefaultModel`；等值 ∕ 回声零写）。候选 = **运行期拉取**（`GET /models`——M2；
+ * 语义（2026-09-10 MODEL-SELECTION v2；2026-11-30 用户裁定改判）：selectModel 只写**会话槽**
+ * （agent 内存态 + saveSession）——换模型只改当前会话的模型，**不写回 config.defaultModel**
+ * （默认模型只由 `/config` → 默认模型 子菜单显式设定）。候选 = **运行期拉取**（`GET /models`——M2；
  * 拉到的行直接可选）；显式 `provider:model` 一律放行（M4——仅[空值/裸值/未知 provider]无效）。
  * 切换成功回显规格来源（M6）；渠道条目不携模型（单值 `providers[].model` 退场——2026-10-09 清除批；
  * 渠道行显示回退 = 渠道 note 的 `baseURL`）。
@@ -12,9 +12,14 @@
  * 渠道管理流（add/remove/key/model-context）是 provider 级 config 写——语义不变；2026-09-29 结构拆分起
  * 各流居 provider-admin.mjs（本档装配 ∥ 尾同名再出口）。F-4 (ISSUE-FIX-BATCH)：removeProviderFlow
  * 级联清理悬挂引用（cascadeRemoveProvider——定义同在 provider-admin.mjs）。
- * 2026-10-23（PROVIDER.md §6.15 写面）：L1 管理项 = `Set context window (K)…` → `action:"model-context"`
+ * 2026-10-23（PROVIDER.md §6.15 写面）：**渠道菜单**项 = `Set context window (K)…` → `action:"model-context"`
  * ——写面 `setModelContextFlow`（按模型写 `modelContext`，单位 K）；旧键 `providers[].context` 的
- * K 编辑项退役。渠道行的窗口回显统一取已声明值（`declaredContextText`——与写面行、VSC / 桌面同串）；
+ * K 编辑项退役。
+ * 2026-12-01（`PROXY.md` §5 三端写面）：**渠道菜单**项 = `Set provider proxy…` → `action:"proxy"`——
+ * 写面 `setProviderProxyFlow`（`true` 写 `providers[].proxy` ∥ `false` 删键，与 VSC `handleSetProviderProxy`
+ * ∥ 桌面 `provider:setProxy` 同判据）。此前只有 `addProviderFlow` 在加渠道时问一次，加完无入口改。
+ * 2026-12-01（`PROVIDER.md` §7.2 名词优先）：**两级面** = L1（渠道行 + 增删）→ 渠道菜单（设置项 + 模型表就地展开）。
+ * 三个写面从 L1 移进渠道菜单，并带可选 `providerName`——选完渠道直接作用于它，不再重问；模型候选不再单占一级（同日第二次裁定：多一跳不直观）。渠道行的窗口回显统一取已声明值（`declaredContextText`——与写面行、VSC / 桌面同串）；
  * `formatContextK` 仍用于 token 值面（切模型的规格回显）；那两栏各读自己的单一出口——`ctx` ←
  * `policyBudget().window`（有效窗口）、`out` ← `requestBudget().maxTokens`（实发预留），口径单源 =
  * `docs/core/design/PROVIDER.md` §7「回显基准」。
@@ -23,10 +28,9 @@
  */
 import { sliceByWidth } from "./render.mjs"
 import { bindProviderContextPolicy, providerSpec, specMatch, formatContextK, reloadProviders, configPath, requestBudget, policyBudget } from "@thincoder/core/config.mjs"
-import { saveSession, loadSlotFile } from "@thincoder/core/session.mjs"
-import { carryoverDefaultModel } from "./config-helpers.mjs"
+import { saveSession } from "@thincoder/core/session.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
-import { createProviderAdmin, isDerivedProviderHidden, declaredContextText } from "./provider-admin.mjs"
+import { createProviderAdmin, isDerivedProviderHidden, declaredContextText, supportsGrounding } from "./provider-admin.mjs"
 // L1 列表行构建（崩溃点所在——从本档闭包搬出成可 import 的纯函数；`docs/core/design/PROVIDER.md` §6.29）
 import { buildProviderEntries } from "./provider-entries.mjs"
 
@@ -64,7 +68,7 @@ export function modelEchoText({ providerName, modelName, matched, provider, spec
       + (policy.windowSource === "default" ? "; set context in /config to override" : "")
 }
 
-/** createModelPicker(ctx) → { openModelPicker, selectModel, setProviderKey, setModelContextFlow, pickModelForSlot } */
+/** createModelPicker(ctx) → { openModelPicker, selectModel, setProviderKey, setModelContextFlow, setProviderProxyFlow, pickModelForSlot } */
 export function createModelPicker(ctx) {
   const { agent, state, pushLine, persistRaw, askQuestion, maskKey, showPicker, closePicker, renderPickerLines, confirmDelete = () => { throw new Error("ctx.confirmDelete missing — deletion refused (fail-closed)") } } = ctx
   const { ansi, C } = ctx
@@ -112,50 +116,67 @@ export function createModelPicker(ctx) {
       })
       const items = entries.filter((e) => e.type === "item")
       const current = items.findIndex(
-        (e) => e.action === "open-models" && e.provider === agent.activeProvider)
+        (e) => e.action === "open-provider" && e.provider === agent.activeProvider)
       const picked = showPicker("Models & Providers", entries, { defaultIndex: Math.max(0, current) })
       const e = await picked
       if (!e) return
-      if (e.action === "open-models") {
-        const modelSelected = await openModelListForProvider(e.provider)
-        if (modelSelected) return // model selected, close picker
-        // Esc from model list → return to provider list
+      if (e.action === "open-provider") {
+        if (await openProviderMenu(e.provider)) return // 选定模型 ⇒ 关整个 picker
       } else if (e.action === "add") {
         await admin.addProviderFlow()
       } else if (e.action === "remove") {
         await admin.removeProviderFlow()
-      } else if (e.action === "key") {
-        await admin.setKeyFlow()
-      } else if (e.action === "model-context") {
-        await admin.setModelContextFlow()
       }
     }
   }
 
-  /** Level 2: model list for a specific provider（M2——候选 = 运行期拉取）。返回 true = 已选定模型。 */
-  async function openModelListForProvider(providerName) {
-    const providerConfig = agent.providers.find((p) => p.name === providerName)
-    if (!providerConfig) return false
-
-    const entries = buildModelEntriesForProvider(providerName, providerConfig)
-    const items = entries.filter((e) => e.type === "item")
-    const sessionProvider = providerName === agent.activeProvider
-    const currentModel = sessionProvider ? agent.activeModel : null
-    const current = currentModel ? items.findIndex((e) => e.model === currentModel) : -1
-    const picked = showPicker(`${providerName} models`, entries, { defaultIndex: Math.max(0, current) })
-
-    // 进入 L2 即触发拉取（会话缓存 TTL 60s——失败不缓存；失败态在 header + 提示行展示）
-    loadSessionModels(providerName, providerConfig, entries)
-      .catch((err) => pushLine(`[model] fetch models failed: ${err.message}`, C.error))
-
-    const e = await picked
-    if (!e) return false // Esc → back to provider list
-    if (e.action === "switch") {
-      await selectModel(e).catch((err) => pushLine(`[error] ${err.message}`, C.error))
-      return true
+  /** 单渠道菜单（**名词优先** + **模型表就地展开**——2026-12-01 用户两次裁定）。
+   *  名词优先：先选渠道再进本菜单；三个写面直接拿到渠道名（`setKeyFlow(name)` 等），不再重问。
+   *  模型表就地展开（同日第二次裁定）：此前 `Models…` 还要再点一级才见候选，多一跳不直观——
+   *  现把候选直接列在设置项下方，`Settings` ∥ `Available models` 两个 header 作视觉分组
+   *  （header 不参与选中与过滤：`pickers.mjs` 的 `pickerItems` 只收 `type:"item"`）。
+   *  行上带现况（`has key` ∥ `ctx …` ∥ 代理生效态）——菜单本身即该渠道的读数面。
+   *  返回 true = 已选定模型（调用方据此关整个 picker）。 */
+  async function openProviderMenu(providerName) {
+    const p = agent.providers.find((pp) => pp.name === providerName)
+    if (!p) return false
+    // 代理读数按**生效**判据（`PROXY.md` §1：旗 ∧ uri 在案才走代理）——只读旗会把「开了旗但没 uri」
+    // 的静默直连报成 `proxy`，与写面回显两个口径。`proxyUri` 就是 `injectProxy` 算出的生效值。
+    for (;;) {
+      // 三行现况都在循环内**现算**：写面就地改同一对象，循环重开即新值——在循环外求一次会让
+      // 刚设完的那一行留着旧读数（回显说 direct、实际已走 proxy；反向探针实测过：循环外求值时
+      // 单测第 3 例报 `Set provider proxy… (direct)`）。
+      const proxyState = p.proxyUri ? "proxy" : (p.proxy === true ? "proxy (no uri)" : "direct")
+      const entries = [
+        { type: "header", text: "Settings" },
+        { type: "item", text: p.apiKey ? `Set / change API key… (has key: ${maskKey(p.apiKey)})` : "Set / change API key… (no key)", action: "key" },
+        { type: "item", text: `Set context window (K)… (ctx ${declaredContextText(p)})`, action: "model-context" },
+        { type: "item", text: `Set provider proxy… (${proxyState})`, action: "proxy" },
+        // 接地行只在 Google 格式渠道出现：`google_search` 是 Gemini 服务端内置工具，其它格式存了也不发
+        // （判据单源 = `supportsGrounding`，与核发送条件同源）。现况串同其它三行在循环内现算。
+        ...(supportsGrounding(p)
+          ? [{ type: "item", text: `Set Google Search grounding… (${p.grounding === true ? "on" : "off"})`, action: "grounding" }]
+          : []),
+        { type: "header", text: "Available models (loading…)" },
+        loadingRow(),
+      ]
+      const picked = showPicker(p.baseURL ? `${p.name} — ${p.baseURL}` : p.name, entries)
+      // 进入即拉取（会话缓存 TTL 60s——失败不缓存；失败态在 header + 提示行展示）。
+      // 拉取落在 picker 已离场之后 ⇒ loader 自检 `state.picker?.entries` 后零动作（不碰已离场那份）。
+      loadProviderModels(providerName, p, entries)
+        .catch((err) => pushLine(`[model] fetch models failed: ${err.message}`, C.error))
+      const e = await picked
+      if (!e) return false // Esc → 回 L1
+      if (e.action === "switch") {
+        await selectModel(e).catch((err) => pushLine(`[error] ${err.message}`, C.error))
+        return true // 选定模型 ⇒ 关整个 picker
+      }
+      if (e.action === "key") await admin.setKeyFlow(providerName)
+      else if (e.action === "model-context") await admin.setModelContextFlow(providerName)
+      else if (e.action === "proxy") await admin.setProviderProxyFlow(providerName)
+      else if (e.action === "grounding") await admin.setProviderGroundingFlow(providerName)
+      // 其余（拉取占位 ∥ 不可选行 `action:"none"`）⇒ 重开本菜单
     }
-    if (e.action === "keep") return true // 当前会话模型行——保持（无写）
-    return false
   }
 
   // L1 列表行构建已迁 `thincoder-cli/src/tui/provider-entries.mjs` 的 `buildProviderEntries`
@@ -164,24 +185,8 @@ export function createModelPicker(ctx) {
   // 2026-10-09 清除批：渠道条目不携模型——模型段只显**会话槽**值（仅当前会话渠道），
   // 其余显示回退 = 行 note 的 `baseURL`。
 
-  /** Level 2 entries（/model 会话面——候选运行期拉取）：当前会话行 + 候选区（拉取填充）。
-   *  占位行必须存在：showPicker 对 0 item **立即 resolve(null)**（picker 不打开、entries 不可达）——
-   *  非会话渠道/空槽渠道的候选区在拉取落地前不能是空的。 */
-  function buildModelEntriesForProvider(providerName, providerConfig) {
-    const entries = []
-    const sessionProvider = providerName === agent.activeProvider
-    const sessionModel = sessionProvider ? agent.activeModel : null
-    if (sessionModel) {
-      entries.push({ type: "header", text: `Current (session): ${sessionModel}` })
-      entries.push({ type: "item", text: `${sessionModel}  ← keep`, action: "keep", provider: providerName, model: sessionModel })
-    }
-    entries.push({ type: "header", text: "Available models (loading…)" })
-    entries.push(loadingRow())
-    return entries
-  }
-
-  /** 拉取期占位行——选中该行视为返回上一级（action:"none" → 非 switch/keep → `return false`；
-   *  拉取后台继续、缓存照写——通用 picker 无禁用项概念）；拉取落地后由 loader 移除。 */
+  /** 拉取期占位行——选中该行 = `action:"none"`：非 `switch` 即重开本菜单（菜单循环接管，零动作）；
+   *  拉取后台继续、缓存照写——通用 picker 无禁用项概念。拉取落地后由 loader 移除。 */
   function loadingRow() {
     return { type: "item", text: "(loading…)", action: "none", placeholder: true }
   }
@@ -198,27 +203,31 @@ export function createModelPicker(ctx) {
     else entries.splice(headerIdx + 1, 0, { type: "item", text: emptyText, action: "none" })
   }
 
-  /** 会话面拉取（M2）：候选 = 拉取结果直接可选（会话面提升到槽位面语义）；归并后并入。
-   *  失败：header 标 `(fetch failed: …)` + 一行失败消息本体（M8 长句——该渠道不可选）。 */
-  async function loadSessionModels(providerName, providerConfig, entries) {
+  /** 渠道菜单的模型区填充（M2——候选 = 运行期拉取）：拉取结果直接可选，并入 `Available models` header 之后。
+   *  会话当前模型不再单列一行——改成该行带 `← session` 标记（就地展开后单起一行 `Current (session)` 只是噪音）。
+   *  失败：header 短标改 `(fetch failed: …)` + 候选区一行 `(no models — 该渠道不可用)`；
+   *  M8 长句（`modelListFailureText`）走 `pushLine` 进会话流——列表行放不下那个长度。 */
+  async function loadProviderModels(providerName, providerConfig, entries) {
     let selKey = null
     try {
       const models = await getProviderModels(providerConfig)
       if (state.picker?.entries !== entries) return // picker closed or changed
       const itemRows = entries.filter((e) => e.type === "item" && !e.placeholder)
       selKey = itemRows[state.picker.index] ? entryKey(itemRows[state.picker.index]) : null
-      const listed = new Set(itemRows.map((e) => e.model).filter(Boolean))
-      const rows = dedupeModels(models).filter((m) => !listed.has(m))
-      fillAvailableModels(entries, rows.map((m) => ({
+      const rows = dedupeModels(models).map((m) => ({
         type: "item", text: m, action: "switch", provider: providerName, model: m,
-      })), "(no models)")
+        marker: providerName === agent.activeProvider && m === agent.activeModel ? "← session" : "",
+      }))
+      fillAvailableModels(entries, rows, "(no models)")
     } catch (error) {
       if (state.picker?.entries !== entries) return
+      // header 缺失就什么都不做（不得把行揁到索引 0）——与 `fillAvailableModels` 同形
+      const headerIdx = entries.findIndex((e) => e.type === "header" && e.text.startsWith("Available models"))
+      if (headerIdx < 0) return
       const phIdx = entries.findIndex((e) => e.placeholder)
       if (phIdx >= 0) entries.splice(phIdx, 1)
-      const headerIdx = entries.findIndex((e) => e.type === "header" && e.text.startsWith("Available models"))
-      if (headerIdx >= 0) entries[headerIdx].text = `Available models (fetch failed: ${sliceByWidth(error.message, 30)})`
-      entries.splice(headerIdx + 1, 0, { type: "item", text: "(no models — 该渠道不可用)", action: "none" })
+      entries[headerIdx].text = `Available models (fetch failed: ${sliceByWidth(error.message, 30)})`
+      entries.splice(headerIdx + 1, 0, { type: "item", text: "(no models — provider unavailable)", action: "none" })
       pushLine(modelListFailureText(error), C.error)
     }
     restoreSelection(entries, selKey)
@@ -242,8 +251,8 @@ export function createModelPicker(ctx) {
     return entries
   }
 
-  /** F-3 /model 会话级：写槽（agent 内存态 + saveSession）；选定实变 ⇒ 同拍写回
-   *  config.defaultModel（判据句 6——新会话起点随动；等值 ∕ 回声零写；写回失败不反扑会话写、记错零静默）。
+  /** F-3 /model 会话级：只写槽（agent 内存态 + saveSession）——2026-11-30 用户裁定：换模型只改
+   *  当前会话的模型，**不写回 config.defaultModel**（默认模型只由 `/config` → 默认模型 子菜单显式设定）。
    *  放行语义（M4）：仅未知 provider 拒——显式 p:m 一律放行（候选外/多冒号不再拒）。 */
   async function selectModel(item) {
     closePicker()
@@ -254,9 +263,7 @@ export function createModelPicker(ctx) {
     if (!item.model) {
       throw new Error(`Missing model name for provider: ${item.provider}`)
     }
-    // 写前读：槽复合基线（判据句 6 实变单元——档缺 ⇒ null；`_slot` 未钉 ⇒ 无槽面）
-    const slotBefore = agent._slot == null ? null : loadSlotFile(agent.cwd, agent._slot)
-    // 内存态（agent 会话运行时）——config 写仅经写回单点（下方实变节）
+    // 内存态（agent 会话运行时）
     agent.activeProvider = target.name
     agent.activeModel = item.model
     agent.provider = { ...target }
@@ -265,12 +272,8 @@ export function createModelPicker(ctx) {
     bindProviderContextPolicy(agent.provider, agent.config)
     // §6.17：显式键 agent.compactThreshold 永不被改写；auto 派生线在读数上现算（`/config` 显示面同源），
     // 本处不缓存——换了模型只重绑 provider，缓存会停在旧模型那条线上。
-    // 写会话槽（saveSession——槽双字段恒非空）——写回单点在其后（槽先配置后）
+    // 写会话槽（saveSession——槽双字段恒非空）
     saveSession(agent)
-    // 选定写回（判据句 6——定序槽先配置后；失败不反扑会话写、记错零静默）
-    const carried = await carryoverDefaultModel({ provider: target.name, model: item.model, slotBefore })
-    if (carried.ok !== true) console.error(`[model] default model carryover failed: ${carried.reason}`)
-    else if (carried.written === true && agent.config) agent.config.defaultModel = `${target.name}:${item.model}` // 内存镜像（/config 显示面新鲜——wizard.mjs 先例）
     // M6 切换回显：规格来源一行（DEFAULT 兜底 → 警示色 + /config 提示）
     const { matched } = specMatch(agent.provider.model)
     const spec = providerSpec(agent.provider)
@@ -329,17 +332,19 @@ export function createModelPicker(ctx) {
       })), "(no models)")
     } catch (error) {
       if (state.picker?.entries !== entries) return
+      // header 缺失就什么都不做（不得把行揁到索引 0）——与 `loadProviderModels` ∥ `fillAvailableModels` 同形
+      const headerIdx = entries.findIndex((e) => e.type === "header" && e.text.startsWith("Available models"))
+      if (headerIdx < 0) return
       const phIdx = entries.findIndex((e) => e.placeholder)
       if (phIdx >= 0) entries.splice(phIdx, 1)
-      const headerIdx = entries.findIndex((e) => e.type === "header" && e.text.startsWith("Available models"))
-      if (headerIdx >= 0) entries[headerIdx].text = `Available models (fetch failed: ${sliceByWidth(error.message, 30)})`
-      entries.splice(headerIdx + 1, 0, { type: "item", text: "(no models)", action: "none" })
+      entries[headerIdx].text = `Available models (fetch failed: ${sliceByWidth(error.message, 30)})`
+      entries.splice(headerIdx + 1, 0, { type: "item", text: "(no models — provider unavailable)", action: "none" })
     }
     restoreSelection(entries, selKey)
     renderPickerLines()
   }
 
-  return { openModelPicker, selectModel, setProviderKey: admin.setProviderKey, setModelContextFlow: admin.setModelContextFlow, pickModelForSlot }
+  return { openModelPicker, selectModel, setProviderKey: admin.setProviderKey, setModelContextFlow: admin.setModelContextFlow, setProviderProxyFlow: admin.setProviderProxyFlow, setProviderGroundingFlow: admin.setProviderGroundingFlow, pickModelForSlot }
 }
 
 export { cascadeRemoveProvider, isDerivedProviderHidden } from "./provider-admin.mjs"

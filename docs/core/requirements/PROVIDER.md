@@ -46,8 +46,12 @@ chat/createProvider 对 OpenAI 兼容、Anthropic、Google、Responses 提供统
 
 Anthropic 等原生适配保持 tool_use/tool_result 配对，重开会话后能继续工具对话。Gemini thought signature 在当前支持路径捕获并回带。
 
-Google 原生回放将 assistant `tool_calls` 转为 model 角色的 `functionCall`，将 tool 消息转为 user 角色的 `functionResponse`；结果名优先取工具消息 `name`，旧记录缺失时按当前调用 id 约定恢复。两者都无法提供合法名称时明确报错。每个调用的 `extra_content.google.thought_signature` 回带为对应 part 的 `thoughtSignature`，连续同角色内容沿用既有合并规则。
+Google 原生回放将 assistant `tool_calls` 转为 model 角色的 `functionCall`，将 tool 消息转为 user 角色的 `functionResponse`；结果名按消息 `name`、声明面 id 表、调用 id 序号后缀三面依次恢复，三面都取不到时该条结果退出本次请求并留痕，不整轮失败。每个调用的 `extra_content.google.thought_signature` 回带为对应 part 的 `thoughtSignature`；本步首个 `functionCall` 无可回带的签名时用官方哨兵 `skip_thought_signature_validator` 保请求合法（换 provider 续跑与会话截断后的历史靠这一手继续可用），连续同角色内容沿用既有合并规则。
+
+Google 原生发送面的工具参数声明按该渠道可接受的字段投影：JSON Schema 的扩展关键字（如 `additionalProperties`、`$ref`、`$schema`）、数组形 `type` 与布尔属性 schema 不得原样发出。工具声明来自本机工具与外部 MCP 服务器，其 schema 形态差异不能让整轮请求被 400 拒绝。
+
+Google 渠道可按渠道开启搜索接地（`providers[].grounding`）：开启后模型可在回答前自行发起 Google 搜索，响应带回查询、来源与支持段落；未开启时不发内置搜索工具，也不产生搜索费用。开关按渠道存、缺省关闭，三端设置界面同键同判据，只有 Google 格式渠道提供该控件。接地元数据缺席为 null——没有搜索就不出伪来源。
 
 ## 7. 验收
 
-验证各 transport、流帧、配对、错误分类、无 key、窗口四层、模型放行、列表失败、请求头、图像自愈和跨端一致性。具体模型能力以当前一手来源与实测为准。
+验证各 transport、流帧、配对、工具参数投影、错误分类、无 key、窗口四层、模型放行、列表失败、请求头、图像自愈和跨端一致性。具体模型能力以当前一手来源与实测为准。

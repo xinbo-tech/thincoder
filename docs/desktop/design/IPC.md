@@ -90,6 +90,7 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `provider:models` | `{baseURL,apiKey?,format?,proxy?}`，表单暂存值不落盘 | `{ok,models}` 或 `{ok:false,models:[],reason}`；空 baseURL 为 `invalid-shape`，探针失败为核错误开放串。 |
 | `provider:setProxy` | `{name,proxy:boolean}` | `{ok,reason}`；reason 为 `invalid-shape/unavailable` 或核写错误开放串。true 写 proxy，false 删 proxy 键。 |
 | `provider:setModelContext` | `{name,model,k}` | `{ok,reason}`；k 为 K 单位正整数，缺席/null/空白删除该模型声明。reason 为 `invalid-shape/invalid-value/unavailable` 或核写错误开放串。 |
+| `provider:setGrounding` | `{name,grounding:boolean}` | `{ok,reason}`；true 写 `providers[].grounding`，false 删该键（不落 `false`）。非 Google 格式渠道（`format !== "google"`）写盘前拒，reason 点名原因；reason 另有 `invalid-shape/unavailable` 或核写错误开放串。行面判据 = `provider:list` 逐行 `format`（`PROVIDER.md` §10.1）。 |
 | `model:list` | `{provider}` | 成功 `{ok,models}`，失败 `{ok:false,models:[],reason}`；models 项含 `id,effortEnum,thinkOff`，reason 为核错误开放串。 |
 | `model:catalog` | 无 | `{ok,models,unavailable}`；models 项含 `provider,id,effortEnum,thinkOff`，失败渠只进入 unavailable。 |
 | `settings:agent` | 读 `{}`；写 `{patch:{"<点分路径>":value}}` | 读写均含 `{ok,fields,models}`，写另含 reason 并可携 `providerState`。reason 为 `invalid-patch/slot-authority/mtime-conflict` 或核校验开放串；patch 值 null 为显式清除。 |

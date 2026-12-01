@@ -1,6 +1,7 @@
 /**
  * providers.mjs — provider 族通道：`provider:list` / `provider:save` / `provider:remove` /
- * `provider:verify`（批档 §2.4 契约）+ B10 W2 四出口 + **`provider:setModelContext`（上下文写面批 · 按模型 K 声明）**。
+ * `provider:verify`（批档 §2.4 契约）+ B10 W2 四出口 + **`provider:setModelContext`（上下文写面批 · 按模型 K 声明）**
+ * + **`provider:setGrounding`（Google 搜索接地批 · Google Search 接地旗）**。
  *
  * **上下文写面批（2026-10-23 · `PROVIDER.md` §6.15「写面」）**：设计受影响文件表只列渲染面三档；本档与
  * `ipc-relays.mjs` ∥ `ipc-registry.mjs` ∥ `src/preload/preload.cjs` 为通道落点（无通道 ⇒ 渲染面 `ask` 必拒，交付必需）。
@@ -108,7 +109,7 @@ function presetChoices() {
 }
 
 /**
- * `provider:list` ⇒ `{ ok, presets:[{ name, desc, baseURL }], providers:[{ name, shape, baseURL, hasKey, maskedKey, active, proxy, modelContext, modelContextText, context, available?, unavailableReason? }], active, defaultModel }`。
+ * `provider:list` ⇒ `{ ok, presets:[{ name, desc, baseURL }], providers:[{ name, shape, baseURL, hasKey, maskedKey, active, proxy, format, grounding, modelContext, modelContextText, context, available?, unavailableReason? }], active, defaultModel }`。
  * **上下文写面批（2026-10-23 · `PROVIDER.md` §6.15）**：逐行增三键——`modelContext`（已声明映射原值，K，供编辑面回显）
  * + `modelContextText`（同键的展示串，经核 `formatDeclaredContextK` 出词——渲染面零拼串）
  * + `context`（`providerSpec(entry).context` 解析值，token；渠道条目不携 `model` ⇒ 除旧键外落 L5 默认，供百分比面）。
@@ -119,7 +120,9 @@ function presetChoices() {
  * 消费面无第二份表）；`shape` = 名在核预设表 ⇒ `preset`，否则 `custom`；
  * `active` 单源 = 核 `resolveProviders().activeProvider`
  * （= `defaultModel` 的 provider 段 ⇒ 命中行同时 `provider.active` 与顶层 `active` 双读一致）。
- * **S5 增**：逐行 `proxy` = 渠级代理位（布尔投影）；**S3 增**：逐行 `available` ∕ `unavailableReason` **读核落账**
+ * **S5 增**：逐行 `proxy` = 渠级代理位（布尔投影）；**Google 搜索接地批**：逐行 `format`（缺 ∥ 非串 ⇒ `null`）
+ * + `grounding`（布尔投影）——行面仅 `format === "google"` 渲接地开关（判据同核发送面 `google.mjs`）；
+ * **S3 增**：逐行 `available` ∕ `unavailableReason` **读核落账**
  * （`admissionOf` —— 最近一次落账；**未落账 ⇒ 两键缺席** —— 禁假造；`unavailableReason` = 核失败句逐字）。
  * **B1 批增（台账 #1212）**：派生条目隐藏判据——`derived === true` ∧ 无 key（团队段退出态）不入行集
  * （`isHiddenDerived`）——登录态（有 key）照常在场；判据单源 = 核 `team.mjs` 条目形。
@@ -145,6 +148,9 @@ export function providerList() {
         maskedKey: hasKey ? maskKey(`providers.${p.name}.apiKey`, p.apiKey) : null,
         active: p.name === activeProvider,
         proxy: p.proxy === true, // S5：渠级代理位投影
+        // Google 搜索接地批：`format` = 行面开关判据（仅 Google 格式渠道渲）；`grounding` = 接地旗投影。
+        format: typeof p.format === "string" ? p.format : null,
+        grounding: p.grounding === true, // 发送面同判据 = 核 `google.mjs` `provider.grounding === true`
         // 上下文写面批：已声明映射**原值**（键存在即算——非法值条目同样要能删掉）+ 展示串（核格式器单源）+ 链解析值。
         modelContext: rawModelContextOf(p),
         modelContextText: modelContextTextOf(p),
@@ -272,6 +278,39 @@ export function providerSetProxy(payload) {
   if (!w.ok) return { ok: false, reason: w.reason }
   const entry = resolveProviders().providers.find((p) => p.name === name) // 回读核验：写内 `!entry` 早退 ⇒ 零假成功
   if (entry === undefined || (entry.proxy === true) !== proxy) return { ok: false, reason: "unavailable" }
+  return { ok: true, reason: null }
+}
+
+/**
+ * `provider:setGrounding(payload)` ⇒ 同形信封：载荷 `{ name, grounding }`（布尔）—— Google Search 接地旗
+ * （**三端同判据**：CLI `setProviderGroundingFlow` ∥ VSC `handleSetProviderGrounding` ∥ 桌面本通道）：
+ * `true` ⇒ 写 `grounding:true`；`false` ⇒ **删键**（不落 `grounding:false`）；写经核 `writeConfigAtomic`。
+ * **仅 Google 格式渠道**（判据与核发送面同源 = `provider.format === "google"` —— `google_search` 是 Gemini
+ * 服务端内置工具，其它格式下发只会得到一个永远不发出去的键）：非 Google 渠道**写盘前拒**，`reason` 点名原因。
+ * 写后回读核验（零假成功）；条目不在配置 ⇒ `unavailable`。
+ */
+export function providerSetGrounding(payload) {
+  const name = String(payload?.name ?? "").trim()
+  const grounding = payload?.grounding
+  if (!name || typeof grounding !== "boolean") return { ok: false, reason: "invalid-shape" }
+  const notGoogle = () => ({ ok: false, reason: `Provider "${name}" is not Google-format — Google Search grounding needs format "google"` })
+  const entry = resolveProviders().providers.find((p) => p.name === name)
+  if (entry === undefined) return { ok: false, reason: "unavailable" }
+  // 落盘前闸：判据与核发送面同源（`provider.format === "google"`）——非 Google 渠道不带 `google_search`。
+  if (entry.format !== "google") return notGoogle()
+  let wrongFormat = false
+  const w = writeConfigAtomic(_configPath(), (disk) => {
+    const target = (Array.isArray(disk.providers) ? disk.providers : []).find((p) => p?.name === name)
+    if (!target) return
+    // 落盘处再判（读写间隙内盘面若被改成非 Google 格式 ⇒ 拒写并点名原因，不静默适配）。
+    if (target.format !== "google") { wrongFormat = true; return }
+    if (grounding) target.grounding = true
+    else delete target.grounding // false ⇒ 删键（三端同判据——不落 `grounding:false`）
+  })
+  if (!w.ok) return { ok: false, reason: w.reason }
+  if (wrongFormat) return notGoogle()
+  const after = resolveProviders().providers.find((p) => p.name === name) // 回读核验：写内 `!target` 早退 ⇒ 零假成功
+  if (after === undefined || (after.grounding === true) !== grounding) return { ok: false, reason: "unavailable" }
   return { ok: true, reason: null }
 }
 

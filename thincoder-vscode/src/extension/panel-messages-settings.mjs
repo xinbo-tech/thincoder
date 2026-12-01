@@ -22,7 +22,7 @@ import { loadRaw } from "@thincoder/core/config-io.mjs"
 import { formatDeclaredContextK } from "@thincoder/core/model-specs.mjs"
 import { loadMcpServers } from "../config-mcp.mjs"
 import { removeProviderFlow, setKeyFlow, probeProviderAdmission, ui } from "./provider-flows.mjs"
-import { handleAddProvider as persistAddProvider, handleRemoveProvider as persistRemoveProvider, handleSetProviderProxy as persistSetProviderProxy, saveAgentSettingsFromPanel, saveProxySettingsFromPanel, testProxyConnection, shellCandidates, saveShellSettingsFromPanel, saveWebsearchKeyFromPanel, deleteWebsearchKeyFromPanel, testProviderConnection, postProviderError, pushTeamStatus, saveProviderModelContext } from "./settings.mjs"
+import { handleAddProvider as persistAddProvider, handleRemoveProvider as persistRemoveProvider, handleSetProviderProxy as persistSetProviderProxy, handleSetProviderGrounding as persistSetProviderGrounding, saveAgentSettingsFromPanel, saveProxySettingsFromPanel, testProxyConnection, shellCandidates, saveShellSettingsFromPanel, saveWebsearchKeyFromPanel, deleteWebsearchKeyFromPanel, testProviderConnection, postProviderError, pushTeamStatus, saveProviderModelContext } from "./settings.mjs"
 import { setSlotAdvisorGuard } from "./session-io.mjs"
 import { setSlotMode } from "@thincoder/core/session-slot-write.mjs"
 import { WORK_MODES } from "@thincoder/core/config-migrate.mjs"
@@ -126,6 +126,15 @@ export async function handleRemoveProvider(panel, msg) {
 /** 迁出自 `panel-messages.mjs` 的 case "setProviderProxy"（#695：写结果捕获——冲突 ⇒ `providers` 段失败面）。 */
 export function handleSetProviderProxy(panel, msg) {
   const err = persistSetProviderProxy(msg.name, msg.proxy === true)
+  if (err) postProviderError(panel, "providers", err)
+  panel._pushSettingsLight()
+}
+
+/** case "setProviderGrounding"（Google Search 接地旗——三端同判据、false 删键）：形沿
+ *  `handleSetProviderProxy`——`msg.on === true` ⇒ 写 `grounding: true`，否则删键；冲突 ⇒ `providers` 段失败面；
+ *  成 ∥ 败均重推状（行面复选框跟真值）。 */
+export function handleSetProviderGrounding(panel, msg) {
+  const err = persistSetProviderGrounding(msg.name, msg.on === true)
   if (err) postProviderError(panel, "providers", err)
   panel._pushSettingsLight()
 }

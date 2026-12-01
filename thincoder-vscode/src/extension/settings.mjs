@@ -79,7 +79,7 @@ export { shellCandidates, _setShellDetectForTest } from "@thincoder/core/shell-c
 
 /**
  * Status snapshot for the settings panel. Shape consumed by webview/settings.js:
- * { providers: { name: { configured, masked, baseURL, isActive, proxy,
+ * { providers: { name: { configured, masked, baseURL, isActive, proxy, grounding, format,
  *                       available?, unavailableReason? } }, custom, labels,
  *   presets: [{ name, desc, baseURL }] (not yet added), activeProvider, providerState }.
  * MODEL-SELECTION（2026-10-09 清除批：渠道单值模型退场——渠道不是模型选择单位）：渠道行 ∥ 预设形
@@ -116,6 +116,10 @@ export function providerStatus() {
       baseURL: entry.baseURL,
       isActive: name === activeProvider,
       proxy: entry.proxy === true, // per-provider proxy flag (row checkbox, preset/custom agnostic)
+      // Google Search 接地旗（`providers[].grounding`）：行面复选框仅 `format === "google"` 渠道渲染
+      // （三端同判据——`google_search` 是 Gemini 服务端内置工具）；`format` 随行下发供该判据。
+      grounding: entry.grounding === true,
+      format: typeof entry.format === "string" ? entry.format : null,
       ...providerContextFields(entry), // `modelContext`（K 原值，编辑面回填）+ `modelContextText`（核出词，展示面）+ `context`（核解析 token 值）
       ...(admission ? { available: admission.ok === true } : {}),
       // F-W19（`SETTINGS.md` §2.12 / `PROVIDER.md` §6.16 M8/M9 补）：失败分类随行下发——
@@ -168,6 +172,26 @@ export function handleSetProviderProxy(name, proxy) {
     if (!entry) return
     if (proxy === true) entry.proxy = true
     else delete entry.proxy
+  }))
+}
+
+/** Set/clear a provider's Google Search grounding flag (false → delete the field, CLI/desktop parity).
+ *  三端同判据、false 删键：`true` 落 `providers[].grounding: true`，`false` 一律删键（不落 `grounding: false`）；
+ *  渠道不在盘上 ⇒ 零动作（同 `handleSetProviderProxy`）。**非 Google 格式落盘前拒**（判据与核发送面同源
+ *  = `provider.format === "google"`；`google_search` 是 Gemini 服务端内置工具，存了也永远不发）、
+ *  桌面 `provider:setGrounding` ∥ CLI `setProviderGroundingFlow` 同拒。#695：写结果归一（冲突 → 提示串）。 */
+export function handleSetProviderGrounding(name, on) {
+  const entry = loadRaw().providers?.find?.((p) => p?.name === name)
+  if (entry && entry.format !== "google") {
+    return `Provider "${name}" is not Google-format — Google Search grounding needs format "google"`
+  }
+  return conflictError(vscPersistRaw((raw) => {
+    const row = Array.isArray(raw.providers) ? raw.providers.find((p) => p?.name === name) : null
+    if (!row) return
+    // 落盘处再判（读写间隙内盘面若被改成非 Google 格式 ⇒ 不写；预检已挡常态路径）。
+    if (row.format !== "google") return
+    if (on === true) row.grounding = true
+    else delete row.grounding
   }))
 }
 

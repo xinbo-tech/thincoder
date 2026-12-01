@@ -118,6 +118,7 @@
 | `deleteProviderKey` | `{name}` | 只删 key，失败发 providerError。 |
 | `setProviderProxy` | `{name,proxy:boolean}` | true 写 proxy，false 删除；失败发 providerError。 |
 | `saveProviderModelContext` | `{name,model,k}` | k 必须显式存在，null 为清除；缺 k 直接拒绝，成功发 providerContextSaved。 |
+| `setProviderGrounding` | `{name,on:boolean}` | true 写 `providers[].grounding`，false 删该键；失败发 providerError，成∥败均重推状（行面复选框跟真值）。行面判据 = `providerStatus()` 逐行 `format`（仅 `"google"` 渲控件）。 |
 | `setKey` | 无 | 打开 provider key 设置流。 |
 | `testProvider` | `{baseURL,apiKey,format,proxy?,id?}` | 返回 testProviderResult，id 原样回显。 |
 | `saveAgentSettings` | `{settings}` | 写 agent 设置，失败发 providerError(scope=agent)。 |

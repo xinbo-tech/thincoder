@@ -178,6 +178,8 @@
   "settings.notConfigured": "Not configured",
   "settings.proxyRow": "proxy",
   "settings.proxyRowTitle": "Route this provider's model requests through the proxy.",
+  "settings.groundingRow": "Google Search grounding",
+  "settings.groundingRowTitle": "Let this Google-format provider search Google while it answers — every turn may issue searches (billed per query).",
   "settings.indexSection": "Semantic Index",
   "settings.indexBuild": "Build Index",
   "settings.indexRebuild": "Rebuild Index",

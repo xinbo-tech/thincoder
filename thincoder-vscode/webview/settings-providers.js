@@ -61,6 +61,11 @@ export function installProviderHandlers() {
   window._setProviderProxy = function(name, proxy) {
     window._vscode.postMessage({ type: "setProviderProxy", name, proxy })
   }
+  // Google Search 接地旗（`providers[].grounding`——三端同判据、false 删键）：行面复选框仅
+  // `format === "google"` 渠道渲染（`google_search` 是 Gemini 服务端内置工具）。
+  window._setProviderGrounding = function(name, on) {
+    window._vscode.postMessage({ type: "setProviderGrounding", name, on })
+  }
   // provider 行 ✕（删整条）：载体 = `data-name` + 卡级装配位绑定（卡 HTML 装配位；删整条时
   // 其 apiKey 原文随条目消失 —— 不可复得类，`SETTINGS.md` §2.10 入口册 #4）。消息名 / 载荷
   // 逐字不变；载荷闭包 = 开框时捕获（同 §2.10 弹框契约）。
@@ -128,6 +133,7 @@ export function providersCardHtml() {
       <div class="prov-sub">
         <span class="prov-model">${sub.join(" · ")}</span>
         <label class="switch" title="${t("settings.proxyRowTitle")}"><input type="checkbox" ${s0.proxy ? "checked" : ""} onchange="window._setProviderProxy('${escHtml(name)}', this.checked)"> ${t("settings.proxyRow")}</label>
+        ${s0.format === "google" ? `<label class="switch" title="${t("settings.groundingRowTitle")}"><input type="checkbox" ${s0.grounding ? "checked" : ""} onchange="window._setProviderGrounding('${escHtml(name)}', this.checked)"> ${t("settings.groundingRow")}</label>` : ""}
       </div>
       ${s0.available === false && s0.unavailableReason && s0.failure !== "hostBusy" ? `<div class="prov-hint">${escHtml(s0.unavailableReason)}</div>` : ""}
     </div>`

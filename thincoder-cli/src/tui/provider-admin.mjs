@@ -17,7 +17,7 @@
  * （本端不再写旧键）；同批替代 = `setModelContextFlow`——按模型写 `providers[].modelContext`，
  * 单位仍是 K（输入 ∥ 存储 ∥ 提示 ∥ 回显四处同口径；端侧零 ×1024——唯一乘点在核）。
  */
-import { PROVIDER_PRESETS as PRESETS } from "@thincoder/core/config.mjs"
+import { PROVIDER_PRESETS as PRESETS, normalizeProxy } from "@thincoder/core/config.mjs"
 import { hasKey } from "@thincoder/core/model-ref.mjs"
 import { normalizeModelKey, positiveInt } from "@thincoder/core/model-context.mjs"
 import { formatDeclaredContextK } from "@thincoder/core/model-specs.mjs"
@@ -150,14 +150,19 @@ export function createProviderAdmin(ctx) {
     }
   }
 
-  async function setKeyFlow() {
-    const se = await showPicker("Configure API Key", [
-      { type: "header", text: "Select provider" },
-      ...agent.providers.filter((p) => !isDerivedProviderHidden(p)).map((p) => ({ type: "item", text: `${p.name} ${p.apiKey ? `(has key: ${maskKey(p.apiKey)})` : "(no key)"}`, name: p.name })),
-    ])
-    if (!se) return
-    const key = await askQuestion(`Enter API key for ${se.name}:`)
-    if (key) await setProviderKey(se.name, key)
+  /** 设 ∥ 改 API key。`providerName` 给了就跳过选渠道（名词优先：L1 选完渠道再进本流）。 */
+  async function setKeyFlow(providerName = null) {
+    let name = providerName
+    if (!name) {
+      const se = await showPicker("Configure API Key", [
+        { type: "header", text: "Select provider" },
+        ...agent.providers.filter((p) => !isDerivedProviderHidden(p)).map((p) => ({ type: "item", text: `${p.name} ${p.apiKey ? `(has key: ${maskKey(p.apiKey)})` : "(no key)"}`, name: p.name })),
+      ])
+      if (!se) return
+      name = se.name
+    }
+    const key = await askQuestion(`Enter API key for ${name}:`)
+    if (key) await setProviderKey(name, key)
   }
 
   /** 设 API key（可以来自渠道管理流 / 加渠道流内的 key 步）：写盘 + 内存镜像；
@@ -218,17 +223,21 @@ export function createProviderAdmin(ctx) {
    *  读面回显 = 已声明值（R31④ / W-9 / W-11）：渠道行展示核出词串（逐条 `模型: <核出词>`，
    *  单条即 `<核出词>`，无声明 `Not declared`）——**不取 `providerSpec(p).context`**：渠道条目不携模型，
    *  该值只能落 L5 的 125K（把声明的 128 显示成 125K = 错读数，设计「读面回显」明令禁止）。 */
-  async function setModelContextFlow() {
-    const se = await showPicker("Set Context Window", [
-      { type: "header", text: "Select provider" },
-      ...agent.providers.filter((p) => !isDerivedProviderHidden(p)).map((p) => ({
-        type: "item",
-        text: `${p.name} (ctx ${declaredContextText(p)}) (declared: ${declaredContextOf(p).length || "none"})`,
-        name: p.name,
-      })),
-    ])
-    if (!se?.name) return // Esc
-    const target = agent.providers.find((p) => p.name === se.name)
+  async function setModelContextFlow(providerName = null) {
+    let name = providerName
+    if (!name) {
+      const se = await showPicker("Set Context Window", [
+        { type: "header", text: "Select provider" },
+        ...agent.providers.filter((p) => !isDerivedProviderHidden(p)).map((p) => ({
+          type: "item",
+          text: `${p.name} (ctx ${declaredContextText(p)}) (declared: ${declaredContextOf(p).length || "none"})`,
+          name: p.name,
+        })),
+      ])
+      if (!se?.name) return // Esc
+      name = se.name
+    }
+    const target = agent.providers.find((p) => p.name === name)
     if (!target) return
 
     const model = await pickContextModel(target)
@@ -238,7 +247,7 @@ export function createProviderAdmin(ctx) {
     const declaredK = matches.length > 0 ? positiveInt(target.modelContext[matches[0]]) : null
     const current = declaredK !== null ? formatDeclaredContextK(declaredK) : "Not declared"
     const input = (await askQuestion(
-      `Context window for ${se.name}:${model} in K (current: ${current} — e.g. 128 = 128K; empty to clear):`
+      `Context window for ${name}:${model} in K (current: ${current} — e.g. 128 = 128K; empty to clear):`
     ))?.trim() ?? ""
     let nextK // undefined = 清除请求（下面按有无已声明值分流）
     if (input !== "") {
@@ -252,7 +261,7 @@ export function createProviderAdmin(ctx) {
       // 清除判据 = 「键存在即算」（设计 §6.15「清除语义」）——**含值非法的条目**：装载归一会把
       // 非法值从内存镜像清掉（`config.mjs` 归一），盘面原文仍在 ⇒ 只看内存会让这类条目永远删不掉。
       // 盘面原文 = `loadRaw()`（只读；写仍走 persistRaw——D-F5a）。
-      const clearKeys = diskDeclaredKeys(se.name, model) ?? matches
+      const clearKeys = diskDeclaredKeys(name, model) ?? matches
       if (clearKeys.length === 0) {
         // 无已声明值：空输入 = 空操作——不留假收据（`Context cleared` 在这里是句谎）
         pushLine(`Nothing to clear for ${model}`, C.text)
@@ -261,7 +270,7 @@ export function createProviderAdmin(ctx) {
       // 有已声明值：删一个声明值 = 破坏动作——先确认，默认 Cancel（Esc 回到这里 ⇒ 盘上零变）。
       // 确认行带当前值：不带值用户不知道自己删的是多少（值非法 ⇒ current 段回 `Not declared`）。
       const confirmed = await confirmDelete(
-        `Clear context for ${se.name}:${model} (currently ${current})?`
+        `Clear context for ${name}:${model} (currently ${current})?`
       )
       if (!confirmed) return // Cancel / Esc ⇒ 盘上零变
     }
@@ -273,7 +282,7 @@ export function createProviderAdmin(ctx) {
     let diskKeys = [] // 盘面命中的全部拼写（空 ⇒ 写面用模型 id 原样作新键）
     await persistRaw((raw) => {
       raw.providers ??= []
-      const t = raw.providers.find((p) => p?.name === se.name)
+      const t = raw.providers.find((p) => p?.name === name)
       if (!t) { diskMissing = true; return }
       diskKeys = matchingContextKeys(t.modelContext, model)
       if (nextK === undefined) {
@@ -285,7 +294,7 @@ export function createProviderAdmin(ctx) {
       for (const key of (diskKeys.length ? diskKeys : [model])) applyModelContext(t, key, nextK)
     })
     if (diskMissing) {
-      pushLine(`Provider "${se.name}" no longer exists in the config file — nothing saved`, C.error)
+      pushLine(`Provider "${name}" no longer exists in the config file — nothing saved`, C.error)
       return
     }
     if (diskNothing) {
@@ -298,7 +307,7 @@ export function createProviderAdmin(ctx) {
     // 盘面拼写与内存不同时先清旧拼写——内存镜像与盘面一一对应，不留 ghost 键
     for (const key of matches) if (!diskKeys.includes(key)) applyModelContext(target, key, undefined)
     for (const key of (diskKeys.length ? diskKeys : [model])) applyModelContext(target, key, nextK)
-    if (se.name === agent.activeProvider && agent.provider) {
+    if (name === agent.activeProvider && agent.provider) {
       if (target.modelContext === undefined) delete agent.provider.modelContext
       else agent.provider.modelContext = target.modelContext
       // §6.17：窗口覆盖后判定线在读数上现算（`/config` 显示面同源）；显式键永不被改写，本处不缓存。
@@ -306,10 +315,153 @@ export function createProviderAdmin(ctx) {
     // 回显串 = 核出词（`128K` / `1M`）——不同时给 token 数（两个数并排又把人绕回单位问题）
     pushLine(nextK === undefined
       ? `Context cleared for ${model}`
-      : `Context saved: ${se.name}:${model} = ${formatDeclaredContextK(nextK)}`, C.tool)
+      : `Context saved: ${name}:${model} = ${formatDeclaredContextK(nextK)}`, C.tool)
   }
 
-  return { addProviderFlow, removeProviderFlow, setKeyFlow, setProviderKey, setModelContextFlow }
+  /** 设 ∥ 清渠道的 per-provider proxy 旗（`PROXY.md` §1：`providers[].proxy: true` ∧ `proxy.uri` 在案 ⇒ 该渠模型请求走代理；默认直连）。
+   *  **三端同判据**：VSC `handleSetProviderProxy`（`true` 写 ∥ `false` 删键）、桌面 `provider:setProxy`（同形）——本流是 CLI 面。
+   *  为何需要本流：`addProviderFlow` 只在**加渠道时**问一次，加完就再无入口改——用户要改只能删了重加。
+   *  写面 = D-F5a 先盘后存（盘面 fresh raw 上单键补丁，不取内存 providers 整数组）；内存镜像就地改同一对象
+   *  （`agent.provider = { ...target }` 是浅拷贝——整替换会失配）。 */
+  async function setProviderProxyFlow(providerName = null) {
+    let name = providerName
+    if (!name) {
+      const candidates = agent.providers.filter((p) => !isDerivedProviderHidden(p))
+      if (!candidates.length) return
+      const se = await showPicker("Set Provider Proxy", [
+        { type: "header", text: "Select provider" },
+        ...candidates.map((p) => ({
+          type: "item",
+          text: `${p.name} ${p.proxy === true ? "(proxy)" : "(direct)"}`,
+          name: p.name,
+        })),
+      ])
+      if (!se?.name) return // Esc
+      name = se.name
+    }
+    const target = agent.providers.find((p) => p.name === name)
+    if (!target) return
+    const route = await showPicker(`Route ${name}'s model requests through the proxy`, [
+      { type: "item", text: "No (direct)", name: "no" },
+      { type: "item", text: "Yes (proxy)", name: "yes" },
+    ])
+    if (!route) return // Esc ⇒ 盘上零变
+    const next = route.name === "yes"
+    let diskMissing = false
+    await persistRaw((raw) => {
+      raw.providers ??= []
+      const t = raw.providers.find((p) => p?.name === name)
+      if (!t) { diskMissing = true; return }
+      if (next) t.proxy = true
+      else delete t.proxy // false ⇒ 删键（与 VSC ∥ 桌面同判据——不落 `proxy: false`）
+    })
+    if (diskMissing) {
+      pushLine(`Provider "${name}" no longer exists in the config file — nothing saved`, C.error)
+      return
+    }
+    // 内存镜像就地改（同 `setModelContextFlow` 的浅拷贝约束）
+    if (next) target.proxy = true
+    else delete target.proxy
+    // 派生值重算（**本流的关键一步**）：请求实际读的是 `provider.proxyUri`，不是 `provider.proxy`——
+    // `proxy.mjs` 的 `injectProxy` 写 `p.proxyUri = p.proxy && uri ? uri : undefined`，
+    // `provider/core.mjs` 发 `proxyFetch(url, opts, provider.proxyUri)`。只改旗不改派生值 = 本会话
+    // 路由不变，而回显却说变了（开 ⇒ 说走了实际直连；关 ⇒ 说直连了实际还穿旧代理）。
+    // uri 取盘面而非会话快照：`openModelPicker` 的 `reloadProviders` 只刷 providers，不刷 `config.proxy`。
+    let uri
+    try { uri = normalizeProxy(loadRaw()?.proxy)?.uri } catch { uri = agent.config?.proxy?.uri }
+    const nextUri = next && uri ? uri : undefined
+    target.proxyUri = nextUri
+    if (name === agent.activeProvider && agent.provider) agent.provider.proxyUri = nextUri
+    // 回显：代理旗生效还要求 `proxy.uri` 在案（`PROXY.md` §1）——只开旗不开 uri 是静默直连，必须点名
+    pushLine(
+      next
+        ? (nextUri
+          ? `Proxy enabled for ${name} (via ${nextUri})`
+          : `Proxy enabled for ${name} — but no proxy URI is set; requests stay direct until you set one in /config → proxy`)
+        : `Proxy disabled for ${name} (direct)`,
+      next && !nextUri ? C.warn : C.tool,
+    )
+  }
+
+  /** 设 ∥ 清渠道的 Google Search 接地旗（`providers[].grounding: true` ∧ 渠道 `format: "google"` ⇒ 该渠每轮请求带 `google_search` 内置工具；默认不发）。
+   *  **三端同判据**：VSC 行面复选框、桌面 `provider:setGrounding`——本流是 CLI 面。
+   *  写面同 `setProviderProxyFlow` 的 D-F5a 先盘后存：盘面 fresh raw 上单键补丁（`true` 写 ∥ `false` 删键），
+   *  内存镜像就地改同一对象。接地无派生值（请求直接读 `provider.grounding`）。 */
+  async function setProviderGroundingFlow(providerName = null) {
+    let name = providerName
+    if (!name) {
+      const candidates = agent.providers.filter((p) => !isDerivedProviderHidden(p) && supportsGrounding(p))
+      if (!candidates.length) {
+        pushLine("No Google-format provider to configure — Google Search grounding is a Gemini built-in tool", C.warn)
+        return
+      }
+      const se = await showPicker("Set Google Search Grounding", [
+        { type: "header", text: "Select provider" },
+        ...candidates.map((p) => ({
+          type: "item",
+          text: `${p.name} ${p.grounding === true ? "(grounding on)" : "(grounding off)"}`,
+          name: p.name,
+        })),
+      ])
+      if (!se?.name) return // Esc
+      name = se.name
+    }
+    const target = agent.providers.find((p) => p.name === name)
+    if (!target) return
+    // 非 Google 格式即拒（与桌面 `provider:setGrounding` ∥ VSC `handleSetProviderGrounding` 同拒）：
+    // 菜单入口已滤（只给 `supportsGrounding` 的行），这里是显式 providerName 径的防御面。
+    if (!supportsGrounding(target)) {
+      pushLine(`${name} is not a Google-format provider — Google Search grounding needs format "google"`, C.warn)
+      return
+    }
+    const route = await showPicker(`Let ${name} search Google while it answers`, [
+      { type: "item", text: "No", name: "no" },
+      { type: "item", text: "Yes (billed per search query)", name: "yes" },
+    ])
+    if (!route) return // Esc ⇒ 盘上零变
+    const next = route.name === "yes"
+    let diskMissing = false
+    let notGoogle = false
+    await persistRaw((raw) => {
+      raw.providers ??= []
+      const t = raw.providers.find((p) => p?.name === name)
+      if (!t) { diskMissing = true; return }
+      // 落盘处再判（读写间隙内盘面若被改成非 Google 格式 ⇒ 不写并点名）。
+      if (!supportsGrounding(t)) { notGoogle = true; return }
+      if (next) t.grounding = true
+      else delete t.grounding // false ⇒ 删键（与 VSC ∥ 桌面同判据——不落 `grounding: false`）
+    })
+    if (diskMissing) {
+      pushLine(`Provider "${name}" no longer exists in the config file — nothing saved`, C.error)
+      return
+    }
+    if (notGoogle) {
+      pushLine(`${name} is not a Google-format provider — Google Search grounding needs format "google"`, C.warn)
+      return
+    }
+    // 内存镜像就地改（同 `setModelContextFlow` 的浅拷贝约束）
+    if (next) target.grounding = true
+    else delete target.grounding
+    // 当前渠道对象是浅拷贝 ⇒ 同步镜像；否则本会话请求读不到新旗
+    if (name === agent.activeProvider && agent.provider) {
+      if (next) agent.provider.grounding = true
+      else delete agent.provider.grounding
+    }
+    pushLine(
+      next
+        ? `Google Search grounding enabled for ${name} — every turn may issue searches (billed per query)`
+        : `Google Search grounding disabled for ${name}`,
+      C.tool,
+    )
+  }
+
+  return { addProviderFlow, removeProviderFlow, setKeyFlow, setProviderKey, setModelContextFlow, setProviderProxyFlow, setProviderGroundingFlow }
+}
+
+/** 接地只对 Google 格式渠道有意义（`google_search` 是 Gemini 服务端内置工具）；其它格式的服务端没有这个工具，
+ *  给它们存旗只会得到一个永远不发出去的键。判据与核 `google.mjs` 的发送条件同源（`provider.grounding === true`）。 */
+export function supportsGrounding(provider) {
+  return provider?.format === "google"
 }
 
 /** 盘面原文里该模型的既有键（含值非法条目——装载归一把它们从内存镜像清掉了，盘面仍在）。

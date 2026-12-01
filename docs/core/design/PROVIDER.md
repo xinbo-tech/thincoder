@@ -22,6 +22,8 @@ provider/core.mjs 编排；sse.mjs 读 OpenAI 流；anthropic/google/responses �
 
 压缩、越窗与图像自愈按各自显式路径，不进入普通 400 重试。
 
+思考的 off 形按规格装配：Google 传输面上，`thinkAlwaysOn === true` 的族一个 `thinkingConfig` 都不发（关闭为 no-op），其余族发 `thinkingBudget: 0`。两条路径（传输层与标题链）共引 `think-off.mjs` 的 `googleThinkingOff`，它**只回答 wire 形态**；「能不能对用户宣称 OFF」归 `thinkOffPath`（单源 `MODEL-SPECS.md` §4，CLI `/think` 与 VSC 徽标均读它）。`thinkingLevel:"none"` 不是合法枚举，发它会把整次请求打成 400。发 `thinkingBudget: 0` 这一支**当前无真实上游读数**：唯一取到受理读数的 `gemini-3.8-flash` 属强制思考族（走零发支、永不收到这个字段），四条 pro/flash 行在本期 key 下均 404——它们的 off 宣称与这一支的受理同属未验证，待可达时重测。
+
 ## 3. 重试与超时
 
 `provider/retry.mjs` 的 `requestWithRetry` 与 OpenAI 主链共用状态集、次数、退避和 Retry-After 语义。流已经产出后的续写与过载处理不属于这里的 HTTP 建连重试。
@@ -58,6 +60,16 @@ readSSE 处理增量、完整快照、usage、畸形 tool calls 和中断。snap
 
 Anthropic 转换 system、tool_use/tool_result；Google 映射 role、inlineData、thought 与 functionCall；Responses 处理 error 帧和当前 max_output_tokens 规则。
 
+Google 工具参数声明在 `provider/google.mjs` 的 `normalizeTools` 一处投影。投影按「已实测被接受的字段」白名单保留，其余键在任意深度剥离；`type` 数组形折成单值（含 `null` 时置 `nullable`）；`items` 数组形取首元素；布尔属性 schema 折成空对象；`enum` 只发全字符串取值（proto 侧是字符串表，含非字符串就整键丢弃——不改写值型）。
+
+本地 `$ref`（`#/definitions/<k>` ∥ `#/$defs/<k>`）在剥离定义表之前按根节点解析，解析不到或成环时降级为空对象；解析成功时 `$ref` 的兄弟键（`description` ∥ `default` ∥ `nullable` 等）并回结果，同键以兄弟为准。形态降级而请求照发，工具仍可调用。
+
+标量键连值型一并校验——实测值型错配同样 400：`format`/`title`/`description`/`pattern` 只收字符串，`minimum`/`maximum`/`minLength`/`maxLength`/`minItems`/`maxItems` 只收有限数字，`propertyOrdering` 只收字符串数组；`default` 与 `example` 原样（任意 JSON）。
+
+展开还受两道量墙约束：递归深度 24 层、单次投影节点预算 2000，越过即降级为空对象。为什么要有节点预算：`$ref` 组成的**无环** DAG 能在深度墙之内展开成指数级节点，而展开跑在请求装配路径上，深度墙单独拦不住它。
+
+为什么必须投影：2026-12-01 对 gemini-4-neon 实测，同一 key 纯文本请求 200，带含扩展关键字的工具声明即 400 `INVALID_ARGUMENT`（「Unknown name … Cannot find field」）；工具声明来自本机工具与外部 MCP 服务器，形态不受本仓控制。为什么只在这里：`core.mjs` 的 google 分支是唯一的 OpenAI 形→Gemini 形转换入口，另起路径会让投影漏项。
+
 normalizeToolPairing 修 owner 顺序与孤儿；escapeMessages 清孤立代理。净化只改线上载荷，不改人读史。
 
 ## 5. 规格
@@ -77,7 +89,7 @@ providerSpecResolution 依次读取：
 
 **旧键 provider.context 已退役**（2026-11-29 用户裁定）：它不是这四层里的任何一层，代码里不留读取面；仍写在配置文件里的该键不参与解析，要声明窗口请用 modelContext。
 
-**档位上限是策略面，不在这四层里**：有效窗口 = min(providerSpec 的上下文, `agent.contextCaps[档位]` × 1024)，缺省 tiny 256 / normal 512 / engineering 512（K）。四层回答的是「模型窗口」这个事实，档位不改变它；封顶在 `CONTEXT-COMPACTION.md` §2.1 的 `effectiveWindow` ∥ `budgetOf` 上落一次。
+**档位上限是策略面，不在这四层里**：有效窗口 = min(providerSpec 的上下文, `agent.contextCaps[档位]` × 1024)，缺省 tiny 512 / normal 1024 / engineering 1024（K，2026-11-30 用户裁定翻倍）。四层回答的是「模型窗口」这个事实，档位不改变它；封顶在 `CONTEXT-COMPACTION.md` §2.1 的 `effectiveWindow` ∥ `budgetOf` 上落一次。
 
 listModels 在既有成功拉取后按归一 baseURL 整条替换缓存；失败不清旧缓存。providerSpec 保持同步，未命中落下一层。
 
@@ -109,6 +121,23 @@ state=ok/fallback/invalid。fallback 必须明示，invalid 给配置引导。�
 
 模型窗口只以「封顶前」那一栅的来源出现在这一行；一切派生读数（`limit` ∥ `threshold` ∥ 百分比分母）仍只从 `policyBudget` 取，端侧不另立算式。
 
+### 7.2 菜单层级（名词优先 · 两级）
+
+`/model` 是**两级面**，**名词优先**：先选渠道，再在该渠道的菜单里选模型或改设置。
+
+- **L1**：渠道行（`action:"open-provider"`）+ `Management` 区的 `Add provider…` / `Remove provider…`。
+- **渠道菜单**：设置组与模型组同屏，两个 header 作视觉分组（header 不参与选中与过滤——`pickers.mjs` 的 `pickerItems` 只收 `type:"item"`）。
+  - `Settings`：`Set / change API key…` / `Set context window (K)…` / `Set provider proxy…` / `Set Google Search grounding…`（仅 `format === "google"` 的渠道有这一行——见 §10.1；非 Google 格式不显示一个存了也永远不发的开关），行上带该渠道现况（`has key` ∥ `ctx …` ∥ 代理**生效态** ∥ `grounding on/off`）——菜单本身即该渠道的读数面。代理态按 `PROXY.md` §1 的生效判据出词：`proxy` 仅当旗 ∧ `proxy.uri` 在案（读派生值 `proxyUri`），只开旗无 uri 报 `proxy (no uri)`——与写面回显同一口径，不把静默直连报成 `proxy`。
+  - `Available models`：模型候选**就地展开**（运行期拉取），会话当前模型行带 `← session` 标记。选中一行即关整个 picker；设置项走完该流后重开本菜单。
+
+开屏时光标落在设置组首项（模型候选异步落地前没有可指向的模型行）——这是有意的取舍，不是遗漏。
+
+过滤是全局的：`pickers.mjs` 的 `pickerItems` 按 `text` 过滤全部 `type:"item"`，敲字时设置项也会一起消失，清空过滤即回。分组标签不受影响（header 不参与过滤）。
+
+2026-12-01 用户两次裁定：① 此前 L1 的 `Set …` 项是**动词优先**——先选动作、再在流里重问一次渠道（用户刚选过的那个）；三个写面因此都带可选 `providerName` 参数，给了就跳过选渠道（不给仍自问——防御面，当前树内只有渠道菜单一个调用方）。② 模型表原占独立一级（`Models…` → 候选屏），多一跳不直观，现直接展开在设置项下方。
+
+`Management` 只留增删渠道——渠道级设置全部挂在渠道行下，不再单列。
+
 ## 8. 请求头
 
 withUserAgent 先移除任何大小写 user-agent，再写 ThinCoder/<surface>/<version>。setClientIdentity 由端启动调用。
@@ -127,9 +156,19 @@ addProviderEntry 在一次 persistRaw 中同时写条目与 key。chatImpl 在 r
 
 stripImagesForTextModel 与 capHistoryImages 只处理请求副本。图像拒绝自愈用 stripRejectedImages、机读注记、llm:image-heal 和一次重发。
 
-Google `convertMessages` 在保留文本和图像投影的同时，将 assistant `tool_calls` 转为 `functionCall`，将 tool 消息转为 `functionResponse`。工具结果不再经过普通文本 part；`functionResponse.response` 使用 `{ result: <工具文本> }`。结果名优先取消息 `name`，旧记录缺失时从调用 id 移除当前 Google 生成的序号后缀；两者都无法提供合法名称时明确报错。连续同角色内容仍由同一出口合并。
+Google `convertMessages` 在保留文本和图像投影的同时，将 assistant `tool_calls` 转为 `functionCall`，将 tool 消息转为 `functionResponse`。工具结果不再经过普通文本 part；`functionResponse.response` 使用 `{ result: <工具文本> }`。结果名按三面依次取：消息 `name` ∥ 声明面 `tool_calls.id → 工具名` 表（同一份消息序里 assistant 声明过的 id 才是权威——旧会话与异 provider 历史的 id 不是 `<name>_<N>` 形）∥ 从调用 id 移除序号后缀。三面都取不到 ⇒ 该条结果退出本次请求副本并记 `google:unmatched-tool-result`，不整轮报错（`functionResponse.name` 是必填字段，Gemini 无法表达这条结果；丢掉一条结果 ∥ 整轮 400 失败，取前者）。连续同角色内容仍由同一出口合并。
 
-`parseGeminiStream` 把响应 part 的 `thoughtSignature` 保存到 `extra_content.google.thought_signature`；`convertMessages` 在对应调用 part 回带 `thoughtSignature`，无签名时不新增字段。
+`parseGeminiStream` 把响应 part 的 `thoughtSignature` 保存到 `extra_content.google.thought_signature`；`convertMessages` 在对应调用 part 逐字回带。历史里的真签名不是随手就有的：换 provider 续跑、压缩截断、或整个会话由别的模型写成时，`functionCall` 手里没有签名——而 Gemini 3 起**当前回合内每一步的首个 `functionCall`**必须带签名，缺则 400 `Function call … is missing a thought_signature`。所以本步首个 `functionCall` 缺签名时发官方哨兵 `skip_thought_signature_validator`（文档原文：哨兵用于跳过校验；它不伪造推理），同一步后续并行调用按官方示例保持不带字段（并行调用本来就只有首个 part 带签名）。校验只覆盖当前回合，历史旧轮不校验——哨兵只补在需要它的那一处。
+
+### 10.1 搜索接地（Google Search grounding）
+
+`providers[].grounding === true` 的 Google 渠道，每轮请求把内置工具 `google_search` 与 `functionDeclarations` 并列发出（`provider/google.mjs` 的 `buildToolList`），并同时发 `toolConfig.includeServerSideToolInvocations: true`（`buildToolConfig`）。两键是同一件事的两半：上游实测（2026-12-01，gemini-4-neon）只发 `google_search` 即 400「Please enable tool_config.include_server_side_tool_invocations to use Built-in tools with Function calling」。`tool_choice` 与接地同时存在时两项合进同一个 `toolConfig`，缺一即违约。
+
+响应侧 `parseGeminiStream` 把 `candidate.groundingMetadata` 收成 `result.grounding = { queries, sources, supports }`：`webSearchQueries` 按字符串去重（计费按查询条数，这是用户能对上的读数）；`groundingChunks[].web` 按 `uri` 去重并保留 `{uri,title}`（缺 title 归空串）；`groundingSupports` 逐条保留 `{text,startIndex,endIndex,chunkIndices}`。没有元数据的轮次 `grounding` 恒为 `null`——没搜索就报来源是伪造。`searchEntryPoint.renderedContent`（官方搜索控件 HTML）不入结果：本仓不管渲染。
+
+为什么不默认开：计费按模型实际发出的查询条数收（Gemini 3 及更新档 5,000 次/月免费，其后 $14/1,000；2.5 及更早按 prompt 计），一条提问可能触发多条查询。键落 `providers[].grounding` 而不是全局开关：同一个人可以一条渠道接地、另一条不接。
+
+三端写面同判据（`true` 写、`false` 删键，不落 `grounding: false`）：CLI `/model` 渠道菜单的 `Set Google Search grounding…` 行（`provider-admin.mjs` 的 `setProviderGroundingFlow`）、桌面渠道行的复选框（`provider:setGrounding`）、VSC 渠道行的复选框（`setProviderGrounding`）。三端只在 `format === "google"` 的渠道显示该控件——别的格式的服务端没有这个工具，存了也永远不发（判据单源 = CLI 的 `supportsGrounding`，核发送条件 = `provider.grounding === true`）。
 
 ## 11. 验证
 

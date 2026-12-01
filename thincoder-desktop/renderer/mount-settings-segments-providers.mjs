@@ -4,8 +4,8 @@
  * 一 `handlers` 表**对视图零改；沿 `mount-settings-segments.mjs`（env ∕ 工具 ∕ MCP）∥
  * `mount-settings-segments-models.mjs`（models）同族先例）。
  *
- * 出口（十件）：钥行编辑态两件（开 ∕ 消）· 设 ∕ 改钥 · 删钥（确认门经 `settings-confirm.mjs`）·
- * 渠级代理开关 · 渠道校验（暂存值直探 —— S2 收窄，2026-10-09 清除批）· 添加表单类型切换 ·
+ * 出口（十一件）：钥行编辑态两件（开 ∕ 消）· 设 ∕ 改钥 · 删钥（确认门经 `settings-confirm.mjs`）·
+ * 渠级代理 ∥ 接地开关 · 渠道校验（暂存值直探 —— S2 收窄，2026-10-09 清除批）· 添加表单类型切换 ·
  * **上下文三件（开径 ∥ 选模型回环 ∥ 保存 —— 2026-10-23 上下文写面批）**。
  * **三端对齐批（2026-10-07 · 台账 #1027–#1029 · KD-75 ③⑤）**：新增**添加表单类型切换出口** `onAddShape`
  * （写 `providers.addShape` —— 形状唯一源；值 = 类型选择现值：预设名 ∥ `"custom"`）；`fetchModels` 载荷 + `proxy`
@@ -27,6 +27,9 @@
  * （读表单 ⇒ `provider:setModelContext({ name, model, k })`；**空值先过确认** ∥ 未声明空提交 = 空操作；成功 ⇒ 关框 + `loadProviders()` 复读行面）。
  * 候选源 = **渲染面既有 `settings.model.models` 切片**（父裁 A：零新增请求；该渠无候选 ⇒ 手填模型 ID）。
  * 值域判据零副本（主侧 `positiveInt`）——`invalid-value` 回执 ⇒ 弹窗内非法值行（`contextInvalid`）。
+ * **Google 搜索接地批（2026-12-01）**：新增出口 `onSetGrounding`——`setProviderGrounding(name, value)` ⇒
+ * `provider:setGrounding({ name, grounding })`（`true` 写 ∥ `false` 删键，主侧三端同判据）；失败 ⇒ 段级失败面
+ * （零乐观写），成功 ⇒ 复读行面（接地只改请求体 ∥ 渠道集合不变 ⇒ 不触发 `onProvidersChanged`）。
  * 纪律：零 `node:` / 零裸包 · 逐通道回执形单源 = IPC.md §2。
  */
 import { confirmSecretDelete } from "./settings-confirm.mjs"
@@ -166,6 +169,19 @@ export function createProviderExits(deps = {}) {
     clearReport()
     await loadProviders()
     onProvidersChanged?.() // 代理位影响探针链路 ⇒ 候选面同拍刷新
+  }
+
+  /** 渠级接地开关出口（Google 搜索接地批）：布尔直发（主侧 `true` 写 ∕ `false` 删键）；失败 ⇒ 段级失败面
+   *  （**零乐观写** —— 复选值随读档面回退）。接地只影响发送面请求体（`google_search`），不改渠道集合
+   *  ⇒ 不触发 `onProvidersChanged`（候选面零变动）。 */
+  async function setProviderGrounding(name, value) {
+    const receipt = await ask("provider:setGrounding", { name, grounding: value === true })
+    if (receipt.ok !== true) {
+      report("providers", receipt, "provider:setGrounding")
+      return
+    }
+    clearReport()
+    await loadProviders()
   }
 
   /**
@@ -319,6 +335,7 @@ export function createProviderExits(deps = {}) {
     onProviderKeySave: (name) => void saveProviderKey(name),
     onProviderKeyDelete: (name) => deleteProviderKey(name),
     onSetProxy: (name, value) => void setProviderProxy(name, value),
+    onSetGrounding: (name, value) => void setProviderGrounding(name, value),
     onFetchModels: (event) => void fetchModels(event),
     onAddShape: (value) => setAddShape(value),
     onProviderContextEdit: (name) => openProviderContext(name),

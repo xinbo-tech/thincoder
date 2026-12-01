@@ -178,6 +178,8 @@
   "settings.notConfigured": "未配置",
   "settings.proxyRow": "代理",
   "settings.proxyRowTitle": "该 provider 的模型请求走代理。",
+  "settings.groundingRow": "Google 搜索接地",
+  "settings.groundingRowTitle": "让该 Google 格式渠道在回答时搜索 Google——每轮可能触发搜索，按查询计费。",
   "settings.indexSection": "语义索引",
   "settings.indexBuild": "构建索引",
   "settings.indexRebuild": "重新构建",
