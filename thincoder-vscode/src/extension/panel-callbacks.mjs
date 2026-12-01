@@ -248,6 +248,20 @@ export function buildPanelCallbacks(panel, deps) {
       const expired = timers.filter((x) => x.expiresAt <= Date.now()).length
       panel._panel?.webview.postMessage({ type: "usage", usage: { ...totalUsage }, ctxPct, ctxTokens, timers: { count: timers.length, expired } })
     },
+    // Google 搜索接地读数（核 `agent/turn-loop.mjs` 每次模型响应后调 `onGrounding`——仅
+    // `providers[].grounding === true` 的 Google 渠道带载荷；CLI `tool-events.mjs` 同口径）。
+    // 端面只下发 `queries` 与 `sources` 的 `{uri,title}`（`supports` 是核的判据面，不进 webview）；
+    // 两数组皆空 ⇒ 零消息、零开销（核缺载荷时回调本身不触，本行再兜一层）。
+    onGrounding: (g) => {
+      const queries = Array.isArray(g?.queries) ? g.queries : []
+      const sources = Array.isArray(g?.sources) ? g.sources : []
+      if (queries.length === 0 && sources.length === 0) return
+      panel._panel?.webview.postMessage({
+        type: "grounding",
+        queries,
+        sources: sources.map((s) => ({ uri: s?.uri ?? null, title: s?.title ?? null })),
+      })
+    },
     onToolCall: (n, a, id) => {
       if (relaySubagentContentChunk(panel, "toolCall", n, a)) return
       // X2：advisor 携 `round` + `model`（其余工具零字段——webview 无 round ⇒ 逐字节同修前）。

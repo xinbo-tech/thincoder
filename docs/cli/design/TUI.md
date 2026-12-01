@@ -68,6 +68,8 @@ advisor 评审的模型轮同样计入：`advisor/loop.mjs` 每拿到一轮模�
 
 attention 由审批、提问和回合结束派生。子代理运行块在底部，终态冻结入流；普通工具块使用 TUI-TOOL-OUTPUT。
 
+**搜索接地读数（`PROVIDER.md` §10.1）**：接地开启的 Google 渠每轮响应可能带回 `grounding`（查询条数 ∥ 来源），`tool-events.mjs` 的 `onGrounding` 把它在正文之后落一行 dim 读数：`[web] 2 searches · a.example, b.example +1`。N = 查询条数（1 条用 `search`，多条 `searches`）；只有来源、没有查询句 ⇒ N 位写 `grounded`；来源名取 `title ∥ uri`，最多 3 个，余项折 ` +K`，一条来源都没就不出该段。**元数据只作本回合读数**：不进 `agent.history`、不进下一次请求、不落会话文件（`agent/turn-loop.mjs` 只转发回调）；接地关 ∥ 非 Google 渠 ∥ 模型没搜时该回调根本不触发，因此零行、不报「搜了 0 次」。
+
 ## 5. 队列与历史数值
 
 队列与合并的数值所有者是 core `queued.mjs`，TUI `queued-merge.mjs` 只转口。`QUEUED_MAX_ITEMS=8`，processing 与挂起两径共用 `state.pendingInput`；第 9 条拒绝、提示并保留输入框文本。模态或斜杠提交不进入普通文本队列。

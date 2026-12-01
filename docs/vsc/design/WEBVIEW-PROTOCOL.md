@@ -39,6 +39,7 @@
 | `agentSettings` | `{settings}` | agent 参数快照，含当前会话 mode，并同步 ADVISOR/MODE 控件。 |
 | `uiPrefs` | `{autoFollow,activityMaxHeight,activityTailLines}` | 缺键或坏值由 webview 归一为 true/32/3。 |
 | `usage` | `{usage,ctxPct,ctxTokens,timers}` | usage 含五个 token 计数键；timers 为 `{count,expired}`。 |
+| `grounding` | `{queries,sources}` | 本回合模型自行发起 Google 搜索的读数；sources 项为 `{uri,title}`（`supports` 不下发），queries 与 sources 均空时不发；webview 在转写中追加 `[web] …` 一行。 |
 | `statusText` | `{kind:"rateWait"|"rateLimited"|"overloaded"|"quota"|"index",seconds?,message?,phase?,done?,total?}` | index done 时清段，活动输出到达也清段。 |
 | `turnFrame` | `{turn,maxTurns}` | 顶层轮次读数。 |
 | `taskProgress` | `{done,inProgress,pending,total,items}` | items 为 task 条目数组。 |

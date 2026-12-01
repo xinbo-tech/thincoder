@@ -71,7 +71,7 @@ import { onDigest, onInbox, onSusp, onTimer } from "./events-wake.mjs"
 // 本档 `reduce` 分派 + `onActivity` ∕ `onError` 复用原语（无环：该档零反向 import）。
 import { clearCursor, forActive, onReasoning, onToken, onToolCall, onToolOutput, onToolResult, settleReasoning, sweepRunningTools } from "./events-blocks.mjs"
 // 读数与切片归约径出档（同批）：读数槽族 + 目标 / 队列 / 台账切片——本档分派 + `onActivity` 复用 `withReading`。
-import { onGoal, onLedger, onQueue, onUsage, withReading } from "./events-slices.mjs"
+import { onGoal, onGrounding, onLedger, onQueue, onUsage, withReading } from "./events-slices.mjs"
 
 /** 审批池条目键白名单（零新键 —— 消费面 `views/approval.mjs` / `views/activity.mjs` 读取集）。
  *  **对齐第三批增两键**：`owner`（子代理门归属串 —— 核 `opts.owner.label` 原样）/ `diff`（核 `diffInfo` 原样）
@@ -239,6 +239,8 @@ export function reduce(state, ev, now = Date.now()) {
     case "ev:inbox": return onInbox(state, ev)
     case "ev:queue": return onQueue(state, ev)
     case "ev:usage": return onUsage(state, ev)
+    // Google 搜索接地（本回合搜索读数 —— 核 `onGrounding` ⇒ 归约体入对话流转写：行块）
+    case "ev:grounding": return onGrounding(state, ev)
     case "ev:ledger": return onLedger(state, ev)
     case "ev:subagent": return onSubagent(state, ev, now)
     // 目标面切片（R5 —— 产点 = 宿主桥 goal 工具结果时点采样；表外状态 ⇒ 零写）

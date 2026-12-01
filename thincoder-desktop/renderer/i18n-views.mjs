@@ -65,6 +65,11 @@ export const VIEWS_DICT = Object.freeze({
     "chat.pending.single": "⏳ Queued · Won't interrupt the current run — sent automatically",
     "chat.pending.multi": "⏳ Queued · ${count} messages (won't interrupt the current run, sent together)",
     "chat.pending.more": "… [${lines} lines — shown in full once sent]",
+    // Google 搜索接地读数行（`ev:grounding` ⇒ `views/chat-tree.mjs` `groundingNode`）：本表只载词——尾词三键 = 单 ∕ 复数搜索 +
+    // 「已接地」形；行面 `[web] <N> … · <来源>` 的标签与分隔符 = 格式字面（逐字同 CLI `onGrounding`）。
+    "chat.grounding.search": "search",
+    "chat.grounding.searches": "searches",
+    "chat.grounding.grounded": "grounded",
     // ── ② 输入区（P26 发送失败 / P22 非栅格粘贴拒——`:${type}` 值逐字同 VSC）──
     "composer.send.failed": "Send failed (${reason}) — the text was kept",
     // 切模型 ∥ 档位写失败（#1121 修③）：词面按**来源**分家（`data-notice="prefs-failed"`）；「发送失败」词不可套用
@@ -268,6 +273,10 @@ export const VIEWS_DICT = Object.freeze({
     "chat.pending.single": "⏳ 待发送 · 不打断当前执行，自动发送",
     "chat.pending.multi": "⏳ 待发送 · ${count} 条消息（不打断当前执行，合并发送）",
     "chat.pending.more": "… [该条共 ${lines} 行——发送后完整显示]",
+    // Google 搜索接地读数行（同上一一对应；值同义：`2 searches` ⇒ `2 次搜索`）
+    "chat.grounding.search": "次搜索",
+    "chat.grounding.searches": "次搜索",
+    "chat.grounding.grounded": "已接地",
     // ── ② 输入区 ──
     "composer.send.failed": "发送失败（${reason}）——文本已保留",
     // 切模型 ∥ 档位写失败（#1121 修③）：词面按**来源**分家（`data-notice="prefs-failed"`）；「发送失败」词不可套用

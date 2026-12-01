@@ -235,6 +235,9 @@ export function initMessageLoop(deps) {
       // 跨实例投递面（MULTI-INSTANCE-COLLAB §5.4 · D-MI32 ∥ D-MI33）：丢失行 ∥ 受阻跨阈行——文案逐字来自
       // 核（`inboxTakeLostLine` ∥ `inboxBlockedLine`），本处零构造；非非空串 ⇒ 零动作（见 `addInboxLine`）。
       case "inbox":            addInboxLine(ctx, m); break
+      // Google 搜索接地读数（协议 §1.1 `grounding`）：本回合模型自行发起过搜索 ⇒ 转写追加
+      // 一行（CLI `src/tui/tool-events.mjs` `onGrounding` 同口径；两数组皆空 ⇒ 零动作——host 也已不发）。
+      case "grounding":        addGroundingLine(ctx, m); break
       case "statusText":       handleStatusText(m); break
       case "turnFrame":        S._turnFrame = { turn: m.turn, maxTurns: m.maxTurns }; renderStatusBar(); break
       case "permissionRequest":
@@ -314,6 +317,31 @@ function addInboxLine(ctx, m) {
   el.className = "inbox-line"
   el.setAttribute("data-inbox-line", "")
   el.textContent = m.text
+  ctx.messagesEl.appendChild(el)
+  maybeScrollDown(ctx)
+}
+
+/** Google 搜索接地读数落流一行（`docs/vsc/design/WEBVIEW-PROTOCOL.md` §1.1 `grounding`；口径同
+ *  CLI `src/tui/tool-events.mjs` `onGrounding`）：`[web] <N> search(es) · <名1, 名2, 名3>[ +K]`。
+ *  N = `queries.length`（1 用单数；queries 空而 sources 非空 ⇒ 词位 `grounded`）；来源名取
+ *  `title || uri`，至多 3 个，其余折 ` +K`；无来源 ⇒ ` · ` 段整体不出。两数组皆空 ⇒ 零动作
+ *  （fail-closed——host 同判据已不发）。文案全走 locales（`grounding.*`）；`textContent` 落行
+ *  （来源名是外部串，禁 innerHTML）。 */
+function addGroundingLine(ctx, m) {
+  const queries = Array.isArray(m?.queries) ? m.queries : []
+  const sources = Array.isArray(m?.sources) ? m.sources : []
+  if (queries.length === 0 && sources.length === 0) return
+  const head = queries.length === 0
+    ? t("grounding.grounded")
+    : t(queries.length === 1 ? "grounding.search" : "grounding.searches", { n: queries.length })
+  const names = sources.map((s) => s?.title || s?.uri || "").filter(Boolean)
+  const shown = names.slice(0, 3)
+  const more = names.length > 3 ? t("grounding.more", { k: names.length - 3 }) : ""
+  const tail = shown.length ? t("grounding.sources", { names: shown.join(", "), more }) : ""
+  const el = document.createElement("div")
+  el.className = "grounding-line"
+  el.setAttribute("data-grounding-line", "")
+  el.textContent = t("grounding.line", { head, sources: tail })
   ctx.messagesEl.appendChild(el)
   maybeScrollDown(ctx)
 }

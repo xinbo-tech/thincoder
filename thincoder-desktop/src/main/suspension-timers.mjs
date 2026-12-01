@@ -57,7 +57,7 @@ export function createSuspensionTimers({ post, runTurn, busyOf = () => false, in
    *  ② `onBlocked` 径（闩受阻跨阈）⇒ `kind:"blocked"`；③ `onPending` 径（闩每拍报待取条数）⇒ `kind:"pending"`
    *  （`text` = 条数；收到 0 ⇒ 渲染面摘除该行）。前两行行文 = 核拼串**逐字**（`inboxTakeLostLine` ∥ `inboxBlockedLine`
    *  ——端侧零构造），第三行的显示形归渲染面（单源 = `docs/desktop/design/IPC.md` §1 `ev:inbox` 行）。
-   *  只 post 已登记通道（未登记 = 零显示，等于写了个谎）——`ev:inbox` 在桥面白名单内（二十六条）。 */
+   *  只 post 已登记通道（未登记 = 零显示，等于写了个谎）——`ev:inbox` 在桥面白名单内（二十七条）。 */
   const inbox = createInboxWatch({
     busyOf: (key) => busyOf(key) === true,
     onTake: (key, messages) => {

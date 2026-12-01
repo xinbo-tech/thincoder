@@ -352,6 +352,10 @@
 /* §5.6（渲染粒度对齐批）：tool 行携 RAW 拼接的输出（零分隔符）⇒ 输出自带换行结构无损还原 */
 .advisor-tool-line { color: var(--accent); opacity: 0.8; margin-top: 2px; white-space: pre-wrap; }
 
+/* Google 搜索接地读数行（`WEBVIEW-PROTOCOL.md` §1.1 `grounding`）：本回合搜过的查询与来源，
+   与 CLI `[web] …` 同形——非交互的 dim 行，比正文低一级（0.55 同 `.advisor-think`）。 */
+.grounding-line { opacity: 0.55; margin-top: 2px; white-space: pre-wrap; }
+
 /* AGENT-LOOP-SUBAGENT.md §6.7.2 D-M7 子代理块 ⏹ 停止控件（仅 running 显示——done/stopped 后移除）。
    块级 overlay：absolute 定位在标题行右缘——不改变 summary 文本/折叠语义。 */
 .advisor-block.sub-block { position: relative; }

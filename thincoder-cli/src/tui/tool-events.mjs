@@ -453,6 +453,20 @@ export function buildToolCallbacks(deps) {
       // `scheduleRender` 是节流排帧口（MIN_RENDER_INTERVAL_MS = 16ms 行 diff），不是同步写屏。
       scheduleRender()
     },
+    // Google 搜索接地（`docs/core/design/PROVIDER.md` §10.1）：本回合模型自行发起了 Google 搜索——
+    // 核只转发 `result.grounding`（不落历史、不入下次请求），端面一行读数给用户对上来源与计费。
+    // 位置在 `onWait` 之前、`onUsage` 之后：两者同为「每个模型响应到达」面的回合级读数回调。
+    onGrounding: (g) => {
+      const queries = Array.isArray(g?.queries) ? g.queries.length : 0
+      const sources = Array.isArray(g?.sources) ? g.sources : []
+      if (queries === 0 && sources.length === 0) return // 元数据空 ⇒ 零行（不报「搜了 0 次」）
+      flushStream() // 正文流可能还挂在缓冲里（无尾换行）——先落地再插读数行
+      const names = sources.slice(0, 3).map((s) => s?.title || s?.uri || "").filter(Boolean)
+      const more = sources.length > names.length ? ` +${sources.length - names.length}` : ""
+      const head = queries > 0 ? `${queries} ${queries === 1 ? "search" : "searches"}` : "grounded"
+      pushLine(`  [web] ${head}${names.length ? ` · ${names.join(", ")}${more}` : ""}`, C.dim)
+      scheduleRender()
+    },
     // Throttle wait (active gate / 429 backoff): show in status bar so user knows it's not frozen.
     // 相位值域/文案取自核单源（wait-status.mjs）——未知相位与 warn 前置告警不显示（不落兜底误标）。
     onWait: (ev) => {

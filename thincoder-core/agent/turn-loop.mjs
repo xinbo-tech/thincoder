@@ -260,6 +260,11 @@ async function runTurnLoopBody(agent, {
       agent._lastRunOutput = `${agent._lastRunOutput ?? ""}${response.content}\n`
     }
 
+    // Google 搜索接地（`PROVIDER.md` §10.1）：本回合模型自行发起过 Google 搜索 ⇒ 端面一行读数。
+    // **只转发不落历史**：元数据是「这次回答怎么来的」的读数，不是对话内容（故不进 `agent.history`，
+    // 也不会被回放进下一次请求）；无接地渠/接地关时 `grounding` 为 null ⇒ 零回调零开销。
+    if (response.grounding) callbacks.onGrounding?.(response.grounding)
+
     // 内置工具（Responses web_search）结果本地化：服务端已执行——入历史为 tool 消息；
     // 服务端 item id 是 msg_xxx 非 web_search_call_ 前缀——必须合成前缀（toItems 识别锚点），
     // 原始 id 存入 content（真机冒烟 2026-08-31 验证）。

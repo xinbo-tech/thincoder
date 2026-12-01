@@ -40,7 +40,9 @@ import { store as defaultStore } from "./store.mjs"
  *  `onSecretRequest`——弹窗切片；弹窗面 = 同档；**值不入本表**：载荷只携描述面 `fields` / `keys`，值只在返回路）；
  *  **桌面取件行批增 `ev:inbox`**（跨实例取件面行痕 —— 行痕族第四员；归约面写者 = 出档 `renderer/events-wake.mjs`
  *  `onInbox`（一类一槽 `{ lost?, blocked? }`）；消费 = 流内行组 `[data-inbox]`；单源 = `docs/desktop/design/IPC.md` §2「取件行注」）；
- *  序同桥面表 —— `thincoder-desktop/src/preload/preload.cjs` `EVENT_CHANNELS` —— 13 ⇒ 19 ⇒ 21 ⇒ 22 ⇒ 23 ⇒ 24（D36 增 `ev:menu`）⇒ 25（SSH 会话批增 `ev:secret`）⇒ 26（桌面取件行批增 `ev:inbox`）。 */
+ *  **Google 搜索接地批增 `ev:grounding`**（本回合搜索读数 —— 核 `turn-loop.mjs` `callbacks.onGrounding` ⇒ 宿主桥 `onGrounding`；
+ *  归约面写者 = `renderer/events-slices.mjs` `onGrounding`（转写行块）；消费 = `renderer/views/chat-tree.mjs` 行节点）；
+ *  序同桥面表 —— `thincoder-desktop/src/preload/preload.cjs` `EVENT_CHANNELS` —— 13 ⇒ 19 ⇒ 21 ⇒ 22 ⇒ 23 ⇒ 24（D36 增 `ev:menu`）⇒ 25（SSH 会话批增 `ev:secret`）⇒ 26（桌面取件行批增 `ev:inbox`）⇒ 27（Google 搜索接地批增 `ev:grounding`）。 */
 const CHANNELS = [
   "ev:token", "ev:reasoning", "ev:activity", "ev:subagent", "ev:subchunk", "ev:tool-call", "ev:tool-output", "ev:tool-result",
   "ev:approval", "ev:question", "ev:secret", "ev:task", "ev:susp", "ev:digest", "ev:usage", "ev:error", "ev:ledger", "ev:timer",
@@ -50,6 +52,7 @@ const CHANNELS = [
   "ev:config",
   "ev:menu",
   "ev:inbox",
+  "ev:grounding",
 ]
 
 /** 窄桥缺省出站面（预载装配的 `globalThis.thincoder.invoke`）；`invoke` 注入面优先（同形：`(name, payload) => Promise`）。 */

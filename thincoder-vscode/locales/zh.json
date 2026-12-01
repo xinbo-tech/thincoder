@@ -379,5 +379,11 @@
   "status.team.entry": "登录团队服务器",
   "workspace.required": "请先打开文件夹——ThinCoder 需要一个工作区才能开工。",
   "workspace.requiredPlaceholder": "请先打开文件夹…",
-  "status.timer": "⏰${n}"
+  "status.timer": "⏰${n}",
+  "grounding.line": "[web] ${head}${sources}",
+  "grounding.search": "${n} 次搜索",
+  "grounding.searches": "${n} 次搜索",
+  "grounding.grounded": "搜索接地",
+  "grounding.sources": " · ${names}${more}",
+  "grounding.more": " +${k}"
 }

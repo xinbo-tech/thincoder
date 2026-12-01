@@ -25,6 +25,7 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `ev:digest` | start：`{ key,status:"start",n,tier,from?,msg? }`；cap：`{ key,status:"cap",mode,turns }`；end：`{ key,status:"end",ok,ms,unsettled? }`。unsettled 仅在非上行轮且大于 0 时携带。 |
 | `ev:queue` | 状态形 `{ key,items:string[] }`；消费形另携 `delivered:{text,ts?,degraded?}`。degraded 为 `non-vision` 或 `partial`，图片 dataURL 不进入快照。 |
 | `ev:usage` | `{ key,ctxPct,ctxTokens,usage,timers? }`；usage 含 `prompt_tokens/completion_tokens/reasoning_tokens/prompt_cache_hit_tokens/prompt_cache_miss_tokens`，timers 为 `{count,expired}`。 |
+| `ev:grounding` | `{ key,queries,sources }`，出站（主 → 渲染）；本回合模型发起过 Google 搜索的读数——核 `turn-loop.mjs` 每次响应后 `callbacks.onGrounding(response.grounding)`，仅 `providers[].grounding === true` 的 Google 渠道触发（其余渠道 ∕ 关接地 ⇒ 零回调）。`queries` = 模型实际发出的查询串数组；`sources` 逐条只留 `{uri,title}`（`supports` 段落定位不下发）；`queries` 与 `sources` 皆空 ⇒ **不发事件**。只显示：不落历史、不落盘，与 CLI `onGrounding` 同口径。 |
 | `ev:error` | `{ key,text,techInfo? }`，回合错误结算；工具失败由 `ev:tool-result.ok=false` 承载，不混入本通道。 |
 | `ev:ledger` | `{ key,detailLines,marker? }`；marker 为 `{text,warn}` 或 null，首拍可显式清空。 |
 | `ev:timer` | `{ key,status:"fired",text }`，text 为到期提醒原文。 |

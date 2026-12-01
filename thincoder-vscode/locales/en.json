@@ -379,5 +379,11 @@
   "status.team.entry": "Log in to team server",
   "workspace.required": "Open a folder first — ThinCoder needs a workspace to work in.",
   "workspace.requiredPlaceholder": "Open a folder to start…",
-  "status.timer": "⏰${n}"
+  "status.timer": "⏰${n}",
+  "grounding.line": "[web] ${head}${sources}",
+  "grounding.search": "${n} search",
+  "grounding.searches": "${n} searches",
+  "grounding.grounded": "grounded",
+  "grounding.sources": " · ${names}${more}",
+  "grounding.more": " +${k}"
 }

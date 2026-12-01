@@ -33,6 +33,11 @@
  *  `STOPPED_MARK`）⇒ sync 子代理 `done` 补发 + 块头注记载荷（X6 判据，逐字同 CLI `buildToolCallbacks` ∕
  *  VSC `makeAskSecretInPanel`；同点收口 `subKey` 消费 = sync 块冻结）；② 增 `goalOf` 采样注入面 ——
  *  goal 工具结果时点采样 ⇒ `ev:goal`（核 `agent.goal` 单源；值形对齐核卡渲染预期）。
+ * **Google 搜索接地批（`docs/desktop/design/IPC.md` §1 `ev:grounding` 行）**：增 `onGrounding`（核
+ *  `turn-loop.mjs` 每次模型响应后 `callbacks.onGrounding?.(response.grounding)` —— 仅 `providers[].grounding === true`
+ *  的 Google 渠道触发，其余渠道 ∕ 关接地 ⇒ 核零回调）⇒ `ev:grounding`（载荷 `{ key, queries, sources }`；`sources`
+ *  逐条只留 `{ uri, title }`，`supports`（段落定位）不下发；两段皆空 ⇒ **零事件**）。**只显示**：不落历史 ∕ 不落盘
+ *  （与 CLI `onGrounding` 同口径）。
  * 依赖面 = 注入（零宿主依赖 ⇒ 平 node 直测）：`post(channel, payload)` = 主进程出站面 ·
  * `askSingle` / `askBatch` / `askQuestion` / **`askSecret`** = 四门挂起（表与 resolve 在 `suspensions.mjs`，本档只转口、不持表；
  * `askSecret` = SSH 会话批增凭据门 —— 载荷七键与值返回路面 = 设计 §6.22 ⑧）·
@@ -297,6 +302,24 @@ export function createBridge({ post, askSingle, askBatch, askQuestion, askSecret
       // 逐次响应累入本键会话级令牌表（`tokensOf(key)` 注入；表缺 ⇒ 零动作），随宿主回合尾 `ev:usage` 载荷出
       // （`docs/desktop/design/IPC.md` §1 `ev:usage` 行「载荷扩」）。
       onUsage: (usage) => accumulateTokens(tokensOf?.(key), usage),
+      // Google 搜索接地（`docs/desktop/design/IPC.md` §1 `ev:grounding` 行 —— 紧邻 `onUsage`：两者同为「每个模型响应到达」
+      // 面的回合级读数回调）：核 `turn-loop.mjs` 每次响应后 `callbacks.onGrounding?.(response.grounding)`；仅
+      // `providers[].grounding === true` 的 Google 渠道带载荷，其余渠道 ∕ 关接地 ⇒ **核零回调**（不传 null）。
+      // `sources` 逐条只留 `{ uri, title }` 两键（`supports` = 段落定位，端面不渲染 ⇒ 不下发）；两段皆空 ⇒ 零事件
+      // （不报「搜了 0 次」—— 逐字同 CLI `onGrounding` 判据）。**只显示**：本面零落盘 ∥ 不触历史。
+      onGrounding: (grounding) => {
+        const queries = Array.isArray(grounding?.queries)
+          ? grounding.queries.filter((query) => typeof query === "string")
+          : []
+        const sources = Array.isArray(grounding?.sources)
+          ? grounding.sources.map((source) => ({
+            uri: typeof source?.uri === "string" ? source.uri : "",
+            title: typeof source?.title === "string" ? source.title : "",
+          }))
+          : []
+        if (queries.length === 0 && sources.length === 0) return false
+        return at("ev:grounding", { queries, sources })
+      },
       // 等待相位（R4 —— 核 `callbacks.onWait`（`callModelTurn` 透传 provider 链）⇒ `ev:statusText`）：映射 = 核单源
       // `waitStatusOf`（→ `{ kind, seconds }` ∕ `{ kind, message }`）；`null`（`warn` ∕ 未知相位）⇒ **零载波**
       //（禁假造——本端零相位枚举 ∕ 零自铸词；文案取词归渲染面 `status.*` 核字典投影）。

@@ -58,6 +58,31 @@ function errorNode(block, key, handlers, withLabel, canRetry) {
   return { tag: "div", props: { class: "block block-error", "data-block-id": key, "data-block-kind": "error" }, children }
 }
 
+/** 接地读数行（Google 搜索接地批 · 单源 = `docs/desktop/design/IPC.md` §1 `ev:grounding` 行）：本回合模型发起过 Google
+ *  搜索的**一行读数**——格式**逐字** = `[web] <N> search(es) · <title1, title2, title3>[ +K]`（与 CLI `onGrounding` 同口径：
+ *  N = `queries.length`；N === 1 用 `search`；`queries` 空而 `sources` 非空 ⇒ N 位写 `grounded`；来源名取 `title || uri`、
+ *  最多三枚、余者折 ` +K`；无来源 ⇒ 该段连同 ` · ` 不出）。词面经 `t()`（`chat.grounding.*` 三键 —— 两语同键）；
+ *  `[web]` 标签与 ` · ` ∕ `, ` 分隔符 = 格式字面（两语同形，同 CLI 逐字）。行面沿用系统行族类名
+ *  （`.chat-help` ∥ `.help-group`——组行 dim；零新样式类）· 外壳仍为块节点（`data-block-kind="grounding"`）
+ *  ⇒ 居块序原位、随流滚动；运行期件（不落历史 ∥ 不落盘）。 */
+function groundingNode(block, key) {
+  const queries = Array.isArray(block?.queries) ? block.queries.length : 0
+  const sources = Array.isArray(block?.sources) ? block.sources : []
+  const names = sources.slice(0, 3).map((source) => source?.title || source?.uri || "").filter((name) => name !== "")
+  const more = sources.length > names.length ? ` +${sources.length - names.length}` : ""
+  const head = queries > 0
+    ? `${queries} ${t(queries === 1 ? "chat.grounding.search" : "chat.grounding.searches")}`
+    : t("chat.grounding.grounded")
+  const line = `[web] ${head}${names.length > 0 ? ` · ${names.join(", ")}${more}` : ""}`
+  return {
+    tag: "div",
+    props: { class: "block block-grounding", "data-block-id": key, "data-block-kind": "grounding", "data-grounding": "" },
+    children: [
+      { tag: "div", props: { class: "chat-help" }, children: [{ tag: "div", props: { class: "help-group" }, children: [line] }] },
+    ],
+  }
+}
+
 /** 块节点（六型单序列）：文本族 = 核 Markdown 面（`textFace` —— 转义闸在核 · 原文另存 `[data-raw]`）；
  *  `reasoning` ⇒ 核推理块结构（`reasoningNode`）；`tool` ⇒ 工具卡三行；`subagent` ⇒
  *  归档块壳（回显 = 核件元素，帧后补装）；`withLabel` = 说话人标签容器（用户块恒出 / 助手族回合首出 ——
@@ -70,6 +95,7 @@ export function blockNode(block, index, hidden, handlers, prev, canRetry = false
   if (kind === "reasoning") return reasoningNode(block, key, handlers, label)
   if (kind === "subagent") return subagentNode(block, key, label)
   if (kind === "error") return errorNode(block, key, handlers, label, canRetry)
+  if (kind === "grounding") return groundingNode(block, key)
   return {
     tag: "div",
     props: {
