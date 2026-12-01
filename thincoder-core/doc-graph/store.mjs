@@ -72,6 +72,8 @@ function parserSignature() {
 /**
  * 按 `mtime_ms` + `size` 自动懒增量同步知识图谱，并重建受影响边。
  * 未改动项目仅做目录 stat 对比，~5–15ms 返回；改动后只重解析变更文件并原子重建边表。
+ * **对外建议入口**：内部经 `openGraphDb`（裸库面，`schema.mjs`）开库——不解析只开库的直调请走那边；
+ * 返回形 `{ db, changedCount, deletedCount, fileCount }`（冷仓限额命中 ⇒ `{ db: null, skippedCold: true, … }`）。
  */
 export function syncGraph(root, { maxColdFiles = 0, forceRebuild = false } = {}) {
   const absRoot = resolve(root)
@@ -148,8 +150,13 @@ export function syncGraph(root, { maxColdFiles = 0, forceRebuild = false } = {})
           upsertFile.run(rel, info.kind, info.lang, info.mtimeMs, info.size, lines, parsed.namespace ?? null)
           for (const sym of parsed.exports) insExp.run(rel, sym)
           for (const imp of parsed.imports) {
-            insRef.run(rel, imp.global ? "cs-global-using" : "code-imp", imp.raw, imp.symbols.join(","), imp.line)
+            insRef.run(rel, imp.global ? "cs-global-using" : "code-imp", imp.raw, imp.detail ?? imp.symbols.join(","), imp.line)
           }
+          // 定义面（SQL 专用）：裸名引用 `FROM t` / `CALL p` 在落边时要知道「谁声明了这个名字」。
+          // 表与视图是 `FROM` 的两个合法目标，而它们的定义档名不一定是对象名（`bms/tables/sys/chart/sys_chart_of_account.sql`
+          // 是视图、不是表），所以按 **声明** 记名，不按文件名猜。
+          for (const t of parsed.tables ?? []) insRef.run(rel, "sql-table", t, "", 0)
+          for (const v of parsed.views ?? []) insRef.run(rel, "sql-view", v, "", 0)
           // P0-2 源面（落边面见 edges.mjs）：代码头注 / 行注释引 `docs/**/*.md` 的设计档指路，落成 `code-cite` raw_ref。
           for (const dc of parsed.docCites ?? []) {
             insRef.run(rel, "code-cite", dc.raw, "", dc.line)

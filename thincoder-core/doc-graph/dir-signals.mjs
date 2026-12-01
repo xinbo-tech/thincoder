@@ -47,6 +47,64 @@ function commonPrefix(dirs) {
   return first.slice(0, n).join("/")
 }
 
+/** 图谱库里的文件表与 import 边——两条查询只写一遍，入度、目录依赖与环都从这里出发。 */
+function readFiles(db) {
+  return db.prepare("SELECT path, kind FROM files").all()
+}
+function readEdges(db) {
+  return db.prepare("SELECT DISTINCT src, dst FROM edges WHERE kind = 'imports' AND state = 'ok'").all()
+}
+
+/**
+ * 单档入度（键 = 仓内相对路径）：判据与目录级 `←N`、`repo_graph(overview)` 完全同一条——
+ * `DISTINCT src,dst` 且两端都是 `code`。`grep` 命中行尾的 `←N` 用的就是这一份，
+ * 同一个档在 `grep` / `ls` / `tree` 里必须是同一个数。
+ *
+ * `keep > 0` 时顺带留下该档的 `keep` 个引用方路径（按路径升序、只留前几个）：
+ * 「←43 是谁在调」与「←43」是同一批边上的两列，不能为了拿名单再查一遍库。
+ */
+export function inboundOfFilesDetail(files, edges, keep = 0) {
+  const kind = new Map(files.map((f) => [f.path, f.kind]))
+  const out = new Map()
+  for (const { src, dst } of edges) {
+    if (kind.get(src) !== "code" || kind.get(dst) !== "code") continue
+    let entry = out.get(dst)
+    if (!entry) {
+      entry = { count: 0, refs: [] }
+      out.set(dst, entry)
+    }
+    entry.count += 1
+    if (keep > 0) keepRef(entry.refs, src, keep)
+  }
+  return out
+}
+
+/** 按路径升序留住最小的 `keep` 个引用方（`edges` 已 `DISTINCT src,dst`，同一 src 不会重复进来）。 */
+function keepRef(refs, path, keep) {
+  if (refs.length === keep && path >= refs[keep - 1]) return
+  let at = refs.length
+  while (at > 0 && refs[at - 1] > path) at -= 1
+  refs.splice(at, 0, path)
+  if (refs.length > keep) refs.pop()
+}
+
+/** 只要数的那一面（`tree` / `ls` / 目录信号用）：与上面同一份实现，不另写一遍口径。 */
+export function inboundOfFiles(files, edges) {
+  const out = new Map()
+  for (const [dst, entry] of inboundOfFilesDetail(files, edges)) out.set(dst, entry.count)
+  return out
+}
+
+/** 已开库句柄上的单档入度（`grep` 走这条：一次调用一个库，不为每个命中档各查一遍）。 */
+export function fileInbound(db) {
+  return inboundOfFiles(readFiles(db), readEdges(db))
+}
+
+/** 已开库句柄上的单档入度 + 前 `keep` 个引用方（`grep` 的 `←N` 与 `↳ 引用者:` 同一次扫描取回）。 */
+export function fileInboundWithRefs(db, keep = 3) {
+  return inboundOfFilesDetail(readFiles(db), readEdges(db), keep)
+}
+
 /**
  * 从已建好的图谱库算出四样东西，全部以**仓内相对目录**为键（`""` = 仓根）：
  *  - `crossInbound`：该目录子树被**子树之外**的目录依赖的入边数（目录行上的 `←N`）
@@ -55,11 +113,11 @@ function commonPrefix(dirs) {
  *  - `cycles`：目录级环，带其公共祖先 `lca` 与可读标签（`⚠环 a↔b`）
  */
 export function buildDirSignals(db) {
-  const files = db.prepare("SELECT path, kind FROM files").all()
+  const files = readFiles(db)
   const byPath = new Map(files.map((f) => [f.path, f]))
-  const edges = db.prepare("SELECT DISTINCT src, dst FROM edges WHERE kind = 'imports' AND state = 'ok'").all()
+  const edges = readEdges(db)
 
-  const inboundOfFile = new Map()
+  const inboundOfFile = inboundOfFiles(files, edges)
   const dirDeps = new Map()
   const crossPairs = []
   for (const { src, dst } of edges) {
@@ -67,7 +125,6 @@ export function buildDirSignals(db) {
     const df = byPath.get(dst)
     // 与 overview 同一条判据：只有 code → code 的导入才算（doc/test 边不进这几列）
     if (!sf || !df || sf.kind !== "code" || df.kind !== "code") continue
-    inboundOfFile.set(dst, (inboundOfFile.get(dst) ?? 0) + 1)
     const sd = parentOf(src)
     const dd = parentOf(dst)
     if (sd === dd) continue

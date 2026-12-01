@@ -196,11 +196,13 @@ test("CLI 31-1 过程档行在 grep / bash / execute / VSC bash 四面都带「�
     }
   })
 
-  await t.test("grep 面：`(no matches)` 逐字不变、参数面只多 `includeProcessDocs`", async () => {
+  await t.test("grep 面：无命中时 `(no matches)` 逐字不变；参数面只有文件系统族 + includeProcessDocs，无知识开关与翻页游标", async () => {
     assert.equal(await grepTool.execute({ pattern: "NO_SUCH_NEEDLE_42", path: join(root, "docs") }, ctx), "(no matches)")
     assert.deepEqual(Object.keys(grepTool.parameters.properties).sort(), [
-      "after", "before", "glob", "ignoreCase", "includeProcessDocs", "literal", "path", "pattern",
+      "after", "before", "glob", "ignoreCase", "includeProcessDocs", "limit", "literal", "path", "paths", "pattern",
     ])
+    assert.equal("knowledge" in grepTool.parameters.properties, false, "注记是清单的一部分，不给模型开关")
+    assert.equal("knowledgeOffset" in grepTool.parameters.properties, false, "末尾推荐段也不给翻页游标：首屏 8 条 + 剩余条数，要明细用 repo_graph(context)")
     assert.equal("default" in grepTool.parameters.properties.includeProcessDocs, false, "省略即排除是规则的语义，schema 不写 default 键")
   })
 

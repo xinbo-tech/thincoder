@@ -25,18 +25,17 @@ function escapeRegExp(s) {
  *  省略即排除是规则的语义，不是代码替调用方选值（`docs/core/design/TOOL-PARAM-ZERO-DEFAULTS.md` §1）。
  *  `description` 的最短语义是 tiny 档唯一的参数面（那里看不见知识主题）。 */
 const INCLUDE_PROCESS_DOCS_DESC = "Include process-layer docs (batch records, archived material) — omitted = excluded by default; true = include them"
-const KNOWLEDGE_PARAMS = {
-  knowledge: { type: "string", enum: ["auto", "off"], description: "Append repo_graph recommendations after unchanged filesystem results. Omitted = auto; off disables the dynamic graph load" },
-  knowledgeOffset: { type: "integer", minimum: 0, description: "Zero-based offset into knowledge recommendations only; pages contain 8 items and filesystem result limits are unchanged" },
-}
 
-async function withSearchKnowledge(tool, args, ctx, rawResult, hitPaths) {
-  if (args.knowledge === "off") return rawResult
+/** grep 的注解：命中行加 ` · ←N`（及 `↳ 引用者:` / `↳ 设计/测试` 缩进行），其余推荐仍以知识段追加在后。
+ *  **没有开关**：注记是清单的一部分，不是模型选不选的功能——`ls` / `tree` / `glob` 也都没有开关。
+ *  任何失败都退回原行 + 一行降级说明——注记不得让清单少一行、换一行。 */
+async function withGrepAnnotations(args, ctx, rows, hitPaths) {
+  const plain = rows.map((row) => row.text)
   try {
-    const { appendSearchKnowledge } = await import("../doc-graph/search-augment.mjs")
-    return await appendSearchKnowledge({ tool, args, ctx, rawResult, hitPaths })
+    const { annotateGrepRows } = await import("../doc-graph/search-augment.mjs")
+    return await annotateGrepRows({ args, ctx, hitPaths, rows })
   } catch (error) {
-    return `${rawResult}\n[Knowledge · repo_graph] 自动增强加载失败：${error?.message || String(error)}；原始文件系统结果不受影响。`
+    return { lines: plain, section: `[Knowledge · repo_graph] 自动增强加载失败：${error?.message || String(error)}；原始文件系统结果不受影响。` }
   }
 }
 
@@ -81,7 +80,7 @@ export const globTool = {
     const includeProcessDocs = args.includeProcessDocs === true
     // TOOLS.md §6.7 调用侧拆分（评审 #5 职责分层）：空格分隔 include !exclude 多模式在这里拆；
     // globToRegex 只收单个模式（数组由 compileGlobMatchers 收）。
-    // 本工具开启裸词便捷匹配（无通配符的词 = `**/*word*`）与 ignoreCase；grep/peek/outline 的
+    // 本工具开启裸词便捷匹配（无通配符的词 = `**/*word*`）与 ignoreCase；grep/`repo_graph(outline)` 的
     // glob 过滤参数不开启，保持纯 glob 语义。
     let match
     try {
@@ -159,7 +158,6 @@ export const grepTool = {
       after: { type: "integer", description: "Lines of context to show after each match (grep -A). Default 0" },
       limit: { type: "integer", description: "Max matching lines to return (default 200, capped at 200)" },
       includeProcessDocs: { type: "boolean", description: INCLUDE_PROCESS_DOCS_DESC },
-      ...KNOWLEDGE_PARAMS,
     },
     required: ["pattern"],
   },
@@ -276,12 +274,19 @@ export const grepTool = {
     // 报数 N = 本次输出里被判为过程档的行（排除模式 = 被排掉的行；取回模式 = 进来的行）。
     const reported = includeProcessDocs ? hits.filter((h) => isProcessDocPath(h.file, markCache)).length : excludedRows
     const withReport = (body) => (reported > 0 ? `${body}\n${processDocsReport(reported, includeProcessDocs)}` : body)
-    const finish = (body) => withSearchKnowledge("grep", args, ctx, withReport(body), hits.map((h) => h.file))
-    if (hits.length === 0) return finish("(no matches)")
+    // 命中行先按 { file, text } 收起来：注解要缀在**每个档的首行**上，得知道哪行属于哪个档。
+    // 顺序不变：注解只是在首行后插入一行缩进行，路径、行号、文本、次序一字未动，也不删行。
+    const finish = async (rows) => {
+      const { lines, section } = await withGrepAnnotations(args, ctx, rows, hits.map((h) => h.file))
+      const body = rows.length === 0 ? "(no matches)" : truncate(lines.join("\n"))
+      const reported = withReport(body)
+      return section ? `${reported}\n${section}` : reported
+    }
+    if (hits.length === 0) return finish([])
 
     // No context: one line per hit — layer label first, then the original path:line: content shape.
     if (!wantCtx) {
-      return finish(truncate(hits.map((h) => `${lead(h.file)}${h.file}:${h.line}: ${h.text}`).join("\n")))
+      return finish(hits.map((h) => ({ file: h.file, text: `${lead(h.file)}${h.file}:${h.line}: ${h.text}` })))
     }
 
     // With context: matching lines use ':', context lines use '-' (like ripgrep); overlapping ranges in same file are merged and de-duplicated
@@ -299,10 +304,10 @@ export const grepTool = {
       }
       for (const l of [...lineSet].sort((a, b) => a - b)) {
         const sep = matchedLines.has(l) ? ":" : "-"
-        out.push(`${lead(file)}${file}${sep}${l}${sep} ${lines[l - 1]}`)
+        out.push({ file, text: `${lead(file)}${file}${sep}${l}${sep} ${lines[l - 1]}` })
       }
     }
-    return finish(truncate(out.join("\n")))
+    return finish(out)
   },
 }
 

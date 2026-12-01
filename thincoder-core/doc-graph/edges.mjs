@@ -6,7 +6,7 @@
  * 增量同步与「只重建边表」两条路径共用它，谁的边界谁负责 COMMIT。
  */
 import { existsSync } from "node:fs"
-import { resolve } from "node:path"
+import { basename, resolve } from "node:path"
 
 import {
   buildFileLookup,
@@ -22,6 +22,8 @@ import {
 const MAX_SYMBOL_AMBIGUITY = 3 // 仅当导出符号在全仓 <=3 处定义时才建 doc-symbol 边（彻底消除噪音）
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/")
+/** 仓里的「库」= 路径首段（`bms/procedures/...` → `bms`）；仓根档没有库目录，返回 `""`。 */
+const sqlDbDir = (p) => { const i = String(p ?? "").indexOf("/"); return i > 0 ? String(p).slice(0, i) : "" }
 
 export function rebuildEdgesInTx(db, root) {
   db.exec("DELETE FROM edges")
@@ -45,6 +47,27 @@ export function rebuildEdgesInTx(db, root) {
   const goMod = readGoModulePrefix(root)
   const jsResolver = buildJsResolver(root, files)
   const rawRefs = db.prepare("SELECT file, kind, raw, detail, line FROM raw_refs").all()
+
+  // SQL 裸名索引（`CALL p_x` / `FROM t_y` 不带 schema 时用）：可执行对象名 → 定义档（来自 exports），
+  // 表 / 视图名 → 定义档（来自 `sql-table` / `sql-view` 声明行）。两者分开算，因为 SQL 里可执行对象
+  // 与表是两个命名空间（`bms` 库里 `sns_post` 既是函数又是表）；表名也不能拿文件名当：
+  // `bms_v2/tables/sys/chart/sys_chart_of_account.sql` 是视图、不是表，按 stem 猜会把 `FROM` 连到函数档上。
+  const sqlExec = new Map()
+  const sqlTable = new Map()
+  for (const f of files) {
+    if (f.lang !== "sql") continue
+    for (const symbol of lookup.fileExports.get(f.path) ?? []) {
+      const key = symbol.toLowerCase()
+      if (!sqlExec.has(key)) sqlExec.set(key, [])
+      sqlExec.get(key).push(f.path)
+    }
+  }
+  for (const r of rawRefs) {
+    if (r.kind !== "sql-table" && r.kind !== "sql-view") continue
+    const key = String(r.raw).toLowerCase()
+    if (!sqlTable.has(key)) sqlTable.set(key, [])
+    sqlTable.get(key).push(r.file)
+  }
 
   // 预收集 C# 文件引用的类型标识与 global using 命名空间（按顶层项目目录作用域归集）
   const csRefMap = new Map()
@@ -95,6 +118,39 @@ export function rebuildEdgesInTx(db, root) {
           const exps = lookup.fileExports.get(dst)
           const matched = exps ? [...exps].filter((s) => usedIdents.has(s)) : []
           if (matched.length > 0 || candidates.length <= 3) emitImport(dst, matched)
+        }
+      } else if (srcFile.lang === "sql") {
+        // SQL：可执行对象（过程 / 函数 / 触发器 / 视图）按 exports 名命中；
+        // 表按定义文件名回查（表不进 exports，它的文件通常就叫 `<table>.sql`）。
+        const dot = r.raw.lastIndexOf(".")
+        if (dot > 0) {
+          // 两段式 `schema.object`：两者都限定在同一 schema 的 namespace 候选内，不同库的同名表不互连。
+          const schema = r.raw.slice(0, dot)
+          const object = r.raw.slice(dot + 1)
+          const candidates = lookup.byNamespace.get(schema) ?? []
+          for (const dst of candidates) {
+            if (dst === r.file) continue
+            const exps = lookup.fileExports.get(dst)
+            if (exps?.has(object)) {
+              emitImport(dst, [object])
+              continue
+            }
+            const base = basename(dst)
+            const stem = base.slice(0, Math.max(0, base.lastIndexOf(".")))
+            if (stem === object || stem.endsWith(`.${object}`)) emitImport(dst, [object])
+          }
+        } else {
+          // 裸名：MySQL 里不带 schema 的名字就指**同一个库**，不是猜。库在仓里是路径首段，
+          // 所以候选只在那一个目录里找；仓根档没有库目录，判不了就不落边。
+          // 同库里同名定义不止一份时同落多条边（与两段式口径一致：引用只带名字，两份都是真实定义）。
+          const dbDir = sqlDbDir(r.file)
+          const defs = (r.detail === "call" ? sqlExec : sqlTable).get(String(r.raw).toLowerCase()) ?? []
+          if (dbDir) {
+            for (const dst of defs) {
+              if (dst === r.file || sqlDbDir(dst) !== dbDir) continue
+              emitImport(dst, [r.raw])
+            }
+          }
         }
       }
       continue

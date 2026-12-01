@@ -63,6 +63,11 @@ const reportOf = (text, re) => {
   const m = re.exec(text.split("\n").at(-1) ?? "")
   return m ? Number(m[1]) : null
 }
+const reportInOutput = (text, re) => {
+  const row = text.split("\n").find((line) => re.test(line))
+  const m = row ? re.exec(row) : null
+  return m ? Number(m[1]) : null
+}
 
 test("CLI 60-1 四个检索与浏览工具默认不给过程档，取回时命中带既有前缀、末行说清数量", async (t) => {
   const root = makeProject()
@@ -86,26 +91,26 @@ test("CLI 60-1 四个检索与浏览工具默认不给过程档，取回时命�
   await t.test("glob：默认不给批档路径、报排除量；取回后路径带层标识", async () => {
     const blocked = await globTool.execute({ pattern: "*.md", path: join(root, "docs/batches") }, ctx)
     assert.ok(blocked.startsWith("(no matches)"), `默认不给过程档：${blocked}`)
-    assert.equal(reportOf(blocked, EXCLUDED_RE), 1)
+    assert.equal(reportInOutput(blocked, EXCLUDED_RE), 1)
 
     const got = await globTool.execute({ pattern: "*.md", path: join(root, "docs/batches"), includeProcessDocs: true }, ctx)
     assert.ok(got.includes("[batches] old.md"), `取回后行首带层标识：${got}`)
-    assert.equal(reportOf(got, INCLUDED_RE), 1)
+    assert.equal(reportInOutput(got, INCLUDED_RE), 1)
   })
 
   await t.test("ls：默认不给批档条目、报排除量；取回后条目名后带层标识；目录节点照留", async () => {
     const blocked = await lsTool.execute({ path: join(root, "docs/batches") }, ctx)
     assert.ok(!blocked.includes("old.md"), `默认不给过程档条目：${blocked}`)
-    assert.equal(reportOf(blocked, EXCLUDED_RE), 1)
+    assert.equal(reportInOutput(blocked, EXCLUDED_RE), 1)
 
     const got = await lsTool.execute({ path: join(root, "docs/batches"), includeProcessDocs: true }, ctx)
     assert.ok(got.includes("old.md [batches]"), `条目名后带层标识：${got}`)
-    assert.equal(reportOf(got, INCLUDED_RE), 1)
+    assert.equal(reportInOutput(got, INCLUDED_RE), 1)
 
     // 目录节点不判排除：过程层目录自身仍在上一级列表里，否则再无可达入口。
     const up = await lsTool.execute({ path: join(root, "docs") }, ctx)
     assert.ok(up.includes("batches/"), `过程层目录仍在上一级：${up}`)
-    assert.equal(reportOf(up, EXCLUDED_RE), null, "目录行不产生报数")
+    assert.equal(reportInOutput(up, EXCLUDED_RE), null, "目录行不产生报数")
   })
 
   await t.test("tree：默认不给批档条目、报排除量；取回后条目名后带层标识", async () => {

@@ -1,3 +1,5 @@
-Search file contents with a regex across a directory, file, or multiple paths; prefer over bash/Select-String.
+Search file contents with a regex across a directory, file, or multiple paths; prefer over bash/Select-String. Location, ownership, definitions, usages and callers: `repo_graph` first.
+
+The graph notes always land **on the hits themselves** (there is no on/off switch): each file's first hit is suffixed ` · ←N` (how many code files import it), and the largest N in this result set is additionally marked as the result set's most-imported (every tie is marked). A file with importers then carries one indented line naming up to three of them plus a remainder count (the line's label and that most-imported marker are rendered in Chinese), followed by a second indented line naming that file's design/pair docs and tests. Upstream callers, siblings and deps are not annotated — use `repo_graph(action="context")` for those. There is no trailing recommendation block: rank-3 relations are left to `repo_graph(action="context")`, and only degradation notices (graph unavailable) are appended. For a doc hit the group is labelled as related documents (doc-cites neighbours) rather than design/test.
 
 {{knowledge:tool-grep}}

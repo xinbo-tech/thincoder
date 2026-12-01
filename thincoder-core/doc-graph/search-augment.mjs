@@ -1,22 +1,36 @@
 /**
- * search-augment.mjs — grep 结果后的 repo_graph 知识推荐（glob / ls 已切到各自的工作图模块）。
+ * search-augment.mjs — grep 命中行上的图谱注解（glob / ls 已切到各自的工作图模块）。
+ *
+ * 两件事在同一次建图里算完，且都落在**命中行自己身上**，不再另起一段「另一批文件」的清单：
+ *  - 每个命中档的首行缀 ` · ←N`（该档被多少个源码档 import）与本结果集内最大者的 `（本结果集最多）`
+ *  - 该档的引用方名单 `↳ 引用者:`、展开出的设计/配对文档与测试 `↳ 设计: … ｜ 测试: …`，都是首行之下的缩进行
+ * 为什么不是另起一段：一次 grep 的命中有几十上百行，模型读完清单就到终点；「还有哪些文档像相关」
+ * 讲的是另一批文件，和「这个词在哪」不是一个问题，挪位置、压数字都不解决。注解挂在展开自的那个命中档下面，
+ * 读那一行就同时拿到了「它被几次 import」「它的设计档与测试在哪」。
+ *
+ * 只有被展开过的命中档才有 `↳` 行（每根至多 `MAX_ANCHORS_PER_ROOT` 个）。`rank 3`（上游调用方/同级/下游）
+ * 不回注——它回答的不是「这个档的设计档是什么」，仍留在末尾知识段里（首屏 8 条 + 剩余条数）。
  *
  * 只由 tools/search.mjs 动态导入：本档静态闭包经 store.mjs 达 node:sqlite，
- * 不得被端壳或工具门面前置静态引用。文件系统结果由调用方先完成；这里只追加文本。
+ * 不得被端壳或工具门面前置静态引用。文件系统结果由调用方先完成；这里只加注记与追加段。
  */
 import { existsSync } from "node:fs"
 import { basename, dirname, isAbsolute, posix, relative, resolve, sep, win32 } from "node:path"
 
 import { buildCodeContextPack, buildDocContextPack } from "./context-pack.mjs"
+import { fileInboundWithRefs } from "./dir-signals.mjs"
 import { processDocPredicate } from "./process-docs.mjs"
 import { discoverSubProjects, resolveProjectRootForFile, resolveQueryRoot } from "./roots.mjs"
 import { syncGraph } from "./store.mjs"
 import { resolveTargetInDb } from "./target-resolve.mjs"
 
-export const KNOWLEDGE_PAGE_SIZE = 8
 export const KNOWLEDGE_COLD_FILE_LIMIT = 2500
 const MAX_QUERY_TERMS = 6
 const MAX_ANCHORS_PER_ROOT = 3
+/** 注解行每组最多列几个名字：超过就写 `… +N`，一行注解不得长成一段话。 */
+const REC_SHOW = 2
+/** `↳ 引用者:` 列前几个：`←43` 列 43 个名字与列 43 条推荐同罪，数本身已在 `←N` 里。 */
+const REFS_SHOW = 3
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/")
 const absPath = (p, base) => resolve(isAbsolute(String(p)) ? String(p) : resolve(base, String(p)))
@@ -110,9 +124,14 @@ export function knowledgeRootsForCall(args = {}, ctx = {}, hitPaths = [], tool =
   return [...roots.values()]
 }
 
+/**
+ * 候选池。`anchor` 记「这条推荐是从哪个命中档展开出来的」——注解行靠它归位。
+ * 同一个候选被多个锚点展开时归 rank 最小的那个（同 rank 归先入者，锚点按命中顺序进），
+ * 这就是旧的跨命中去重口径，不变。
+ */
 function makeCollector(root, isProc, excludedPaths) {
   const candidates = new Map()
-  const add = (item, { rank, role, reason }) => {
+  const add = (item, { rank, role, reason }, anchor = null) => {
     if (!item?.path) return
     const abs = isAbsolute(item.path) ? resolve(item.path) : resolve(root, item.path)
     const key = pathKey(abs)
@@ -127,6 +146,7 @@ function makeCollector(root, isProc, excludedPaths) {
       lines: Number(item.lines) || 0,
       rank,
       role,
+      anchor,
       reason: String(reason ?? "图谱关联"),
     }
     const prev = candidates.get(key)
@@ -135,46 +155,56 @@ function makeCollector(root, isProc, excludedPaths) {
   return { candidates, add }
 }
 
-function addPackCandidates(pack, add) {
+/** `via` 在 context-pack 里有两种形状：字符串（测试的编排者）与 Set（同级模块的编排者集合）。
+ *  直接模板插值 Set 会写出 `[object Set]`——一句没有任何信息量的 reason，所以统一先成文本。 */
+const viaText = (v) => (v instanceof Set ? [...v].slice(0, 2).join(" / ") : String(v ?? ""))
+
+function addPackCandidates(pack, add, anchor) {
   for (const doc of pack.docs ?? []) {
     add(doc, {
       rank: doc.direct === false ? 1 : 0,
       role: doc.direct === false ? "配对文档" : "需求/设计",
       reason: doc.reason || "归属文档",
-    })
+    }, anchor)
   }
-  for (const test of pack.tests ?? []) add(test, { rank: 2, role: "测试", reason: test.via ? `关联上游 ${test.via}` : "直接关联测试" })
+  for (const test of pack.tests ?? []) add(test, { rank: 2, role: "测试", reason: test.via ? `关联上游 ${viaText(test.via)}` : "直接关联测试" }, anchor)
   for (const [items, label] of [[pack.callers, "上游调用方"], [pack.siblings, "同级模块"], [pack.deps, "下游依赖"]]) {
-    for (const item of items ?? []) add(item, { rank: 3, role: label, reason: item.via ? `经由 ${item.via}` : "高影响关系" })
+    for (const item of items ?? []) add(item, { rank: 3, role: label, reason: item.via ? `经由 ${viaText(item.via)}` : "高影响关系" }, anchor)
   }
   // 文档向 context-pack 把对应源码/测试放在 coveredCode，而非 tests/deps。
   for (const item of pack.coveredCode ?? []) {
     add(item, item.kind === "test"
       ? { rank: 2, role: "测试", reason: "文档覆盖的测试" }
-      : { rank: 3, role: "对应源码", reason: "文档路径或符号引用" })
+      : { rank: 3, role: "对应源码", reason: "文档路径或符号引用" }, anchor)
   }
 }
 
-function expandResolved(db, resolved, term, add, expanded, isProc) {
+function expandResolved(db, resolved, term, add, expanded, isProc, anchor = null) {
   // 与 repo_graph(context) 同一边界：多候选需要调用方精化，不能把排序前几名冒充相关知识。
   if (resolved.kind === "ambiguous") return
   if (resolved.kind !== "file" || !resolved.file) return
   const file = resolved.file
-  if (file.kind === "doc") add(file, { rank: 0, role: "需求/设计", reason: `搜索词或章节命中：${term}` })
-  else add(file, { rank: file.kind === "test" ? 2 : 3, role: file.kind === "test" ? "测试" : "命中源码", reason: `搜索词或路径命中：${term}` })
+  if (file.kind === "doc") add(file, { rank: 0, role: "需求/设计", reason: `搜索词或章节命中：${term}` }, anchor)
+  else add(file, { rank: file.kind === "test" ? 2 : 3, role: file.kind === "test" ? "测试" : "命中源码", reason: `搜索词或路径命中：${term}` }, anchor)
   if (expanded.has(file.path)) return
   expanded.add(file.path)
   const pack = file.kind === "doc"
     ? buildDocContextPack(db, file, resolved.byPath, isProc)
     : buildCodeContextPack(db, file, resolved.byPath, resolved.matchedSymbol, isProc)
-  addPackCandidates(pack, add)
+  addPackCandidates(pack, add, anchor)
 }
 
+/**
+ * 一根的候选与该根命中档的行注记。
+ * `rowNotes` 覆盖**全部**命中档（不只是展开过的那几个）：`←N` 是档属性，问的是「谁 import 了它」，
+ * 与「有没有被展开」无关。一次 `fileInbound` 取全表，不按档逐次查库。
+ */
 function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syncGraph) {
   const { db, fileCount, skippedCold } = sync(root, { maxColdFiles: KNOWLEDGE_COLD_FILE_LIMIT })
   if (skippedCold || !db) {
     return {
       candidates: [],
+      rowNotes: new Map(),
       notes: [`冷仓共 ${fileCount} 档，超过 ${KNOWLEDGE_COLD_FILE_LIMIT}，已跳过自动建图；需要时显式调用 repo_graph(action="overview", target=${JSON.stringify(root)}, maxColdFiles=${fileCount})。`],
     }
   }
@@ -183,63 +213,58 @@ function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syn
     const { candidates, add } = makeCollector(root, isProc, excludedPaths)
     const expanded = new Set()
     const seenAnchors = new Set()
-    const anchors = []
+    const rootHits = []
     for (const p of hitPaths) {
       const abs = absPath(p, root)
       if (pathKey(resolveProjectRootForFile(abs, root)) !== pathKey(root)) continue
       const key = pathKey(abs)
       if (seenAnchors.has(key)) continue
       seenAnchors.add(key)
-      anchors.push(abs)
-      if (anchors.length >= MAX_ANCHORS_PER_ROOT) break
+      rootHits.push(abs)
     }
-    for (const abs of anchors) {
+    for (const abs of rootHits.slice(0, MAX_ANCHORS_PER_ROOT)) {
       const rel = slash(relative(root, abs))
       const resolved = resolveTargetInDb(db, rel, isProc)
-      expandResolved(db, resolved, rel, add, expanded, isProc)
+      expandResolved(db, resolved, rel, add, expanded, isProc, pathKey(abs))
     }
     for (const term of terms) {
       const resolved = resolveTargetInDb(db, term, isProc)
-      expandResolved(db, resolved, term, add, expanded, isProc)
+      expandResolved(db, resolved, term, add, expanded, isProc, null)
     }
-    return { candidates: [...candidates.values()], notes: [] }
+    const rowNotes = new Map()
+    const docAnchors = []
+    if (rootHits.length > 0) {
+      const kinds = new Map(db.prepare("SELECT path, kind FROM files").all().map((f) => [f.path, f.kind]))
+      // 数与前几个引用方同一次扫描取回（同一批 `edges`，不是第二趟查库）。
+      const inbound = fileInboundWithRefs(db, REFS_SHOW)
+      for (const abs of rootHits) {
+        const rel = slash(relative(root, abs))
+        const kind = kinds.get(rel) ?? null
+        // 只有入图的源码档带数：文档行已有层标签，再缀一个入度会把两种语义搅在一起；
+        // 没入图的档不写数——「没入图」与「←0」是两件事。
+        rowNotes.set(pathKey(abs), kind === "code" ? (inbound.get(rel) ?? { count: 0, refs: [] }) : null)
+        // 文档档的 `↳` 行探的是 `doc-cites`（被谁引用/引用了谁），不是「本档的设计规格」——
+        // 下游要靠这个标志换标签，否则把「相关文档」说成「设计」。
+        if (kind === "doc") docAnchors.push(pathKey(abs))
+      }
+    }
+    return { candidates: [...candidates.values()], rowNotes, docAnchors, notes: [] }
   } finally {
     try { db.close() } catch { /* 缓存库关闭失败不影响原始结果 */ }
   }
 }
 
-function formatCandidate(item, multipleRoots) {
-  const location = multipleRoots ? `${basename(item.root)}:${item.path}` : item.path
-  const lines = item.lines > 0 ? ` (${item.lines}行)` : ""
-  return `  - [${item.role}] ${location}${lines} — ${item.reason}`
-}
-
-/** 返回完整知识段；没有候选且没有降级事项时返回空串。 */
-export function formatKnowledgeSection(candidates, notes = [], offset = 0, rootCount = 1) {
-  const lines = []
-  const sorted = [...candidates].sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path) || a.root.localeCompare(b.root))
-  if (sorted.length > 0) {
-    if (offset >= sorted.length) {
-      lines.push(`[Knowledge · repo_graph] knowledgeOffset=${offset} 超出知识总数 ${sorted.length}；调小 offset 回看。`)
-    } else {
-      const page = sorted.slice(offset, offset + KNOWLEDGE_PAGE_SIZE)
-      lines.push(`[Knowledge · repo_graph] 相关知识 ${sorted.length} 条（推荐，未读；原始结果未改动${offset > 0 ? `；offset=${offset}` : ""}）：`)
-      for (const item of page) lines.push(formatCandidate(item, rootCount > 1))
-      if (offset + page.length < sorted.length) {
-        lines.push(`  - …（知识尚有 ${sorted.length - offset - page.length} 条；同一调用参数加 knowledgeOffset=${offset + page.length} 续读）`)
-      }
-    }
-  }
-  for (const note of notes) lines.push(`[Knowledge · repo_graph] ${note}`)
-  return lines.join("\n")
-}
-
-/** 可注入 sync 的内部测试面；生产调用只传第一个参数。 */
+/**
+ * 可注入 sync 的内部测试面；生产调用只传第一个参数。
+ * 返回的候选同时带着 `anchor`，调用方据此把 rank ≤2 的推荐散回各自命中档。
+ */
 export function buildSearchKnowledge({ tool, args = {}, ctx = {}, hitPaths = [] }, sync = syncGraph) {
   const roots = knowledgeRootsForCall(args, ctx, hitPaths, tool)
   const excludedPaths = new Set(hitPaths.map((p) => pathKey(absPath(p, ctx.cwd ?? ctx.agent?.cwd ?? "."))))
   const terms = extractKnowledgeTerms(tool, args)
   const candidates = new Map()
+  const rowNotes = new Map()
+  const docAnchors = new Set()
   const notes = []
   for (const root of roots) {
     try {
@@ -249,23 +274,102 @@ export function buildSearchKnowledge({ tool, args = {}, ctx = {}, hitPaths = [] 
         const prev = candidates.get(key)
         if (!prev || item.rank < prev.rank) candidates.set(key, item)
       }
+      for (const [key, value] of result.rowNotes) if (!rowNotes.has(key)) rowNotes.set(key, value)
+      for (const key of result.docAnchors) docAnchors.add(key)
       notes.push(...result.notes)
     } catch (error) {
       notes.push(`项目 ${root} 自动增强失败：${error?.message || String(error)}；原始文件系统结果不受影响。`)
     }
   }
-  const offset = Math.max(0, Math.floor(Number(args.knowledgeOffset) || 0))
-  return formatKnowledgeSection([...candidates.values()], notes, offset, roots.length)
+  return { candidates: [...candidates.values()], rowNotes, docAnchors, notes, rootCount: roots.length }
 }
 
-/** 工具主径唯一入口：任何异常都降级成追加说明，永不替换或截断原结果。 */
-export async function appendSearchKnowledge({ tool, args = {}, ctx = {}, rawResult = "", hitPaths = [] }) {
-  const raw = String(rawResult)
-  if (args.knowledge === "off" || /^(?:grep|glob) error:/.test(raw)) return raw
+/** 挂在某个命中档下的推荐；`rank ≤ 2` 才回注（rank 3 归 `repo_graph(context)`，不回注也不另列）。 */
+function recsByAnchor(candidates) {
+  const map = new Map()
+  for (const item of candidates) {
+    if (!item.anchor || item.rank > 2) continue
+    if (!map.has(item.anchor)) map.set(item.anchor, [])
+    map.get(item.anchor).push(item)
+  }
+  for (const list of map.values()) list.sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path))
+  return map
+}
+
+/** 名字用基名；同组里基名撞车时改用仓内相对路径（两行同名只能被读成重复，与 `ls` 的 hub 同一条理由）。 */
+function shortLabels(items) {
+  const count = new Map()
+  for (const item of items) {
+    const base = basename(item.path)
+    count.set(base, (count.get(base) ?? 0) + 1)
+  }
+  return items.map((item) => (count.get(basename(item.path)) > 1 ? item.path : basename(item.path)))
+}
+
+/** 引用方名单：只列文件名。`↳ 引用者:` 回答的是「这个位置要不要去读？」，目录聚合回答的是
+ *  「这个仓怎么分层」——那是另一个问题，另一个位置。 */
+function renderRefs(refs, count) {
+  const shown = shortLabels(refs.slice(0, REFS_SHOW).map((path) => ({ path })))
+  const rest = count - shown.length
+  return `${shown.join(" · ")}${rest > 0 ? ` … +${rest}` : ""}`
+}
+
+function renderRecLine(items, docAnchor = false) {
+  const group = (list, label) => {
+    if (list.length === 0) return ""
+    const shown = shortLabels(list.slice(0, REC_SHOW)).join(" · ")
+    const rest = list.length - REC_SHOW
+    return `${label}: ${shown}${rest > 0 ? ` … +${rest}` : ""}`
+  }
+  return [
+    // 文档档上这组是 `doc-cites` 的邻档（被本档引用），不是它的设计规格。
+    group(items.filter((item) => item.rank <= 1), docAnchor ? "相关文档" : "设计"),
+    group(items.filter((item) => item.rank === 2), "测试"),
+  ].filter(Boolean).join(" ｜ ")
+}
+
+/**
+ * grep 的注解入口：输入原始命中行（`{ file, text }`，输出顺序），返回加了注记的行与末尾知识段。
+ * 行文本的 `path:line: text` 不动，注记只缀行尾；同一档只在**首条**命中行上标一次。
+ * 任何异常都退回原行 + 一行降级说明，绝不改写或丢行。
+ */
+export async function annotateGrepRows({ args = {}, ctx = {}, hitPaths = [], rows = [] }, sync = syncGraph) {
+  const plain = rows.map((row) => row.text)
   try {
-    const section = buildSearchKnowledge({ tool, args, ctx, hitPaths })
-    return section ? `${raw}\n${section}` : raw
+    const built = buildSearchKnowledge({ tool: "grep", args, ctx, hitPaths }, sync)
+    const recs = recsByAnchor(built.candidates)
+    // 末尾不再列推荐：`rank 3` 上下游与按词展开的候选是半个 `repo_graph(context)`，比它差一档却撑出第二段。
+    // 只剩降级事项——那必须说：图谱没加载成，得让人知道注记为什么不在。
+    const section = built.notes.map((note) => `[Knowledge · repo_graph] ${note}`).join("\n")
+    const lines = []
+    const seen = new Set()
+    // 「本结果集最多」跨**全部命中档**算一次（不只是被展开的那 3 个锚点）：`←N` 是档属性，
+    // 比大小也在这批档之间比。并列第一全部标注——同一张表两个副本同是 `←43` 时挑一个是编的；
+    // 全批都是 0 时谁也不是「最多」，`←0` 已把「没人用」说完了。
+    let maxInbound = 0
+    for (const note of built.rowNotes.values()) {
+      if (typeof note?.count === "number" && note.count > maxInbound) maxInbound = note.count
+    }
+    for (const row of rows) {
+      const key = pathKey(row.file)
+      const first = !seen.has(key)
+      if (first) seen.add(key)
+      const note = first ? built.rowNotes.get(key) : undefined
+      const inbound = typeof note?.count === "number" ? note.count : null
+      const top = inbound !== null && inbound > 0 && inbound === maxInbound ? "（本结果集最多）" : ""
+      lines.push(inbound === null ? row.text : `${row.text} · ←${inbound}${top}`)
+      // `←0` 不出名单行：没有引用者这件事 `←0` 已经说完了，再写一行是噪声。
+      if (inbound !== null && inbound > 0 && note.refs?.length) {
+        lines.push(`   ↳ 引用者: ${renderRefs(note.refs, inbound)}`)
+      }
+      const list = first ? recs.get(key) : null
+      if (list?.length) {
+        const text = renderRecLine(list, built.docAnchors.has(key))
+        if (text) lines.push(`   ↳ ${text}`)
+      }
+    }
+    return { lines, section }
   } catch (error) {
-    return `${raw}\n[Knowledge · repo_graph] 自动增强失败：${error?.message || String(error)}；原始文件系统结果不受影响。`
+    return { lines: plain, section: `[Knowledge · repo_graph] 自动增强失败：${error?.message || String(error)}；原始文件系统结果不受影响。` }
   }
 }
