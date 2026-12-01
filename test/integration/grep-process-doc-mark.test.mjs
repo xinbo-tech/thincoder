@@ -202,7 +202,7 @@ test("CLI 31-1 过程档行在 grep / bash / execute / VSC bash 四面都带「�
       "after", "before", "glob", "ignoreCase", "includeProcessDocs", "limit", "literal", "path", "paths", "pattern",
     ])
     assert.equal("knowledge" in grepTool.parameters.properties, false, "注记是清单的一部分，不给模型开关")
-    assert.equal("knowledgeOffset" in grepTool.parameters.properties, false, "末尾推荐段也不给翻页游标：首屏 8 条 + 剩余条数，要明细用 repo_graph(context)")
+    assert.equal("knowledgeOffset" in grepTool.parameters.properties, false, "末尾不再有推荐段，也就没有翻页游标；要明细用 repo_graph(context)")
     assert.equal("default" in grepTool.parameters.properties.includeProcessDocs, false, "省略即排除是规则的语义，schema 不写 default 键")
   })
 

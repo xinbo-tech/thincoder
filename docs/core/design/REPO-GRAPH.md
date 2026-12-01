@@ -142,7 +142,7 @@ grep 正则的转义点保留为字面点。`resolveTargetInDb` 在 2–4 级返
 - `thincoder-core/doc-graph/rebuild-cmd.mjs`：`thincoder graph rebuild [--root <dir>]` 命令面（只从已落库的 raw 面重算边表，判根与库存在性都先判后做）。
 - `thincoder-core/doc-graph/outline.mjs`：批量文档章节树、按标题抽节与源码顶层签名目录（纯本地、零 sqlite）。
 - `thincoder-core/doc-graph.mjs`：查询入口门面 —— 六动作、`getMissingReadingPack` / `getTurnZeroGraphPack` / `getEditGraphNote` 三个护栏接口、`extractGraphQueryCandidates`；实现按职责分居四个子档（见下），主档不再装自家实现。
-- `thincoder-core/doc-graph/search-augment.mjs`：grep 结果后的知识推荐，负责每项目根一次同步与开库、搜索词和真实命中锚点解析、候选去重排序、独立分页与降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
+- `thincoder-core/doc-graph/search-augment.mjs`：grep 命中行上的图谱注解，负责每项目根一次同步与开库、搜索词和真实命中锚点解析、候选去重排序、按锚点回注与降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
 - `thincoder-core/doc-graph/glob-work-graph.mjs`：glob 真实命中集的工作图投影，负责精确种子、符号级连通边、外部编排者、直接文档章节与测试、按规模聚类、6000 字图预算及降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
 - `thincoder-core/doc-graph/ls-work-graph.mjs`：ls 真实目录条目（本次列出的文件与目录，含 `recursive` 展开的子层）的融合式投影 —— 逐条目行尾注记（imports / 调用方 / 测试 / 子目录枢纽）与紧随清单的 `Relations:` 跨条目关系区，负责单仓目录连接、目录外编排者、文档覆盖与多项目父工作区隔离、6000 字关系区预算及降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
 - `thincoder-core/doc-graph/roots.mjs`：查哪棵树 —— `resolveProjectRootForFile` / `discoverSubProjects` / `resolveQueryRoot`（零 sqlite，只读 `node:fs`/`node:path`）。单独一档的理由：`advisor/run.mjs` 与 `gc-cmd.mjs` 等消费方经门面 `doc-graph.mjs` 取这三个判定，而门面的静态闭包因此包含四个子档；四个子档全部不碰 `node:sqlite`，闭包才不会把库面拖进端壳（W8 契约②）。
