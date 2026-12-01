@@ -1,3 +1,5 @@
-Find files by glob pattern and return the matching paths.
+Find files by glob pattern: one summary line first (match count, orchestrator total with `(N shown)`, contracts, clusters), then the complete matching path list in original order. Each code row carries ` · ←N · →N` — how many source files import it (the same number `ls` shows) and how many files inside this same match set it imports; a file is isolated exactly when both are 0, so there is no separate orphan section. The summary scales with match count (1–12: orchestrator total and sample, contracts, tests; 13–100: clusters with per-cluster file and internal-edge counts, plus the contract count; >100: also `architecture` and the shared-orchestrator sample). Every number in it is a total — a display sample is always labelled `(N shown)` and a truncation says `… N omitted`. No per-edge detail — use `repo_graph(context)` for that. Nothing ever hides or reorders matching paths.
+
+Use `repo_graph(context)` for the full ownership and impact pack of one known module; use `repo_graph(overview)` for a repository-wide architecture survey.
 
 {{knowledge:tool-glob}}

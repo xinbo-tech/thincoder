@@ -62,6 +62,19 @@ export function docLayerName(absFile, cache) {
   return layer
 }
 
+/** 层标签只给**文档档**：`docRoot` 声明的层是文档层的划分，代码档（`.mjs`/`.sql`/…）永远落不到任何声明根，
+ *  给它们标 `[unlayered]` 只是把「正常」写成「未归层」——十三字宽零信息，还会被读成「这个档有问题」。
+ *  判据只看扩展名：只有 `.md` 系才可能有层；其余一律不出标签（空串 = 这一行不加标签）。
+ *  层判定本身仍走 `docLayerName` 单源，本函数只决定「要不要标」。 */
+const LAYERED_EXT = /\.(md|mdx|markdown)$/i
+
+/** 档行上的层标签（含方括号）；不是文档档 ⇒ `""`。调用面：`grep`/`glob`/`ls`/`tree`/`read`。 */
+export function layerLabel(absFile, cache) {
+  const key = String(absFile ?? "")
+  if (!LAYERED_EXT.test(key)) return ""
+  return `[${docLayerName(key, cache)}]`
+}
+
 /** 行首 token 的字符帽（步骤 ①）：超过即成不了路径，该行跳过不解析。 */
 const MAX_TOKEN_CHARS = 260
 

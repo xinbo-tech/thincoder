@@ -3,8 +3,6 @@
  */
 import { computeEditEntry } from "../thincoder-core/tools/edit-diff.mjs"
 import { knowledgeTool } from "../thincoder-core/tools/knowledge.mjs"
-import { peekContent } from "../thincoder-core/tools/peek.mjs"
-import { splitGlobPatterns, compileGlobMatchers } from "../thincoder-core/tools/shared.mjs"
 import { taskTool } from "../thincoder-core/agent-tools/task.mjs"
 
 export const WRITE_TOOLS = new Set(["edit", "write", "apply_patch", "insert_after", "hashline_edit", "delete"])
@@ -57,44 +55,6 @@ export function makeSandboxHandler(files, extra = {}) {
     if (extra[name]) {
       const out = await extra[name](args, state, fileMap)
       if (out !== undefined) return out
-    }
-    if (name === "peek") {
-      const mode = args.mode || "outline"
-      if (mode !== "outline" && !String(args.query ?? "").trim()) {
-        return `peek error: query is required when mode="${mode}".`
-      }
-      const picked = new Set()
-      if (Array.isArray(args.paths)) {
-        for (const rawP of args.paths) {
-          const np = normPath(rawP).replace(/\/$/, "")
-          for (const k of fileMap.keys()) {
-            if (k === np || k.startsWith(`${np}/`)) picked.add(k)
-          }
-        }
-      }
-      if (args.glob) {
-        const base = normPath(args.path || "").replace(/\/$/, "")
-        const parts = splitGlobPatterns(args.glob)
-        const match = parts.length ? compileGlobMatchers(parts).test : () => true
-        for (const k of fileMap.keys()) {
-          if (base && k !== base && !k.startsWith(`${base}/`)) continue
-          const rel = base ? k.slice(base.length + 1) : k
-          if (match(rel) || match(k)) picked.add(k)
-        }
-      } else if ((!args.paths || args.paths.length === 0) && args.path) {
-        const np = normPath(args.path).replace(/\/$/, "")
-        for (const k of fileMap.keys()) {
-          if (k === np || k.startsWith(`${np}/`)) picked.add(k)
-        }
-      }
-      const targets = [...picked].filter((k) => args.includeProcessDocs === true || !k.startsWith("docs/batches/"))
-      if (targets.length === 0) return "(no matching files)"
-      const blocks = []
-      for (const k of targets) {
-        const piece = peekContent(k, fileMap.get(k), { mode, query: args.query ?? "" })
-        if (piece) blocks.push(`=== ${k} ===\n${piece}`)
-      }
-      return `peek(${mode}): scanned ${targets.length} file(s)\n\n${blocks.join("\n\n") || "(no matches)"}`
     }
     if (name === "task") {
       const fakeAgent = (state._fakeAgent ??= { tasks: [] })

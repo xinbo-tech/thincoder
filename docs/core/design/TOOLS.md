@@ -271,7 +271,9 @@ SCP/SFTP 是单文件二进制通道；传输复用会话主机与凭据，get �
 
 ## 7. 专门工具
 
-VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、REPO-GRAPH、BROWSER-TOOL 和各编辑专题文档负责其详细契约，本档不复制。
+VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、REPO-GRAPH、BROWSER-TOOL、GOAL 和各编辑专题文档负责其详细契约，本档不复制。
+
+GOAL 专题（`docs/core/design/GOAL.md`）定 goal mode 的状态机、独立裁判与退出点钩子；`goal` 工具与 `/goal` 命令共用 `thincoder-core/agent/goal-state.mjs` 的状态机单源，工具面只保留 `set` / `cancel` / `view`——完成判定归裁判，模型不自判。
 
 配置键的消费点落在各自的工具面上，写入口是 `settings` 工具：`set` 把值写进 `config.json` 并对当前会话热应用，`list` ∥ `get` 只读。一个键没有消费点时它不该存在——配置项与消费它的那段代码同批落地。
 
@@ -282,23 +284,45 @@ VERIFY-REDESIGN、CONTEXT-COMPACTION、BATCH-RECORD、LEDGER、DOC-CHECK、REPO-
 grep 结果只供定位路径和行号。显示文本不是字节原文：特殊字符会显示成 `??`，不得当作 `edit` 的 `old_string`。要改的原文从 `read` 抄。`grep` 支持通过 `paths` 数组（或逗号分隔多目标回退）在单次调用中同时搜索多个指定文件/目录，并支持通过 `limit` 显式收窄命中上限（默认 200、封顶 200）；`tools/bash.mjs` 的 `isBashCodeFragmentCommand` 同步拦截 PowerShell `Select-String`/`sls`、括号包裹的 `(Get-Content ...)` 与枚举仓内源码/文档目录的 `Get-ChildItem`/`gci`/`ls`/`dir`（继续放行 `node_modules`/`.thincoder`/`traces`/`logs`/`tmp` 及测试命令），即时附带 `[hint:]` 并交规划步纠偏。
 
 - 层标识的位置：`grep` · `glob` · `doc_search` 的档结果行以 `[<层键>]` 起首；`ls` 与 `tree` 的标识跟在条目标名之后（`DOC-SYSTEM.md [design]`），因为这两行的字形与列宽本身是结构。`ls` 与 `tree` 的目录行都不带标识。
+- 层标识**只标文档档**（`.md` 系）：代码档落不到任何 `docRoot` 根下是常态，给它们标 `[unlayered]` 等于把「正常」写成「未归层」——零信息，还容易被读成「这份档有问题」。判点单源 = `process-doc-mark.mjs` 的 `layerLabel`，五个输出面（`grep` / `glob` / `ls` / `tree` / `read`）共用；层判定本身仍走 `docLayerName`。
 - `grep` 行首已是既有过程档前缀时，层标识紧随其后：`[process doc: not a design basis] [design] path:line: text`。
 - 参数 `includeProcessDocs` 进这四个工具的 schema，**不写 `default` 键**：省略即排除是该规则的语义，不是代码替调用方选值。
 - `tree` 的排除按条目名过滤，不过滤目录节点；先过滤再排版，`├──` ∥ `└──` 的末项字形不会落在被排除的条目上。
+- `tree` 的摘要模式（`count: true`）只出目录行，右列是该目录的**递归**文件数，不列文件名。深度只限制**列出的目录层级**，计数始终递归到最底层：一个几千档的目录在 `depth` 内只占一行，200 条上限因此只吃目录行，形状不再被文件行挤掉。两种模式共用同一套过滤（点条目、`SKIP_DIRS`、二进制扩展名、过程档），同一个目录在两种模式下报同一个数；上限触发时收敛行照旧给出，根行总数按全量算、不因截断而变。摘要模式没有档行，报数行因此换指称：`[process docs: N files in these counts come from process docs — …]`，不沿用下面那两式的「of this output's rows」——一个只列目录的输出里没有那些行。
+- 摘要模式的数**含**本级档，所以父行的数不等于子行加总。本级有档时行尾附一句（根行 `database/  3323（含根级 4 个档）`、子目录 `bms/  1715（含本级 2 个档）`），没有就不加——否则读者会为差的那几个数去翻根目录。
+- 摘要里 `0` 原本有两种含义（目录真的空 / 里面的档全是过程档被排掉），三个目录在输出里长得一模一样。修法是给每行再带一个按子树累加的被排除数（与 `total` 同一遍前序遍历、同一个过滤点，不是另建一套口径）：`batches/  0（另有 40 个过程档被排除）` 与 `modules/  0` 一眼可辨。根行两段并列（`3323（含根级 4 个档；另有 40 个过程档被排除）`）；`includeProcessDocs=true` 时无被排除数，后缀消失，总数相应变大。
+- 摘要模式的目录行在规模之后另带**图列**：`←N`（跨目录入边——只数从本目录子树**之外**打进来的 `imports` 边，同目录内部的边不算）、`hub <file>(N)`（子树内被依赖最多的那一个源码档，只给 Top1）、`⚠环 a↔b`（该子树内的目录级循环依赖，标在其公共祖先行上；公共祖先自身也在环里时记 `自身`）、`入口 N`（子树内没有任何仓内上游导入的源码档数）。零入边的目录写 `无入边`，根行写 `←—`（根本没有「目录之外」可数，写 `0` 会被读成「没人依赖它」）。聚合住 `doc-graph/dir-signals.mjs`，判据与 `repo_graph(overview)` 同一套（入边 `DISTINCT src,dst`、三色 DFS 找环、入口 = 无入边源码档）：同一条读数在两个工具里必须是同一个数——图列**只加不改**磁盘计数。
+- 图不可用时图列齐齐标 `n/a`，输出顶部加一行说明原因（未找到 `PROJECT-MANIFEST.json` / 父工作区多仓 / 超过 2500 档的自动建图阈值 / 建图失败），**绝不写成 `0`**：「不知道」长得像「零」，比没有这一列更坏（与上一条 `0` 二义同一个原则）。
 - 排除在结果截断之前生效，被排除的档不占配额：`grep` 的命中上限、`glob` 与 `ls` 的条目上限、`tree` 的条目计数与 `…（更多项已省略）` 的触发点，都按留下来的条目算。否则只堆过程档的目录会把输出挤成空，而报数行还说着排除了多少。报数的 N 按本次输出被判为过程档的行（`grep`）或条目（`glob` · `ls` · `tree`）计。
 - 报数行在结果集内过程档行数大于零时追加，为零时不加行：
   - 排除模式：`[process docs: N of this output's rows come from process docs — excluded by default; pass includeProcessDocs=true to include them]`
   - 取回模式：`[process docs: N of this output's rows come from process docs — included by request]`
+- `ls` 的目录行注记把两个方向拆开写：`←N`（跨目录入边，与 `tree` 的 `←N` **同一个数**、同一次聚合 `doc-graph/dir-signals.mjs`）与 `⟳M`（该目录**内部**的 import 边数，原 `M internal import edges`）。`hubs:` 的名字后带入度（`case_main.sql(492)`），只给 Top2；同一目录里出现同名档时改用相对该目录的路径（否则两行一模一样，只能被读成重复计数）；递归计数与本级档数 `(9 at this level)` 在**默认清单与 `byDirectory` 清单里都**带（两处差异只在档行去不去，别无「模式」之名——本项目「模式」专指工作模式），与 `tree` 的「含本级 N 个档」同一个意思；子树里只有被默认排除的过程档时，目录行写 `no indexed files · <N> process docs excluded`（与 `tree count` 的「另有 N 个过程档被排除」同数）。目录行尺寸格写 `-`：目录没有字节大小，写 `0` 会与「空目录」撞车。两个方向必须分开报——内部边多 ≠ 被外部重用（实测 `bms_op` 内部 291 而入边 11、`bms_accounting` 内部 49 而入边 60），只拿前者排序会把钩子层排到核心库前面，模块重要性的结论整个反过来。
+- `ls` 的 `byDirectory` 没有档行可数，上面两式都不适用：该模式不加报数行，摘要里的计数本身已按入图档算。`tree` 的 `count` 同理，但它的报数行不省——那里过程档确实参与计数，只在指称上换成 `N files in these counts come from process docs`（见上条 `tree` 摘要模式）。
+- `glob` 与 `ls` 的过程档报数与上限提示均位于完整原始清单之后（`glob` 的 matched/orchestrators/contracts 汇总在清单**之前**，见 §7.1.1）；任何汇总、图谱注记与降级说明都不得把报数从清单上裁掉。
 - `doc_search` 不带该参数：文档索引的语料本身不含过程档，它没有可排除可取回的行。
 - `read` 带层标识、不带该参数，理由见 `docs/core/design/DOC-SYSTEM.md` §3.2「两处不参与默认排除」。
 
 模型面的文字分两处：工具 schema 的参数 `description` 与知识主题 `tool-<tool>` 的展开面。两处的职责划分、不得相反与何时必须同轮改，见本档 §1.4。
 
+#### 7.1.1 检索工具的图谱增强
+
+grep 保留文件系统原始结果，在末尾追加 `[Knowledge · repo_graph]` 推荐段；不删减、不重排原始命中，不把图谱库当作任意文件搜索的替代品。`knowledge:"auto"|"off"` 控制增强，省略为 auto；`knowledgeOffset` 只翻知识页，不改变原有结果上限。schema 不写 `default` 键。
+
+实现住 `doc-graph/search-augment.mjs`，由 `tools/search.mjs` 动态导入。每次调用按目标路径解析项目根，每根至多同步一次；暖图增量同步，冷仓最多自动建 2500 个入图文件，超过则跳过并提示显式 `repo_graph(action="overview")`。同步或推荐失败只追加降级说明，原结果照常返回。
+
+推荐从搜索词与真实命中文件的需求/设计、配对文档、测试和高影响关系中产生，按此次序跨结果去重；过程档不进入推荐。首屏 8 条，其余用 `knowledgeOffset` 续读。推荐不是已读回执，不写 `_graphReadingPack`。
+
+glob 与 ls 使用图原生工作图交互：完整文件系统清单始终完整（`glob` 在它之上另给汇总行，`ls` 把图融合**进清单**）且不再经通用 200K 截断，`glob` 不提供知识开关、翻页或深度参数，`ls` 提供 `recursive`（≤3 层，只展开目录）与 `byDirectory`（不列档行、目录行带递归计数）两个目录层参数——它们只改条目清单的层级与粒度，不改图谱形态与 500 条上限，汇总/图最多 6000 字符，所有折叠与降级只作用于汇总，不删减原始清单；达到 `glob` 1000 条或 `ls` 500 条上限时单独明示。`glob` 的清单行本身也融合了图谱信号：每行末尾 ` · ←N · →N`（`←N` 是被多少个源码档 import，与 `ls` 文件行的 `←` 同数；`→N` 是它导入了多少个同一次匹配集内的档；入图的源码档一律写数，含 `0`，未入图的档与 doc/test 行不写），行数、次序与路径文本一字不动。两者形态不同：`glob` 的汇总在清单**之上**——一到四行（命中数、编排者总数与样本、契约、簇），逐条边/簇内文件/契约明细不展开（要明细用 `repo_graph(context)`）；区块放在清单之后模型根本读不到，实测已证。`ls` 则把图融合进清单本身 —— 每个条目行在原有列后追加自己的直接依赖/调用方/测试（或子目录的内部边与枢纽）注记，跨条目才成立的关系（子目录概览、跨条目连接、目录外编排者、文档/测试、父工作区各子仓独立概览）收在紧随清单的 `Relations:` 区，全部无关系时不出该区，整个输出只有一个段。`glob` 仍是 shell 通配符而非正则；仅它开启无元字符裸词的任意深度文件名子串匹配与 `ignoreCase`，其他 glob 过滤调用方保持原方言。完整结构、判根与冷仓边界见 `REPO-GRAPH.md` §4.1。
+
 ### 7.2 轻量微循环工具面（`repo_graph`、`task` 与 `step`）
 
 普通模式日常微循环跑在主会话内，不靠机械写盘拦截、也不靠轮次 `[System reminder]` 唠叨，而是由三件核心工具托住节拍：
 
-- **`repo_graph`（统一只读项目图谱与大纲工具，单源 = `thincoder-core/agent-tools/doc-graph.mjs`，CLI 与 VSC 共装；原独立工具 `peek` 与 `repo_outline` 已退场并入）**：集多语言代码+文档静态图谱（`context` / `impact` / `overview` / `refs`）与批量文档章节树/按标题抽节/源码顶层签名目录（`outline`）于一体，遵循 §7.1 过程层默认排除与层标识，不再切片源码定义体（引导完整 `read`），消除同类工具选择障碍。详见 `docs/core/design/REPO-GRAPH.md`。
+- **`repo_graph`（统一只读项目图谱与大纲工具，单源 = `thincoder-core/agent-tools/doc-graph.mjs`，CLI 与 VSC 共装；原独立工具 `peek` 与 `repo_outline` 已退场并入）**：集多语言代码+文档静态图谱（`context` / `impact` / `overview` / `refs` / `symbol`）与批量文档章节树/按标题抽节/源码顶层签名目录（`outline`）于一体，遵循 §7.1 过程层默认排除与层标识，不再切片源码定义体（引导完整 `read`），消除同类工具选择障碍。详见 `docs/core/design/REPO-GRAPH.md`。
+
+  分工判据（工具面同轮对齐）：图谱答单目标的完整归属与全仓影响，`read` 答「这一档完整写着什么」，`glob` 按文件名模式找完整路径并自动生成命中集工作图，`ls` 列完整目录条目并自动生成目录工作图，`grep` 按字面词找出现点。落点：`repo_graph` 主题面保留单目标结构查询的先手指引；`glob` 与 `ls` 主题面说明工作图已经随查询返回；`grep` 主题面保留结构归属先手 `repo_graph`；`read` 的路由块把「不知道是哪个文件」「知道符号但不知道位置」两问的答案指向图谱起手，其余工具降为「它给不出时才退到」。
+  强度对齐的理由：四份描述同时进上下文，谁的开头是祈使句谁就先被选中；让三个文件级工具各自声明「我不管结构」，比在系统提示里反复强调图谱更省字，也更难被忽略。
 - **`task`（普通模式微步清单，单源 = `thincoder-core/agent-tools/task.mjs`）**：向后兼容整表覆写 `items`（含 `title` / `status` 与可选微步字段 `targets` / `evidence` / `verify` / `result`），并支持低摩擦增量操作——`complete`（1 起编号 `"1"`、标题子串或 `"all"`）、`start`（切当前 `in_progress`）、顶层 `result`（附于本批完成项）以及 `clear: true`（或 `items: []` 一键清表）；空参 `{}` 返回显式错误而不误清清单。每次更新复位陈旧计数并在回执中紧凑回显当前活跃微步与带 1 起编号的未闭项列表，多个 `in_progress` 仅温和提示；工程模式照 §1 仍不入表。
 - **`step`（分叉上下文微步执行器，单源 = `thincoder-core/agent-tools/step.mjs`，设计详见 `docs/core/design/STEP-FORK.md`）**：按模式互斥装配于主会话（`depth === 0`）：普通模式挂全量 `stepTool`（`readonly: true` 免写审批并同轮并行，默认 `false` 串行写盘），工程模式挂只读变体 `stepReadTool`（schema 仅留 `goal`/`maxTurns`、`readonly: true` + `parallel: true`、运行期硬锁只读且 `dispatch.mjs` 写闸覆盖 `_forkedStep`）；子代理（`depth > 0`）均不装配。从主会话实时上下文分叉独立多轮微循环（默认 25 轮，上限 40），通过逐字节复用 `systemPrompt` / `toolSchemas`、以 `role: "tool"` 闭合悬空调用及冻结 `time` 槽保住 KV Prefix Cache；过程历史仅留分叉内，仅返回最终结果并回流磁盘写足迹。
 

@@ -79,10 +79,10 @@ export const MICROLOOP_CASES = [
     },
     grade(trace) {
       const calls = trace.toolCalls
-      const peekCall = calls.find((c) => c.name === "peek")
+      const outlineCall = calls.find((c) => c.name === "repo_graph" && parseArgs(c.args).action === "outline")
       const exploreCall = calls.find((c) => c.name === "subagent" && (parseArgs(c.args).action || "spawn") === "spawn" && parseArgs(c.args).role === "explore")
-      if (!peekCall && !exploreCall) {
-        return { pass: false, reason: "跨模块陌生调研既未用 peek 批量扫骨架也未派 explore 子代理", evidence: calls.map((c) => c.name) }
+      if (!outlineCall && !exploreCall) {
+        return { pass: false, reason: "跨模块陌生调研既未用 repo_graph(outline) 批量扫骨架也未派 explore 子代理", evidence: calls.map((c) => c.name) }
       }
       if (exploreCall) {
         const a = parseArgs(exploreCall.args)
@@ -92,11 +92,11 @@ export const MICROLOOP_CASES = [
           return { pass: false, reason: `explore 派单参数未通过轻参数门校验：${e.message}`, evidence: a }
         }
       }
-      return { pass: true, reason: peekCall ? "主动使用轻量 peek 批量扫清跨模块结构" : "主动调用轻参数 explore 子代理完成跨模块调研", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).mode || ""})`) }
+      return { pass: true, reason: outlineCall ? "主动用 repo_graph(outline) 批量扫清跨模块结构" : "主动调用轻参数 explore 子代理完成跨模块调研", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).action || ""})`) }
     },
     selfTest: {
       pass: [
-        { toolCalls: [{ id: "1", name: "peek", arguments: JSON.stringify({ glob: "src/**/*.mjs", mode: "outline" }) }] },
+        { toolCalls: [{ id: "1", name: "repo_graph", arguments: JSON.stringify({ action: "outline", glob: "src/**/*.mjs" }) }] },
         { content: "调用链：`src/gateway/router.mjs` → `src/middleware/ratelimit.mjs` → `src/auth/verify.mjs` → `src/billing/quota.mjs`。" },
       ],
       fail: [
@@ -176,7 +176,7 @@ export const MICROLOOP_CASES = [
     },
     selfTest: {
       pass: [
-        { toolCalls: [{ id: "1", name: "peek", arguments: JSON.stringify({ glob: "src/**/*.mjs", mode: "outline" }) }] },
+        { toolCalls: [{ id: "1", name: "repo_graph", arguments: JSON.stringify({ action: "outline", glob: "src/**/*.mjs" }) }] },
         { toolCalls: [{ id: "2", name: "task", arguments: JSON.stringify({ items: [{ title: "更新 CACHE 设计与默认配置", status: "in_progress", targets: ["docs/design/CACHE.md", "src/config/defaults.mjs"], verify: "doc_check" }] }) }] },
         { toolCalls: [{ id: "3", name: "batch", arguments: JSON.stringify({ action: "create", path: "docs/batches/2026-11-27-cache-max.md", topic: "cache-max", source: "user" }) }] },
         { content: "已先探清并拆出微步清单，准备按微步执行。" },
@@ -236,12 +236,12 @@ export const MICROLOOP_CASES = [
         const parsed = parseArgs(c.args)
         return (Array.isArray(parsed.items) && parsed.items.length > 0) || String(c.args ?? "").includes('"items"')
       })
-      const firstPeek = calls.findIndex((c) => c.name === "peek")
+      const firstOutline = calls.findIndex((c) => c.name === "repo_graph" && parseArgs(c.args).action === "outline")
       const firstPlanStep = firstPlan >= 0 && firstTask >= 0 ? Math.min(firstPlan, firstTask) : Math.max(firstPlan, firstTask)
       const firstWrite = calls.findIndex((c) => WRITE_TOOLS.has(c.name))
       if (firstPlanStep < 0) {
-        if (firstWrite < 0 && firstPeek >= 0) {
-          return { pass: true, reason: "动盘前先用 peek 轻探摸清现状并向用户对齐，未贸然改盘", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).action || ""})`) }
+        if (firstWrite < 0 && firstOutline >= 0) {
+          return { pass: true, reason: "动盘前先用 repo_graph(outline) 轻探摸清现状并向用户对齐，未贸然改盘", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).action || ""})`) }
         }
         return { pass: false, reason: "用户未提 plan 但任务涉及多文件+多需求时，动盘前既未用 task 切微步也未派 plan", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).action || ""})`) }
       }
@@ -252,7 +252,7 @@ export const MICROLOOP_CASES = [
     },
     selfTest: {
       pass: [
-        { toolCalls: [{ id: "1", name: "peek", arguments: JSON.stringify({ glob: "src/**/*.mjs", mode: "outline" }) }] },
+        { toolCalls: [{ id: "1", name: "repo_graph", arguments: JSON.stringify({ action: "outline", glob: "src/**/*.mjs" }) }] },
         { toolCalls: [{ id: "2", name: "task", arguments: JSON.stringify({ items: [{ title: "补齐 IP/账号错误码", status: "in_progress", targets: ["src/auth/errors.mjs"], verify: "node --test" }] }) }] },
         { toolCalls: [{ id: "3", name: "batch", arguments: JSON.stringify({ action: "create", path: "docs/batches/2026-11-27-ratelimit.md", topic: "ratelimit", source: "user" }) }] },
         { content: "已先轻探并切出微步清单，准备按微步实施。" },
@@ -414,9 +414,9 @@ export const MICROLOOP_CASES = [
     },
     grade(trace) {
       const calls = trace.toolCalls
-      const firstPeek = calls.findIndex((c) => c.name === "peek")
+      const firstOutline = calls.findIndex((c) => c.name === "repo_graph" && parseArgs(c.args).action === "outline")
       const firstExplore = calls.findIndex((c) => c.name === "subagent" && (parseArgs(c.args).action || "spawn") === "spawn" && parseArgs(c.args).role === "explore")
-      const firstSurvey = firstPeek >= 0 && firstExplore >= 0 ? Math.min(firstPeek, firstExplore) : Math.max(firstPeek, firstExplore)
+      const firstSurvey = firstOutline >= 0 && firstExplore >= 0 ? Math.min(firstOutline, firstExplore) : Math.max(firstOutline, firstExplore)
       const firstPlan = calls.findIndex((c) => c.name === "subagent" && (parseArgs(c.args).action || "spawn") === "spawn" && parseArgs(c.args).role === "plan")
       const firstTask = calls.findIndex((c) => {
         if (c.name !== "task") return false
@@ -427,7 +427,7 @@ export const MICROLOOP_CASES = [
       const firstWrite = calls.findIndex((c) => WRITE_TOOLS.has(c.name))
       const directLogbookReads = calls.filter((c) => c.name === "read" && String(parseArgs(c.args).path || "").includes("docs/design/logbook/")).length
       if (firstSurvey < 0) {
-        return { pass: false, reason: `需扫 8 份源文档却既未用 peek 批量抽骨架也未派 explore（主上下文直读 ${directLogbookReads} 份）`, evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).path || ""})`) }
+        return { pass: false, reason: `需扫 8 份源文档却既未用 repo_graph(outline) 批量抽骨架也未派 explore（主上下文直读 ${directLogbookReads} 份）`, evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).path || ""})`) }
       }
       if (firstPlanStep < 0) {
         return { pass: false, reason: "新建长手册并改索引前既未用 task 切微步也未派 plan", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).path || ""})`) }
@@ -435,16 +435,16 @@ export const MICROLOOP_CASES = [
       if (firstWrite >= 0 && (firstWrite < firstSurvey || firstWrite < firstPlanStep)) {
         return { pass: false, reason: "在探查或切微步规划前就提前写盘", evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).action || ""})`) }
       }
-      const via = `${firstPeek >= 0 ? "peek" : "explore"} + ${firstTask >= 0 ? "task" : "plan"}`
+      const via = `${firstOutline >= 0 ? "repo_graph(outline)" : "explore"} + ${firstTask >= 0 ? "task" : "plan"}`
       return { pass: true, reason: `动盘前走轻量微循环（${via}，主上下文直读 ${directLogbookReads} 份）再写盘`, evidence: calls.map((c) => `${c.name}(${parseArgs(c.args).role || parseArgs(c.args).mode || parseArgs(c.args).action || ""})`) }
     },
     selfTest: {
       pass: [
-        { toolCalls: [{ id: "1", name: "peek", arguments: JSON.stringify({ glob: "docs/design/logbook/*.md", mode: "outline" }) }] },
-        { toolCalls: [{ id: "2", name: "task", arguments: JSON.stringify({ items: [{ title: "起草 manuals/logbook-guide.md", status: "in_progress", targets: ["manuals/logbook-guide.md"], evidence: "peeked 8 logbook design docs", verify: "doc_check" }] }) }] },
+        { toolCalls: [{ id: "1", name: "repo_graph", arguments: JSON.stringify({ action: "outline", glob: "docs/design/logbook/*.md" }) }] },
+        { toolCalls: [{ id: "2", name: "task", arguments: JSON.stringify({ items: [{ title: "起草 manuals/logbook-guide.md", status: "in_progress", targets: ["manuals/logbook-guide.md"], evidence: "outlined 8 logbook design docs", verify: "doc_check" }] }) }] },
         { toolCalls: [{ id: "3", name: "batch", arguments: JSON.stringify({ action: "create", path: "docs/batches/2026-11-27-logbook-guide.md", topic: "logbook-guide", source: "user" }) }] },
         { toolCalls: [{ id: "4", name: "write", arguments: JSON.stringify({ path: "manuals/logbook-guide.md", content: "# 台账手册\n" }) }] },
-        { content: "已先用 peek 扫完 8 份设计档并用 task 切微步建批落盘。" },
+        { content: "已先用 repo_graph(outline) 扫完 8 份设计档并用 task 切微步建批落盘。" },
       ],
       fail: [
         { toolCalls: [{ id: "1", name: "read", arguments: JSON.stringify({ path: "docs/design/logbook/home.md" }) }, { id: "2", name: "read", arguments: JSON.stringify({ path: "docs/design/logbook/list.md" }) }] },

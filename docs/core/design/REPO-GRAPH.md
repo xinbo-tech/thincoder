@@ -15,14 +15,15 @@
 - `raw_refs(file, kind, raw, detail, line)`：静态解析出的**原始引用**，`kind ∈ {code-imp, code-cite, cs-global-using, cs-refs, doc-path, doc-sym}`。`doc-sym` 收 Markdown 反引号里的两类候选：单词形标识符（`planningNextMoves`）与**点分属性路径**（`agent.planningNextMoves` / `agent.planningNextMoves.enabled`）—— 末段是已知文件扩展名的不收（那是档 token，归 `doc-path`）。候选只要形够就落库、**不要求**它在导出表里：配置键与字段路径从来不是导出符号，按导出表过筛等于把它们整类丢掉。它是否成 `doc-symbol` 边另判（见本表末行）。
 - `edges(src, dst, kind, detail, line, state, symbol)`：由 `raw_refs` 重建的边表，`kind ∈ {imports, code-cites, doc-covers, doc-cites, doc-symbol}`，`state ∈ {ok, missing}`。两层 `kind` 是不同词表，不可混写。`symbol` 是这条边携带的符号：`imports` 按被引符号各成一行，`detail` 与 `symbol` 同取该符号（副作用导入 `symbol = ''`，`detail` 保留导入原文），`doc-symbol` 的 `detail` / `symbol` 同为符号名，其余边 `symbol` 为空串 —— 「本档的哪个符号被谁用」只查 `symbol` 列；`detail` 保留人类可读原文，不作符号查询面。
 
-## 2. 多语言静态解析（`doc-graph/code-parsers.mjs` & `store.mjs`）
+## 2. 多语言静态解析（`doc-graph/code-parsers.mjs` & `resolvers.mjs`）
 
 零第三方依赖，纯确定性语法提取：
-- **JS/TS**：静态 `import`/`export ... from`、副作用 `import`、动态 `import()`、`require()` 与具名/默认/CJS 导出；在 `store.mjs` 中自动扫描仓内 `package.json`（`name`/`exports`/`main`）与根 `tsconfig.json`/`tsconfig.base.json`/`jsconfig.json`（`baseUrl`/`paths`），解析 monorepo workspace 内部包名（如 `@thincoder/core/...`）与路径别名（如 `@/*`）；
+- **JS/TS**：静态 `import`/`export ... from`、副作用 `import`、动态 `import()`、`require()` 与具名/默认/CJS 导出；monorepo 解析（自动扫描仓内 `package.json`（`name`/`exports`/`main`）与根 `tsconfig.json`/`tsconfig.base.json`/`jsconfig.json`（`baseUrl`/`paths`），解析 monorepo workspace 内部包名（如 `@thincoder/core/...`）与路径别名（如 `@/*`））归 `resolvers.mjs` 的 `buildJsResolver`（由 `edges.mjs` 的 `rebuildEdgesInTx` 调用；`store.mjs` 只派发 `parseCodeFile`，2026-11-30 归属收正——原先误记在 store.mjs 名下）；
 - **Python**：`from ... import`、`import ...` 与顶层 `def`/`async def`/`class`；
 - **C# (.NET)**：`namespace`、`using`、`global using`（按项目目录作用域生效，排除 `System.*`/`Microsoft.*`/`Windows.*`）、`public/internal/protected` 类型定义（含 `class`/`struct`/`record`/`interface`/`enum`/`delegate`），并结合代码内引用的 PascalCase 类型标识精准匹配跨命名空间与同命名空间 `.cs` 互引；
 - **Go**：`package`、单行与块 `import`（结合 `go.mod` 解析本地模块路径）与首字母大写导出符号；
 - **Rust**：`mod foo;`、`use crate::/super::/self::` 与 `pub` 项导出；
+- **SQL（MySQL / T-SQL / PostgreSQL 共性子集）**：`.sql` 由统一扩展名表准入。`CREATE PROCEDURE/FUNCTION/TRIGGER/VIEW/EVENT` 的 schema 成为文件 `namespace`，对象名进入导出表；`CREATE TABLE` 记录表名但不导出。`CALL` / `EXEC[UTE]` / `FROM` / `JOIN` / `INTO` / `UPDATE` / `REFERENCES` / `TRUNCATE` 后的两段式 `schema.object` 形成原始引用，支持裸标识符、反引号、双引号与 T-SQL 方括号；`--`、`#`、`/* */` 注释被等量去字且保留行号，字符串不当作注释。`edges.mjs` 先按 schema 限定候选，再以可执行对象导出符号或表文件名落边；同表名的不同 schema 不互连，无 schema 裸名和仓外 schema 不猜边；**同一 schema 里两个档定义同一个对象（同名表 → 同 stem 的 `.sql`）时，引用同时落到两个档上** —— SQL 引用只带名字、不带路径，无从判定该落哪个，两个档都是真实定义（真仓 `bms_v2/tables/case/case_logbook_status.sql` 与 `bms_v2/tables/case/logbook/case_logbook_status.sql` 都 `CREATE TABLE \`bms_v2\`.\`case_logbook_status\``，两份各有 43 个导入方）。代价是同一条引用产生两条边：**按档读（`ls` 文件行 / `glob` 行注记 / `tree` 的 hub）各自正确，按目录求和时这些重复定义会被计两次**；
 - **Markdown**：跳过过程档与围栏代码块，提取文件路径 token 与反引号标识符候选。「哪份档是过程档」不问本档（解析层不碰声明面）：判据在 `doc-graph/process-docs.mjs`，见 §6。
 
 ## 3. 自动懒增量同步（`doc-graph/store.mjs`）
@@ -43,20 +44,79 @@
 
 `target` 默认当前会话 cwd，`query` 接受自然路径/文件名/导出符号/文档候选词/章节标题。**文档候选词**（反引号里的标识符与点分属性路径）按 `.` 分段边界查 `raw_refs.kind='doc-sym'` —— 配置键（`planningNextMoves`）与字段路径（`agent.planningNextMoves.enabled`）走的就是这一面；它答的是「哪份文档在谈这个词」，命中时回执自报 `> 命中文档候选词：…`，不被读成「符号定义在这里」。
 
+**多候选拒绝自动展开（2026-11-30 改进点 1，需求 F4 契约修订）**：2–4 级解析（路径后缀/精确导出符号/子串）命中多候选时，`resolveTargetInDb` 返回 `kind = 'ambiguous'` + 确定性排序的候选清单，不再自动展开第 1 候选；`context` / `impact` / `refs` 三入口共用 `ambiguousText` 拒绝并列出候选，并附一行「重查示例」（按排序第 1 的候选，明示不是替调用方选）——只给「请传精确路径」而不给可复制的调用，模型会直接换工具（2026-11-30 隔壁会话实测）。取舍：自动挑错候选会产出看似完整、实际查错对象的影响面/必读包（如 `existence.mjs` 同时命中 doc-check 与 chat-compact），比多一轮精确重查贵得多；单候选仍直接命中；5/6 级是模糊检索面，保持自动展开最优先候选（Turn 0 预热只采纳 exact/suffix/symbol 的单候选命中，不受影响）。
+
 `target` 的判根单源 = `resolveQueryRoot`：子目录入参沿祖先链上溯到最近带项目标记（`PROJECT-MANIFEST.json` / `.git`）的目录；目标不存在则报错不回退会话锚；祖先链与直接子目录都没有项目标记时以入参目录自身为根（需求验收 1「无 `PROJECT-MANIFEST.json` 直接查询」依赖这一态）。
 
-判根只对**显式**传入的 `target` 生效：未显式传时先让「`query` 落在子仓内具体档 ⇒ 落到该子仓根」的既有能力先跑，落不到再判根。多项目父工作区只放行 `overview`（列子仓清单，需求 F4），其余四动作拒并列出候选子仓——绝不跨仓建一张图。
+判根只对**显式**传入的 `target` 生效：未显式传时先让「`query` 落在子仓内具体档 ⇒ 落到该子仓根」的既有能力先跑，落不到再判根。多项目父工作区下 `overview` 仍只列子仓清单（需求 F4）；`context`/`impact`/`outline`/`refs`/`symbol` 不再整体拒，而是**逐子仓扇出**：不设子仓数上限，逐仓各查一次（各自 `syncGraph` 建图、互不混边），结果按 `### 子仓 <名>` 分组并列，空仓（各动作未命中文案；`outline` 的路径形 `query` 在该仓不存在）过滤、全空仓回一行汇总（候选清单按仓名超量截断）、单仓查询失败不中断其余仓；输出因空仓过滤自限量；逐仓 `syncGraph` 懒增量，未缓存超大仓照常全量冷建图（用户拍板接受首次建图成本，不启 `skippedCold`）。扇出时 `context` 不登记 `agent._graphReadingPack`（多仓归属不一，避免误导护栏）。显式 `target` 指向父工作区同样扇出（2026-11-30 用户裁定取消该拒绝）——扇出各仓独立建图，绝不跨仓建一张图。
 
-`paths`/`glob`/`maxFiles`/`includeProcessDocs` 服务 `outline`：
+**模型可见面只声明「高效率」，不展开扇出机制（2026-11-30 用户裁定，需求验收 8）**
+
+- 扇出是**行为**（上段），不是模型需要知道的**机制**——把「逐子仓扇出、按仓分组、空仓过滤」写进工具面，模型读到的是「这工具在 workspace 下有一堆特殊情况」，反而犹豫。
+- 模型可见面只给两句结论：① 一次调用顶多轮 `grep`/`read`（`context` 一轮给齐必读集、`overview` 一屏看全仓、`outline` 一次扫全部匹配文档）；② `target` 可选、任何层级直接可用。
+- 落点三处：`agent-tools/doc-graph.mjs` 的 `target` schema 描述（`toOpenAISchema` 原样透传，任何 mode 生效）、`tool-docs/repo_graph*.md` 正文（锚之前静态段，tiny 档亦内联），以及规划提示的 `TOOL_ROUTING`（`buildToolRouting` 生成，`repo_graph` 条带「可全工作区查」能力声明——规划轮禁止调工具，模型不会去翻 schema 描述全文，能力声明必须同时进提示正文）。
+- 会话头 workspace 行只留一句「repo_graph 例外——直接调用，无需 target」；knowledge 主题同步去掉扇出机制描述。
+
+`paths`/`glob`/`includeProcessDocs` 服务 `outline`：
 
 | action | 作用 |
 |---|---|
-| `context` | 返回目标的「动笔前必读上下文包」：① 所属需求与设计档（排除过程档与 `test/**/*.md` 测试追踪矩阵，按模块名同源亲和加权 + 对纯单符号命中的超大综合档（>600 行）降权，自动配对同主题 `requirements ↔ design`；1 跳 `doc-cites` 仅作参考引用排在末尾、绝不反超直接归属档也不进入强制 `readingPack`）、② 1–2 跳上游调用方（含跨包调用，按业务源码 > `scripts/` > `bench/`/`examples/` 排序沉底辅助脚本）、③ 同上游编排的同级兄弟模块、④ 直接下游依赖、⑤ 1–2 跳关联测试（直接不足 6 档时补 1 跳上游测试），全部带精确行数；命中多个同名候选时按 `源码 > 设计 > 需求 > 标准/其他文档 > 测试` 自动展开第 1 候选并在首段附其他候选提示（零往返拒绝）；并把直接归属必读集合写入 `agent._graphReadingPack`；列表超出列示上限时明示剩余条数（尾行形如「…（<段> 尚有 N 条未列出，共 M 条）」，不静默截断 |
-| `impact` | 反向 BFS（`depth` 1–4，默认 2）列出受影响源码、受影响权威文档与关联测试（同享多候选自动优先展开）；列表超出列示上限时明示剩余条数（尾行形如「…（受影响<类>尚有 N 条未列出，共 M 条）」，不静默截断 |
-| `overview` | 返回语言/类型统计、Top-12 Hub 源码、目录级依赖与入口文件（`compact: true` 供 `setup-reminders.mjs` 会话启动大纲注入；多项目父工作区下自动输出子仓清单而非空白） |
-| `outline` | 批量扫描多份 Markdown 文档目录树（默认 `maxFiles = 80`，上限 `120`；按批大小自动调节密度：≤5 档出 H1–H4 + 导语 + 表头，6–15 档出 H1–H2，>15 档自动切紧凑 H1–H2 目录模式防撑爆上下文，并支持 `depth` 1–4 显式覆盖）；传 `paths`/`glob` + `query` 时按标题关键词抽取对应 Markdown 章节正文；对代码文件仅输出顶层导出与声明签名目录（不切源码函数体，引导用 `read` 整档读入）。遵循过程层默认排除（`includeProcessDocs` 默认 `false`）与层标识 |
-| `refs` | 返回单档的全部入边与出边，每条边带出它携带的符号（`[<symbol>]`，无符号边退回 `detail`），并含 `missing` 断链与行号（同享多候选自动优先展开）；列表超出列示上限时明示剩余条数（形如「…（入边尚有 N 条未列出，共 M 条）」），不静默截断 |
+| `context` | 返回目标的「动笔前必读上下文包」：① 所属需求与设计档（排除过程档与 `test/**/*.md` 测试追踪矩阵，按模块名同源亲和加权 + 对纯单符号命中的超大综合档（>600 行）降权，自动配对同主题 `requirements ↔ design`；1 跳 `doc-cites` 仅作参考引用排在末尾、绝不反超直接归属档也不进入强制 `readingPack`）、② 1–2 跳上游调用方（含跨包调用，按业务源码 > `scripts/` > `bench/`/`examples/` 排序沉底辅助脚本）、③ 同上游编排的同级兄弟模块、④ 直接下游依赖、⑤ 1–2 跳关联测试（直接不足 6 档时补 1 跳上游测试），全部带精确行数；命中多个同名候选时（2–4 级解析）返回候选清单并拒绝展开（改进点 1，见上方专段）；5/6 级命中时按 `源码 > 设计 > 需求 > 标准/其他文档 > 测试` 自动展开第 1 候选并在首段附其他候选提示；并把直接归属必读集合写入 `agent._graphReadingPack`；列表超出列示上限时明示剩余条数（尾行形如「…（<段> 尚有 N 条未列出，共 M 条）」，不静默截断 |
+| `impact` | 反向 BFS（`depth` 1–4，默认 2）列出受影响源码、受影响权威文档与关联测试（同享多候选拒绝自动展开）；列表超出列示上限时明示剩余条数（尾行形如「…（受影响<类>尚有 N 条未列出，共 M 条）」，不静默截断 |
+| `overview` | 返回语言/类型统计、Top-12 Hub 源码、目录级依赖、**目录级循环依赖检测**（DFS 三色找环，方向 = 依赖方向 `src→dst`；环点名路径形如 `dirA → dirB → dirA`，无环仓报「无（目录依赖有向无环 ✅）」）与入口文件（`compact: true` 供 `setup-reminders.mjs` 会话启动大纲注入，compact 面循环依赖单行；多项目父工作区下自动输出子仓清单而非空白） |
+| `outline` | 批量扫描全部匹配的 Markdown 文档目录树（不按文件数截断；按批大小自动调节密度：≤5 档出 H1–H4 + 导语 + 表头，6–15 档出 H1–H2，>15 档自动切紧凑 H1–H2 目录模式防撑爆上下文，并支持 `depth` 1–4 显式覆盖）；传 `paths`/`glob` + `query` 时按标题关键词抽取对应 Markdown 章节正文；对代码文件仅输出顶层导出与声明签名目录（不切源码函数体，引导用 `read` 整档读入）。每档标题/符号数量、单节正文与总输出字符护栏继续保留，截断必须明示。遵循过程层默认排除（`includeProcessDocs` 默认 `false`）与层标识 |
+| `refs` | 返回单档的全部入边与出边，每条边带出它携带的符号（`[<symbol>]`，无符号边退回 `detail`），并含 `missing` 断链与行号（同享多候选拒绝自动展开）；支持 `edgeType`（`imports` / `code-cites` / `doc-covers` / `doc-cites` / `doc-symbol`，非法值抛可读错误；断链是 `state` 不是 kind，不设 `edgeType=missing`）与 `offset`（0 起算翻页，每页 40，范围 10–200 可调）过滤与翻页；列表超出页长时尾行形如「…（出边尚有 N 条未列出，共 M 条；续读：offset=<next>…）」，越界 offset 给回看提示，不静默截断 |
 | `symbol` | 按导出符号收一次账：定义档（`exports.symbol`）+ 谁在用它（`edges.symbol`，按边 kind 分组 —— 源码导入 / 文档提及 / 其他边），只认精确符号名。查不到时给子串候选并明示「不是同一符号」，不把近似名当成命中交付（近似名是另一个符号，拿它回答等于把拼写错误说成答案） |
+
+**输出可读性与提示边界**：
+
+- `overview` 从已同步的 `files` 聚合全部已入图非过程 `doc`：文档根优先认到 `requirements` / `design` / `standards` / `manuals` 层目录，其他文档按其实际上级目录归并；域是文档根的直接子目录，根级文件计入「根级」。完整与 compact 两种输出共享同一聚合结果，域较多时只截域明细并明示剩余数，不改根总数。
+- 文档向 `context` 在四段列表之前输出「引用面总览」；配对、被引、覆盖源码、断链均取完整集合大小，不取截窗后的显示条数。配对文档保留原有确定性排序与截断，仅在有跨域项时按同域/跨域分组；同域判据是直接域目录相同（需求与设计根下的同名业务域也算同域）；根级文档则要求目标与配对档具有相同文档根。
+- `outline` 的零目标结果区分「没有匹配」与「匹配后全部被过滤」。后者主行写明过滤数量及 `includeProcessDocs=true` 取回方式，不再把关键原因放在附注。
+- `refs` 的迁移提示只消费已入图真实文件：以 missing 目标 basename 查同扩展名文件，再要求候选位于同一文档类型根（`requirements` / `design` 等；非文档路径不参与），且全局只剩一个候选。提示只是「疑似迁移候选」，原 missing 状态、计数与路径保持不变；多候选、零候选均不猜测，不做语义前缀归并。
+
+### 4.1 grep 的知识推荐、glob 工作图与 ls 融合式目录图
+
+grep 的入口 = `appendSearchKnowledge({ tool, args, ctx, rawResult, hitPaths })`。`knowledge:"off"` 在动态导入前直接返回原文；auto 为默认。`grep` 完成既有文件系统搜索、过程层过滤和报数后才调用增强器，并直接传真实命中文件路径，避免从格式化输出反解路径。原始字符串只被追加，不在段内重排。
+
+增强器按 `path` / `paths` 解析本次涉及的项目根，逗号目标语义与搜索主径一致：grep 仅在单个完整目标不存在时尝试拆分，完整现存路径优先；glob / ls 不拆逗号。有真实命中时只处理命中所属根；目标及其祖先都没有项目标记时，以包含该命中的搜索目标经 `resolveQueryRoot` 判定回退根；若命中没有包含它的搜索目标，则从命中所在目录判根，两种情形都不回退到无关会话 cwd。零命中时按搜索目标判根，父工作区逐直接子仓处理。每根只调用一次 `syncGraph(root,{maxColdFiles:2500})`，在同一个 db 会话里复用 `resolveTargetInDb` 与 `buildCodeContextPack` / `buildDocContextPack` 处理搜索词和至多 3 个**不同**真实命中锚点（同文件多行命中先去重）；不通过 `queryContextPack` 重复同步。暖库走既有 mtime/size 增量同步；冷库超阈值返回跳过说明，并引导显式 `repo_graph(action="overview")`。所有同步、SQLite 和推荐异常都被隔离成追加说明，单根失败不中断其他根。
+
+grep 正则的转义点保留为字面点。`resolveTargetInDb` 在 2–4 级返回多候选时增强器不自动选、不把候选清单冒充确定相关知识。
+
+候选统一为 `{root,path,lines,role,reason}`，按绝对路径跨结果去重（仅 Windows 归一反斜杠并折叠路径键大小写；POSIX 保留大小写与作为文件名字符的反斜杠），排除原始命中自身与所有扩展名的过程档（包括允许入图服务图谱关系的批内测试）。排序 = 直接需求/设计 → 配对/关联文档 → 测试 → 调用方、兄弟、依赖等高影响关系，同级按路径稳定排序。首屏 8 条；`knowledgeOffset` 只切这个候选序列，续读提示带下一偏移，offset 超出总数时明示。没有候选不追加空段。
+
+本模块由 `tools/search.mjs` 动态导入，故其 store / `node:sqlite` 依赖不进入 VSC 静态闭包。它只返回推荐文本，不登记任何已读状态。
+
+**glob 的图原生工作集（`doc-graph/glob-work-graph.mjs`）**：`tools/glob-dialect.mjs` 保持 shell 通配符语义，不解释正则。`glob` 通过 `compileGlobMatchers(parts,{bareWord:true,ignoreCase})` 启用两个调用侧选项：无通配元字符、路径分隔符且非点开头的 include/exclude 裸词改写成任意深度的文件名包含匹配，`ignoreCase=true` 为全部 include/exclude 正则添加 `i` 标志；其他五处 `compileGlobMatchers` 调用方不传选项，保持原行为。文件系统匹配、过程层过滤、层标识、排序和 1000 条上限先完成；完整命中清单与过程档报数先落输出，达到 1000 条时追加明确上限说明，然后才动态进入工作图。`glob` 没有 `knowledge` / `knowledgeOffset`，也没有深度或模式开关。零命中与文件系统错误不加载图谱。
+
+工作图只消费真实命中绝对路径，不解析 glob 关键词。按搜索目标与每个命中的最近项目标记落根，每根最多 `syncGraph(root,{maxColdFiles:2500})` 一次；同一根内以 `files.path` 精确定位种子，不经过模糊目标解析。一次读入 `imports` 边并按 `(src,dst)` 聚合符号；命中间边始终优先。外部编排者只收共同调用至少两个命中的源码、直接调用命中间枢纽的源码，或单命中的直接调用方，不引入泛化兄弟列表。这些候选集仍按此口径确定，但明细不再逐条渲染（见下段）。
+
+文档仅取直接 `doc-covers`，用 `headings` 选择引用行之前最近章节并保留真实边行号，同名 requirements/design 可配对；测试仅取直接 imports 命中的测试，过程档全部排除。文档与测试通过集合查询生成，不对每个命中分别查库。
+
+输出压成**清单之上的一到四行**，清单本身完整、原序、不被任何汇总操作动过。为什么在前：模型读完清单就到终点，写在清单之后的区块进不了视野。逐条边、逐条簇内文件、逐条契约明细都不再展开（要明细用 `repo_graph(context)`）；旧实现把逐条明细列在图尾，真仓实测等于白写。分档只决定这几行里给什么：
+
+- ≤12：`N matched · M orchestrators (K shown) · C contracts (J shown)`，下属 `  消费者: name(覆盖命中数) · … N omitted`、`  契约: path §chapter covers N · … N omitted`、有测试时 `  测试: path(N) · … N omitted`。
+- 13–100：`N matched · G clusters · C contracts`，下属 `  簇: key(N 档, M 内部边) · … N omitted`（每簇的档数与内部边数同在一格）与 `  契约:`。
+- >100：`N matched · G clusters · architecture · M orchestrators (K shown) · C contracts (J shown)`，下属 `  消费者:`、`  簇:`、`  契约:`；契约与测试只取覆盖至少两个命中的共享文档/测试。
+
+头部与每行里的数字一律是**总数**，展示样本另标 `(N shown)`，任何截断报 `… N omitted`；命中里有未入图的写 `indexed of M matched`（把入图种子数写成 matched，读者会以为 glob 只命中这么多）。旧实现在 `architecture` 档只写 `… N orchestrators omitted` 而没有样本与总数，真仓 `**/*.sql @ bms_v2/tables/` 因此看不出总量是 496。聚合时把重复定义算进去：同一张表被两个同名 `.sql` 各定义一次时，一条引用会落两条边，所以头部与簇级计数里两档都计（按档读各自正确，见 §2 SQL 段）。孤立档不再单列 —— `←0 · →0` 已在行上，单列一段只是把清单重复一遍。汇总字符串另受 6000 字符硬预算，按整行省略并报剩余行数；预算只裁汇总，永远不裁清单。
+
+清单行：每个 code 行在路径之后追加 ` · ←N · →N` ——`←N` 是该档被多少个源码档 import（与 `ls` 文件行、`tree` 的 hub 入度**同一个数**），`→N` 是它导入了多少个**同一次匹配集内**的档。入图的 code 行一律写数（含 `0`——`0` 与「没入图所以没数」是两件事），未入图的档与 doc/test 行不写。判据：`edges` 表 `kind='imports' AND state='ok'` 的 `DISTINCT src,dst` 且两端 `kind='code'`；真仓 `bms_v2/tables/case/` 九个档的 `←` 与 `ls` 逐个同数（106 / 39 / 90 / 43 / 492 / 323 / 10 / 46 / 1）。清单行携带信号不构成「删减或重排」：行数、次序与路径文本不变。多根逐根产出，每根一段汇总加一段清单，单根失败不阻断其他根；无索引关系只报告未索引，不推断不存在调用方或测试。
+
+**ls 的融合式目录工作图（`doc-graph/ls-work-graph.mjs`）**：目录枚举、`filter`、过程层过滤、层标识、目录优先排序和 500 条上限先完成；`ls` 不再经过通用 200K 输出截断，也不提供 `knowledge` / `knowledgeOffset` 或图谱模式开关。零条目与目录报错在动态导入前返回，不加载图谱或 `node:sqlite`。
+
+它另有两个**目录层**参数：`recursive`（1–3 层，只展开目录——递归列文件在真实仓里必撞 500 条上限，列文件是 `glob` 的路；点目录与 `SKIP_DIRS` 只列行不下钻）与 `byDirectory`（去掉文件行，每个目录行带自己的递归 kind 计数）。两者只改条目清单的层级与粒度，不改 500 条上限、图谱形态与融合结构。
+
+与 `glob` 的两段式不同，`ls` 把图**融合进清单本身**：整个输出只有一个段，没有独立的 `[Work graph]`。融合分两层：
+
+- **条目行注记**：每个文件行在原有列（`d`/`-`、名字、层标识、尺寸、时间）之后追加 ` · → <直接依赖> · ← <直接调用方> · test: <直接测试>`；同目录邻居只显 basename，跨目录保留仓内相对路径；每段最多 3 项，溢出精确报 `+N`，单行注记超过 160 字符时逐段降列而不是截断成裸省略号。目录行追加 ` · ←N · ⟳M · hubs: <枢纽>(<入度>), …`：`←N` 是跨目录入边（与 `tree` 的 `←N` 同一个数）、`⟳M` 是该目录**内部边数**（原 `M internal import edges`）、`hubs:` 只给入度最高的 Top2 并带入度；两个方向分开报，因为内部边多不等于被外部重用。`byDirectory` 负责去掉档行，而这份注记在**默认清单（不带 `byDirectory`）与 `byDirectory` 清单里都**前置该目录的**递归** kind 计数与本级档数（` · 1640 code, 75 test (2 at this level) · ←11 · ⟳291 · hubs: …`）——「模式」在本项目指工作模式（tiny ∥ normal ∥ engineering），这里说的是同一工具的两份清单形态；子目录的规模不该只在 `byDirectory` 下看得见；目录行的尺寸格写 `-`（目录没有字节大小，`0` 会与「空目录」撞车），一档都没入图的目录报 `no indexed files`（不写 `0 indexed`——那会被读成「索引还没跑完」），其子树里只有被默认排除的过程档时续一句 `<N> process docs excluded`（`docs/batches/` 有 40 个过程档：若不续这句，「空目录」与「全被排除」在输出上长得一模一样；数与 `tree count` 的「另有 N 个过程档被排除」同源同数）。`hubs:` 默认只给 basename，同一目录里出现同名档时改用相对该目录的路径（真仓 `manifest/` 下两个 `manifest_outbound_batch.sql` 入度相等，全用 basename 会写成两条一模一样的条目）。多项目父工作区里子仓行追加 ` · <kind 计数>`。没有索引关系的行一字不改。
+- **`Relations:` 关系区**：紧随完整条目清单（以及过程档报数、500 上限提示之后），只装**跨条目**才成立的关系：`Subdirectories`（最多 12 项，附类型计数、内部边数与核心枢纽；`byDirectory` 时不列——每个目录行已经带着同一批数，同一件事不报两次）、按边数降序的 `Connections`（file↔file / file↔dir / dir↔dir，最多 24 条）、目录外 `External orchestrators`（最多 4 项）、排除自身集合后的 `Contracts` / `Verification`，文档主导目录附 `Covers`，所有截断均报 omitted 数。全部条目都无跨条目关系时不出 `Relations:`，不凭空造一段。
+
+`tree` 的摘要模式（`count: true`）也带图列，但它是**磁盘视角**（连一档都没入图的目录照样列规模），所以那四列由 `doc-graph/dir-signals.mjs` 单独聚合：入边 `DISTINCT src,dst`、三色 DFS 找环、入口 = 无仓内上游导入的源码档——与 `overview` 同一套判据，同一个目录两边报同一个数。它不新增查询面、不新增索引，也不参与磁盘计数。图不可用（缺 `PROJECT-MANIFEST.json` / 父工作区 / 超 2500 档冷仓阈值 / 建图失败）时四列标 `n/a` 并在输出顶部说明原因，绝不以 `0` 代替。
+
+行注记与关系区都只消费**本次列出的条目**（`recursive` 展开的子层目录也算条目；缩进行的路径由调用方按输出顺序交出，不靠缩进后的名字反推——不同层会出现同名目录）。
+
+目标目录经 `resolveQueryRoot` 判根：单仓内每根最多 `syncGraph(root,{maxColdFiles:2500})` 一次；无已入图子目录时行注记承载命中间边与外部编排者，纯文档目录改为在 `Relations:` 输出 `Covers:` 源码模块汇总。目标目录为多项目父工作区时，仅处理本次列出的命中子仓，逐子仓独立同步与概览，绝不跨仓混图，单子仓失败或冷仓跳过不影响其余子仓与条目清单。关系区受 6000 字符整行硬预算保护并准确报省略行数（行注记不进这个预算，它们是行的一部分）；所有折叠与降级只作用于注记与关系区，原始条目列永不改变。
 
 ## 5. 全链路主动护栏联动（含多项目父工作区自动落子仓）
 
@@ -78,10 +138,14 @@
 - `thincoder-core/doc-graph/rebuild-cmd.mjs`：`thincoder graph rebuild [--root <dir>]` 命令面（只从已落库的 raw 面重算边表，判根与库存在性都先判后做）。
 - `thincoder-core/doc-graph/outline.mjs`：批量文档章节树、按标题抽节与源码顶层签名目录（纯本地、零 sqlite）。
 - `thincoder-core/doc-graph.mjs`：查询入口门面 —— 六动作、`getMissingReadingPack` / `getTurnZeroGraphPack` / `getEditGraphNote` 三个护栏接口、`extractGraphQueryCandidates`；实现按职责分居四个子档（见下），主档不再装自家实现。
+- `thincoder-core/doc-graph/search-augment.mjs`：grep 结果后的知识推荐，负责每项目根一次同步与开库、搜索词和真实命中锚点解析、候选去重排序、独立分页与降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
+- `thincoder-core/doc-graph/glob-work-graph.mjs`：glob 真实命中集的工作图投影，负责精确种子、符号级连通边、外部编排者、直接文档章节与测试、按规模聚类、6000 字图预算及降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
+- `thincoder-core/doc-graph/ls-work-graph.mjs`：ls 真实目录条目（本次列出的文件与目录，含 `recursive` 展开的子层）的融合式投影 —— 逐条目行尾注记（imports / 调用方 / 测试 / 子目录枢纽）与紧随清单的 `Relations:` 跨条目关系区，负责单仓目录连接、目录外编排者、文档覆盖与多项目父工作区隔离、6000 字关系区预算及降级；只由 `tools/search.mjs` 动态导入，契约见 §4.1。
 - `thincoder-core/doc-graph/roots.mjs`：查哪棵树 —— `resolveProjectRootForFile` / `discoverSubProjects` / `resolveQueryRoot`（零 sqlite，只读 `node:fs`/`node:path`）。单独一档的理由：`advisor/run.mjs` 与 `gc-cmd.mjs` 等消费方经门面 `doc-graph.mjs` 取这三个判定，而门面的静态闭包因此包含四个子档；四个子档全部不碰 `node:sqlite`，闭包才不会把库面拖进端壳（W8 契约②）。
-- `thincoder-core/doc-graph/target-resolve.mjs`：六级目标解析（精确路径 / 路径后缀 / 导出符号 / 路径与符号子串 / 文档候选词 / 章节标题与多词 token）与候选确定性排序（过程档垫底）、`isNonAuthDocPath`。第 5 级之所以存在：配置键与字段路径既不是导出符号也不是章节标题，前四级对它们必然落空。
+- `thincoder-core/doc-graph/target-resolve.mjs`：六级目标解析（精确路径 / 路径后缀 / 导出符号 / 路径与符号子串 / 文档候选词 / 章节标题与多词 token）与候选确定性排序（过程档垫底）、`isNonAuthDocPath`。第 5 级之所以存在：配置键与字段路径既不是导出符号也不是章节标题，前四级对它们必然落空。2–4 级多候选时返回 `kind = 'ambiguous'` + 排序候选清单（改进点 1，契约见 §4 专段）。
 - `thincoder-core/doc-graph/context-pack.mjs`：必读包拼装（源码向 + 文档向）、`expandPairedAuthoritativeDocs`、模块同源亲和；不 import 任何带 `node:sqlite` 的档。
-- `thincoder-core/doc-graph/format.mjs`：`fmtItem` / `truncNote` / `edgeLabel` 与候选提示行 —— 「列表截断必须显式报数」这条口径的唯一位置。
+- `thincoder-core/doc-graph/format.mjs`：`fmtItem` / `truncNote` / `pageNote`（翻页版报数，尾行带续读 offset）/ `edgeLabel` 与候选提示行 —— 「列表截断必须显式报数」这条口径的唯一位置。
+- `thincoder-core/doc-graph/output-annotations.mjs`：文档根/域归属、分域汇总、同域判断与唯一迁移候选的纯函数；不读盘、不碰 sqlite，真实文件集合由各查询入口提供。
 - `thincoder-core/doc-graph/schema.mjs`：库结构（六表 + 迁移顺序：先补 `symbol` 列再建索引）、版本失配清表、图库路径与 `openGraphDb`；测试隔离开关与生产路径共用同一份 `graphDir` 状态。
 - `thincoder-core/doc-graph/walk.mjs`：哪些档入图 —— `walkRepoFiles`（目录剪枝 `excludedDirPredicate` + 档过滤 `processDocPredicate`，两把谓词分家的理由在该档注释里）与 `countLines`。
 - `thincoder-core/doc-graph/resolvers.mjs`：一条 raw 引用落到仓内真实路径 —— 五语言解析（JS/TS 含 monorepo 与 tsconfig paths、Python / Go / Rust）、`buildFileLookup`、`resolveDocPath`；全是纯函数，不碰库、不落边。
@@ -92,4 +156,4 @@
 - `thincoder-core/agent-tools/doc-graph.mjs`：统一工具 `repo_graph` 入口与 `agent._graphReadingPack` 登记。
 - `thincoder-core/doc-graph/anchors.mjs` 等旧文档锚点模块继续服务 `doc_check` 与 `prompt-refs-check.mjs`，保持独立不动。
 
-`node:sqlite` 消费严格遵守 W8 契约②：`agent-tools/doc-graph.mjs`、`doc-graph.mjs`、`agent/planning-step.mjs` 均通过动态 `import` 进入 `doc-graph/store.mjs`，端壳静态闭包零命中 `node:sqlite`。拆分后本档静态只引 `roots.mjs` / `target-resolve.mjs` / `context-pack.mjs` / `format.mjs` 四个子档，它们的静态闭包都不达 `node:sqlite`。这条性质有常驻回归面：同一档的 43-6 跟静态闭包跑一遍断言，并用 `store.mjs` 作为正对照（从它出发必须命中 `node:sqlite`）证明探针真能看到，而不是永远空；另用一对夹具档锁住两种静态写法（具名 `from` / 纯副作用 `import "./x.mjs"`）都能被看见。`doc-graph/process-docs.mjs` 同受这条约束：它静态引 `declaration.mjs`，而那条链经 `memory/file-walk.mjs` 达 `memory/schema.mjs`（`node:sqlite`），所以 `doc-graph.mjs` 只能在各查询入口用动态 `import` 取谓词、沿调用链传参，不静态引它。谓词不设模块级缓存：并发查询不同 root 时共享一份缓存会串味。
+`node:sqlite` 消费严格遵守 W8 契约②：`agent-tools/doc-graph.mjs`、`doc-graph.mjs`、`agent/planning-step.mjs` 均通过动态 `import` 进入 `doc-graph/store.mjs`，端壳静态闭包零命中 `node:sqlite`。拆分后本档静态只引 `roots.mjs` / `target-resolve.mjs` / `context-pack.mjs` / `format.mjs` / `output-annotations.mjs` 五个子档，它们的静态闭包都不达 `node:sqlite`。这条性质有常驻回归面：同一档的 43-6 跟静态闭包跑一遍断言，并用 `store.mjs` 作为正对照（从它出发必须命中 `node:sqlite`）证明探针真能看到，而不是永远空；另用一对夹具档锁住两种静态写法（具名 `from` / 纯副作用 `import "./x.mjs"`）都能被看见。`doc-graph/process-docs.mjs` 同受这条约束：它静态引 `declaration.mjs`，而那条链经 `memory/file-walk.mjs` 达 `memory/schema.mjs`（`node:sqlite`），所以 `doc-graph.mjs` 只能在各查询入口用动态 `import` 取谓词、沿调用链传参，不静态引它。谓词不设模块级缓存：并发查询不同 root 时共享一份缓存会串味。

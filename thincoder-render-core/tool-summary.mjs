@@ -36,7 +36,6 @@ export function formatToolSummary(name, text) {
   const s = String(text ?? "")
   if (name === "advisor") return _advisorSummary(s)
   if (name === "step") return _stepSummary(s)
-  if (name === "peek") return _peekSummary(s)
   if (name === "read" || name === "read_file") return _readSummary(s)
   if (name === "write" || name === "write_file") return _writeSummary(s)
   if (name === "grep" || name === "search") return _grepSummary(s)
@@ -158,17 +157,4 @@ function _stepSummary(text) {
     parts.push(`${touched} ${touched === 1 ? "file" : "files"}`)
   }
   return `${label}: ${parts.join(" · ")}`
-}
-
-/**
- * `peek` 探查摘要（三端同规，CLI `tool-summaries.mjs` 逐字一致）：
- * 匹配首行 `peek(<mode>): scanned N file(s)`。
- */
-function _peekSummary(text) {
-  const first = text.split("\n").find((l) => l.trim())?.trim() ?? ""
-  if (!first) return null
-  const m = first.match(/^peek\(([^)]+)\):\s*scanned\s+(\d+)\s+file\(s\)/)
-  if (!m) return `peek: ${first.slice(0, 100)}`
-  const count = Number(m[2])
-  return `peek(${m[1]}): ${count} ${count === 1 ? "file" : "files"}`
 }
