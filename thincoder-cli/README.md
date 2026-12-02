@@ -256,6 +256,12 @@ Code conventions: pure `.mjs`, no semicolons, no third-party npm dependencies al
 
 ## Changelog
 
+### 0.12.85 (2026-12)
+- **Core `^0.12.1`** — the `read` tool now carries a graph header (related-but-unread surfaces, placed after the layer badge), `outline` resolves against the same base as every other entry, and graph failures surface a visible `[graph] …` degradation line instead of staying silent; CommonMark inline parsing no longer drops links after an unclosed code-span run or inside angle/quote destinations.
+- Gemini search grounding: `providers[].grounding` goes on the request and the response metadata is surfaced; the per-turn search readout line ships with the other ends.
+- The task panel updates in place — interactive and headless sessions no longer append `[task]` progress/clear lines.
+- Ordinary reminders are no longer mirrored to the user side; planning/task/guard prompts stay on the model side.
+
 ### 0.12.84 (2026-11)
 - **Core `^0.11.4`** — numpad and SS3 key decoding (NumLock on/off), the explicit `enter` key name accepted across busy/search/wizard gates, the search face never stacks over picker/wizard/interrupt-prompt, and paste-in-flight no longer submits half text.
 - The planning step backs off one turn after a failed run instead of retrying every turn.

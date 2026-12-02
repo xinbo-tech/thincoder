@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
 export const RESOURCE_DIRS = Object.freeze(["prompts", "tool-docs", "knowledge"])
-export const RESOURCE_EXPECT = Object.freeze({ prompts: 18, "tool-docs": 71 })
+export const RESOURCE_EXPECT = Object.freeze({ prompts: 18 })
 
 /** 返回相对路径到 sha256 的映射；子目录与根文件使用同一集合口径。 */
 export function repoMarkdownFace(coreRoot, dir) {

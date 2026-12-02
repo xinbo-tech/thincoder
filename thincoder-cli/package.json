@@ -1,6 +1,6 @@
 {
   "name": "thincoder",
-  "version": "0.12.84",
+  "version": "0.12.85",
   "description": "Thin coding agent - zero third-party dependencies, no build step, Node.js native. Sharp code, zero bloat.",
   "keywords": [
     "ai",
@@ -20,7 +20,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@thincoder/core": "^0.11.4"
+    "@thincoder/core": "^0.12.1"
   },
   "files": [
     "bin/",
