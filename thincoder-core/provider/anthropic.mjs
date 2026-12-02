@@ -4,13 +4,13 @@
  * Docs: https://docs.anthropic.com/en/api/messages
  */
 
-import { specForModel, requestBudget } from "../config.mjs"
+import { specForModel, requestBudget, policyBudget } from "../config.mjs"
 import { proxyFetch } from "../proxy.mjs"
 import { withUserAgent } from "../client-identity.mjs"
 import { requestWithRetry } from "./retry.mjs"
 import { effectiveFetchTimeoutMs, effectiveBodyIdleMs } from "./core.mjs"
 import { assertPromptFits } from "./errors.mjs"
-import { abortError } from "../abort-provenance.mjs"
+import { abortError, isUserInterrupt, markInterrupted } from "../abort-provenance.mjs"
 // 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）——四条 transport 同一口径。
 import { appendReasoning } from "./reasoning-echo.mjs"
 
@@ -157,7 +157,7 @@ export function convertMessages(messages) {
  *  2026-08-31 会诊 #6：接入 rateGate/recordRate + 429 Retry-After 单次重试
  *  （原实现完全绕过 TPM/RPM 闸门与记账——用户配了 tpm 以为受控实际不受控）。
  *  注：5xx/网络退避重试未与 OpenAI 格式对齐（三 transport 共用那步工作量大，见报告）。 */
-export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, parallelToolCalls, logCtx }) {
+export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, parallelToolCalls, logCtx, measuredPrompt, reserveTokens, modelParams, settings }) {
   // Extract system message(s) — Anthropic uses top-level `system` field
   const systemMessages = []
   const chatMessages = []
@@ -174,7 +174,7 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
 
   const spec = specForModel(provider.model)
   // §2.2 发送面：只读 maxTokens（输出合同）——请求体与发送前净判共用这一个对象，不各算一套。
-  const budget = requestBudget(provider)
+  const budget = requestBudget(provider, undefined, reserveTokens, settings)
   const body = {
     model: provider.model,
     messages: adaptedMessages,
@@ -188,8 +188,8 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
   // 2026-08-31：tool_choice 能力层——OpenAI 语义映射到 Anthropic tool_choice
   // （auto→{type:"auto"} / required→{type:"any"} / none→{type:"none"} / 具体函数→{type:"tool",name}）
   if (toolChoice !== undefined) body.tool_choice = mapToolChoice(toolChoice)
-  if (provider.temperature != null) {
-    let t = provider.temperature
+  if (modelParams?.temperature != null) {
+    let t = modelParams?.temperature
     // Anthropic API hard limit is 0-1; models without a declared tempRange still get clamped
     const [tMin, tMax] = spec.tempRange ?? [0, 1]
     t = Math.min(tMax, Math.max(tMin, t))
@@ -216,7 +216,8 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
   // 走 body 会把整块 system 漏在判据外。`estimated`（含 max_tokens）仍供 rateGate / recordRate。
   const estPrompt = estimateRequestTokens({ messages, tools })
   const estimated = estimateRequestTokens(body)
-  assertPromptFits(provider, estPrompt, logCtx, budget)
+  // 预算面 = 体那一处已算好的同一个对象（§2.2）；判据优先取整量实测（§2.5）——不另算第二份。
+  assertPromptFits(provider, estPrompt, logCtx, budget, measuredPrompt)
   await rateGate(provider, estimated, onWait, signal)
 
   // 2026-08-31：4xx/5xx/网络与 OpenAI 格式统一退避重试链（原仅 429 Retry-After 单次重试，
@@ -253,25 +254,20 @@ function mapAnthropicStopReason(reason) {
   return reason
 }
 
-/** Convert the parsed stream to the core.mjs result shape (usage → OpenAI-compatible). */
+/** Convert the parsed stream to the core.mjs result shape (usage → OpenAI-compatible).
+ *  展开 `...result` 保留 transport 标记（`interrupted` 等）——字面量重建会静默吞掉它们。 */
 function finishAnthropic(result) {
+  const out = { ...result, finishReason: result.finishReason ?? null }
   const usage = result.usage
-  if (usage) {
-    return {
-      content: result.content,
-      reasoning: result.reasoning,
-      finishReason: result.finishReason ?? null, // §6.31.7 F-DA5（原三 transport 恒 null——字段值收正）
-      usage: {
-        prompt_tokens: usage.input_tokens ?? 0,
-        completion_tokens: usage.output_tokens ?? 0,
-        total_tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
-        prompt_cache_hit_tokens: usage.cache_read_input_tokens ?? 0,
-        prompt_cache_miss_tokens: usage.cache_creation_input_tokens ?? 0,
-      },
-      toolCalls: result.toolCalls,
-    }
+  if (!usage) return out
+  out.usage = {
+    prompt_tokens: usage.input_tokens ?? 0,
+    completion_tokens: usage.output_tokens ?? 0,
+    total_tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+    prompt_cache_hit_tokens: usage.cache_read_input_tokens ?? 0,
+    prompt_cache_miss_tokens: usage.cache_creation_input_tokens ?? 0,
   }
-  return { content: result.content, reasoning: result.reasoning, finishReason: result.finishReason ?? null, toolCalls: result.toolCalls }
+  return out
 }
 
 /**
@@ -331,41 +327,47 @@ async function parseAnthropicStream(response, { onToken, onReasoning, signal }) 
   let currentEvent = ""
   let currentData = ""
 
-  for await (const chunk of response.body) {
-    if (signal?.aborted) {
-      throw abortError(signal, "provider", "transport-anthropic")
-    }
-    buffer += decoder.decode(chunk, { stream: true })
-    // BOM 剥除（会诊 #12）：首个 chunk 可能带 \uFEFF，否则 message_start 事件被静默丢失（含 usage）
-    if (buffer.charCodeAt(0) === 0xfeff) buffer = buffer.slice(1)
-    const lines = buffer.split("\n")
-    buffer = lines.pop()
+  // 中断面（与 sse ∥ google ∥ responses 同形）：用户按停时保留已流出的正文并标 `interrupted`，
+  // 不把整轮降级成一条 AbortError（否则内容不入历史、`turn-loop` 的 interrupted 分支也不进）。
+  try {
+    for await (const chunk of response.body) {
+      if (isUserInterrupt(signal)) return markInterrupted(result, signal)
+      buffer += decoder.decode(chunk, { stream: true })
+      // BOM 剥除（会诊 #12）：首个 chunk 可能带 \uFEFF，否则 message_start 事件被静默丢失（含 usage）
+      if (buffer.charCodeAt(0) === 0xfeff) buffer = buffer.slice(1)
+      const lines = buffer.split("\n")
+      buffer = lines.pop()
 
-    for (const line of lines) {
-      if (line.startsWith("event: ")) {
-        if (currentEvent) processEvent(currentEvent, currentData)
-        currentEvent = line.slice(7).trim()
-        currentData = ""
-      } else if (line.startsWith("data: ")) {
-        currentData = line.slice(6).trim()
-      } else if (line === "" || line === "\r") { // CRLF 空行是 "\r"（会诊 #13）
-        if (currentEvent) processEvent(currentEvent, currentData)
-        currentEvent = ""
-        currentData = ""
+      for (const line of lines) {
+        if (line.startsWith("event: ")) {
+          if (currentEvent) processEvent(currentEvent, currentData)
+          currentEvent = line.slice(7).trim()
+          currentData = ""
+        } else if (line.startsWith("data: ")) {
+          currentData = line.slice(6).trim()
+        } else if (line === "" || line === "\r") { // CRLF 空行是 "\r"（会诊 #13）
+          if (currentEvent) processEvent(currentEvent, currentData)
+          currentEvent = ""
+          currentData = ""
+        }
       }
     }
-  }
-  // Flush remaining
-  buffer += decoder.decode()
-  for (const line of buffer.split("\n")) {
-    if (line.startsWith("event: ")) {
-      if (currentEvent) processEvent(currentEvent, currentData)
-      currentEvent = line.slice(7)
-    } else if (line.startsWith("data: ")) {
-      currentData = line.slice(6)
+    // Flush remaining
+    buffer += decoder.decode()
+    for (const line of buffer.split("\n")) {
+      if (line.startsWith("event: ")) {
+        if (currentEvent) processEvent(currentEvent, currentData)
+        currentEvent = line.slice(7)
+      } else if (line.startsWith("data: ")) {
+        currentData = line.slice(6)
+      }
     }
+    if (currentEvent) processEvent(currentEvent, currentData)
+  } catch (e) {
+    // 中止可能以 reason 对象 ∥ 非 AbortError 上抛（同 2026-12-01 批的实测）：信号是权威。
+    if (isUserInterrupt(signal)) return markInterrupted(result, signal)
+    throw e
   }
-  if (currentEvent) processEvent(currentEvent, currentData)
 
   return result
 }

@@ -124,10 +124,14 @@ export function reviewSnapshot() {
   return { promptVersion: REVIEW_PROMPT_VERSION, calls: 0, uphold: 0, overturn: 0, costCny: null }
 }
 
-/** 判官调用条目（§2.9-1 纪律）：克隆用户条目 + 覆写 `.model` / `maxTokens` / `temperature`（不落条目会静默失效）。 */
+/** 判官调用条目（2026-12-03 裁定后）：克隆用户条目 + 覆写 `.model`；模型参数落 bench 自己的键
+ *  `_benchModelParams`（判官温度冻结 0——§2.10.1），输出预算落 `_benchReserveTokens`；两者由 `client.mjs`
+ *  的 `liveTransport` 抬成每调用参数 `opts.modelParams` / `opts.reserveTokens`（provider 上不得有任何模型侧
+ *  的核读字段——用户裁定：「不应该有任何 provider 级别的模型参数！」）。
+ *  `slot.maxTokens`（`judge.json` 的档位键）仍是 bench 自己的词汇，故只在落键时改名。 */
 export function judgeProviderEntry(slot, providers) {
   const base = (providers ?? []).find((p) => p.name === slot.provider) ?? { name: slot.provider, baseURL: "", apiKey: "" }
-  return { ...base, model: slot.model, maxTokens: slot.maxTokens, temperature: 0 }
+  return { ...base, model: slot.model, _benchModelParams: { temperature: 0 }, _benchReserveTokens: slot.maxTokens }
 }
 
 /** 判官素材（回合精确 · §2.10.1）：该回合模型文本 + 该回合工具调用事实（`name(arguments)`——正文类判据的取材面）。

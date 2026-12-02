@@ -146,12 +146,16 @@ async function actScreenshot(args, ctx, h) {
 /** close（§2.2 ∥ §12）：幂等——无会话 ⇒ `[close] no browser session`（成功态）。
  *  有会话 ⇒ 摘自己；仍有用者则浏览器留着、回执明说还有几家在用；最后一个关 ⇒ 末关（浏览器关 + 删锁）。
  *  两形回执不可互换：前者浏览器还在跑，后者它已经不在了（模型据此判断「还能不能接着用」）。
- *  末关但浏览器没关成（中止 ∥ 关不下去）⇒ **不得报「已关」**：回执明说它还在跑、下一位持有者收它（§12 代价 4）。 */
+ *  末关但浏览器没关成（中止 ∥ 关不下去）⇒ **不得报「已关」**：回执明说它还在跑、下一位持有者收它
+ *  （§2.2 close 行第三形 ∥ §12「用者登记与末关」的「关不成 ⇒ 锁留着、关自己的标签页，回执报「仍在跑」」）。 */
 async function actClose(args, ctx, h) {
   if (!h.connection()) return "[close] no browser session"
   const outcome = await h.closeSession()
   if (outcome.lastUser && outcome.browserClosed) return "[close] shared browser closed (last user)"
   if (outcome.lastUser) return "[close] released the shared browser (last user) — the browser is still running; the next instance reclaims it"
+  // 读不到他实例登记时不得报一个没读到的数字（2026-12-01 评审 #3）：动作是保守的（不关浏览器），
+  // 回执也得说「读不到」而不是「还有 1 家在用」——模型靠这句判断能不能接着用。
+  if (outcome.readFailed) return "[close] released the shared browser (could not read the other instances' registrations — the browser is left running)"
   const others = Number(outcome.others) || 0
   return `[close] released the shared browser (${others} other instance(s) still using it — the browser is left running)`
 }

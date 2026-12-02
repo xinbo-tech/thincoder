@@ -6,14 +6,14 @@
  */
 import { resolve } from "node:path"
 import { pushReal, pushInject, pushRecord, flattenHistory, summarizeRunExplorations } from "../context.mjs"
-import { abortError, annotateAbort } from "../abort-provenance.mjs"
+import { abortError, annotateAbort, interruptLine } from "../abort-provenance.mjs"
 import { specForModel, assistantEchoMessage, assistantTextMessage, isThinkingRequest } from "../config.mjs"
 import { executeToolCalls } from "./dispatch.mjs"
 import { recordToolResults } from "./record-results.mjs"
 /** 正文收尾入线（#2647）：回声键在写历史那一刻落键——有原文写原文，无原文在思考模式下写空串。 */
 function pushAssistantText(agent, response) {
   const spec = specForModel(agent.provider?.model)
-  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.provider ?? null, spec), agent.provider ?? null))
+  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.modelParams ?? null, spec), agent.provider ?? null))
 }
 // 归属表（收口取材的判据一）：中断分支的记账点与常路同笔——两处 `_touchedFiles.push` 都写归属。
 import { recordAttribution } from "./batch-attribution.mjs"
@@ -24,12 +24,13 @@ import {
   mergePlanningContinuationState,
   pickPlanningTrigger,
   recordPlanningTurnOutcome,
+  injectPassiveGraphReadingPack,
   runPlanningStep,
   extractLastRealUserGoal,
 } from "./planning-step.mjs"
 import { clearTurnDomainIfEmpty, clearUpstreamDomainIfEmpty } from "./turn-domain-text.mjs"
 import { handleCompletion, isSubstantiveResponse } from "./completion.mjs"
-import { clearCompletedTasks, summarizeTaskList, buildTaskSweepReminder } from "./task-lifecycle.mjs"
+import { clearCompletedTasks } from "./task-lifecycle.mjs"
 import { runCompactionCheck, enforceContextFit, preflightWindowFit, injectTurnReminders, injectResponseReminders } from "./run-stages.mjs"
 import { recordTokenSample, faceEstimate } from "../token-window.mjs"
 import { callModelTurn } from "./chat-call.mjs"
@@ -38,7 +39,11 @@ import {
   ContinueError,
   FILE_MUTATORS, toolTouchPaths,
   wroteSince, // #934（§6.32.2 ① 判据式）：写序是否推进——轮顶 ∥ 撞帽收尾 ∥ advisor 预算复位（§6.4 A）三处判据点共用
+  DEFAULT_GOAL_TURNS,
 } from "./helpers.mjs"
+// goal mode 退出点钩子（设计 = docs/core/design/GOAL.md §3）：裁判单源 + 状态机单源。
+import { judgeGoal } from "./goal-judge.mjs"
+import { pauseGoal, recordVerdict, recordJudgeFailure, addGoalTokens } from "./goal-state.mjs"
 
 export async function runTurnLoop(agent, {
   maxTurns, threshold, toolSchemas, toolByName, systemPrompt,
@@ -111,7 +116,7 @@ async function runTurnLoopBody(agent, {
         ? lastInitial.content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n")
         : "")
     : ""
-  const anchorGoal = initialUserInput || agent?._goal?.objective || extractLastRealUserGoal(agent.history)
+  const anchorGoal = initialUserInput || agent?.goal?.condition || extractLastRealUserGoal(agent.history)
 
   // 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前——模型切换 ∥ `modelContext`
   // 调小 ∥ `reasoningEffort` 变更这三条来路都让 `limit` 变小，而 `agent.history` 一条没少。预判点因此就是
@@ -126,8 +131,8 @@ async function runTurnLoopBody(agent, {
       return await callModelTurn(agent, turnCtx)
     } catch (e) {
       if (e?.kind !== "context_overflow") throw e
-      // 死循环守卫（批档 D6）：额度 = run 级一次（`agent/setup.mjs` 每 run 复位）——已用过 ⇒ 原 typed 错误透传
-      // （三实数 + `/compact` 提示已在报文体里）；同一 run 内第二次独立越窗不再自愈，用户 `/compact` 后可继续。
+      // 死循环守卫（批档 D6）：额度 = **每回合一次**——环头（CONTEXT-COMPACTION.md §5.2）复位，已用过 ⇒ 原 typed 错误透传
+      // （三实数 + `/compact` 提示已在报文体里）；同一回合内第二次独立越窗不再自愈，用户 `/compact` 后可继续。
       if (agent._overflowRetried) throw e
       agent._overflowRetried = true
       // 越窗 typed 错误有两个出口（同 kind，§6.17）：HTTP 400 分类 ∥ 本地发送面净判——两面都归本链处理，
@@ -159,6 +164,10 @@ async function runTurnLoopBody(agent, {
     // #793（核面小修批——AGENT-LOOP.md §3 环边界中止前置 ∥ 需求 F5）：环头检查点——中止恒以
     // AbortError 收束、不开启新轮（环头注入族 / 压缩 / 模型调用零触）。
     if (signal?.aborted) throw abortError(signal, "agent", "turn-head")
+    // 越窗自愈额度（CONTEXT-COMPACTION.md §5.2）：**每回合一次**——本行是唯一复位点（run 起点的
+    // `setup.mjs` 复位仍在，管本 run 的首回合）。run 级一次会让一次误报在第二个回合直接升级成硬错误；
+    // 每回合一次把额度还给真正需要它的那一回合，同时仍限住「一回合内恰一次强压 + 一次重试」。
+    agent._overflowRetried = false
     // 第 19 批（TURN-ACROSS-SEGMENTS——设计 TURN-CAP-CONTINUE.md §4）：编号帧——
     // `_turnSeq` 每轮 +1（跨段累计，仅 `!resume` 链起点复位）；面向消费面的两字段
     // （状态行 + ⟦ev⟧turn / ⟦ev⟧approval 事件共用）在此同点赋值（编号唯一权威；帧
@@ -260,25 +269,40 @@ async function runTurnLoopBody(agent, {
       agent._lastRunOutput = `${agent._lastRunOutput ?? ""}${response.content}\n`
     }
 
+    if (response.usage) {
+      callbacks.onUsage?.(response.usage)
+      // Core-side cumulative cache tally (batch 2026-10-18-context-cache-visibility):
+      // every agent (parent or child) keeps its own hit/miss so `context` can report
+      // cache efficiency instead of the terminal faces being the only tally holders.
+      agent._cacheHitTokens = (agent._cacheHitTokens ?? 0) + (response.usage.prompt_cache_hit_tokens ?? 0)
+      agent._cacheMissTokens = (agent._cacheMissTokens ?? 0) + (response.usage.prompt_cache_miss_tokens ?? 0)
+      agent._usageTurns = (agent._usageTurns ?? 0) + 1
+      if (response.usage.prompt_tokens != null) {
+        agent._lastPromptTokens = response.usage.prompt_tokens
+        // 基线位置 = 真值覆盖到的**最后一个位置**，写成「最后一个轮元素 + 它此刻的内层长度」。
+        // 放在 builtinToolResults / assistant 入线之前，确保基线位置精确对应本次请求发送时的历史尾。
+        const lastTurn = Array.isArray(agent.history) ? agent.history.at(-1) : null
+        agent._usageAt = lastTurn
+          ? { turn: agent.history.length - 1, msg: Array.isArray(lastTurn.messages) ? lastTurn.messages.length : 0 }
+          : { turn: 0, msg: 0 }
+        // 真值那一刻的非对话面（§2.5）：与 `_lastPromptTokens` 同一个写点、同一个条件——两个字段
+        // 一起写、一起置 null。此刹 `_retained` ∥ `_inject` ∥ `_pendingInject` 仍是那条请求发出去时的样子
+        // （清待发队在回合结束时），所以这个基线就是真值里已含的非对话面，`fixed` 与它的差就是这段时间的增量。
+        agent._usageFixedBase = faceEstimate(agent, agent._ctxBasis?.overhead ?? compactionOverhead).fixed
+      }
+      // §6.17 估算自校准：服务端真值 ÷ 输入侧估算（`estimated` = 发送面净判同一个 estPrompt）
+      recordTokenSample(agent, agent.provider, response.estimated, response.usage)
+      // goal mode 的 token 账（设计 = docs/core/design/GOAL.md §1 `tokensSpent`）：只在目标在跑时累加。
+      if (agent.goal?.status === "active") addGoalTokens(agent, response.usage)
+    }
+
     // Google 搜索接地（`PROVIDER.md` §10.1）：本回合模型自行发起过 Google 搜索 ⇒ 端面一行读数。
-    // **只转发不落历史**：元数据是「这次回答怎么来的」的读数，不是对话内容（故不进 `agent.history`，
+    // **只转发不落历史**：元数据是「这次回答怎么来的」的读音，不是对话内容（故不进 `agent.history`，
     // 也不会被回放进下一次请求）；无接地渠/接地关时 `grounding` 为 null ⇒ 零回调零开销。
     if (response.grounding) callbacks.onGrounding?.(response.grounding)
 
-    // 内置工具（Responses web_search）结果本地化：服务端已执行——入历史为 tool 消息；
-    // 服务端 item id 是 msg_xxx 非 web_search_call_ 前缀——必须合成前缀（toItems 识别锚点），
-    // 原始 id 存入 content（真机冒烟 2026-08-31 验证）。
-    for (const btr of response.builtinToolResults ?? []) {
-      if (!btr?.id) continue
-      pushReal(agent, {
-        role: "tool",
-        tool_call_id: `web_search_call_${btr.id}`,
-        content: JSON.stringify({ id: btr.id, query: btr.query ?? "", sources: btr.sources ?? [], status: btr.status ?? "completed" }),
-      })
-    }
-
     // Stream rule triggered mid-generation (action: "abort"): halt, inject the rule's
-    // message as a reminder, retry from the same context.
+    // message as a reminder, retry from the same context (skip orphan builtinToolResults).
     if (response.ruleTriggered) {
       if (response.content) {
         pushAssistantText(agent, response)
@@ -288,6 +312,7 @@ async function runTurnLoopBody(agent, {
         role: "user",
         content: `[System reminder${label}: ${response.ruleMessage}]`,
       })
+      callbacks.onTurnEnd?.(agent, turn)
       continue
     }
 
@@ -301,44 +326,37 @@ async function runTurnLoopBody(agent, {
       if (response.content) {
         pushAssistantText(agent, response)
       }
+      // 消费本轮已随请求发出的 B 段旧副本，避免它们与中断提醒一起重投。
+      if (Array.isArray(agent._pendingInject) && agent._sentInjectRefs instanceof Set) {
+        agent._pendingInject = agent._pendingInject.filter((m) => !agent._sentInjectRefs.has(m))
+      }
+      agent._sentInjectRefs = null
+      // 两种中断形（CLI TUI.md 的判据）：有 message = Ctrl+I（重建 controller 续跑）；无 message =
+      // Ctrl+C 首按停回合。文案拼装单源 = `interruptLine`（不写 `[User interrupt: undefined]`）。
+      const line = interruptLine(response.interruptMessage)
       pushInject(agent, {
         role: "user",
-        content: `[User interrupt: ${response.interruptMessage}]`,
+        content: line,
       })
       pushRecord(agent, {
         role: "user",
-        content: `[User interrupt: ${response.interruptMessage}]`,
+        content: line,
       })
       // AGENT-LOOP-SUBAGENT.md §6.12 站点 #8（第 24 批）：错误对象已自带 name/message——只补来源标注（缺 abortInfo 才补）
       throw annotateAbort(Object.assign(new Error("User interrupted"), { name: "AbortError" }), signal, "agent", "interrupted-response")
     }
 
-    if (response.usage) {
-      callbacks.onUsage?.(response.usage)
-      // Core-side cumulative cache tally (batch 2026-10-18-context-cache-visibility):
-      // every agent (parent or child) keeps its own hit/miss so `context` can report
-      // cache efficiency instead of the terminal faces being the only tally holders.
-      agent._cacheHitTokens = (agent._cacheHitTokens ?? 0) + (response.usage.prompt_cache_hit_tokens ?? 0)
-      agent._cacheMissTokens = (agent._cacheMissTokens ?? 0) + (response.usage.prompt_cache_miss_tokens ?? 0)
-      agent._usageTurns = (agent._usageTurns ?? 0) + 1
-      if (response.usage.prompt_tokens != null) {
-        agent._lastPromptTokens = response.usage.prompt_tokens
-        // 基线位置 = 真值覆盖到的**最后一个位置**，写成「最后一个轮元素 + 它此刻的内层长度」。
-        // 不能写 `{ turn: agent.history.length, msg: 0 }`：`flatIndexOf` 对 `turn === 轮元素数` 是拿
-        // 各轮内层之和现算的，而真值之后的消息恰恰追加进**最后一个轮元素的内层**（`pushReal` 追加到
-        // `agent.history.at(-1).messages`）——那个位置会跟着追加前移，后缀恒空，工具结果一条都补不上
-        // （§2.5「两轮调用之间追加的消息计进尾部估算」）。同形写法见 `agent/run-stages.mjs` 的 `endPositionOf`。
-        const lastTurn = Array.isArray(agent.history) ? agent.history.at(-1) : null
-        agent._usageAt = lastTurn
-          ? { turn: agent.history.length - 1, msg: Array.isArray(lastTurn.messages) ? lastTurn.messages.length : 0 }
-          : { turn: 0, msg: 0 }
-        // 真值那一刻的非对话面（§2.5）：与 `_lastPromptTokens` 同一个写点、同一个条件——两个字段
-        // 一起写、一起置 null。此刹 `_retained` ∥ `_inject` ∥ `_pendingInject` 仍是那条请求发出去时的样子
-        // （清待发队在回合结束时），所以这个基线就是真值里已含的非对话面，`fixed` 与它的差就是这段时间的增量。
-        agent._usageFixedBase = faceEstimate(agent, agent._ctxBasis?.overhead ?? compactionOverhead).fixed
-      }
-      // §6.17 估算自校准：服务端真值 ÷ 输入侧估算（`estimated` = 发送面净判同一个 estPrompt）
-      recordTokenSample(agent, agent.provider, response.estimated, response.usage)
+    // 内置工具（Responses web_search）结果本地化：服务端已执行——入历史为 tool 消息；
+    // 置于 ruleTriggered / interrupted 之后，避免流中止/中断时遗留孤儿 tool 消息。
+    // 服务端 item id 是 msg_xxx 非 web_search_call_ 前缀——必须合成前缀（toItems 识别锚点），
+    // 原始 id 存入 content（真机冒烟 2026-08-31 验证）。
+    for (const btr of response.builtinToolResults ?? []) {
+      if (!btr?.id) continue
+      pushReal(agent, {
+        role: "tool",
+        tool_call_id: `web_search_call_${btr.id}`,
+        content: JSON.stringify({ id: btr.id, query: btr.query ?? "", sources: btr.sources ?? [], status: btr.status ?? "completed" }),
+      })
     }
 
     // Warn on abnormal finish reasons — the response may be incomplete/truncated.
@@ -351,28 +369,59 @@ async function runTurnLoopBody(agent, {
       advisorPushbacks = cr.advisorPushbacks
       if (cr.action === "continue") continue
       if (depth === 0) {
-        // §7.4（AGENT-LOOP.md）收尾自检：「活干完但状态没跟上」落不进 `clearCompletedTasks` 的
-        // `every(done)` 判据（那一条只覆盖「模型已把每项都标成 done」），而「干完没有」代码判不了、
-        // 只有模型答得了 —— 有未闭项且本链未提醒过，就注入一次提醒并多给一轮，由模型自己核对。
-        // 一次性位（`_taskSweepReminded`，链起点复位）防止「提醒 → 改 → 再提醒」自旋。
-        // 只在收尾段判一次，**不在完成守卫每轮判**——后者就是 D-AL30 当年退掉的执行期骚扰。
-        // `turn + 1 < maxTurns`：最后一轮不提醒，不把一次正常收尾变成撞帽续跑（提醒会白变成 ContinueError）。
-        if (!agent._taskSweepReminded && turn + 1 < maxTurns && summarizeTaskList(agent.tasks).open > 0) {
-          agent._taskSweepReminded = true
-          pushInject(agent, { role: "user", content: buildTaskSweepReminder(agent.tasks) })
-          continue
+        // 正常收尾结账（§7.4 + 蒸馏）：goal 的停止支与普通收尾共用同一段——否则目标跑完时
+        // 已完成清单不清、本次 run 的探索蒸馏不产出。未闭 task 只保留状态，不为清表再开模型轮。
+        const finishRun = (text) => {
+          // §7.4（AGENT-LOOP.md）：正常收尾时全员 `done` 的任务清单自动清空并经 `_onTaskUpdate([])` 同步四端，不留陈旧面板。
+          clearCompletedTasks(agent)
+          // End-of-run exploration distillation (CONTEXT-COMPACTION §5 + SEND-STALL-DISTILL
+          // §2.1): async — the promise hangs on _pendingDistill, settling at the next run's
+          // start or the TUI exit flush. Silent (N3): failure never blocks return/history.
+          // TRACES.md §6.1 D-TR4：depth 透传（distill 轨迹元数据——与 compress 同通道）；extras = 会话续写前缀面（§6.15）
+          // §2.5-B（P4-I）：端壳经 `opts.distillSignal` 供蒸馏专用中止信号（与运行 signal 分离——
+          // 运行 controller 重建不杀蒸馏）；缺省（null）⇒ `signal` 逐字零变。
+          const distill = summarizeRunExplorations(agent, callbacks, distillSignal ?? signal, depth,
+            { systemPrompt, tools: toolSchemas }).catch(() => {}) // 与回合请求同源（无第二构造点）
+          agent._pendingDistill = distill
+          return text
         }
-        // §7.4（AGENT-LOOP.md）：正常收尾时全员 `done` 的任务清单自动清空并经 `_onTaskUpdate([])` 同步四端，不留陈旧面板。
-        clearCompletedTasks(agent)
-        // End-of-run exploration distillation (CONTEXT-COMPACTION §5 + SEND-STALL-DISTILL
-        // §2.1): async — the promise hangs on _pendingDistill, settling at the next run's
-        // start or the TUI exit flush. Silent (N3): failure never blocks return/history.
-        // TRACES.md §6.1 D-TR4：depth 透传（distill 轨迹元数据——与 compress 同通道）；extras = 会话续写前缀面（§6.15）
-        // §2.5-B（P4-I）：端壳经 `opts.distillSignal` 供蒸馏专用中止信号（与运行 signal 分离——
-        // 运行 controller 重建不杀蒸馏）；缺省（null）⇒ `signal` 逐字零变。
-        const distill = summarizeRunExplorations(agent, callbacks, distillSignal ?? signal, depth,
-          { systemPrompt, tools: toolSchemas }).catch(() => {}) // 与回合请求同源（无第二构造点）
-        agent._pendingDistill = distill
+        // goal mode 退出点钩子（设计 = docs/core/design/GOAL.md §3）：模型想停时，裁判决定能不能停。
+        // 放在完成守卫与 task sweep 之后——那些是「活没干完」的硬门，goal 是「目标没达成」的软门。
+        if (agent.goal?.status === "active" && !signal?.aborted) {
+          const goalTurns = agent.config?.agent?.goalTurns ?? DEFAULT_GOAL_TURNS
+          if ((agent.goal.turnsEvaluated ?? 0) >= goalTurns) {
+            pauseGoal(agent, `turn budget exhausted (${goalTurns} evaluated turns)`)
+            return finishRun(`${cr.content}\n\n[goal paused: turn budget exhausted (${goalTurns} evaluated turns) — /goal resume to continue, /goal clear to drop it]`)
+          }
+          let verdict = null
+          try {
+            verdict = await judgeGoal(agent, { signal })
+          } catch (e) {
+            if (signal?.aborted) throw e
+            recordJudgeFailure(agent, { limit: 3, reason: `judge error: ${e?.message ?? e}` })
+            if (agent.goal.status === "paused") {
+              return finishRun(`${cr.content}\n\n[goal paused: judge unavailable 3 times (${e?.message ?? e}) — /goal resume to retry, /goal clear to drop it]`)
+            }
+            pushInject(agent, { role: "user", content: `[System reminder: goal judge unavailable (${e?.message ?? e}). The goal is NOT complete — keep working, or report blocked if this is a true impasse.]` })
+            callbacks.onTurnEnd?.(agent, turn)
+            continue
+          }
+          recordVerdict(agent, verdict)
+          if (verdict.verdict === "not_yet") {
+            if ((agent.goal.noProgressTurns ?? 0) >= 3) {
+              pauseGoal(agent, "no progress for 3 evaluated turns")
+              return finishRun(`${cr.content}\n\n[goal paused: no progress for 3 evaluated turns — /goal resume to continue, /goal clear to drop it]`)
+            }
+            pushInject(agent, { role: "user", content: `[System reminder: goal judge says NOT YET — ${verdict.reason ?? "the condition does not hold yet"}. Keep working toward the goal condition; do not stop until it holds.]` })
+            callbacks.onTurnEnd?.(agent, turn)
+            continue
+          }
+          if (verdict.verdict === "met") {
+            return finishRun(`${cr.content}\n\n[goal complete: ${verdict.reason ?? "condition met"}]`)
+          }
+          return finishRun(`${cr.content}\n\n[goal blocked: ${verdict.reason ?? "judge says the condition cannot be reached"}]`)
+        }
+        return finishRun(cr.content)
       }
       return cr.content
     }
@@ -382,7 +431,7 @@ async function runTurnLoopBody(agent, {
 
     // 回声键的写法归构造点，模式归 `isThinkingRequest`（单源 = think-off.mjs）：调用点只把两者交给它。
     const echoSpec = specForModel(agent.provider.model)
-    pushReal(agent, assistantEchoMessage(response, echoSpec, isThinkingRequest(agent.provider, echoSpec), agent.provider ?? null))
+    pushReal(agent, assistantEchoMessage(response, echoSpec, isThinkingRequest(agent.modelParams ?? null, echoSpec), agent.provider ?? null))
 
     const results = await executeToolCalls(agent, toolByName, response.toolCalls, callbacks, depth, signal)
 
@@ -416,13 +465,18 @@ async function runTurnLoopBody(agent, {
       }
       // 中断占位 `tool` 结果不入线：它们是配对占位，由发送层 `normalizeToolPairing` 按结构补
       // （§1.1 注入三段：机制合成的消息一条都不落 `agent.history`）。
+      // 消费掉本轮发出请求时已携带的 B 段旧副本，避免它们与中断提醒一起重复发送。
+      if (Array.isArray(agent._pendingInject) && agent._sentInjectRefs instanceof Set) {
+        agent._pendingInject = agent._pendingInject.filter((m) => !agent._sentInjectRefs.has(m))
+      }
+      agent._sentInjectRefs = null
       pushInject(agent, {
         role: "user",
-        content: `[User interrupt: ${signal.reason.message}]`,
+        content: interruptLine(signal?.reason?.message),
       })
       pushRecord(agent, {
         role: "user",
-        content: `[User interrupt: ${signal.reason.message}]`,
+        content: interruptLine(signal?.reason?.message),
       })
       callbacks.onTurnEnd?.(agent, turn)
       continue
@@ -448,12 +502,16 @@ async function runTurnLoopBody(agent, {
 
     // Commit tool results (pairing, multimodal deferral, mutation accounting, reindex)
     await recordToolResults(agent, toolByName, results)
+    // 有工具调用 ⇒ 有进展：goal 无进展计数归零（设计 = docs/core/design/GOAL.md §3「无进展」）。
+    if (agent.goal?.status === "active") agent.goal.noProgressTurns = 0
 
-    if (planningCfg) {
+    const passiveGraphGuard = depth === 0 && !upstreamTurn && !agent.planMode
+    if (planningCfg || passiveGraphGuard) {
       recordPlanningTurnOutcome(planningState, {
         results, toolByName, cwd: agent.cwd, sessionFullReadFiles: agent._graphFullReadFiles,
       })
     }
+    if (passiveGraphGuard) await injectPassiveGraphReadingPack(agent, planningState)
     injectPostTurn(agent, results, recentCallSigs, callbacks, turn, {
       suspDriven, depth, toolByName, searchNudgeState: planningCfg ? null : searchNudgeState,
     })

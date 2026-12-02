@@ -16,12 +16,13 @@ import { proxyFetch } from "../proxy.mjs"
 import { withUserAgent } from "../client-identity.mjs"
 import { requestWithRetry } from "./retry.mjs"
 import { rateGate, recordRate, estimateRequestTokens } from "./rate.mjs"
+import { isUserInterrupt, markInterrupted } from "../abort-provenance.mjs"
 // 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）——四条 transport 同一口径。
 import { appendReasoning } from "./reasoning-echo.mjs"
 import { buildBody, normalizeUsage } from "./responses-request.mjs"
 import { classifyResponsesErrorCode, assertPromptFits } from "./errors.mjs"
 // §2.2 发送面：只读 maxTokens（输出合同）——发送前净判共用同一个预算对象
-import { requestBudget } from "../config.mjs"
+import { requestBudget, policyBudget } from "../config.mjs"
 // 同名 re-export（2026-09-29 structure-split-2 · 台账 #620——缝 = 同名再出口）：请求构造面出档 `provider/responses-request.mjs`；
 // `buildBody` / `isStoreRequiredHost` / `builtinToolsFor` 三名既有导出经本档转口——消费者 import 面零改。
 export { buildBody, isStoreRequiredHost, builtinToolsFor } from "./responses-request.mjs"
@@ -107,9 +108,9 @@ export async function parseStream(response, { onToken, onReasoning, signal }) {
   } catch (e) {
     // 用户 Ctrl+I 中断：与 core 同构——提交已生成部分（agent 层 interrupted 分支消费）——
     // 不丢已流出的 token；超时/网络错误仍照常抛（不应伪装成 interrupted）
-    if (e?.name === "AbortError" && signal?.aborted && signal?.reason?.interrupt) {
+    if (isUserInterrupt(signal)) {
       seal(null)
-      return { ...result, interrupted: true, interruptMessage: signal.reason.message }
+      return markInterrupted({ ...result }, signal)
     }
     // #907-D9：error 帧双支——有流出（content ∥ toolCalls）⇒ partial 抢救返回；无流出 ⇒ 转抛（上抛为主）。
     if (e?.responsesErrFrame) {
@@ -228,15 +229,16 @@ function handleEvent(ev, h) {
 }
 
 /** 主入口：请求 + 链状态推进（与 core.mjs 的 chat 同形返回）。 */
-export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, stateful, logCtx }) {
-  const { body: reqBody, previousResponseId, warnings, newChain } = buildBody(provider, messages, tools, { toolChoice, stateful })
+export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, stateful, logCtx, measuredPrompt, reserveTokens, modelParams, settings }) {
+  const { body: reqBody, previousResponseId, warnings, newChain, budget } = buildBody(provider, messages, tools, { toolChoice, stateful, reserveTokens, modelParams, settings })
   const body = { ...reqBody, ...(previousResponseId ? { previous_response_id: previousResponseId } : {}) }
 
   // rateGate/recordRate 对齐 core（responses body 无 messages 键——按本地全量 messages 估算）
   // §6.17 发送面净判：估准面补 `tools`（原只投影 messages）；body 用 `max_output_tokens`、无 `max_tokens` 键 ⇒ 减项恒 0
   const estimated = estimateRequestTokens({ messages, tools })
   const estPrompt = estimated - (body.max_tokens ?? 0)
-  assertPromptFits(provider, estPrompt, logCtx, requestBudget(provider))
+  // 预算面 = `buildBody` 已算好的同一个对象（§2.2）；判据优先取整量实测（§2.5）——不另算第二份。
+  assertPromptFits(provider, estPrompt, logCtx, budget, measuredPrompt)
   await rateGate(provider, estimated, onWait, signal)
   // 定制头 + 产品标识头（UA 不可被渠道覆盖——PROVIDER.md §6.17）：定制头在前、内置头在后——同名内置头胜出（三处 fetch 共用）
   const headers = { ...withUserAgent(provider.headers), "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` }
@@ -263,7 +265,7 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
     // 不清链会走 buildBody 的增量分支（`responses-request.mjs` 的 `buildBody`）：body.input = 裸 function_call_output 且
     // previousResponseId 未随 fullBody 带走 → 服务端 call_id 无归属 → 二次 400（2026-08-31 评审 #1）
     provider._responsesChain = null
-    const fresh = buildBody(provider, messages, tools, { toolChoice, stateful, forceStateful: true })
+    const fresh = buildBody(provider, messages, tools, { toolChoice, stateful, forceStateful: true, modelParams, settings })
     const fullBody = { ...fresh.body }
     response = await requestWithRetry(
       () => proxyFetch(`${provider.baseURL}/responses`, {
@@ -282,7 +284,7 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
     // ——本分支不可达（retry 语义回归时才会走到）。仅作防御：与 catch 分支同处置——
     // 清链后重发 body 仍带旧 previous_response_id（412 注入）是错的——重建全量。
     provider._responsesChain = null
-    const fresh2 = buildBody(provider, messages, tools, { toolChoice, stateful, forceStateful: true })
+    const fresh2 = buildBody(provider, messages, tools, { toolChoice, stateful, forceStateful: true, modelParams })
     response = await requestWithRetry(
       () => proxyFetch(`${provider.baseURL}/responses`, {
         method: "POST",

@@ -85,19 +85,23 @@ export function reviewIsStale(agent, entry) {
  * @returns {{id: string, path: string}|null} 命中评审 id + 冲突路径（ABS），无冲突 null
  */
 export function inflightDesignReviewConflict(agent, absPaths) {
-  const pool = agent?._asyncAdvisors
-  if (!(pool instanceof Map) || pool.size === 0) return null
+  // P0-2：同步轨与异步轨同判——同步设计评审登记在 `_syncAdvisors`（同形条目），
+  // 冻结窗必须两池都扫，否则 `async:false` 的在途评审护不住被审档。
+  const pools = [agent?._asyncAdvisors, agent?._syncAdvisors]
   const wanted = (absPaths ?? [])
     .filter((p) => typeof p === "string" && p.length > 0)
     .map((p) => normAbs(p, agent?.cwd))
   if (wanted.length === 0) return null
-  for (const entry of pool.values()) {
-    if (!entry || entry.reviewType !== "design") continue
-    if (entry.status !== "running" || entry.cancelled || entry.done) continue
-    const scope = (entry.docAbs ?? []).map((p) => normAbs(p, agent?.cwd))
-    if (scope.length === 0) continue
-    const set = new Set(scope)
-    for (const p of wanted) if (set.has(p)) return { id: String(entry.id), path: p }
+  for (const pool of pools) {
+    if (!(pool instanceof Map) || pool.size === 0) continue
+    for (const entry of pool.values()) {
+      if (!entry || entry.reviewType !== "design") continue
+      if (entry.status !== "running" || entry.cancelled || entry.done) continue
+      const scope = (entry.docAbs ?? []).map((p) => normAbs(p, agent?.cwd))
+      if (scope.length === 0) continue
+      const set = new Set(scope)
+      for (const p of wanted) if (set.has(p)) return { id: String(entry.id), path: p }
+    }
   }
   return null
 }
@@ -213,19 +217,15 @@ export function settleAdvisorRun(agent, entry) {
     // back for a retry (fix #2 anti-silent-skip intent; attempts still consume
     // the per-review round budget, so repeated failures stay bounded by the
     // cap). An error settle (rejection path — report null with an error) has no
-    // verdict either — same exclusion (advisor 复评补边). Design reviews keep
-    // the mark on any completed verdict (parity with the sync recordToolResults
-    // mark — they have no code face to cover) — EXCEPT a launch-refusal report
-    // (nothing was sent, no verdict at all: see launchRefused below).
+    // verdict either — same exclusion (advisor 复评补边).
     // 第 11 批（F16/A3）：失败判定 = 单谓词六 kind（含 review_failed 字符串 resolve 形态）
     // ——旧 `^` 锚正则只认首行形态，漏「时间线 + 尾」；语义零丢（六形态全覆盖）。
+    // P0-3（F11/§6.2）：两轨同判——不完整评审不计覆盖（design 轨不再例外；与同步面
+    // `record-results.mjs` 的 `!incomplete && !run?.stale` 同判）。
     // 另：设计评审的**启动拒绝报告**（未发起请求——无评审产出）同样不得计为评审覆盖
     // （异步结算面判据；与同步工具面 _advisorRefusals 同源前缀；正常链不可达＝防御纵深）
     // ——判定已上移为本结算段单点（launchRefused，上方）。
-    const failureVerdict = (run.reviewType !== "design" && (
-      incomplete !== null ||
-      (result == null && entry.error != null)
-    )) || launchRefused
+    const failureVerdict = incomplete !== null || (result == null && entry.error != null) || launchRefused
     if (!failureVerdict) {
       agent._calledAdvisorThisRun = true
       // ADVISOR-CONVERGENCE.md §6.4 B 复位点 2（异步面）：非陈旧且非失败结算 ⇒ 评审真的覆盖了这份代码
@@ -245,7 +245,8 @@ export function settleAdvisorRun(agent, entry) {
   // 结论块（下方）刻意晚于 prior 归一：prior 只承载评审正文，不携带机制文案。
   // #863 关闭点轻量化（父侧批·五裁定——§2.3 表外追加）：closed 实例零消费面（续跑仅取 open）——
   // 关闭后不再写回 priorOutput（否则 settleDesignReview 关闭点的释放被覆盖）。
-  if (run.open && report && looksLikeReviewOutput(report)) {
+  // P3：不完整报告不作 prior（与 run.mjs / record-results.mjs 同判）。
+  if (run.open && report && looksLikeReviewOutput(report) && advisorIncompleteMarker(String(report)) === null) {
     run.priorOutput = stripApprovedSuffix(report, run.approvedSuffix)
   }
   // F28/F29 失败结论（2026-09-18 顾问面治理批——**两轨共用**，ADVISOR-GUARDS.md §7 契约二）：

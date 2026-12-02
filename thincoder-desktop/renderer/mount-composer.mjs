@@ -297,5 +297,12 @@ export function attachComposer(host, deps = {}) {
     if (panel !== null) panel.applyWords()
   }
 
-  return { submit, refresh, keys: COMPOSER_KEYS, detach, refreshCandidates: sync.refreshCandidates, printHelp }
+  /** 模型菜单出口（2026-11-30 —— 错误横幅「换模型」钮消费）：转口核件面板 `openModelMenu(anchorEl, onPicked)`；
+   *  面板缺位 ∥ 核件未出面 ⇒ `false`（诚实非死控 —— 调用面记错）。 */
+  function openModelMenu(anchorEl, onPicked) {
+    if (panel === null || typeof panel.openModelMenu !== "function") return false
+    return panel.openModelMenu(anchorEl, onPicked) === true
+  }
+
+  return { submit, refresh, keys: COMPOSER_KEYS, detach, refreshCandidates: sync.refreshCandidates, printHelp, openModelMenu }
 }

@@ -472,7 +472,7 @@ function ledgerRowRefusal(parsed, at) {
  */
 export async function ledgerBindWriteConflict(agent, depth, tool, toolName, args) {
   if (!agent?.config?.agent?.engineering) return null // 普通模式零改（纪律自持）
-  if (!(depth === 0)) return null // 子代理走既有 token 门
+  if (!(depth === 0 || agent._forkedStep)) return null // 子代理走既有 token 门；主会话分叉微步沿用父侧写锁
   const name = String(toolName ?? tool?.name ?? "")
   if (!LEDGER_ENTRY_TOOLS.has(name)) return null // 入口集之外 ⇒ 本门不问
   if (!ledgerGateApplies(name, tool, args)) return null // 只读 action ∥ 不写项目内档的枚举值 ⇒ 不要号

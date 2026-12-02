@@ -17,7 +17,6 @@ import { DEFAULTS, loadConfig, normalizeProxy } from "@thincoder/core/config.mjs
 import { resolveContextCaps } from "@thincoder/core/window-policy.mjs"
 import { loadMcpServers, addMcpServer, updateMcpServer, removeMcpServer } from "../config-mcp.mjs"
 import { vscPersistRaw, saveAgentSettingsFromPanel, saveShellSettingsFromPanel } from "./settings-panel-write.mjs"
-import { providerContextFields } from "./provider-context.mjs"
 import { probeProviderAdmission } from "./provider-flows.mjs"
 import { listModels, admissionOf } from "@thincoder/core/provider/list-models.mjs"
 import { MASKED } from "@thincoder/core/agent-tools/settings.mjs"
@@ -59,7 +58,7 @@ export function loadAgentSettings() {
     advisor: a?.advisor ?? d.advisor,
     consultModels: keep, // F-4：过滤后合法池（未知渠道条目不进面板/运行态）
     poolLimits: a?.poolLimits ?? d.poolLimits,
-    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 / CONFIG.md §5.6）：逐键回缺省（缺键 ⇒ 256 / 512 / 512），读面恒交三键整表。
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 / CONFIG.md §5.6）：逐键回缺省（缺键 ⇒ 512 / 1024 / 1024），读面恒交三键整表。
     contextCaps: resolveContextCaps({ agent: { contextCaps: a?.contextCaps } }),
     // 规划步（CONFIG.md §5.7）：装载期同一套归一（`false` 简写 = 关，对象局部覆写叠 DEFAULTS），快照恒交整表。
     planningNextMoves: (() => {
@@ -92,10 +91,8 @@ export { shellCandidates, _setShellDetectForTest } from "@thincoder/core/shell-c
  * 成载荷 `{ state, channel, model, reason, invalidReason }`（形 = `docs/vsc/design/WEBVIEW.md`
  * §4.8）；配置不可读 ⇒ null（消费面按 invalid 类兜底）。
  * Providers are dynamic (config.json providers[]), so labels travel with the payload.
- * `modelContext` + `modelContextText` + `context`（`docs/core/design/PROVIDER.md` §6.15「读面载荷」）：
- * 首者 = 已声明映射（K 原值，供编辑面回填），次者 = 同键展示串（宿主经核 `formatDeclaredContextK` 出词，
- * 卡面 ∥ current 段只渲染它），末者 = 核 `providerSpec(entry).context`（token，留给用量百分比面）。
- * 渠道条目无 `model` ⇒ `context` 的 L1 永不命中，卡面不拿它当已声明值。
+ * **2026-12-03**：`modelContext` ∥ `modelContextText` ∥ `context` 三键随 `modelContext` 撤出 provider 条目退场
+ * （用户裁定——模型窗口声明住设置层顶层 `config.modelContext`；旧键 `providers[].modelContext` 只停读）。
  */
 export function providerStatus() {
   const providers = readProviders()
@@ -120,7 +117,6 @@ export function providerStatus() {
       // （三端同判据——`google_search` 是 Gemini 服务端内置工具）；`format` 随行下发供该判据。
       grounding: entry.grounding === true,
       format: typeof entry.format === "string" ? entry.format : null,
-      ...providerContextFields(entry), // `modelContext`（K 原值，编辑面回填）+ `modelContextText`（核出词，展示面）+ `context`（核解析 token 值）
       ...(admission ? { available: admission.ok === true } : {}),
       // F-W19（`SETTINGS.md` §2.12 / `PROVIDER.md` §6.16 M8/M9 补）：失败分类随行下发——
       // `hostBusy` = 宿主忙证据（非渠道故障——展示面分档 `宿主繁忙`，不渲渠道故障 hint）；
@@ -156,10 +152,6 @@ export function providerStatus() {
 }
 
 // ─── Panel message handlers (pure persistence, error string or null) ───
-
-// `modelContext` 写面（§6.15 · R31③-VSC）：实现住 `provider-context.mjs`（纯 Node ⇒ 单测可驱动）；
-// 本档按设计坐标 re-export——消费面（`panel-messages-settings.mjs`）导入面不变。
-export { saveProviderModelContext } from "./provider-context.mjs"
 
 export function handleAddProvider(payload) { return addProviderEntry(payload) }
 export function handleRemoveProvider(name) { return removeProviderEntry(name) }
@@ -227,7 +219,7 @@ export function agentSettings(session) {
     consultModels: s.consultModels ?? [],
     poolLimits: s.poolLimits ?? { engCoder: 4, other: 4, advisor: 4 }, // async pool per-role-domain limits + advisor 评审池（面板并发池三域项——回退显 4/4/4）
     // 档位上下文上限：三键随快照下发（读面形 = `loadAgentSettings` 的 `a?.contextCaps ?? d.contextCaps`）。
-    contextCaps: s.contextCaps ?? { tiny: 256, normal: 512, engineering: 512 },
+    contextCaps: s.contextCaps ?? { ...DEFAULTS.agent.contextCaps }, // 缺省表只有一处（核 DEFAULTS）——本端不另抄数字
     // 规划步（CONFIG.md §5.7）：开关 + 节拍随快照下发（面板首帧不靠 `?? 4` 掩默认值）。
     planningNextMoves: s.planningNextMoves ?? { enabled: true, intervalTurns: 4 },
     // Spec-derived effort enums — offline, always available; the webview's model list
@@ -422,13 +414,6 @@ export function pushTeamStatus(panel) {
 let _lastModelsPayload = []
 export function lastModelsPayload() { return _lastModelsPayload }
 
-// #883（SESSION.md §6.21 判据句 6 · WEBVIEW.md §4.10）：最近下发 prefs 复合簿记——boot 播种
-// 回声门的判零源（无槽复合 ⇒ workspaceState prefs 兜底随 `models` 下发 ⇒ webview 侧
-// `applyModels` 命中即自动回写 `selectModel`；写回单点以本簿记判零——系统播种不劫持全局
-// 默认）。沿 `_lastModelsPayload` 先例——extension 进程内；无复合（半缺）⇒ null。
-let _lastPushedPrefs = null
-export function lastPushedPrefs() { return _lastPushedPrefs }
-
 // 渠道准入探针窗口族（F-W19 · §2.12）已外提 `provider-probe-window.mjs`（N-P3 体量拆分）——
 // `fullStatus` 经 `_probeWindow` / `_probeBatch` / `_retryFailed` 驱动之；对外缝由本档 re-export。
 export { endProbeWindow, _resetProbeWindowsForTest, _setProbeRetryDelayForTest } from "./provider-probe-window.mjs"
@@ -447,14 +432,11 @@ export async function fullStatus(panel, workspaceState, pushSessionsFn, prefsOve
   pushStatus(panel)
   const s = providerStatus()
   // #841：无可运行渠道（核态 invalid）⇒ 零探针（去「有 configured 渠道」第二判据——核态派生单判据）。
-  // 空表照发 = 已到且空（不推则界面挂着上一份过期候选表，用户点了才失败）；prefs 与簿记同拍同源
-  // （`prefsOverride ?? workspaceState`——与下方 `flush` 同式），推了不记等于把 `_lastPushedPrefs` 的判零门拆掉。
+  // 空表照发 = 已到且空（不推则界面挂着上一份过期候选表，用户点了才失败）；prefs 与候选表同拍同源
+  // （`prefsOverride ?? workspaceState`——与下方 `flush` 同式）。
   if (!s.providerState || s.providerState.state === "invalid") {
     const prefs = prefsOverride ?? loadModelPrefs(workspaceState)
     _lastModelsPayload = []
-    _lastPushedPrefs = typeof prefs?.provider === "string" && prefs.provider && typeof prefs?.model === "string" && prefs.model
-      ? `${prefs.provider}:${prefs.model}`
-      : null
     panel?.webview.postMessage({ type: "models", models: [], prefs })
     return
   }
@@ -470,10 +452,6 @@ export async function fullStatus(panel, workspaceState, pushSessionsFn, prefsOve
     // prefsOverride 传入——打开/切换后下拉跟随本会话）；无槽复合（新会话）→ 文件夹级
     // workspaceState prefs 兜底（最近使用——/new 沿用当前语义）
     const prefs = prefsOverride ?? loadModelPrefs(workspaceState)
-    // #883：簿记本次下发 prefs 复合（boot 播种回声门的判零源——写回单点第三门读值）
-    _lastPushedPrefs = typeof prefs?.provider === "string" && prefs.provider && typeof prefs?.model === "string" && prefs.model
-      ? `${prefs.provider}:${prefs.model}`
-      : null
     pushStatus(panel) // 准入展示态已更新（M9）——状态行重推（webview 按变更重渲染）
     // `unavailable` = 拉取失败渠道的诊断载荷（{ provider, reason }[]）——UI 面失败原因经
     // providerStatus 行（`不可用` / `宿主繁忙` + .prov-hint 渲染失败消息本体）；本字段供测试与排障

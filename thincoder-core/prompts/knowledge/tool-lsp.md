@@ -1,5 +1,5 @@
 aliases: 定义, 引用, 符号, 代码导航
-用它理解代码结构，不必靠 grep 猜函数位置或类型形状。找文件与模块依赖用 `glob` / `repo_graph` —— 定义 / 引用 / 诊断用 `lsp`。
+用它理解代码结构，不必靠 grep 猜函数位置或类型形状。找文件用 `glob`，找模块依赖与结构归属用 `repo_graph` —— 定义 / 引用 / 诊断用 `lsp`。
 
 参数：
 - subcommand（必填）：LSP 操作 —— "definition" | "references" | "hover" | "symbols" | "diagnostics"

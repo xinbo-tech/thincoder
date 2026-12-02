@@ -14,7 +14,7 @@ import { DESC } from "../tools/shared.mjs"
 import { runTurnLoop } from "../agent/turn-loop.mjs"
 import { callModelTurn } from "../agent/chat-call.mjs"
 import { ContinueError } from "../agent/helpers.mjs"
-import { isReadonlyAction } from "../agent/dispatch-gates.mjs"
+import { readonlyActionOf } from "../agent/dispatch-gates.mjs"
 import { allocRelay, emitRelayModel, wrapChildCallbacks, emitNestedChildEvent, stripEventTokensForCapture, CAPTURE_CAP_OPTS, TURN_CAP_MARK, STOPPED_MARK } from "../agent/spawn-child.mjs"
 import { appendCappedText } from "../text-budget.mjs"
 import { mergeChildMutations } from "./subagent-async.mjs"
@@ -214,9 +214,9 @@ export function buildForkToolMap(parentToolByName, { readonly = false } = {}) {
         ...tool,
         execute: async (args, ctx) => {
           if (FORK_BLOCKED_BATCH_ACTIONS.has(args?.action)) {
-            return `Error: batch action '${args.action}' is reserved for the main agent; inside a step fork only read/append/edit/status are allowed.`
+            return `Error: batch action '${args.action}' is reserved for the main agent; inside a step fork only read/check/append/edit/status are allowed.`
           }
-          if (readonly && args?.action !== "status") {
+          if (readonly && !readonlyActionOf(tool, "batch", args)) {
             return `Error: this step is readonly=true — batch '${args?.action}' is blocked.`
           }
           return tool.execute(args, ctx)
@@ -229,7 +229,7 @@ export function buildForkToolMap(parentToolByName, { readonly = false } = {}) {
       map.set(name, {
         ...tool,
         execute: async (args, ctx) => {
-          if (isReadonlyAction(name, args)) return tool.execute(args, ctx)
+          if (readonlyActionOf(tool, name, args)) return tool.execute(args, ctx)
           return `Error: this step is readonly=true — '${name}' is blocked because it may modify files or external state.`
         },
       })
@@ -384,6 +384,7 @@ async function executeStep(args, ctx, { forceReadonly = false } = {}) {
           turn: maxTurns,
         })
         if (wrapResp?.usage) {
+          forkCallbacks.onUsage?.(wrapResp.usage)
           forkAgent._cacheHitTokens = (forkAgent._cacheHitTokens ?? 0) + (wrapResp.usage.prompt_cache_hit_tokens ?? 0)
           forkAgent._cacheMissTokens = (forkAgent._cacheMissTokens ?? 0) + (wrapResp.usage.prompt_cache_miss_tokens ?? 0)
           forkAgent._usageTurns = (forkAgent._usageTurns ?? 0) + 1

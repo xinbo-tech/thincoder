@@ -70,7 +70,7 @@ export function createCoreRun({
   promptIdOf = () => randomUUID(),
 }) {
   if (!core) throw new Error("createCoreRun: core bundle required")
-  const loadConfig = () => withBoxProvider(core.loadConfig(), env)
+  const loadConfig = (cwd) => withBoxProvider(core.loadConfig(cwd), env)
   const mcp = createMcpTools({ env, fetchImpl, log })
   const memberTools = createMemberTools({ env, fetchImpl, log }) // server 域四件（一装配期一次——env 恒定）
 

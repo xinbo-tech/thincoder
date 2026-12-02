@@ -223,7 +223,7 @@ export async function runMain(opts, sel, fixture) {
       }
       // 逐档参数披露（KD-35 · §2.2-13）：两键同写同缺；未发送（豁免 / 两处皆无）⇒ 两键不写
       const effortKeys = effort ? { reasoningEffort: effort.value, reasoningEffortFrom: effort.from } : {}
-      modelsOut.push({ label: entry.label, provider: entry.provider, model: entry.model, host, temperature: providerEntry.temperature, dims: [...dims], cases: casesOut, note: entry.note ?? "", ...effortKeys })
+      modelsOut.push({ label: entry.label, provider: entry.provider, model: entry.model, host, temperature: providerEntry._benchModelParams?.temperature ?? 0, dims: [...dims], cases: casesOut, note: entry.note ?? "", ...effortKeys })
       if (sel.runManual) {
         for (const mp of MANUAL) {
           const manualCase = { id: mp.promptId, promptId: mp.promptId, prompt: mp.prompt, callOpts: {} }

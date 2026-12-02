@@ -215,9 +215,12 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
   let executorSessionId = null
   try { executorSessionId = (await import("../session-slots.mjs")).getSessionId() } catch { executorSessionId = null }
   mkdirSync(dirname(abs), { recursive: true })
-  const writeRecord = (id) => {
+  const written = { title: null }
+  const writeRecord = (id, rowTitle) => {
+    const title = rowTitle ?? topic
+    written.title = title
     try {
-      writeFileSync(abs, batchSkeleton({ date, topic, source, prev, baseSha, ledger: `#${id}`, board, mode }), { flag: "wx" })
+      writeFileSync(abs, batchSkeleton({ date, topic, source, prev, baseSha, ledger: `#${id}`, ledgerTitle: title, board, mode }), { flag: "wx" })
     } catch (e) {
       if (e?.code === "EEXIST") {
         throw new Error(`batch: create target already exists — refusing to overwrite an existing batch record (fail-closed, BR-20): ${raw}`)
@@ -272,7 +275,7 @@ export async function createBatchRecord({ args, ctx, review, cwd, bases, onWritt
   // 旧批没有起点时由首次绑定 spawn 记一次（`subagent-spawn.mjs`）——那里不回填更早的消息。
   recordBatchHistoryStart(ctx?.agent, abs, Date.now())
   // 建批这一笔也是 §1 写入（§4.24 回执面）：回执带当前授权行 ⇒ 新批的默认态 `未授权` 当场读得出来。
-  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id} · ${board ?? "—"}).${goAheadReceiptLine(readFileSync(abs, "utf8"))}${sameFaceReceiptLine(result.sameFace)}${docRootHintLine(root)}`
+  return `batch: created ${abs} — six-section skeleton written (§1 status line carries the gate-legal 「进行中」 placeholder); ledger row #${result.id} ${took} in the same call (row status = 在途 · task_book = ${taskBook} · trigger = 归批). header 台账 line filled (#${result.id}${written.title ? `「${written.title}」` : ""} · ${board ?? "—"}).${goAheadReceiptLine(readFileSync(abs, "utf8"))}${sameFaceReceiptLine(result.sameFace)}${docRootHintLine(root)}`
 }
 
 /** 建批回执的权威文档层即时引导（非门、只读、失败静默）：把项目的需求与设计层根路径送到动手那一帧。 */
@@ -374,9 +377,9 @@ export async function attachBatchRecord({ args, ctx, review, cwd, pickTarget, on
   /** `wrote` = 本笔**落过盘**（回档不回退——口径同 `batch-lifecycle.mjs` 的记账注释）；`already` ⇒ 恒 `false`。 */
   const header = { id: null, line: null, already: false, wrote: false }
   /** 步 3（回调）：把真实行号补进档头 `台账` 行。已在列表 ⇒ 零写（幂等）；写盘成功才记 `_batchWrites`。 */
-  const writeHeader = (id) => {
+  const writeHeader = (id, rowTitle) => {
     const current = readFileSync(abs, "utf8")
-    const edited = appendLedgerNoToHeader(current, id)
+    const edited = appendLedgerNoToHeader(current, id, rowTitle ?? null)
     header.id = id
     header.line = edited.line
     if (edited.already) { header.already = true; return }

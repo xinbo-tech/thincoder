@@ -12,7 +12,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { fixtureTransport, liveTransport, runCase } from "./lib/client.mjs"
 import { isoLocal, setResultsDir } from "./lib/output.mjs"
-import { buildProviderEntry, effortFace } from "./lib/params.mjs"
+import { buildProviderEntry, effortFace, setBenchSettings } from "./lib/params.mjs"
 import { costOf, loadPrices, matchPrice, pricesPath, _setPricesPathForCheck } from "./lib/prices.mjs"
 import { loadRoster, selectEntries } from "./lib/roster.mjs"
 import { CASES, casesDigest, validateCases } from "./toolcall/prompts.mjs"
@@ -182,7 +182,7 @@ async function executeGrid({ opts, entries, cases, prices, ac, providers }) {
     modelsIn.push({
       label: entry.label, provider: entry.provider, model: entry.model,
       host: providerEntry.baseURL ? new URL(providerEntry.baseURL).host : null,
-      temperature: providerEntry.temperature, reasoningEffort: effort?.value, reasoningEffortFrom: effort?.from,
+      temperature: providerEntry._benchModelParams?.temperature ?? 0, reasoningEffort: effort?.value, reasoningEffortFrom: effort?.from,
       variants: variantsIn,
     })
   }
@@ -238,7 +238,9 @@ export async function main(argv = process.argv.slice(2)) {
     let providers = null
     if (!opts.dryRun) {
       const { loadConfig } = await import("../thincoder-core/config.mjs")
-      providers = loadConfig().providers ?? []
+      const userCfg = loadConfig()
+      setBenchSettings(userCfg)
+      providers = userCfg.providers ?? []
       const missing = entries.filter((e) => !providers.some((p) => p.name === e.provider)).map((e) => e.label)
       if (missing.length > 0) throw new Error(`以下条目的 provider 不在用户 config（~/.thincoder/config.json）：${missing.join(", ")}`)
     }

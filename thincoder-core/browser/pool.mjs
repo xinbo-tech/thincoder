@@ -19,7 +19,7 @@
  *
  * 注入缝（§12 机制落点：目录 ∥ 判活 ∥ 时钟）：每个导出接 `io`，缺省回落真实现；`_deps` 供用例整体覆写。
  */
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { closeTab, newTab, probeVersion } from "./cdp.mjs"
 import { browserStartTimeoutMs, launchBrowser, listProfileProcs, reclaimProfileOrphans, resolveBrowser } from "./launch.mjs"
@@ -30,6 +30,9 @@ const PROBE_CAP_MS = 2_000
 const WAIT_POLL_MS = 50
 /** 原子领取 ∥ 摘陈旧位失败后的重判上限（防两实例互摘空转）。 */
 const CLAIM_ATTEMPTS = 5
+/** 读不懂的用者登记档的「新鲜」宽限（ms）：刚写的半成品按活处置，超过这个宽限仍读不懂 ⇒ 陈旧位，摘除。
+ *  登记是单条小档、写侧非原子，抓到半写形是可能的；但一个永远读不懂的档不能永久挡住回收。 */
+const UNREADABLE_ENTRY_GRACE_MS = 1_000
 
 /** pid 活性（方向不对称——只有 ESRCH 算死，无权限等一律算活）。 */
 function pidAlive(pid) {
@@ -45,7 +48,13 @@ function portOnDisk(profile) {
 }
 
 function readTextReal(path) {
-  try { return readFileSync(path, "utf8") } catch { return "" }
+  try { return readFileSync(path, "utf8") }
+  catch (e) {
+    // 只把 ENOENT 当「不在盘」；其余读失败照旧抛——需求 §4「不把读失败当空集合」。
+    // （锁被读成「无锁」会走进「持有」形；端口档被读成空会走进「端口答不通」——两者都是拿读失败当事实。）
+    if (e?.code === "ENOENT") return ""
+    throw e
+  }
 }
 
 /** 在跑那台浏览器的模式（锁无记录时的模式来源——读命令行里的 `--headless=new`；读不到 ⇒ null = 不给值）。
@@ -63,16 +72,47 @@ function headlessFromCmdline(profile) {
 const REAL = {
   readText: readTextReal,
   writeText: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text, "utf8") },
-  /** 创建即领取：`wx` 成功才算获得（EEXIST ⇒ false）。「先查后建」在两实例同时首开那一窗必漏。 */
+  /** 创建即领取：`wx` 成功才算获得；**锁已被抢 ⇒ 返回 false**（竞争失败，交给外层四形重判——
+   *  不是错误）。「先查后建」在两实例同时首开那一窗必漏；而把 EEXIST 往上抛则会让输家把
+   *  「别人正在启动」当失败交出去（2026-12-01 实测：`browser-shared-pool` 34-1 报 EEXIST）。 */
   claim: (path, text) => {
     mkdirSync(dirname(path), { recursive: true })
-    const fd = openSync(path, "wx")
-    try { writeSync(fd, text) } finally { closeSync(fd) }
+    let fd
+    try { fd = openSync(path, "wx") }
+    catch (e) {
+      if (e?.code === "EEXIST") return false
+      throw e // 磁盘满 ∥ 权限这类不是竞争，照旧抛
+    }
+    try {
+      try { writeSync(fd, text) } finally { closeSync(fd) }
+    } catch (e) {
+      // 写失败（ENOSPC ∥ 权限）不能留一个空锁档：新契约下 EEXIST ⇒ false，空档会让后续每次领取
+      // 都判成「竞争失败」，五次烧完只报 did-not-settle，真正原因被掩埋。
+      try { rmSync(path, { force: true }) } catch { /* 已不在盘 */ }
+      throw e
+    }
     return true
   },
   rename: (from, to) => renameSync(from, to),
   remove: (path) => { try { rmSync(path, { force: true }) } catch { /* 已不在盘 */ } },
-  listDir: (dir) => { try { return readdirSync(dir) } catch { return [] } },
+  exists: (path) => existsSync(path),
+  mtime: (path) => {
+    try { return statSync(path).mtimeMs }
+    catch (e) {
+      if (e?.code === "ENOENT") return null
+      throw e
+    }
+  },
+  /** 列目录：**只把 ENOENT 当空集**（首次使用时目录尚未建，语义与空同）；其余读失败照旧抛——
+   *  `EACCES` ∥ `EPERM` ∥ `EIO` 当空集会让 `liveUsers` 报零条目，从而越过「有他实例活条目就不收、
+   *  不拉起」的门槛去回收同 profile 孤儿（需求 §4：不把读失败当空集合）。 */
+  listDir: (dir) => {
+    try { return readdirSync(dir) }
+    catch (e) {
+      if (e?.code === "ENOENT") return []
+      throw e
+    }
+  },
   isAlive: pidAlive,
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.() }),
@@ -137,11 +177,25 @@ export function registerUser({ paths, pid, tabId }, io = {}) {
 export function liveUsers({ paths, io = {} } = {}) {
   const d = depsOf(io)
   const alive = []
-  for (const name of d.listDir(paths.users) ?? []) {
+  let names
+  try { names = d.listDir(paths.users) ?? [] }
+  catch (e) {
+    // 读不到登记 ⇒ 无法判断「有没有别人在用」⇒ 不收、不拉起，明确报错（方向不对称：误留只多留一台
+    // 浏览器，误收会关掉别人在用的）。ENOENT 已在 `listDir` 里当空集。
+    throw new Error(`cannot read the shared browser user registrations at ${paths.users} (${e?.code ?? e?.message ?? "read failed"}) — not reclaiming`)
+  }
+  for (const name of names) {
     if (!String(name).endsWith(".json")) continue
     const file = join(paths.users, String(name))
     const record = parseJson(d.readText(file))
-    if (!record || !Number.isInteger(record.pid)) { alive.push({ pid: null, tabId: null, joinedAt: 0, unreadable: true }); continue }
+    if (!record || !Number.isInteger(record.pid)) {
+      // 读不懂的档：宽限内按「活」处置（半写形是可能的；方向不对称——误留只多留一台浏览器）；
+      // 过了宽限仍读不懂 ⇒ 陈旧半写档，摘掉（否则它永久占据「回收的唯一门槛」，只能人工删档）。
+      const age = d.now() - (d.mtime(file) ?? 0)
+      if (age > UNREADABLE_ENTRY_GRACE_MS) { d.remove(file); continue }
+      alive.push({ pid: null, tabId: null, joinedAt: 0, unreadable: true })
+      continue
+    }
     if (d.isAlive(record.pid)) alive.push({ pid: record.pid, tabId: record.tabId ?? null, joinedAt: record.joinedAt ?? 0 })
     else d.remove(file)
   }
@@ -151,9 +205,11 @@ export function liveUsers({ paths, io = {} } = {}) {
 const otherUsers = (paths, self, d) => liveUsers({ paths, io: d }).filter((user) => user.pid !== self)
 
 /** 门槛命中时的显式失败（§12「被挡住时的出路」：让那些实例 close ∥ 退出后重试，不静默重试）。 */
-function blockedError({ port, others }) {
+function blockedError({ port, others, unreadable = false }) {
   const where = port ? ` on port ${port}` : ""
-  return new Error(`the shared browser is unreachable${where} and ${others} other instance(s) hold live registrations — not reclaiming`)
+  // 含读不懂的登记时点名它——不把「没读到」报成一个确定的数量
+  const note = unreadable ? " (at least one registration could not be read)" : ""
+  return new Error(`the shared browser is unreachable${where} and ${others} other instance(s) hold live registrations${note} — not reclaiming`)
 }
 
 /** 模式沿用注记（§12「模式」条）：只在**要的事与生效值不一致**时发（同值 ⇒ 零注记，§2.4）。 */
@@ -188,10 +244,16 @@ async function joinShared({ paths, d, self, port, wantedHeadless }) {
 async function claimSlot({ paths, d, self, wantedHeadless }) {
   const startedAt = d.now()
   if (!d.claim(paths.lock, JSON.stringify({ pid: self, headless: null, port: null, startedAt }))) return null
-  const held = otherUsers(paths, self, d)
+  let held
+  try { held = otherUsers(paths, self, d) }
+  catch (e) {
+    // 读不到登记 ⇒ 不收、不拉起；且自己刚建的位必须摘掉——留着会让后来者读到「pid 活」而白等一个启动窗
+    d.remove(paths.lock)
+    throw e
+  }
   if (held.length) {
     d.remove(paths.lock)
-    throw blockedError({ port: d.port(paths), others: held.length })
+    throw blockedError({ port: d.port(paths), others: held.length, unreadable: held.some((user) => user.unreadable) })
   }
   d.reclaim(paths.profile)
   let launched
@@ -209,7 +271,7 @@ async function claimSlot({ paths, d, self, wantedHeadless }) {
 /** 接管：门槛 → `rename` 摘陈旧位（原子——两方同时摘只有一个成功）→ 领取并拉起。 */
 async function takeOver({ paths, d, self, wantedHeadless, holder }) {
   const held = otherUsers(paths, self, d)
-  if (held.length) throw blockedError({ port: d.port(paths), others: held.length })
+  if (held.length) throw blockedError({ port: d.port(paths), others: held.length, unreadable: held.some((user) => user.unreadable) })
   const stale = `${paths.lock}.stale-${holder.pid}`
   try { d.rename(paths.lock, stale) } catch { return null } // 已被别人摘走 ⇒ 重判
   d.remove(stale)
@@ -237,13 +299,30 @@ async function waitForPort({ paths, d, holder }) {
 export async function attachOrLaunch({ paths, wantedHeadless = true, io = {} } = {}) {
   const d = depsOf(io)
   const self = d.pid()
+  // 锁在盘却读不出（空档 ∥ 半写）的连续观测次数：一次可能是赢家刚 `open` 还没 `write` 的亚毫秒窗，
+  // 连观测两次（中间隔一拍）仍读不出 ⇒ 真陈旧位。不摘它，`claim` 的 `EEXIST ⇒ false` 会让后来者永远卡在
+  // 「持有」形，五轮烧完只报 did-not-settle（2026-12-01 评审发现的死结）。
+  let unreadableStreak = 0
   for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
     const port = d.port(paths)
     if (port && (await d.probe(port))) return joinShared({ paths, d, self, port, wantedHeadless })
     const holder = readHolder(paths.lock, d)
+    if (holder) unreadableStreak = 0 // 读得出合法持有者 ⇒ 「连续读不出」的计数断掉（否则累计值会跨轮污染）
     if (!holder) {
+      const lockOnDisk = d.exists(paths.lock)
+      unreadableStreak = lockOnDisk ? unreadableStreak + 1 : 0
+      if (unreadableStreak >= 2) {
+        // 不可解析的陈旧位：`rename` 原子——两方同时摘只有一个成功，输家下一轮重判
+        try { d.rename(paths.lock, `${paths.lock}.stale-unreadable-${self}`) } catch { /* 已被别人摘走 */ }
+        d.remove(`${paths.lock}.stale-unreadable-${self}`)
+        unreadableStreak = 0
+        continue
+      }
       const slot = await claimSlot({ paths, d, self, wantedHeadless })
       if (slot) return slot
+      // 输掉领取（锁已被抢）⇒ 等赢家一步再重判：立即重试会把 `CLAIM_ATTEMPTS` 在它写回锁之前烧光，
+      // 落到「pool did not settle」那类假失败。与「等待」形的轮询同拍。
+      await d.sleep(WAIT_POLL_MS)
       continue
     }
     const inWindow = d.now() - holder.startedAt <= d.startWindow()
@@ -253,10 +332,12 @@ export async function attachOrLaunch({ paths, wantedHeadless = true, io = {} } =
       // 到点仍未答通 ⇒ 直接转「接管」（§12 四形表）；接管抢输（陈旧位已被别人摘走）⇒ 重判
       const slot = await takeOver({ paths, d, self, wantedHeadless, holder })
       if (slot) return slot
+      await d.sleep(WAIT_POLL_MS)
       continue
     }
     const slot = await takeOver({ paths, d, self, wantedHeadless, holder })
     if (slot) return slot
+    await d.sleep(WAIT_POLL_MS)
   }
   throw new Error("the shared browser pool did not settle (repeated claim races) — run the action again")
 }
@@ -273,10 +354,21 @@ export async function attachOrLaunch({ paths, wantedHeadless = true, io = {} } =
 export async function releaseUser({ paths, tabId = null, closeBrowser = null, io = {} } = {}) {
   const d = depsOf(io)
   const self = d.pid()
-  const port = d.port(paths)
-  const closeOwnTab = async () => { if (port && tabId) await d.closeTab(port, tabId) }
+  // **先摘自己，再读端口**（2026-12-01 评审）：端口档读失败（`EACCES` ∥ `EIO`）不得让释放路径停在
+  // 自己的登记被摘掉之前——那会留一个活条目永久挡住别人的回收门槛。端口只用于关自己的标签页，读不到就跳过。
   d.remove(userFile(paths, self))
-  const others = otherUsers(paths, self, d).length
+  let port = null
+  try { port = d.port(paths) } catch { port = null }
+  const closeOwnTab = async () => { if (port && tabId) await d.closeTab(port, tabId) }
+  let others
+  try { others = otherUsers(paths, self, d).length }
+  catch {
+    // 读不到登记 ⇒ 按「还有人在用」保守处置：不关浏览器（关别人的浏览器是硬边界），只关自己的标签页。
+    // `others: 1` 是**哨兵值**（不是计数）：回执面（`actClose`）已改判 `readFailed` 分形，
+    // 但 `releaseUserSync().others` 直接驱动退出钩子的杀树判据（`left === 0`）——那里需要一个「不杀」的值。
+    await closeOwnTab()
+    return { others: 1, lastUser: false, browserClosed: false, readFailed: true }
+  }
   if (others > 0) {
     await closeOwnTab() // 仍有人用 ⇒ 只关自己的标签页，浏览器留着（关别人的浏览器是硬边界）
     return { others, lastUser: false, browserClosed: false }
@@ -295,5 +387,6 @@ export function releaseUserSync({ paths, io = {} } = {}) {
   const d = depsOf(io)
   const self = d.pid()
   d.remove(userFile(paths, self))
-  return { others: otherUsers(paths, self, d).length }
+  try { return { others: otherUsers(paths, self, d).length } }
+  catch { return { others: 1, readFailed: true } } // 读不到 ⇒ 按「还有人在用」处置（退出钩子里不能抛）
 }

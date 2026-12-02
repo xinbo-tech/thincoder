@@ -4,17 +4,12 @@
  * 纯 Node——无 vscode import——单元测试可在 extension host 外运行。
  * 面板写面 = saveAgentSettingsFromPanel（`agent.*` 单写通道——载荷 `defaultModel` 支随设置面「默认模型」行撤场净删，消费面归零）+
  * saveShellSettingsFromPanel；
- * 会话选定写回单点 = carryoverDefaultModel（SESSION.md §6.21 判据句 6——选定实变 ⇒ defaultModel
- * 同拍写回；端侧契约 = WEBVIEW.md §4.10）；
  * 写盘通道 = `vscPersistRaw`（核 persistRaw + 本端 `$schema` 指针注入——CORE-UNIFICATION
  * §2.13.3 `opts.schema` 缝；本端直写面统一经此）。
  */
 import { persistRaw, conflictError, loadRaw } from "@thincoder/core/config-io.mjs"
 import { applyAdvisorEffort } from "@thincoder/core/think-off.mjs"
-import { probeTargetOf } from "@thincoder/core/provider-flows.mjs"
 import { sanitizeConsultModels } from "./presets.mjs"
-import { probeChannelModels } from "@thincoder/core/provider/list-models.mjs"
-import { overrideAdmissionIfHostBusy } from "./loop-sampler.mjs"
 import { specForModel } from "../specs.mjs"
 import { WORK_MODES } from "@thincoder/core/config-migrate.mjs"
 // 计数值配置键的取值域谓词（单源 = 核 `window-policy.mjs` ∥ `CONTEXT-COMPACTION.md` §1 三端通道表）：
@@ -41,26 +36,6 @@ function applyAgentPatch(raw, patch) {
     else if (typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0) delete raw.agent[k]
     else raw.agent[k] = v
   }
-}
-
-/** M9：设默认模型的配置写入面——对复合渠道探一次 `GET /models`（复用 M1 实现）。
- *  本写面为同步契约（调用方不 await）→ 探针 fire-and-forget（内部全捕获，绝不 reject）；
- *  失败结果入准入展示态（providerStatus 行 `不可用` + 失败消息本体）——不阻断写；
- *  失败不缓存——下次配置动作重探。 */
-function probeDefaultModelChannel(dm) {
-  const value = typeof dm === "string" ? dm.trim() : ""
-  const sep = value.indexOf(":")
-  if (sep <= 0 || !value.slice(sep + 1)) return
-  const name = value.slice(0, sep)
-  void (async () => {
-    const raw = loadRaw()
-    const entry = (Array.isArray(raw.providers) ? raw.providers : []).find((p) => p?.name === name)
-    if (!entry) return
-    const r = await probeChannelModels(name, probeTargetOf(entry))
-    // F-W19（`SETTINGS.md` §2.12）：宿主忙 = 端侧证据 ⇒ 覆盖核落账分类（`reason` 逐字不动）。
-    // 写面同步契约零改——探针仍 fire-and-forget（本链已全兜底）。
-    if (!r.ok) overrideAdmissionIfHostBusy(name, r.error)
-  })().catch(() => { /* 探针绝不阻断写面 */ })
 }
 
 /** Panel persistence: build the agent.* patch from a webview payload (CLI-parity field names).
@@ -99,7 +74,8 @@ export function saveAgentSettingsFromPanel(payload) {
     // ⑥（CONTEXT-COMPACTION.md §2.2）：显式压缩线高过当前输入上限 ⇒ 整载荷零写并点名上限。
     // 那条线永远不会触发（请求先撞 limit）——写下去等于把压缩关掉。判据 = 核 `resolveCompactThreshold`。
     if (field === "compactThreshold" && value > 0) {
-      const over = resolveCompactThreshold(value, loadConfig().provider).overLimit
+      const cfg = loadConfig()
+      const over = resolveCompactThreshold(value, cfg.provider, cfg).overLimit
       if (over) return `${key} must be at most ${over.limit} (the input limit for the current window — a line above it never triggers)`
     }
     patch[field] = value
@@ -253,37 +229,4 @@ export function saveShellSettingsFromPanel(value) {
     else raw.shell = v
   })
   return conflictError(r)
-}
-
-/** 会话选定写回单点（VSC 端；判据单源 = SESSION.md §6.21 判据句 6；端侧契约 = WEBVIEW.md §4.10）。
- *  门内聚于本单点（KD-883-1——call-site 零判据、零复合串）：
- *  ① 槽面实变门：slotBefore 复合串 = 选定复合 ⇒ 零写（回声 ∕ 重选——系统同步不劫持全局默认）；
- *  ② 播种回声门：槽基线档缺 ∧ 选定复合命中宿主簿记（`lastPushedPrefs` = 最近下发 prefs 复合——
- *     推送点 `settings.mjs` 记录）⇒ 零写回（boot 播种自动回写不劫持全局默认）；
- *  ③ 等值门：现值 `loadRaw().defaultModel` 同串 ⇒ 零写（防盘面抖动 ∥ 探针空转）。
- *  写经 `vscPersistRaw`（`$schema` 注入保持）；写后探复用 `probeDefaultModelChannel`（M9 同律）；
- *  失败不反扑槽写、绝不抛出——畸形档 ∥ 写错误 ⇒ `{ ok:false, reason }`。返回 `{ ok:true, written:boolean }`。 */
-export function carryoverDefaultModel({ provider, model, slotBefore = null, lastPushedPrefs = null } = {}) {
-  const composite = compositeOf(provider, model)
-  if (composite === null) return { ok: false, reason: "invalid model reference — expected provider:model" }
-  try {
-    const before = compositeOf(slotBefore?.activeProvider, slotBefore?.activeModel)
-    if (before === composite) return { ok: true, written: false } // ① 槽面实变门（档缺 ⇒ null ⇒ 判真）
-    if (before === null && lastPushedPrefs === composite) return { ok: true, written: false } // ② 播种回声门
-    if (loadRaw().defaultModel === composite) return { ok: true, written: false } // ③ 等值门
-    const r = vscPersistRaw((raw) => { raw.defaultModel = composite })
-    if (!r.ok) return { ok: false, reason: r.reason }
-    probeDefaultModelChannel(composite)
-    return { ok: true, written: true }
-  } catch (error) {
-    return { ok: false, reason: error?.message ?? String(error) }
-  }
-}
-
-/** 复合串（比较单元构造单源——首冒号分割语义 = parseModelRef 同族）：双段非空 ⇒
- *  "provider:model"；档缺 ∕ 半缺 ⇒ null（无基线——不参与相等判定）。 */
-function compositeOf(provider, model) {
-  const p = typeof provider === "string" && provider ? provider : null
-  const m = typeof model === "string" && model ? model : null
-  return p && m ? `${p}:${m}` : null
 }

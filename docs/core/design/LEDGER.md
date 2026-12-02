@@ -34,7 +34,14 @@
 | `ledger.mjs` | 共享导出、扫描与展示 helper |
 | `ledger-surface.mjs` | 共享展示机制 |
 
-items 保存以下持久字段：id、kind、status、title、board、req_doc、task_book、evidence、trigger、executor、resume_when、created_at、updated_at、closed_at。
+items 保存以下持久字段：id、uid、kind、status、title、board、req_doc、task_book、evidence、trigger、executor、resume_when、created_at、updated_at、closed_at。
+
+**行身份**：
+
+- `uid` 是跨机唯一的行身份（UUIDv7——RFC 9562：48 位毫秒时间戳 + 4 位版本 7 + 12 位 rand_a + 2 位变体 + 62 位 rand_b），整数 `id` 原样保留。
+- 两者职责不同：`id` 给人读（批档头部、对话引用），`uid` 给机器认（将来本地账与团队账的关联字段）。选 v7 不选 v4 的理由是时间前缀让字典序等于创建序。
+- 老库在写面开库时对 `uid IS NULL` 的行逐行回填；读面零 DDL 零回填。
+- `uid` 进 `DATA_COLUMNS` 与 `TOLERATED_MISSING`，迁移时逐行保形——不保形就等于每次迁移换一批身份。
 
 同库保留历史 `doc_edges` 表结构以兼容旧库；现役项目知识图谱（`repo_graph`）采用独立轻量 SQLite 缓存库，存储与同步设计归 `docs/core/design/REPO-GRAPH.md`，本档不重述。
 
@@ -63,7 +70,7 @@ sha1(normalizeCwd(root)).slice(0, 16)
 
 四类情形一律拒绝迁移，不降级为成功：缺数据列且缺的列落在容忍集外、源库带 `-wal` / `-shm` 伴生档、源库或目标库不可读、目标库被另一实例持写锁。
 
-容忍集是两列 `TOLERATED_MISSING = executor ∥ resume_when`（单源 = `thincoder-core/ledger-migrate.mjs`）：缺的列全落在集内 ⇒ 按 NULL 映射照迁；任一缺列在集外 ⇒ 拒，报文点名缺的列。两列各对应一代旧 DDL：`executor` 早于 F-LX1，`resume_when` 早于 P5 落地。
+容忍集是三列 `TOLERATED_MISSING = executor ∥ resume_when ∥ uid`（单源 = `thincoder-core/ledger-migrate.mjs`）：缺的列全落在集内 ⇒ 照迁（`executor` / `resume_when` 按 NULL 映射；`uid` **当场生成**——留 NULL 会让迁入行在下次写面开库前无身份）；任一缺列在集外 ⇒ 拒，报文点名缺的列。三列各对应一代旧 DDL：`executor` 早于 F-LX1，`resume_when` 早于 P5 落地，`uid` 早于行身份落地。
 
 ## 3. 状态机
 

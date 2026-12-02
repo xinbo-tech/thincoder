@@ -15,7 +15,7 @@ import { isAbsolute, join } from "node:path"
 import { createAgent } from "../agent.mjs"
 import { configDir, loadConfig } from "../config.mjs"
 import { createMemory, syncDir } from "../memory.mjs"
-import { discoverRules, mergeFileRules } from "../rules.mjs"
+import { discoverRules } from "../rules.mjs"
 import { assembleBuiltinTools } from "../tools/index.mjs"
 
 /** 装配缺省面（逐项可注入 —— 断言装配调用序用假 deps；缺省 = 本档单源）。 */
@@ -62,7 +62,7 @@ export function validateProvider(agent, config) {
  *  （缺省 = 恒等）——位次 = 工具装配后、`createAgent` 前；核体 `await`（同步返回值与 Promise 同判）。 */
 export async function assembleAgent({ cwd, deps = {}, toolsFinalize = null }) {
   const D = { ...DEFAULT_DEPS, ...deps }
-  const config = D.loadConfig()
+  const config = D.loadConfig(cwd)
   const provider = config.provider
   const providers = config.providersList
   // 代理注入（逐渠独立：provider.proxy ∧ `proxy.uri` 在案 ⇒ 该渠模型请求经代理——无全局闸，2026-10-08）；config.provider 是 loadConfig 里的
@@ -77,9 +77,9 @@ export async function assembleAgent({ cwd, deps = {}, toolsFinalize = null }) {
     const { createEmbedder } = await import("../embedding.mjs")
     memory.embedder = createEmbedder(config.embedding)
   }
-  // 项目级规则（.thincoder/rules/*.md）并入 config：文件规则在前（优先），config.json 规则按 pattern 去重在后。
-  // 合并体单源 = `../rules.mjs` `mergeFileRules`（B7 3a 自本处内联块抽取；`discover` 走 `D.` 注入缝）。
-  config.agent.streamRules = mergeFileRules(config.agent?.streamRules, cwd, D.discoverRules)
+  // 项目级规则（.thincoder/rules/*.md）并入 config：已随 `loadConfig(cwd)` 在装载期完成
+  // （2026-11-30 移入核 `config.mjs`——合并属装载期归一，不是装配期动作；住在这里时只有
+  // CLI/桌面拿得到，VSC 端只能自己再合一遍，即端差）。
   // code/doc 索引按 origin（项目根目录）隔离：检索只落本项目范围。
   memory.codeOrigin = cwd
   // 项目层：启动时把 `.thincoder/memory/` 目录同步进索引（有则同步、无则跳过）。

@@ -255,16 +255,19 @@ export function ensureChildApiKey(provider) {
  * effort 枚举钳制：pool 配置的 effort 超出模型的 reasoningEffortEnum 时
  * 丢弃（provider/core.mjs 会在每次 chat 抛错——候选未起飞先坠机）。enum 外
  * 丢弃即"provider 预设默认也可能是该 override 模型的 enum 外值"的同款防御。
+ * 2026-12-03 批（台账 #133）：第一参 = **模型语义参数对象**（子 agent 的 `modelParams`），
+ * 不再是 provider —— 模型参数不再是渠道条目属性（用户裁定「不应该有任何 provider 级别的模型参数」）。
+ * 调用方传克隆（`{ ...agent.modelParams }`），避免污染父会话的同一引用。
  * @returns {boolean} true = effort 保留；false = effort 被 clamp 丢弃（调用方决定是否拼 effortNote）
  */
-export function clampEffort(provider, model, effort) {
+export function clampEffort(modelParams, model, effort) {
   if (!effort) return true
   const enumList = specForModel(model).reasoningEffortEnum
   if (enumList && !enumList.includes(effort)) {
-    delete provider.reasoningEffort
+    delete modelParams.reasoningEffort
     return false
   }
-  provider.reasoningEffort = effort
+  modelParams.reasoningEffort = effort
   return true
 }
 

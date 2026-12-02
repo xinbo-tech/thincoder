@@ -11,7 +11,7 @@
  * advisor-loop-split 批：loop 的压缩检查点归位本档（`compactContextIfNeeded`——`context_limit` 尾串生成点同迁；时间线面 ⇒ `advisor/timeline.mjs`）。
  */
 
-import { requestBudget } from "../config.mjs" // 预算派生单源（`providerSpec` ∥ `outputReserve` ∥ `usableWindow` 都经 `budgetOf` 这一处合流）；`requestBudget` = 模型窗口出口，含 §2.4 的夹点
+import { policyBudget } from "../config.mjs" // 预算派生单源（`providerSpec` ∥ `outputReserve` ∥ `usableWindow` 都经 `budgetOf` 这一处合流）；`policyBudget` = 主链同一个出口（有效窗口 + `threshold`），评审席不自带比例
 // B4（群 B 批，ADVISOR-GUARDS.md §9——F32）：CJK 加权单源（provider/rate.mjs 叶子向无环）
 import { estimateText } from "../provider/rate.mjs"
 
@@ -25,19 +25,22 @@ export const MAX_ADVISOR_TURNS = 100
 // 上下文预算（第 25 批——120K 硬编码退场）：预算跟随评审模型窗口（providerSpec：
 // 模型规格表 × provider 级 context 覆盖）**扣完成预留**（2026-10-06 裁定——预留坐在窗口里 ⇒
 // 压缩先行、不判死；基数 = 可用窗口，见 advisorContextBudget）。头寸用途 = chars/4 估算误差 +
-// 响应/协议开销（内存不构成约束——`ADVISOR-GUARDS.md §8`）；判死线仍是宿主机自限线，服务端窗口约束不变。
-export const CONTEXT_LIMIT_RATIO = 0.8  // 判死线 = 可用窗口 × 0.8
-const COMPACT_TRIGGER_RATIO = 0.8       // 压缩触发 = 判死线 × 0.8（既有关系零改）
+// 响应/协议开销（内存不构成约束——`ADVISOR-GUARDS.md §8`）；判死线 = 物理上限，服务端窗口约束不变。
+//
+// 2026-11-30 用户裁定「一个窗口只能有一条压缩线」：原 `CONTEXT_LIMIT_RATIO` / `COMPACT_TRIGGER_RATIO`
+// 两颗 0.8 退役（第 25 批把 120K 硬编码换成跟随模型窗口时原样留下的「既有关系零改」——既非裁定、
+// 也无测试，结果是同一模型在主会话 559,718 才压、在评审席 425,328 就压）。两个数现在直接取
+// `policyBudget`：判死线 = `limit`、压缩触发 = `threshold`，与主链逐位相同。
 
 /** 评审上下文预算（纯函数——两档阈值可机测；provider 为 null 时退化默认规格）。
+ *  **与主链同一组数**：两个出口都取 `policyBudget(provider)`（`window-policy.mjs` 单源，
+ *  `CONTEXT-COMPACTION.md` §2.2）——`limit` = 窗口 − 完成预留 = 物理上限，`compactAt` = 主链压缩线。
  *  基数 = **可用窗口 = 窗口 − 完成预留**（#975／用户 2026-10-06 裁定——预留坐在窗口里 ⇒
  *  先压缩、不许 provider 先拒：provider 口径 = 输入 + max_tokens ≤ 窗口；预留 = `outputReserve`）。
- *  派生走 `requestBudget`（模型窗口出口的同一次算式、同一处判据，`CONTEXT-COMPACTION.md` §2.2）：
- *  并立第二套处置会让这条线在配置变化时与主链分叉。派生链没有无解格（`reserve` 已封在半窗以下），
- *  `limit` 恒为正，评审面按正常预算判。 */
-export function advisorContextBudget(provider) {
-  const limit = Math.floor(requestBudget(provider).limit * CONTEXT_LIMIT_RATIO)
-  return { limit, compactAt: Math.floor(limit * COMPACT_TRIGGER_RATIO) }
+ *  派生链没有无解格（`reserve` 已封在半窗以下），`limit` 恒为正，评审面按正常预算判。 */
+export function advisorContextBudget(provider, settings) {
+  const { limit, threshold } = policyBudget(provider, undefined, undefined, settings)
+  return { limit, compactAt: threshold }
 }
 
 export const TOOL_TIMEOUT_MS = 30_000 // single tool timeout

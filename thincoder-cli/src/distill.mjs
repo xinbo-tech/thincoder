@@ -56,6 +56,8 @@ function tracesEnabledFromConfig() {
  * Returns [{ type, title, content, tags, layer }], or [] on parse failure.
  * opts.traces（可选）：TRACES.md §6.1 D-TR6 开关显式透传（测试隔离/未来调用方）——缺省回退
  * 磁盘配置（tracesEnabledFromConfig）——关 = chat() 出口不落盘。
+ * opts.settings（可选）：核配置面（`modelContext` ∥ `agent.contextCaps`）——透传给核 `chat()` 的
+ * 窗口 ∥ 压缩线读数（缺 ⇒ 核回落 `DEFAULTS` 档位表）。
  */
 export async function extractCandidates(provider, transcript, opts = {}) {
   const traces = opts.traces ?? tracesEnabledFromConfig()
@@ -64,6 +66,7 @@ export async function extractCandidates(provider, transcript, opts = {}) {
     // TRACES.md §6.1 D-TR4/D-TR6（fix round1）：distill 调用经 chat() 唯一采集点——补轨迹
     // 元数据 + traces 开关透传（关=不落盘必须全覆盖——不再静默越过开关）
     logCtx: { stage: "distill", kind: "distill", traces },
+    settings: opts.settings ?? null,
   })
   // Balanced-bracket extraction: find the first '[' and track depth through nested
   // brackets (tags arrays, nested objects, etc.) until the matching ']'.

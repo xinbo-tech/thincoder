@@ -136,7 +136,7 @@ test("CLI 67-1 两个键都不配 ∥ 都配 0：压缩线同一个数且 auto�
   const absent = await runSession(t, proj, {}, 3)
   const absentLine = ctxCacheOf(absent.agent, null).threshold
   assert.equal(absent.agent.config.agent.compactThresholdAuto, true, "不配 ⇒ auto 支")
-  assert.equal(resolveCompactThreshold(null, absent.agent.provider).value, absentLine, "显示面（读数上现算）= 状态行压缩线")
+  assert.equal(resolveCompactThreshold(null, absent.agent.provider, absent.agent.config).value, absentLine, "显示面（读数上现算）= 状态行压缩线")
   assert.ok(absent.stub.requests.length >= 6, `三轮各两次请求，实得 ${absent.stub.requests.length}`)
   for (const [i, turn] of absent.agent.history.entries()) {
     assert.deepEqual(toolCountsOf(turn), { calls: 1, results: 1 }, `第 ${i + 1} 轮的工具段应完整`)
@@ -153,7 +153,7 @@ test("CLI 67-1 两个键都不配 ∥ 都配 0：压缩线同一个数且 auto�
   const zero = await runSession(t, proj, { compactThreshold: 0, keepToolTurns: 0 }, 3)
   const zeroLine = ctxCacheOf(zero.agent, null).threshold
   assert.equal(zero.agent.config.agent.compactThresholdAuto, true, "配 0 与留空同义 ⇒ auto 支")
-  assert.equal(resolveCompactThreshold(null, zero.agent.provider).value, zeroLine)
+  assert.equal(resolveCompactThreshold(null, zero.agent.provider, zero.agent.config).value, zeroLine)
   assert.equal(zeroLine, absentLine, `两程压缩线应逐字相等：留空 ${absentLine} ∥ 0 ${zeroLine}`)
   for (const [i, turn] of zero.agent.history.entries()) {
     assert.deepEqual(toolCountsOf(turn), { calls: 1, results: 1 }, `配 0 后第 ${i + 1} 轮的工具段应完整`)

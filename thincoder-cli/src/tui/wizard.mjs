@@ -8,7 +8,7 @@
  * Extracted from index.mjs: provider select → step-by-step input (name/baseURL/format/key/embedkey)
  * → 末问「走 proxy」（#1049 补步——showPicker，落盘前）→ persist → then model picker. Custom 分支含 API format 步（D-C2，TUI-COMMANDS.md §2 选择与向导）。
  * 2026-10-09 清除批：**渠道条目不携模型**（单值 `providers[].model` 退场）——落盘后由模型 picker 显式选定
- * （`selectModel` 选定即写回 config.defaultModel）；零播种 ∥ 零静默回落。
+ * （`selectModel` 只写会话槽；默认模型另由 `/config` → 默认模型 显式设定）；零播种 ∥ 零静默回落。
  * Accesses shared state and UI functions from the startTUI closure via ctx object.
  * ctx: { agent, state, pushLine, pushLabel, render, persistRaw, showPicker, openModelPicker, onModalClose }
  */
@@ -53,9 +53,10 @@ export function createWizard(ctx) {
         items.push({
           kind: "preset", name, baseURL: p.baseURL, label: `${name} (${p.desc})`,
           // 预设自身声明的扩展字段随 preset 直达落盘（code review 🟡——与 pickers preset 路径同构；
-          // claude/gemini 缺 format、deepseek/glm 缺 thinking/maxTokens 会静默错配）；不新增提问步。
-          format: p.format, thinking: p.thinking, reasoningEffort: p.reasoningEffort,
-          maxTokens: p.maxTokens, chatPath: p.chatPath,
+          // claude/gemini 缺 format 会静默错配）；不新增提问步。
+          // 2026-12-03 批（台账 #133）：`thinking` ∥ `reasoningEffort` 不再随行——模型语义参数不是渠道属性。
+          format: p.format,
+          chatPath: p.chatPath,
         })
       }
     }
@@ -172,8 +173,9 @@ export function createWizard(ctx) {
     } else {
       // 2026-10-09 清除批：渠道条目不携模型——fields 只收 name/baseURL + 预设扩展字段
       w.fields = { name: item.name, baseURL: item.baseURL }
-      // preset 直达：其余扩展字段照旧（随 fields 落盘）
-      for (const k of ["format", "thinking", "reasoningEffort", "maxTokens", "chatPath"]) {
+      // preset 直达：其余扩展字段照旧（随 fields 落盘）。2026-12-03 批：`thinking` ∥ `reasoningEffort`
+      // 退出预设扩展字段（模型语义参数不是渠道属性）。
+      for (const k of ["format", "chatPath"]) {
         if (item[k]) w.fields[k] = item[k]
       }
       w.step = "key"
@@ -323,7 +325,7 @@ export function createWizard(ctx) {
     if (w !== null && (w.step === "route" || teamAskStepAt(w.step) !== null)) { state.input = []; state.cursor = 0 }
     // MODEL-MERGE-SESSION 引导 A（F-6）：有 provider 但 defaultModel 未设时指引 /config 入口
     const hint = (agent.providers?.length ?? 0) > 0 && !agent.config?.defaultModel
-      ? "Skipped initial setup. 已配置渠道但 config.defaultModel 未设——新会话无起点：/config → 默认模型 设置一次（或 /model 选定即成为默认模型）。"
+      ? "Skipped initial setup. 已配置渠道但 config.defaultModel 未设——新会话无起点：/config → 默认模型 设置一次。"
       : "Skipped initial setup. Use /model to add providers and configure API keys anytime."
     pushLine(hint, C.dim)
     render()
@@ -332,7 +334,7 @@ export function createWizard(ctx) {
   }
 
   /** Wizard complete: write provider（**渠道条目不携模型**——单值退场 2026-10-09 清除批）、清 legacy 顶层键，
-   *  然后打开会话模型 picker——模型由用户在 picker 里**显式选定**（选定即写回 config.defaultModel——判据句 6）。
+   *  然后打开会话模型 picker——模型由用户在 picker 里**显式选定**（只写会话槽；默认模型另由 `/config` 设定）。
    *  加渠道 = 配置写入面——落盘后探一次 `/models`（M9：探不通标「不可用」+ 明示原因，不阻断保存）。 */
   async function finishWizard() {
     const f = state.wizard.fields
@@ -340,7 +342,8 @@ export function createWizard(ctx) {
     // D-C2：format 非默认（anthropic/google）时落盘；openai = 默认省略（与 D-C1 picker 路径同构）
     const providerRec = { name: f.name, baseURL: f.baseURL, apiKey: f.key }
     if (f.format && f.format !== "openai") providerRec.format = f.format
-    for (const k of ["thinking", "reasoningEffort", "maxTokens", "chatPath"]) {
+    // 2026-12-03 批（台账 #133）：`thinking` ∥ `reasoningEffort` 不再随条目落盘（模型语义参数不是渠道属性）。
+    for (const k of ["chatPath"]) {
       if (f[k]) providerRec[k] = f[k]
     }
     // #1049 补步（2026-10-08 裁「补步」）：向导末问——「走 proxy」问句（形 ≡ add 流既有问句——
@@ -354,8 +357,8 @@ export function createWizard(ctx) {
     if (route?.name === "yes") providerRec.proxy = true
     // D-F5a（wizard finishWizard——清单外同型写回补正）先盘后存：磁盘 fresh raw 单操作
     // （upsert 目标项 + 清 legacy 字段）——冲突放弃不留下内存 ghost（F5 约定）。
-    // 2026-10-09 清除批：不写 `raw.defaultModel`——模型面写入唯二径 = picker 显式选定（carryoverDefaultModel）
-    // ∥ /config 默认模型子菜单；渠道条目零 `model`。
+    // 2026-10-09 清除批：不写 `raw.defaultModel`——模型面写入唯一径 = /config 默认模型子菜单
+    // （2026-11-30 用户裁定：picker 显式选定只写会话槽，不写回默认模型）；渠道条目零 `model`。
     await persistRaw((raw) => {
       raw.providers ??= []
       const existing = raw.providers.find((p) => p?.name === f.name)

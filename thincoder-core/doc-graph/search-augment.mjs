@@ -3,7 +3,7 @@
  *
  * 两件事在同一次建图里算完，且都落在**命中行自己身上**，不再另起一段「另一批文件」的清单：
  *  - 每个命中档的首行缀 ` · ←N`（该档被多少个源码档 import）与本结果集内最大者的 `（本结果集最多）`
- *  - 该档的引用方名单 `↳ 引用者:`、展开出的设计/配对文档与测试 `↳ 设计: … ｜ 测试: …`，都是首行之下的缩进行
+ *  - 该档的引用方名单 `↳ 引用者:`、直接/展开的设计与配对文档及直接导入测试（写整档阅读提示），都是首行之下的缩进行
  * 为什么不是另起一段：一次 grep 的命中有几十上百行，模型读完清单就到终点；「还有哪些文档像相关」
  * 讲的是另一批文件，和「这个词在哪」不是一个问题，挪位置、压数字都不解决。注解挂在展开自的那个命中档下面，
  * 读那一行就同时拿到了「它被几次 import」「它的设计档与测试在哪」。
@@ -167,15 +167,19 @@ function addPackCandidates(pack, add, anchor) {
       reason: doc.reason || "归属文档",
     }, anchor)
   }
-  for (const test of pack.tests ?? []) add(test, { rank: 2, role: "测试", reason: test.via ? `关联上游 ${viaText(test.via)}` : "直接关联测试" }, anchor)
+  // 这组回注只承诺直接导入；上游关联测试仍归 repo_graph(context)，不在这里换名冒充直接测试。
+  for (const test of pack.tests ?? []) {
+    if (test.via) continue
+    add(test, { rank: 2, role: "直接导入测试", reason: "直接导入命中档" }, anchor)
+  }
   for (const [items, label] of [[pack.callers, "上游调用方"], [pack.siblings, "同级模块"], [pack.deps, "下游依赖"]]) {
     for (const item of items ?? []) add(item, { rank: 3, role: label, reason: item.via ? `经由 ${viaText(item.via)}` : "高影响关系" }, anchor)
   }
   // 文档向 context-pack 把对应源码/测试放在 coveredCode，而非 tests/deps。
   for (const item of pack.coveredCode ?? []) {
-    add(item, item.kind === "test"
-      ? { rank: 2, role: "测试", reason: "文档覆盖的测试" }
-      : { rank: 3, role: "对应源码", reason: "文档路径或符号引用" }, anchor)
+    // 文档覆盖的测试不必然 import 当前命中档；只回注对应源码，测试留给精确 context 判读。
+    if (item.kind === "test") continue
+    add(item, { rank: 3, role: "对应源码", reason: "文档路径或符号引用" }, anchor)
   }
 }
 
@@ -205,7 +209,8 @@ function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syn
     return {
       candidates: [],
       rowNotes: new Map(),
-      notes: [`冷仓共 ${fileCount} 档，超过 ${KNOWLEDGE_COLD_FILE_LIMIT}，已跳过自动建图；需要时显式调用 repo_graph(action="overview", target=${JSON.stringify(root)}, maxColdFiles=${fileCount})。`],
+      docAnchors: [],
+      notes: [`冷仓共 ${fileCount} 档，超过 ${KNOWLEDGE_COLD_FILE_LIMIT}，已跳过自动建图；需要时显式调用 repo_graph(action="overview", target=${JSON.stringify(root)})。`],
     }
   }
   try {
@@ -222,6 +227,40 @@ function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syn
       seenAnchors.add(key)
       rootHits.push(abs)
     }
+    const byPath = new Map(db.prepare("SELECT path, kind, lines FROM files").all().map((f) => [f.path, f]))
+    const directRecs = new Map()
+    // 完整展开仍只走前三个命中档；直接权威文档、配对档与直接测试则覆盖全部命中档，且不按文档跨档去重。
+    for (const abs of rootHits) {
+      const rel = slash(relative(root, abs))
+      if (!byPath.has(rel) || byPath.get(rel).kind === "doc") continue
+      const items = []
+      const seen = new Set()
+      const addDirect = (path, rank, role, reason) => {
+        const f = byPath.get(path)
+        const key = `${rank}\0${path}`
+        if (!f || isProc(path) || seen.has(key)) return
+        seen.add(key)
+        items.push({ path, lines: f.lines ?? 0, rank, role, reason })
+      }
+      const docEdges = db.prepare(
+        "SELECT DISTINCT src FROM edges WHERE dst = ? AND kind IN ('doc-covers', 'doc-symbol') AND state = 'ok'",
+      ).all(rel)
+      for (const { src } of docEdges) {
+        addDirect(src, 0, "需求/设计", "直接归属")
+        const peer = /\/design\//i.test(src)
+          ? src.replace(/\/design\//i, "/requirements/")
+          : /\/requirements\//i.test(src) ? src.replace(/\/requirements\//i, "/design/") : null
+        if (peer) addDirect(peer, 0, "需求/设计", "同主题配对")
+      }
+      const testEdges = db.prepare(
+        "SELECT DISTINCT src FROM edges WHERE dst = ? AND kind = 'imports' AND state = 'ok'",
+      ).all(rel)
+      for (const { src } of testEdges) {
+        if (byPath.get(src)?.kind === "test") addDirect(src, 2, "直接导入测试", "直接导入命中档")
+      }
+      items.sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path))
+      directRecs.set(pathKey(abs), items)
+    }
     for (const abs of rootHits.slice(0, MAX_ANCHORS_PER_ROOT)) {
       const rel = slash(relative(root, abs))
       const resolved = resolveTargetInDb(db, rel, isProc)
@@ -234,12 +273,11 @@ function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syn
     const rowNotes = new Map()
     const docAnchors = []
     if (rootHits.length > 0) {
-      const kinds = new Map(db.prepare("SELECT path, kind FROM files").all().map((f) => [f.path, f.kind]))
       // 数与前几个引用方同一次扫描取回（同一批 `edges`，不是第二趟查库）。
       const inbound = fileInboundWithRefs(db, REFS_SHOW)
       for (const abs of rootHits) {
         const rel = slash(relative(root, abs))
-        const kind = kinds.get(rel) ?? null
+        const kind = byPath.get(rel)?.kind ?? null
         // 只有入图的源码档带数：文档行已有层标签，再缀一个入度会把两种语义搅在一起；
         // 没入图的档不写数——「没入图」与「←0」是两件事。
         rowNotes.set(pathKey(abs), kind === "code" ? (inbound.get(rel) ?? { count: 0, refs: [] }) : null)
@@ -248,7 +286,7 @@ function buildRootKnowledge(root, { terms, hitPaths, excludedPaths }, sync = syn
         if (kind === "doc") docAnchors.push(pathKey(abs))
       }
     }
-    return { candidates: [...candidates.values()], rowNotes, docAnchors, notes: [] }
+    return { candidates: [...candidates.values()], rowNotes, docAnchors, directRecs, notes: [] }
   } finally {
     try { db.close() } catch { /* 缓存库关闭失败不影响原始结果 */ }
   }
@@ -265,6 +303,7 @@ export function buildSearchKnowledge({ tool, args = {}, ctx = {}, hitPaths = [] 
   const candidates = new Map()
   const rowNotes = new Map()
   const docAnchors = new Set()
+  const directRecs = new Map()
   const notes = []
   for (const root of roots) {
     try {
@@ -276,12 +315,13 @@ export function buildSearchKnowledge({ tool, args = {}, ctx = {}, hitPaths = [] 
       }
       for (const [key, value] of result.rowNotes) if (!rowNotes.has(key)) rowNotes.set(key, value)
       for (const key of result.docAnchors) docAnchors.add(key)
+      for (const [key, value] of result.directRecs ?? []) if (!directRecs.has(key)) directRecs.set(key, value)
       notes.push(...result.notes)
     } catch (error) {
       notes.push(`项目 ${root} 自动增强失败：${error?.message || String(error)}；原始文件系统结果不受影响。`)
     }
   }
-  return { candidates: [...candidates.values()], rowNotes, docAnchors, notes, rootCount: roots.length }
+  return { candidates: [...candidates.values()], rowNotes, docAnchors, directRecs, notes, rootCount: roots.length }
 }
 
 /** 挂在某个命中档下的推荐；`rank ≤ 2` 才回注（rank 3 归 `repo_graph(context)`，不回注也不另列）。 */
@@ -297,7 +337,8 @@ function recsByAnchor(candidates) {
 }
 
 /** 名字用基名；同组里基名撞车时改用仓内相对路径（两行同名只能被读成重复，与 `ls` 的 hub 同一条理由）。 */
-function shortLabels(items) {
+function shortLabels(items, { keepPaths = false } = {}) {
+  if (keepPaths) return items.map((item) => item.path)
   const count = new Map()
   for (const item of items) {
     const base = basename(item.path)
@@ -315,16 +356,16 @@ function renderRefs(refs, count) {
 }
 
 function renderRecLine(items, docAnchor = false) {
-  const group = (list, label) => {
+  const group = (list, label, { keepPaths = false } = {}) => {
     if (list.length === 0) return ""
-    const shown = shortLabels(list.slice(0, REC_SHOW)).join(" · ")
+    const shown = shortLabels(list.slice(0, REC_SHOW), { keepPaths }).join(" · ")
     const rest = list.length - REC_SHOW
     return `${label}: ${shown}${rest > 0 ? ` … +${rest}` : ""}`
   }
   return [
     // 文档档上这组是 `doc-cites` 的邻档（被本档引用），不是它的设计规格。
-    group(items.filter((item) => item.rank <= 1), docAnchor ? "相关文档" : "设计"),
-    group(items.filter((item) => item.rank === 2), "测试"),
+    group(items.filter((item) => item.rank <= 1), docAnchor ? "相关文档" : "设计（修改前整档 read）", { keepPaths: true }),
+    group(items.filter((item) => item.rank === 2), "直接导入测试", { keepPaths: true }),
   ].filter(Boolean).join(" ｜ ")
 }
 
@@ -362,9 +403,11 @@ export async function annotateGrepRows({ args = {}, ctx = {}, hitPaths = [], row
       if (inbound !== null && inbound > 0 && note.refs?.length) {
         lines.push(`   ↳ 引用者: ${renderRefs(note.refs, inbound)}`)
       }
-      const list = first ? recs.get(key) : null
-      if (list?.length) {
-        const text = renderRecLine(list, built.docAnchors.has(key))
+      const list = first ? [...(built.directRecs.get(key) ?? []), ...(recs.get(key) ?? [])] : []
+      if (list.length > 0) {
+        const unique = [...new Map(list.map((item) => [`${item.rank}\0${item.path}`, item])).values()]
+          .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path))
+        const text = renderRecLine(unique, built.docAnchors.has(key))
         if (text) lines.push(`   ↳ ${text}`)
       }
     }

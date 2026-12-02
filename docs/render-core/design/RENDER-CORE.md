@@ -2,7 +2,7 @@
 
 > 需求 = `docs/render-core/requirements/RENDER-CORE.md`。
 > 相邻设计档：`docs/server/design/gateway/API.md` 按对象、规则和验证组织契约；本档对齐字段、状态、异常与边界，只记录当前实现。
-> 勘察证据：已读 `thincoder-render-core/package.json` 及全部运行模块的公开导出；外部公共文档未使用。
+> 解析基准：CommonMark 0.31.2 官方规范与 652 例；项目安全 HTML 契约另行约束原始 HTML、URL 与扩展外形。
 
 ## 1. 模块职责
 
@@ -16,7 +16,8 @@
 
 | 模块与导出 | 参数 | 返回值与当前边界 |
 |---|---|---|
-| `md.mjs` `md(raw)` | 任意原始值 | Markdown HTML 字符串；空值返回 `""`。先归一 `\r\n`、抽块（3+ 反引号/波浪线围栏含 `c++`/`shell-session` 等语言名、含转义与行内代码管道符与列对齐的 `.table-wrap` 表格、支持多段/列表/嵌套递归的引用块、嵌套与任务列表、`---`/`***`/`___` 分隔线）、全量转义再跑标题与行内构造（双反引号与 Windows 路径保真的代码段、反斜杠转义、括号平衡 URL 保护的链接/图片、`***`/`**`/`__`/`*`/`_`/`~~`）与安全 URL，并拆净块级标签外多余 `<p>`/`<br>`。 |
+| `commonmark.mjs` `parseMarkdown(raw)` / `parseMarkdownInline(raw)` | 原始 Markdown / 行内文本 | 项目内自研、零第三方代码的 CommonMark 0.31.2 AST；先解析块结构与引用定义，再解析行内分隔符、代码段、链接、图片和原始 HTML。扩展节点为表格、任务项与删除线；AST 不直接信任或拼接 HTML。当前内置命名实体表不是 HTML5 全集，官方 652 例通过不等于该面完整。该文件是既有导出的兼容门面；共享函数、块级与行内实现分别归 `commonmark-shared.mjs`、`commonmark-blocks.mjs`、`commonmark-inlines.mjs`。 |
+| `md.mjs` `md(raw)` | 任意原始值 | 安全 Markdown HTML 字符串；空值返回 `""`。消费同一 AST，文本与原始 HTML 节点一律转义，链接与图片经 URL scheme 白名单，有序列表保留起点，松散/紧凑与嵌套列表按 AST 输出；表格保留 `.table-wrap` 与列对齐，任务项保留禁用 checkbox，围栏保留 `.code-block`、语言标签和既有高亮。 |
 | `md.mjs` `mdInline(s)` | 单条不可信文本 | 转义后的行内 HTML，不生成段落（同上行内构造与防误伤契约）。 |
 | `md.mjs` `esc(s)` | 任意值 | 转义 `& < > "` 后的字符串。 |
 | `highlight.mjs` `tokenize(code, lang)` | 代码串、规范化语言键 | `{type,value}[]`；普通字符为 `plain`。 |
@@ -36,6 +37,10 @@
 | `i18n.mjs` `setStrings(strings)` | 词表对象 | 无返回值；替换模块词表，空值换成空表。 |
 | `i18n.mjs` `t(key,vars={})` | 键、插值对象 | 翻译串；逐键做一次 `${name}` 替换，缺键返回键名。 |
 | `toast.mjs` `showToast(text)` | 显示文本 | 无返回值；复用 `#paste-toast`，2600ms 后撤 visible。 |
+
+`commonmark.mjs` 只组装文档 AST 并保留既有导出；`commonmark-blocks.mjs` 不依赖行内渲染，`commonmark-inlines.mjs` 不依赖块级结构，两者只共享 `commonmark-shared.mjs`，因此依赖方向保持单向。行内方括号配对在每次行内解析前按既有跳过规则一次预计算，避免未闭合分隔符导致重复全文扫描；内部模块不另立 HTML 发射或安全契约。
+
+分隔符匹配保持原有次序。配对后的索引重建通过节点到分隔符的 `Map` 完成，失效处理只扫原 opener/closer 区间；只有真正失败的 opener 搜索才缓存已扫前缀，成功配对不得把未检查的前缀记为无 opener。这样既保留嵌套强调语义，也避免每次配对执行节点数乘分隔符数的全量重建。
 
 ### 2.2 会话流、工具卡与面板
 
@@ -73,10 +78,10 @@
 | `paintStreamTarget(el,raw)` / `paintReasoningTarget(el,raw)` | 目标元素、原始文本 | 无返回值；均委托 `paintLiveMd`，推理版本随后把内容区滚到底。 |
 | `appendToolOutput(el,text,deps={})` | 卡体、chunk、`{initial?}` | 返回 el；空串或 `_capped` 不写，超过 `MAX_TOOL_OUTPUT` 后截断并停收。 |
 | `attachCopyButtons(container,deps={})` | 容器、`{t?}` | 无返回值；每个 `.code-block` 至多一钮，复制后 2000ms 复位；剪贴板异常不阻断复位。 |
-| `flow/live-scan.mjs` `liveCut(raw,from=0)` | 文本、前一切点 | `{cut,blockStart,inline}`；from 归一到 `[0,text.length]`，只返回可证明闭合的最近切点。 |
+| `flow/live-scan.mjs` `liveCut(raw,from=0)` | 文本、前一切点 | `{cut,blockStart,inline:false}`；from 归一到 `[0,text.length]`，只在可证明稳定的块界提交。开段不做段内冻结；含列表、缩进块、行首原始 HTML 或潜在引用的未提交区整体留热，避免后续输入扩展块结构或重写先前链接。 |
 | `flow/live-scan.mjs` `tailHeadEnd(text,cut)` | 文本、切点 | 热区行内有效前缀的结束位置。 |
 | `flow/live-md.mjs` `liveInline(text)` | 文本 | `mdInline` 后将单换行转为 `<br>` 的 HTML。 |
-| `flow/live-md.mjs` `paintLiveMd(el,raw)` | 目标元素、文本 | 无返回值；同文零写，前缀扩展增量提交，非前缀/失连/切点倒退全绘；异常写 `textContent=raw` 且 `_liveMd=null`。 |
+| `flow/live-md.mjs` `paintLiveMd(el,raw)` | 目标元素、文本 | 无返回值；同文零写，稳定闭合块经 `md()` 增量提交，整个热区经 `md()` 换代；非前缀/失连/切点倒退全绘，异常写 `textContent=raw` 且 `_liveMd=null`。 |
 
 ## 3. 滚动与窗口
 
@@ -116,13 +121,13 @@
 
 | 模块与导出 | 参数 | 返回值与边界 |
 |---|---|---|
-| `composer/panel.mjs` `createComposerPanel(deps={})` | `{root,post,state,hooks,slash?}`；root 与 post 必填 | `{inputEl,setLoading,applyBusyLock,applyWords,isRunning,models}`；缺 root/post 抛错。忙时 running 才排队，Send 隐藏、Stop 显示；susp 不显示 Stop。 |
+| `composer/panel.mjs` `createComposerPanel(deps={})` | `{root,post,state,hooks,slash?}`；root 与 post 必填 | `{inputEl,setLoading,applyBusyLock,applyWords,isRunning,models,openModelMenu}`；缺 root/post 抛错。忙时 running 才排队，Send 隐藏、Stop 显示；susp 不显示 Stop。`openModelMenu(anchorEl?,onPicked?)` = 开同一菜单（错误横幅换模型钮消费），返 `true` = 已受理。 |
 | `composer/atmenu.mjs` `createAtMenu({post,inputEl}={})` | 出站函数、输入元素 | `{el,applyWords,showAtDropdown,closeAtDropdown,isOpen,handleAtInput}`；请求 `{query,cwd:"",seq}`，防抖 150ms。 |
 | `composer/controls.mjs` `createControlsRow({post,state,hooks,inputRow,inputEl}={})` | 出站、flags 读面、hooks、宿主元素 | `{el,modelBtn,reasoningBtn,modeBtn,applyWords,applyModeButtons,applyAutoApprove,applyAgentSettings,applyPlanMode,syncModeState,toggleAuto,togglePlan,toggleEng,setMode}`；AUTO 开启有确认，MODE 固定 tiny/normal/engineering，只有 engineering 时 PLAN 拒绝。 |
 | `composer/model-menu.mjs` `effortSelection(levels,current,registeredDefault)` | 档位枚举、已存值、注册默认 | 已存有效值 > 有效默认值 > `null`；`current="none"` 且枚举无 none 时直接为 null。 |
 | 同档 `openModelMenu({anchorEl,models,value,onPick,footer=[],up=false})` | 锚、候选、现值、拾取与页脚回调 | 无返回值；`onPick({provider,model,row})`。null/非数组为 loading，空数组为 empty；provider 行只开合，模型条目 click 才拾取。 |
 | 同档 `closeModelMenu()` | — | 无返回值；摘 overlay 并移除监听，幂等。 |
-| 同档 `createModelMenu(deps)` | `{post,state,hooks,modelBtn,reasoningBtn,controlsRow,blocked?}` | `{open,applyWords,close,closeReasoning,applyModels,models,selection,modelDropdown,reasoningDropdown}`；blocked 或 rollback 时禁止自动写回。 |
+| 同档 `createModelMenu(deps)` | `{post,state,hooks,modelBtn,reasoningBtn,controlsRow,blocked?}` | `{open,applyWords,close,closeReasoning,applyModels,models,selection,modelDropdown,reasoningDropdown}`；blocked 或 rollback 时禁止自动写回。`open(anchorEl?,onPicked?)` 两参可选（缺 ⇒ 锚回退模型钮、拾取后零回调）。 |
 | `model-menu-state.mjs` `menuStateOf(models)` | 候选值 | 非数组为 `loading`，空数组为 `empty`，其余为 `list`。 |
 | `model-menu-place.mjs` `computePlacement({anchorRect,viewport,panelHeight,panelWidth=270,up=false})` | 矩形、视口、面板尺寸、方向 | `{left,top}` 像素值；零矩形时视口居中，下方不足或 up 时向上。 |
 | `model-menu-labels.mjs` `PROVIDER_SHORT` / `shortName(provider,group)` | provider、group | 常量短名表 / 显示短名；未登记时按当前 group 长度规则回退。 |
@@ -215,13 +220,15 @@ effects 闭集为 `born`、`takeover`、`fold`、`awaiting`、`archive`、`remov
 
 正文沿用内容区既有度量：等宽字族、字号与行高来自 `.advisor-content`，不新增排版规则，子代理正文因此保持紧凑、小于主消息。
 
-未闭合构造按原文显示：`md()` 先转义再还原，只有闭合的 `**`、围栏、表格才转元素，未闭合的留在文本里，因此不产生半截标签。
+未闭合的强调分隔符按 CommonMark 规则保留为文本；未闭合围栏在文档末尾闭合为代码块。两种情形都经 AST 与安全 HTML 发射器输出，不拼接半截标签，原始 HTML 始终转义。
 
 渲染异常时正文退回 `textContent = _mdRaw`，并留痕：控制台一条错误，正文容器 `data-md-error="1"`。整块不得静默退成纯文本。
 
 折叠摘要的 tail 取渲染后的文本：先同步尾帧，再把正文容器的块级子元素以单空格拼接，摘要里不出现 Markdown 标记，块级元素之间不丢字。
 
-样式由两个面各承一段。VSC 的 Markdown 构造规则挂在 `.content` 上，正文容器的 `content` 类即取得主消息同形的标题、加粗、行内码、列表与表格样式；正文沿用 `.advisor-content` 的 `white-space: pre-wrap`，与主消息 `.bubble` 同值，不新增复位规则——`md()` 返回前已把每个换行转成 `<br>`，它的输出里没有待折叠的块间换行。
+样式由两个面各承一段。VSC 的 Markdown 构造规则挂在 `.content` 上，正文容器的 `content` 类即取得主消息同形的标题、加粗、行内码、列表与表格样式；正文沿用 `.advisor-content` 的 `white-space: pre-wrap`，与主消息 `.bubble` 同值，不新增复位规则。
+
+CommonMark 软换行由 `md()` 与 `mdInline()` 输出为换行字符，代码段内部换行已按规范归为空格。`paintLiveMd()` 的热区统一走 `md()`，不再使用 `liveInline()` 的 `<br>` 转换，因此最终增量 DOM 与全量结果一致。
 
 桌面的核 Markdown 产出映射归 `renderer/core-markdown.css`（`core.css` 头注写明该面出档）。该档带容器前缀的构造规则（标题、段落、列表、引用、行内码、代码体、表、链接、强调、图片、分隔线、任务清单）把 `.advisor-md` 加进作用域容器列，与 `.block-text`、`.reasoning-content` 取同一条规则的值——值只写一份，扩的是作用域。
 
@@ -239,6 +246,6 @@ effects 闭集为 `born`、`takeover`、`fold`、`awaiting`、`archive`、`remov
 
 验证应覆盖每个公开模块的参数和返回形状，并包含以下负例：近底等阈、非法几何、pin=false、apply 抛错后续帧、非前缀换文、热区失连、满队与三类附件拒绝、缺 scope、冻结/墓碑迟到内容、非法终态身份、queued 取消不补桩。
 
-子代理正文渲染的负例另备三条：未闭合的 `**` 与围栏按原文显示且不产生半截标签；渲染异常后正文是原文且容器带错误标记；同一帧内重复追加只重绘一次。
+子代理正文渲染的负例另备三条：未闭合的 `**` 保留文本、未闭合围栏安全形成代码块且均不产生未经转义的 HTML；渲染异常后正文是原文且容器带错误标记；同一帧内重复追加只重绘一次。解析核另跑 CommonMark 0.31.2 官方 652 例，安全发射器与流式链分别做定向对拍。
 
 纯函数与状态机可直接在 Node 验证；DOM 构件在真 DOM 对拍增量与全量结果；VSC/Desktop/Server 的资源加载、分页、记录和协议验收由宿主真实入口承担。代码阅读只用于核对本契约，不等同于产品测试通过。

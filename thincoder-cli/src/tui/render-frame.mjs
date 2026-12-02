@@ -17,7 +17,7 @@ import { thinkOffShape, thinkOffPath } from "@thincoder/core/think-off.mjs"
 import { computeLayout, subagentVisibleLines } from "./layout.mjs"
 import { basename } from "node:path"
 import { readFileSync } from "node:fs"
-import { isYesNoModal } from "./interaction.mjs" // X8 跟进①：y/n-only 族判据单源
+import { isYesNoModal, isRetryModal } from "./interaction.mjs" // X8 跟进①：y/n-only 族 ∥ retry 三键族判据单源
 // SSH 凭据窗标题（SSH-SESSION 批 §6.22 ⑧——overlay 标题行 keys.title 投影；面体单源 = secret-prompt.mjs）
 import { secretPromptTitle } from "./secret-prompt.mjs"
 // 状态栏（#1437 拆分——族体居 status-line.mjs；renderRows 状态行 put 走此引，导出面转发见下）
@@ -45,10 +45,12 @@ export function renderHeader(agent, cols) {
   const model = agent.provider?.model ?? "no provider"
   // providerSpec（PROVIDER.md §15）：模型信息显示跟随 provider 级 context 覆盖（D-C5）；
   // provider 为 null 时返回默认 spec 且不产生 "no provider" 查表警告（specForModel("") 空串不告警）
-  const spec = providerSpec(agent.provider)
+  const spec = providerSpec(agent.provider, agent.config)
   const thinkOnValue = spec.thinkEnabledValue ?? "enabled"
-  const t = agent.provider?.thinking
-  const effort = agent.provider?.reasoningEffort
+  // 2026-12-03 批（台账 #133）：状态行的 thinking ∥ effort 徽标改从**设置层**读（`agent.modelParams`）——
+  // 它们不再是渠道条目属性（用户裁定「不应该有任何 provider 级别的模型参数」）。
+  const t = agent.modelParams?.thinking
+  const effort = agent.modelParams?.reasoningEffort
   // off 徽标（#363②·单源引核）：off 可宣称（`thinkOffPath`）∧ 现形 = 该族 off 取形
   // （`thinkOffShape`）——thinkAlwaysOn 族 / effort 族携残留标记不再误报 `think: off`
   // （旧形裸判 `type === "disabled"`，与「有效 off 路径」无判据关系——MODEL-SPECS.md §16.4）。
@@ -302,9 +304,10 @@ function inputBoxStyle(state) {
       : " Question "
   } else if (state.permission) {
     borderColor = C.warn
-    // X8 跟进①：y/n-only 族（continue / retry）按名分流——`a` 不属该族键面
+    // X8 跟进①：y/n-only 族（continue ∥ retry-noswitch）与 retry 三键族（y/n/m）按名分流——`a` 不属两族键面
     title = isYesNoModal(state.permission.name)
       ? (state.permission.name === "continue" ? " Continue? (y/n) " : " Retry? (y/n) ")
+      : isRetryModal(state.permission.name) ? " Retry? (y/n/m) "
       : state.permission.batch ? ` Allow ${state.permission.name}? (a/o/n) `
       : ` Allow ${state.permission.name}? (y/n/a) `
   } else if (state.picker) {

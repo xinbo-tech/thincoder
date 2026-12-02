@@ -255,9 +255,6 @@ function buildModelEntries(agent, cfg, cache) {
 
 async function buildThinkingEntries(agent, cfg) {
   const { specForModel } = await import("@thincoder/core/config.mjs")
-  const providerForDefaults = cfg.provider
-    ? agent.providers?.find(p => p.name === cfg.provider) || agent.provider
-    : agent.provider
   const effectiveModel = getEffectiveModel(agent, cfg) // 2026-10-09 清除批：渠道侧零回落（同上）
   const spec = specForModel(effectiveModel)
   const thinkOnValue = spec.thinkEnabledValue ?? "enabled"
@@ -266,8 +263,10 @@ async function buildThinkingEntries(agent, cfg) {
   const offPath = thinkOffPath(spec)
   const effortLevels = spec.reasoningEffortEnum ?? ["high", "max"]
 
-  const curEffort = cfg.reasoningEffort ?? providerForDefaults.reasoningEffort
-  const curThinking = cfg.thinking ?? providerForDefaults.thinking
+  // 默认面回退 = **会话设置层**（`agent.modelParams`）——不是渠道条目：模型语义参数不再是渠道属性
+  //（2026-12-03 批；用户裁定「不应该有任何 provider 级别的模型参数」）。
+  const curEffort = cfg.reasoningEffort ?? agent.modelParams?.reasoningEffort
+  const curThinking = cfg.thinking ?? agent.modelParams?.thinking
   const thinkingEnabled = curThinking?.type === thinkOnValue
     || (curThinking?.type === undefined && !isCustomThink)
 

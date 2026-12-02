@@ -40,6 +40,7 @@ export function isSensitiveKey(path) {
 const _NULL_LEAF_SHAPES = {
   defaultModel: { kind: "nonEmptyString", providerModel: true, expects: 'non-empty string ("provider:model" composite)' },
   "agent.subagentModel": { kind: "nonEmptyString", expects: "non-empty string" },
+  "agent.goalJudgeModel": { kind: "nonEmptyString", expects: "non-empty string" },
   "agent.planningNextMoves.model": { kind: "nonEmptyString", expects: 'non-empty string ("provider:model" or model name)' },
   "agent.planningNextMoves.reasoningEffort": { kind: "nonEmptyString", expects: "non-empty string (low|medium|high|xhigh)" },
   shell: { kind: "nonEmptyString", expects: "non-empty string" },
@@ -386,8 +387,8 @@ export function settingsTool(opts = {}) {
       // mode and its derived boolean unchanged; session commands and host controls switch slots.
       const modeDefaultWrite = args.key === "agent.mode" || args.key === "agent"
       if (modeDefaultWrite) setConfigWorkMode(config, sessionMode)
-      // 档位上限是运行面派生视图的输入（`provider.contextCaps`；`window-policy` 的每一处读数现读它）：
-      // 写完就重绑。不重绑，回执里的「已生效」就是句谎——本次会话的下一次读数仍按旧表封顶。
+      // 档位上限是运行面派生视图的输入（`config.agent.contextCaps`；`window-policy` 的每一处读数经 `settings` 尾参现读它）——
+      // 2026-12-03 批（用户裁定）：上限表不再挂到 provider 形状的对象上，所以本处重绑只为同步会话档位（`mode`）。
       const capsWrite = String(args.key) === "agent.contextCaps" || _CONTEXT_CAP_PATH.test(String(args.key))
         || (args.key === "agent" && value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "contextCaps"))
       if (capsWrite) {

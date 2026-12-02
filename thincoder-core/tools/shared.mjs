@@ -409,6 +409,9 @@ export function detectDanger(command) {
  *  (system.mjs tools, ls filter, tests) keep their import paths unchanged. */
 export {
   globToRegex,
+  firstAbsoluteGlobPattern,
+  absoluteGlobRejection,
+  looksLikeGlob,
   splitGlobPatterns,
   compileGlobMatchers,
   GLOB_EXTGLOB_ERROR,

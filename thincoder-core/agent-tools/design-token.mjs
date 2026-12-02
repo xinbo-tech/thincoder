@@ -232,8 +232,9 @@ export function designDocHashes(docs) {
  *  「哪一份是批档」的判据不在这里新定义——`isBatchFace` 是 doc-check 那一侧同一个批档面谓词
  *  （`docRoot.batches` 一处；显式 `null` = 本面无）。项目根按每份档自己上溯（多仓评审各归各仓）。
  *  清单来源**首选** = 受理面同一把尺解析出的受理绝对路径（`run.docAbs`，`advisor-async.mjs` 起评时落）；
- *  只有旧实例 ∥ 手建实例没有它时才退回实例键 `docSetKey`（`normAbs` 的 cwd 拼法——cwd 非项目根时
- *  与受理路径可不同）。顺序与去重：沿用来源的序；同档多种写法按平台大小写归一后去重。 */
+ *  只有旧实例 ∥ 手建实例没有它时才退回实例键 `docSetKey`（`canonPath` 归一形——cwd 非项目根时
+ *  与受理路径可不同）。**反解回的路径是归一形**：`docSetKey` 自 2026-12-01 起经 `canonPath`（win32
+ *  折小写）；封印哈希按路径读盘、win32 下大小写不敏感，故本兜底支行为不变，只是显示形变了。 */
 function sealDocSetOf(run) {
   let list = null
   if (Array.isArray(run?.docAbs)) list = run.docAbs

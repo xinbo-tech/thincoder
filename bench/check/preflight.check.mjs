@@ -13,6 +13,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, check, run } from "./harness.mjs"
 import { buildProviderEntry, clampedTemperature, effortFace, enumerationPreflight } from "../lib/params.mjs"
+import { benchCallParams } from "../lib/client.mjs"
 import { _setJudgeConfigPathForCheck, _resetJudgeConfigPathForCheck } from "../lib/judge.mjs"
 import { runCli } from "./helpers.mjs"
 
@@ -69,38 +70,56 @@ check("preflight.1：枚举面六项对齐腿（① 全合法 / ② provider 缺
   assert.deepEqual(r6.blockers, [], "⑤ 报警不入阻断集（对阻断集反例控制）")
   assert.equal(r6.warnings.length, 1)
   assert.match(r6.warnings[0], /temperature 1\.5 经 tempRange \[0,1\] 裁剪 ⇒ 实发 1/)
-  // 判官三槽同受检（防换槽自身参数错——§2.10.3）：槽位 entry effort 面 + 槽位 provider 缺
-  const judgeProviders = [{ name: "jp", baseURL: "https://jp.example.com", apiKey: "stub", reasoningEffort: "medium" }]
-  const r7 = enumerationPreflight({ slots: [{ id: "B", provider: "jp", model: "glm-5.3" }], providers: judgeProviders })
+  // 判官三槽同受检（防换槽自身参数错——§2.10.3）：槽位 effort 面沿**设置层**（`config.modelParams.reasoningEffort`）+ 槽位 provider 缺
+  //（effort 不得写在渠道条目上——2026-12-03 裁定）
+  const judgeProviders = [{ name: "jp", baseURL: "https://jp.example.com", apiKey: "stub" }]
+  const judgeSettings = { modelParams: { reasoningEffort: "medium" } }
+  const r7 = enumerationPreflight({ slots: [{ id: "B", provider: "jp", model: "glm-5.3" }], providers: judgeProviders, settings: judgeSettings })
   assert.equal(r7.blockers.length, 1)
   assert.match(r7.blockers[0], /判官 B 位：reasoningEffort「medium」∉ 该档枚举/)
-  const r8 = enumerationPreflight({ slots: [{ id: "A", provider: "missing", model: "glm-5.3" }], providers: judgeProviders })
+  const r8 = enumerationPreflight({ slots: [{ id: "A", provider: "missing", model: "glm-5.3" }], providers: judgeProviders, settings: judgeSettings })
   assert.match(r8.blockers[0], /判官 A 位：provider「missing」不在用户 config/)
   // 替代池逐项同受检（§2.13 射程扩池 · 池内项用例）：provider 缺 / spec 未命中 / effort 越枚举 ⇒ 阻断；豁免档 ⇒ 判定跳过
-  const r9 = enumerationPreflight({ pool: [{ id: "替代级 1", provider: "missing", model: "glm-5.3" }], providers: judgeProviders })
+  const r9 = enumerationPreflight({ pool: [{ id: "替代级 1", provider: "missing", model: "glm-5.3" }], providers: judgeProviders, settings: judgeSettings })
   assert.match(r9.blockers[0], /判官替代级 1：provider「missing」不在用户 config/, "池项 provider 缺 ⇒ 阻断")
-  const r10 = enumerationPreflight({ pool: [{ id: "替代级 2", provider: "jp", model: "no-such-model-x" }], providers: judgeProviders })
+  const r10 = enumerationPreflight({ pool: [{ id: "替代级 2", provider: "jp", model: "no-such-model-x" }], providers: judgeProviders, settings: judgeSettings })
   assert.match(r10.blockers[0], /判官替代级 2：spec 未命中「no-such-model-x」/, "池项 spec 未命中 ⇒ 阻断")
-  const r11 = enumerationPreflight({ pool: [{ id: "替代级 3", provider: "jp", model: "glm-5.3" }], providers: judgeProviders })
+  const r11 = enumerationPreflight({ pool: [{ id: "替代级 3", provider: "jp", model: "glm-5.3" }], providers: judgeProviders, settings: judgeSettings })
   assert.match(r11.blockers[0], /判官替代级 3：reasoningEffort「medium」∉ 该档枚举/, "池项 effort 越枚举 ⇒ 阻断")
-  const r12 = enumerationPreflight({ pool: [{ id: "替代级 4", provider: "jp", model: "kimi/kimi-k3" }], providers: judgeProviders })
+  const r12 = enumerationPreflight({ pool: [{ id: "替代级 4", provider: "jp", model: "kimi/kimi-k3" }], providers: judgeProviders, settings: judgeSettings })
   assert.deepEqual(r12.blockers, [], "池项豁免档（model 含 /）⇒ 判定跳过 · 零阻断")
 })
 
-check("lib/params.mjs 单源构造面：四字段覆写 + 透传 / 两处皆无键不落 + effortFace 两态与未发送语义 + 温度裁剪单源", () => {
+check("lib/params.mjs 单源构造面：模型参数只落 `_benchModelParams`（条目上零模型侧键）+ 透传 / 缺省键不落 + effortFace 两态与未发送语义 + 温度裁剪单源", () => {
   const base = { name: "p", baseURL: "https://p.example.com", apiKey: "stub", reasoningEffort: "high" }
   const e1 = buildProviderEntry(base, { model: "m", maxTokens: 4096, temperature: 0, reasoningEffort: "medium" })
-  assert.equal(`${e1.model}|${e1.maxTokens}|${e1.temperature}|${e1.reasoningEffort}`, "m|4096|0|medium", "四字段覆写（§2.9-1）")
+  assert.equal(`${e1.model}|${e1._benchReserveTokens}|${e1._benchModelParams.temperature}|${e1._benchModelParams.reasoningEffort}`, "m|4096|0|medium", "覆写落 bench 自己的键（`_benchReserveTokens` / `_benchModelParams`，由 transport 抬成每调用参数）")
+  assert.equal(e1.temperature, undefined, "条目上不落 `temperature`（provider 上不得有模型侧字段——2026-12-03 裁定）")
+  assert.equal(buildProviderEntry({ name: "p" }, { model: "m", maxTokens: 4096, temperature: 0 }).reasoningEffort, undefined, "条目上不落 `reasoningEffort`（只透传 base——构造函数不写它）")
   assert.equal(e1.baseURL, base.baseURL, "其余字段保持用户原值")
-  assert.equal(buildProviderEntry(base, { model: "m", maxTokens: 4096, temperature: 0 }).reasoningEffort, "high", "档位缺省 ⇒ 沿 config 原值（键不覆写）")
-  assert.equal("reasoningEffort" in buildProviderEntry({ name: "p" }, { model: "m", maxTokens: 4096, temperature: 0 }), false, "两处皆无 ⇒ 键不落条目（核不发该字段）")
-  assert.deepEqual(effortFace({ model: "deepseek-flash", reasoningEffort: "high" }, null), { value: "high", from: "models.json" }, "档位覆写 ⇒ from = models.json")
-  assert.deepEqual(effortFace({ model: "deepseek-flash" }, { reasoningEffort: "high" }), { value: "high", from: "config" }, "沿 config 原值 ⇒ from = config")
-  assert.equal(effortFace({ model: "deepseek-flash" }, null), null, "两处皆无 ⇒ 未发送（两键不写——§2.2-13）")
-  assert.equal(effortFace({ model: "kimi/kimi-k3", reasoningEffort: "high" }, null), null, "路由豁免 ⇒ 未发送")
-  assert.equal(effortFace({ model: "deepseek-flash", reasoningEffort: "high" }, { format: "anthropic" }), null, "format 豁免 ⇒ 未发送")
+  assert.equal(buildProviderEntry(base, { model: "m", maxTokens: 4096, temperature: 0 })._benchModelParams.reasoningEffort, undefined, "档位缺省 ⇒ 不落 reasoningEffort（沿设置层原值）")
+  assert.equal("_benchModelParams" in buildProviderEntry({ name: "p" }, { model: "m", maxTokens: 4096 }), false, "两处皆无 ⇒ 键不落（核不发该字段）")
+  // 第一参 = **参测清单条目**（`roster.mjs` 形状）——两个生产调用点（`pipeline.mjs:185` ∥ `probe/driver.mjs:90`）
+  // 传的都是它。手搓 `_benchModelParams` 是**已构造的 provider 条目**那个形状，本函数的入参从不是它。
+  const rosterEntry = (extra = {}) => ({ label: "ds", provider: "p", model: "deepseek-flash", ...extra })
+  assert.deepEqual(effortFace(rosterEntry({ reasoningEffort: "high" }), null), { value: "high", from: "models.json" }, "档位覆写 ⇒ from = models.json")
+  assert.deepEqual(effortFace(rosterEntry(), null, { modelParams: { reasoningEffort: "high" } }), { value: "high", from: "config" }, "沿设置层原值 ⇒ from = config")
+  assert.deepEqual(effortFace(rosterEntry({ reasoningEffort: "high" }), null, { modelParams: { reasoningEffort: "medium" } }), { value: "high", from: "models.json" }, "条目覆写优先于设置层 ⇒ 后者不覆盖前者")
+  assert.equal(effortFace(rosterEntry(), null), null, "两处皆无 ⇒ 未发送（两键不写——§2.2-13）")
+  assert.equal(effortFace(rosterEntry({ model: "kimi/kimi-k3", reasoningEffort: "high" }), null), null, "路由豁免 ⇒ 未发送")
+  assert.equal(effortFace(rosterEntry({ reasoningEffort: "high" }), { format: "anthropic" }), null, "format 豁免 ⇒ 未发送")
   assert.equal(clampedTemperature({ tempRange: [0, 1] }, 1.5), 1, "裁剪对账（与核同式——`provider/core.mjs:187-190`）")
   assert.equal(clampedTemperature({}, 1.5), 1.5, "无 tempRange ⇒ 原值（不裁剪）")
+})
+
+check("lib/client.mjs 抬升单源：bench 自己的键 → `chat()` 每调用参数；条目上零模型侧键时不抬任何东西", () => {
+  assert.deepEqual(
+    benchCallParams({ _benchReserveTokens: 4096, _benchModelParams: { temperature: 0, reasoningEffort: "high" } }),
+    { reserveTokens: 4096, modelParams: { temperature: 0, reasoningEffort: "high" } },
+    "两个键都抬成每调用参数（缺抬升 ⇒ 档位覆写静默失效）",
+  )
+  assert.deepEqual(benchCallParams({ model: "m" }), {}, "条目上没有这两个键 ⇒ 一个参数都不抬（核按设置层 / 规格表取值）")
+  assert.deepEqual(benchCallParams({ _benchReserveTokens: Number.NaN }), {}, "非有限预算 ⇒ 不抬（与抬升判据同式）")
 })
 
 check("run.mjs 启动门：枚举面零阻断 ⇒ 照跑 exit 0；有阻断（判官槽位 spec 未命中）⇒ 拒跑 exit 1 + 逐条点名 + 零网络", async () => {

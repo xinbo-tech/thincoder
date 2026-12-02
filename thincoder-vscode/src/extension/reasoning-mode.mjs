@@ -1,5 +1,9 @@
 /**
- * reasoning-mode.mjs — resolve the panel's reasoning selector into provider fields.
+ * reasoning-mode.mjs — resolve the panel's reasoning selector into **model params**.
+ *
+ * 2026-12-03 批（台账 #133）：产出面不再是 provider 字段——它逐回合经 `hydrateRun` 的
+ * `modelParams` 下发（核从不读 provider 条目上的 `thinking` ∥ `reasoningEffort`；并进 provider
+ * 克隆会让选择器静默失效——交付评审 id=24 🔴#1）。
  *
  * Pure function (testable outside the extension host). The UI dropdown's levels come
  * from the model spec's reasoningEffortEnum; the "none" entry (button label "off")
@@ -21,7 +25,8 @@
  */
 import { thinkOffShape } from "@thincoder/core/think-off.mjs"
 
-/** Resolve the provider patch for a reasoning selection. Returns an object to merge. */
+/** Resolve the **model-params** patch for a reasoning selection. Returns an object to merge onto the
+ *  turn's `modelParams`（2026-12-03 批，台账 #133）。 */
 export function resolveReasoningMode(reasoning, model, specForModelFn) {
   const spec = specForModelFn(model) || {}
   if (reasoning === "off" || reasoning === "none") {

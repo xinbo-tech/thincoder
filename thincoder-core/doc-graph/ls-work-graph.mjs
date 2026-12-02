@@ -216,7 +216,7 @@ const joinLimited = (items, max) => {
   return items.length > max ? `${shown} +${items.length - max}` : shown
 }
 
-/** Row note: one compact line fragment ` · → deps · ← orchestrators · test: tests`, capped at ROW_NOTE_MAX. */
+/** Row note: one compact line fragment ` · → deps · ← orchestrators · direct tests: tests`, capped at ROW_NOTE_MAX. */
 function rowNoteFor(path, { imports, byPath, testsOf, isDir = false }) {
   if (isDir) return ""
   const label = (p) => neighbourLabel(p, path)
@@ -229,7 +229,7 @@ function rowNoteFor(path, { imports, byPath, testsOf, isDir = false }) {
     const parts = []
     if (outs.length > 0) parts.push(`→ ${joinLimited(outs, cap)}`)
     if (ins.length > 0) parts.push(`← ${joinLimited(ins, cap)}`)
-    if (tests.length > 0) parts.push(`test: ${joinLimited(tests, Math.min(cap, 2))}`)
+    if (tests.length > 0) parts.push(`direct tests: ${joinLimited(tests, Math.min(cap, 2))}`)
     if (parts.length === 0) return ""
     note = ` · ${parts.join(" · ")}`
     if (note.length <= ROW_NOTE_MAX) break
@@ -248,7 +248,7 @@ function testsBySeed(imports, byPath, isProc) {
   return map
 }
 
-function renderRelations({ fileSeeds, indexedDirs, scopeSeeds, imports, docs, tests, sections, covered, byPath, signals, byDirectory = false }) {
+function renderRelations({ fileSeeds, indexedDirs, scopeSeeds, imports, docs, tests, sections, covered, byPath, signals }) {
   const ownerOf = new Map()
   for (const file of fileSeeds) {
     ownerOf.set(file, { key: file, label: file, short: basename(file), kind: "file" })
@@ -259,8 +259,7 @@ function renderRelations({ fileSeeds, indexedDirs, scopeSeeds, imports, docs, te
   }
   const lines = []
   const sortedDirs = [...indexedDirs].sort((a, b) => b.files.size - a.files.size || a.relDir.localeCompare(b.relDir))
-  // 摘要模式下每行已经带着递归计数与内部边/枢纽，再列一遍 Subdirectories 就是同一批数报两次。
-  if (sortedDirs.length > 0 && !byDirectory) {
+  if (sortedDirs.length > 0) {
     lines.push("Subdirectories:")
     for (const dir of sortedDirs.slice(0, 12)) {
       lines.push(`  - ${dir.relDir}/${dirNote(dir, { byPath, imports, signals })}`)
@@ -374,6 +373,8 @@ function buildSingleRootLsGraph(root, hitFiles, hitDirs, sync, byDirectory = fal
     for (const dir of indexedDirs) {
       notes.set(pathKey(resolve(root, dir.relDir)), dirNote(dir, { byPath, imports, signals }))
     }
+    // 目录摘要只保留目录行自己的递归规模与图信号；文件级连接/编排者/文档/测试归 context。
+    if (byDirectory) return { notes, relations: "" }
     if (indexedDirs.length === 0) {
       const docOnly = [...fileSeeds].every((p) => byPath.get(p)?.kind === "doc")
       if (docOnly) {
@@ -399,7 +400,7 @@ function buildSingleRootLsGraph(root, hitFiles, hitDirs, sync, byDirectory = fal
     const docs = directDocuments(db, scopeSeeds, byPath, isProc).filter((doc) => !scopeSeeds.has(doc.path))
     const tests = directTests(imports, scopeSeeds, byPath, isProc).filter((test) => !scopeSeeds.has(test.path))
     const covered = docCoveredTargets(db, scopeSeeds, byPath, isProc)
-    return { notes, relations: renderRelations({ fileSeeds, indexedDirs, scopeSeeds, imports, docs, tests, sections, covered, byPath, signals, byDirectory }) }
+    return { notes, relations: renderRelations({ fileSeeds, indexedDirs, scopeSeeds, imports, docs, tests, sections, covered, byPath, signals }) }
   } finally {
     try { db.close() } catch { /* graph cleanup cannot affect entries */ }
   }

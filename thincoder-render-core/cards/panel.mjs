@@ -41,17 +41,13 @@ function taskPanelHtml(progress, t) {
   ).join("")
 }
 
-/** 目标面板体 HTML（内部面——逐字承 `panels.js`）。 */
+/** 目标面板体 HTML（内部面——逐字承 `panels.js`；条件即判据，设计 = `docs/core/design/GOAL.md` §1）。 */
 function goalPanelHtml(goal, t) {
-  const statusCls = goal.status === "active" ? "active" : goal.status === "done" ? "done" : "cancelled"
+  const statusCls = goal.status === "active" ? "active" : goal.status === "complete" ? "done" : "cancelled"
   return `<div class="panel-desc">${t("panel.goalDesc") || "Long-running objective — runs until complete or cancelled"}</div>
     <div class="goal-section">
     <div class="goal-label">${t("goal.objective")}</div>
-    <div class="goal-value">${escHtml(goal.objective || "")}</div>
-  </div>
-  <div class="goal-section">
-    <div class="goal-label">${t("goal.criteria")}</div>
-    <div class="goal-value">${escHtml(goal.criteria || "—")}</div>
+    <div class="goal-value">${escHtml(goal.condition || "")}</div>
   </div>
   <span class="goal-status-badge ${statusCls}">${goal.status}</span>`
 }

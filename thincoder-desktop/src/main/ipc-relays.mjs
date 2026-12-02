@@ -1,6 +1,6 @@
 /**
- * ipc-relays.mjs — IPC **转口群**出档（#685 拆点 ⟨331 ⇒ 两档⟩ —— `docs/desktop/design/IPC.md` §2）：**二十四项**
- * 设置族（provider 八 ∕ model 两 ∕ agent 参数 ∕ MCP 六 ∕ env ∕ tools）· 索引数据面两 · 台账相位两 · 配置写 ——
+ * ipc-relays.mjs — IPC **转口群**出档（#685 拆点 ⟨331 ⇒ 两档⟩ —— `docs/desktop/design/IPC.md` §2）：**二十三项**
+ * 设置族（provider 七 ∕ model 两 ∕ agent 参数 ∕ MCP 六 ∕ env ∕ tools）· 索引数据面两 · 台账相位两 · 配置写 ——
  * 逐项 = **一参数纯转口**（本档零算法副本）。处理体本体（会话族 ∕ 项目面 ∕ 宿主注入面 ∕ `file:open`）留
  * `ipc.mjs`：本档**单向** import 该档（`liveAgents` 取用 —— mcp 四转口随动面 ⇒ 零环）；注册面零改
  * （`HANDLERS` 表 ∕ 注册序 ∕ 白名单 ∕ `main.mjs` 不动）—— `ipc-registry.mjs` import 拆两源（核心面自
@@ -11,7 +11,7 @@ import { liveAgents } from "./ipc.mjs"
 import { configWrite, indexStatus, modelCatalog, modelList, settingsAgent } from "./settings.mjs"
 import { settingsEnv } from "./settings-env.mjs"
 import { settingsTools } from "./settings-tools.mjs"
-import { providerDelKey, providerList, providerModels, providerRemove, providerSave, providerSetKey, providerSetModelContext, providerSetProxy, providerVerify } from "./providers.mjs"
+import { providerDelKey, providerList, providerModels, providerRemove, providerSave, providerSetGrounding, providerSetKey, providerSetProxy, providerVerify } from "./providers.mjs"
 import { mcpList, mcpReconnect, mcpRemove, mcpSave, mcpTools, mcpUpdate } from "./mcp-servers.mjs"
 import { batchStatus, ledgerRead } from "./project-info.mjs"
 import { runIndexBuild } from "./index-status.mjs"
@@ -48,9 +48,10 @@ export function providerSetKeyChannel(payload) { return providerSetKey(payload) 
 export function providerDelKeyChannel(payload) { return providerDelKey(payload) }
 export function providerModelsChannel(payload) { return providerModels(payload) }
 export function providerSetProxyChannel(payload) { return providerSetProxy(payload) }
-/** `provider:setModelContext(payload)` ⇒ `{ ok, reason }`：载荷 `{ name, model, k }`——按模型的人工上下文声明（K，
- *  `128` = 128K；空 ⇒ 删键，对象空 ⇒ 连键删；值域 = 核 `positiveInt`——上下文写面批 · `PROVIDER.md` §6.15）。 */
-export function providerSetModelContextChannel(payload) { return providerSetModelContext(payload) }
+/** `provider:setGrounding(payload)` ⇒ `{ ok, reason }`：载荷 `{ name, grounding }`——Google Search 接地旗
+ *  （`true` 写 ∕ `false` 删键；仅 `format === "google"` 渠道可写——非 Google 渠道写盘前拒并点名原因；
+ *  三端同判据 · 发送面单源 = 核 `google.mjs` `provider.grounding === true`）。 */
+export function providerSetGroundingChannel(payload) { return providerSetGrounding(payload) }
 /** `model:list(payload)` ⇒ `{ ok, models }` ∥ `{ ok:false, reason }`：载荷 `{ provider }`（provider 名）。 */
 export function modelListChannel(payload) { return modelList(payload) }
 /** `model:catalog`（无载荷）⇒ `{ ok, models, unavailable }`（全渠扇出 —— 逐 `hasKey` 渠探针；失败渠零行 + 诊断项）。 */

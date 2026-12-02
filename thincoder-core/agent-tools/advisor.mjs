@@ -11,16 +11,20 @@
 import { runAdvisorReview, advisorIncompleteMarker, ADVISOR_LAUNCH_REFUSAL_PREFIX } from "../advisor/run.mjs"
 import { resolveBatchDocPath } from "./batch.mjs"
 // 设计评审的文档受理面单源 = review-facts.mjs 的 resolveReviewDocPaths（判据正文 =
-// docs/core/design/ADVISOR-GUARDS.md §12：相对形按会话项目根 / 绝对形照用 / 受理 = 项目内现存 `.md`）。
+// docs/core/design/ADVISOR-GUARDS.md §10：相对形按会话项目根 / 绝对形照用 / 受理 = 项目内现存 `.md`）。
 import { projectRootView } from "../manifest-discovery.mjs"
-import { resolveReviewDocPaths } from "./review-facts.mjs"
+import { resolveReviewDocPaths, touchedCandidateHint } from "./review-facts.mjs"
 import {
   generateDesignToken,
   settleDesignReview,
   resolveAdvisorLaunch,
   launchAsyncAdvisor,
   stripApprovedSuffix,
+  mutationSeqOf,
+  reviewIsStale,
 } from "./advisor-async.mjs"
+// P0-2：陈旧结算的 token 清洗（单源三形——与异步 settle 同一函数）。
+import { stripDesignTokenEcho } from "./design-token.mjs"
 // F30/F31（2026-09-18 顾问面治理批）：类型门判定 / 拒发串 / 对象标识行——单源 `advisor/notice.mjs`
 // （文案逐字 = ADVISOR-GUARDS.md §2.4 / §2.5）；零计数载体（计数护栏随撤 cap 整体退场）。
 import { typeGateCriterion, buildTypeGateRefusal, identityLine, scopeSummary, withIdentityLine } from "../advisor/notice.mjs"
@@ -86,6 +90,21 @@ function buildBatchNoLedgerRefusal({ batchDocAbs, chain, scope }) {
     'Fix 1 (the row was archived, still recoverable): ledger({action:"update", id:<N>, status:"在途"}) — 待核销 → 在途 是六态唯一的回退边; then ledger({action:"update", id:<N>, task_book:"<仓根相对指针>"}). Row is 已核销 / 已废弃 ⇒ that edge is gone, use Fix 2.',
     'Fix 2 (this record is the right home, no row can come back): start a new record — batch({action:"create", …}) opens its ledger row in the same call — and launch the review under it.',
     "Fix 3 (this record is finished): close it, and launch the review under the record that owns the work.",
+    "Nothing was sent: no review instance, no round consumed, no design token minted, no LLM call.",
+  ].join("\n")
+}
+
+/**
+ * 文档范围门拒文（**逐字**——判据单源 `docs/core/design/ADVISOR-GUARDS.md` §2.3 第 5 项 + 需求 F36/N2）：
+ * 首行 = 稳定前缀 `Advisor: launch refused` + 标识行（与准入门同族形态）；其后 Why + 两个期望形 + 收尾句。
+ * 与准入门同因：判的是「参数在不在」，用户知道怎么传不等于知道没范围时怎么办。
+ */
+function buildDocumentsRequiredRefusal(identity) {
+  return [
+    `Advisor: launch refused — a design review must carry \`documents\`: the design documents under review. ${identity}`,
+    "Why: the design token is sealed to the reviewed document set — with no set there is nothing to seal, so the token would authorize edits to any design doc, and the freeze window and the staleness check would have no scope to watch. The old fallback guessed the scope from git diff; guessing is exactly what F36 forbids.",
+    "Expected form 1 — project-root-relative: docs/<area>/<name>.md (resolved against the session project root).",
+    "Expected form 2 — absolute: D:\\repo\\docs\\<area>\\<name>.md (used as-is).",
     "Nothing was sent: no review instance, no round consumed, no design token minted, no LLM call.",
   ].join("\n")
 }
@@ -198,6 +217,18 @@ export const advisorTool = {
         })
       }
     }
+    // 文档范围门（F36 / N2 / `ADVISOR-GUARDS.md` §2.3 第 5 项）：设计评审必须显式给出被审文档集——缺省时旧实现
+    // 回退到 git diff 猜范围（N2 明禁），且 `docAbs` 为空会让封印、冻结窗、陈旧判定三面同时失效
+    // （token 绑不到任何档）。位置 = 账链门之后（与 §2.3 点火顺序表一致：第 4 项账链、第 5 项 documents）。
+    if (reviewType === "design" && !(Array.isArray(args.documents) && args.documents.some((d) => typeof d === "string" && d.trim()))) {
+      if (ctx._toolCallId !== undefined) (agent._advisorRefusals ??= new Set()).add(ctx._toolCallId)
+      return buildDocumentsRequiredRefusal(identityLine({
+        type: reviewType,
+        scope: scopeSummary(args.paths ?? null),
+        round: "—", // 判定先于实例解析——本次发起无轮次（§2 第 5 条字段行）
+        criterion: "documents-missing",
+      }))
+    }
     const documents = args.documents || null
     // Scope fallback: the runtime mutation record (zero git) covers guard-triggered
     // reviews where the model did not pass explicit paths.
@@ -213,9 +244,13 @@ export const advisorTool = {
       )
     }
 
-    // 设计评审：受理面 = 项目内现存 `.md`——相对形按会话项目根解析（越根 ⇒ 拒）· 绝对形照用 · 解析不出 ⇒ 拒并说清期望形；零试探、零歧义归一。
-    if (reviewType === "design" && documents) {
-      const { invalid } = resolveReviewDocPaths(documents, agent.cwd)
+    // 受理面（两轨同判——P1-7）：`documents` 给了就校验（项目内现存 `.md`；相对形按会话项目根解析，
+    // 越根 ⇒ 拒；绝对形照用；解析不出 ⇒ 拒并说清期望形）。设计轨的 `documents` 是被审对象，
+    // 代码轨的是验收判据上下文——两者读不到都会让评审静默少读，所以同一道门。
+    let designDocAbs = []
+    if (documents) {
+      const { resolved, invalid } = resolveReviewDocPaths(documents, agent.cwd)
+      if (reviewType === "design") designDocAbs = [...resolved.values()]
       if (invalid.length > 0) {
         if (ctx._toolCallId !== undefined) (agent._advisorRefusals ??= new Set()).add(ctx._toolCallId)
         // 拒发文案：既有稳定前缀逐字（行首）+ 逐文档「输入 → 解析后绝对路径 ∥ 拒因」+ 锚态（仅无唯一基根）+ 候选全列 + 期望形两句。
@@ -224,12 +259,16 @@ export const advisorTool = {
           const view = projectRootView(agent.cwd)
           const where = view.state === "workspace" ? `workspace (${view.candidates.join(", ")})` : "none (no PROJECT-MANIFEST.json here or above)"
           lines.push(`Session anchor is ${where} — no single project root, so a relative path has no base to resolve against.`)
+          // 实发相容提示（零推断）：候选根里哪个是本会话真正碰过文件的那一个 —— 证据 = 运行期改动记录
+          // （`_touchedFiles`，本档范围回退面已消费的同一张表）；零命中 ∥ 多命中 ⇒ 不加行，宁缺勿错。
+          const hint = touchedCandidateHint(view.candidates, agent._touchedFiles)
+          if (hint) lines.push(`This session has touched files under ${hint} — that is the project your work belongs to; anchor there or pass absolute paths.`)
           const cands = [...new Set(invalid.flatMap((v) => v.candidates ?? []))]
           if (cands.length > 0) lines.push(`Candidates: ${cands.join(" ∥ ")} — pass one explicitly (an absolute path is the surest form).`)
         }
         lines.push("Expected form 1 — project-root-relative: docs/<area>/<name>.md (resolved against the session project root).", "Expected form 2 — absolute: D:\\repo\\docs\\<area>\\<name>.md (used as-is).")
         return withIdentityLine(
-          `Advisor: design review documents must be documentation files (per the project's conventions). Invalid:\n${lines.join("\n")}`,
+          `Advisor: ${reviewType === "design" ? "design review documents" : "documents"} must be documentation files (per the project's conventions). Invalid:\n${lines.join("\n")}`,
           { type: reviewType, scope: scopeSummary(documents), round: "—", criterion: "scope-not-doc" },
         )
       }
@@ -262,7 +301,9 @@ export const advisorTool = {
     // slot/spawn continuity; code = the newest OPEN instance). The resolution
     // scopes agent._advisorRound/_lastAdvisorOutput so the message builder and
     // the run.mjs cap read THIS instance's round/prior (multi-review isolation).
-    const resolved = resolveAdvisorLaunch(agent, reviewType, { documents })
+    // 代码轨范围键只吃**显式**范围：回退值（`_touchedFiles`）逐次发起都在变，当键用会让 guard
+    // 驱动的修复轮永远开新实例、丢掉收敛；回退值仍照旧喂评审消息（上方 `paths` 变量）。
+    const resolved = resolveAdvisorLaunch(agent, reviewType, { documents, paths: args.paths ?? null })
     resolved.run.batchDoc = launchBatchDoc
     // Design token minted for EVERY design round — the reviewer echoes it only on
     // a clean pass; on pass it is slotted under the instance's designId at settle
@@ -322,15 +363,38 @@ export const advisorTool = {
     if (ctx._toolCallId !== undefined) {
       (agent._advisorSyncCalls ??= new Map()).set(ctx._toolCallId, resolved.reviewId)
     }
-    const result = await runAdvisorReview(agent, reviewType, {
-      onOutput: ctx.onOutput,
-      signal: ctx.signal,
-      // 整会话 usage（docs/cli/design/TUI.md §4）：本评审的模型轮也计进状态行 —— 交父会话那枚 onUsage。
-      // ctx.callbacks 缺 onUsage（headless / 老调用方）⇒ null，runAdvisorReview 里不交（不吞读数也不造 0）。
-      onUsage: ctx.callbacks?.onUsage ?? null,
-      // 同步路径的绑定传递 = 同一逐笔值（异步路径走条目 `batchDoc` 字段，同值同形）。
-      batchDoc: launchBatchDoc,
-    }, designToken, documents, paths, reviewObject, designId)
+    // P0-2（D5 冻结窗口 + 陈旧判定，同步轨）：同步设计评审与异步同判——发起时登记一条在途条目
+    // （`_syncAdvisors`，与 `_asyncAdvisors` 同形），让 `inflightDesignReviewConflict` /
+    // `freezeWindowConflict` 看得见它；结算前用同一 `reviewIsStale` 判陈旧。覆盖场景 = 同一条
+    // assistant 消息里的并行工具调用（同步评审阻塞本调用，不阻塞同批其他写）。
+    const syncEntry = reviewType === "design"
+      ? {
+          id: `sync-${ctx._toolCallId ?? `t${Date.now()}`}`,
+          reviewType: "design",
+          status: "running",
+          cancelled: false,
+          done: false,
+          docAbs: designDocAbs,
+          batchDoc: launchBatchDoc,
+          launchSeq: mutationSeqOf(agent),
+          run: resolved.run,
+        }
+      : null
+    if (syncEntry) (agent._syncAdvisors ??= new Map()).set(syncEntry.id, syncEntry)
+    let result
+    try {
+      result = await runAdvisorReview(agent, reviewType, {
+        onOutput: ctx.onOutput,
+        signal: ctx.signal,
+        // 整会话 usage（docs/cli/design/TUI.md §4）：本评审的模型轮也计进状态行 —— 交父会话那枚 onUsage。
+        // ctx.callbacks 缺 onUsage（headless / 老调用方）⇒ null，runAdvisorReview 里不交（不吞读数也不造 0）。
+        onUsage: ctx.callbacks?.onUsage ?? null,
+        // 同步路径的绑定传递 = 同一逐笔值（异步路径走条目 `batchDoc` 字段，同值同形）。
+        batchDoc: launchBatchDoc,
+      }, designToken, documents, paths, reviewObject, designId)
+    } finally {
+      if (syncEntry) agent._syncAdvisors.delete(syncEntry.id)
+    }
 
     // B 启动拒绝（稳定前缀）：拒发登记（同池满 / cap 款——不置 called、不耗轮次），
     // 可见报错照常返回（record-results 的 REFUSED 契约）。第 33 批：判定单点——同时供设计
@@ -349,6 +413,16 @@ export const advisorTool = {
       // retired — no mirror write here; the dispatch/spawn gates read the authoritative
       // multi-slot Map (+ slot-file re-read). Slotting moved into settleDesignReview
       // (shared with the async settle — fix #2).
+      // P0-2：陈旧结算不签发——与异步 `settleAdvisorRun` 的 stale 分支同形（剥 token 回显 +
+      // 前置句），并置 `run.stale` 让 record-results 不置覆盖位。
+      // 双向写：非 stale 也显式置 false——`run` 是实例级对象，上一轮残留的 true 会让
+      // record-results 的 `!run?.stale` 误判本轮未覆盖。
+      const staleNow = syncEntry ? reviewIsStale(agent, syncEntry) : false
+      resolved.run.stale = staleNow
+      if (staleNow) {
+        const stripped = stripDesignTokenEcho(String(result), designToken).trim()
+        return `评审目标已变更——token 未签发 (review target changed after launch — this review judged a stale state; no design token was issued — re-run the review on the current state)\n\n${stripped}`.trim()
+      }
       const incomplete = advisorIncompleteMarker(result)
       const settled = settleDesignReview(agent, resolved.run, designToken, result, { incomplete })
       // 撤计数（2026-09-18 用户裁定）：原同步面“分类落账”随会话级计数器整体退场（零载体——F28③）；

@@ -38,8 +38,10 @@ function turnHeadOf(kind, prev, index, hidden) {
 
 /** 错误横幅（「对齐第三批」项 9 · KD-37）：`.error-text`（文面经核 `md` —— 同文本面）+ [`details.error-details`
  *  （`techInfo` 在场才落 —— `summary` + `pre` 原生折叠）] + **重试钮**（在场判据 = 末 `user` 块在场 —— 诚实面，
- *  判据源 = 模型 `canRetry`；词键 `error.retry` —— 值同 VSC）；重试出口 = 重发末 `user` 块文本（经输入区既有
- *  直发径 —— 零新通道，句柄 = `handlers.onRetry`）。两态通则沿块族（handler 缺 ⇒ 钮 `disabled`）。 */
+  *  判据源 = 模型 `canRetry`；词键 `error.retry` —— 值同 VSC）；重试出口 = 重发末 `user` 块文本（经输入区既有
+ *  直发径 —— 零新通道，句柄 = `handlers.onRetry`）。**换模型钮（2026-11-30 用户要求）**：同在场判据，
+ *  开 `/model` 同一菜单（锚 = 本钮），选定后同样重发末 `user` 块（句柄 = `handlers.onSwitchModel`）。
+ *  两态通则沿块族（handler 缺 ⇒ 钮 `disabled`）。 */
 function errorNode(block, key, handlers, withLabel, canRetry) {
   const children = [...(withLabel ? [labelNode("assistant")] : [])]
   // 文面 = 桌面 md 容器类 `block-text`（核 md 产出样式面单源 = `renderer/core.css`）+ 核横幅类 `error-text`
@@ -54,6 +56,9 @@ function errorNode(block, key, handlers, withLabel, canRetry) {
   }
   if (canRetry === true) {
     children.push({ tag: "button", props: wire({ class: "error-retry-btn", "data-action": "chat:retry" }, handlers?.onRetry), children: [t("error.retry")] })
+    // 换模型钮（2026-11-30 用户要求）：开 `/model` 同一菜单（锚 = 本钮 —— 经 `event.currentTarget`），
+    // 选定后重发末 `user` 块（错误恢复的目的就是把这一回合跑完）。在场判据同重试钮（`canRetry`）。
+    children.push({ tag: "button", props: wire({ class: "error-switch-btn", "data-action": "chat:switch-model" }, handlers?.onSwitchModel), children: [t("error.switchModel")] })
   }
   return { tag: "div", props: { class: "block block-error", "data-block-id": key, "data-block-kind": "error" }, children }
 }
@@ -83,9 +88,9 @@ function groundingNode(block, key) {
   }
 }
 
-/** 块节点（六型单序列）：文本族 = 核 Markdown 面（`textFace` —— 转义闸在核 · 原文另存 `[data-raw]`）；
+/** 块节点（六型单序列 + 接地读数行块）：文本族 = 核 Markdown 面（`textFace` —— 转义闸在核 · 原文另存 `[data-raw]`）；
  *  `reasoning` ⇒ 核推理块结构（`reasoningNode`）；`tool` ⇒ 工具卡三行；`subagent` ⇒
- *  归档块壳（回显 = 核件元素，帧后补装）；`withLabel` = 说话人标签容器（用户块恒出 / 助手族回合首出 ——
+ *  归档块壳（回显 = 核件元素，帧后补装）；`grounding` ⇒ 接地读数行（系统行族类名 —— 非交互 dim 行）；`withLabel` = 说话人标签容器（用户块恒出 / 助手族回合首出 ——
  *  文本落笔归帧尾着装面；标签容器为块内子节点 —— 不入块序）。 */
 export function blockNode(block, index, hidden, handlers, prev, canRetry = false) {
   const kind = block?.kind
@@ -94,8 +99,8 @@ export function blockNode(block, index, hidden, handlers, prev, canRetry = false
   if (kind === "tool") return toolCard(block, key, handlers, label)
   if (kind === "reasoning") return reasoningNode(block, key, handlers, label)
   if (kind === "subagent") return subagentNode(block, key, label)
-  if (kind === "error") return errorNode(block, key, handlers, label, canRetry)
   if (kind === "grounding") return groundingNode(block, key)
+  if (kind === "error") return errorNode(block, key, handlers, label, canRetry)
   return {
     tag: "div",
     props: {

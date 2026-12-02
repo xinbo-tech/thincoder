@@ -312,18 +312,22 @@ export function createModelMenu(deps) {
    * 模型钮 handler **提取件**（`docs/render-core/design/RENDER-CORE.md` §5 条 6 动作句柄面）：斜径 `/model`
    * 与钮点击走**同一函数**（同钮同函数——2026-10-04 解锁批：钮面零门，任意忙态恒受理）。返值 = 斜径契约：
    * 恒 `true` = **已受理**（浮层在场）；钮径忽略返值 ⇒ **零行为改**。
+   *  **2026-11-30 增两可选参**（错误横幅「换模型」钮 —— 桌面消费）：`anchorEl` = 浮层定位锚（缺 ∥ 非元素
+   *  ⇒ 回退模型钮）；`onPicked` = 本次拾取后的回调（缺 ⇒ 零动作）。两参皆缺 ⇒ 行为逐字同改前。
    */
-  function open() {
+  function open(anchorEl = null, onPicked = null) {
+    const anchor = anchorEl !== null && typeof anchorEl?.getBoundingClientRect === "function" ? anchorEl : modelBtn
     openModelMenu({
-      anchorEl: modelBtn,
+      anchorEl: anchor,
       models: _models,
       value: { provider: selectedProvider, model: selectedModel },
       onPick: ({ provider, model, row }) => {
         // `row` 直传优先（#1121 修② —— 菜单在场期候选推送换行集 ⇒ 旧行对象仍在手：零「查无即静默丢」）；缺 `row` 的
         // 调用方（VSC 三消费面不吃该键）走回查；回查亦无 ⇒ 记错一行（零静默）。
         const m = row ?? _models.find((x) => x.id === model && (x.provider || "") === provider)
-        if (m) selectModel(m)
-        else console.error(`[composer] model menu: unknown pick ${provider}:${model}`)
+        if (!m) return void console.error(`[composer] model menu: unknown pick ${provider}:${model}`)
+        const pending = selectModel(m)
+        if (typeof onPicked === "function") onPicked(m, pending)
       },
       footer: [
         { label: t("model.addProvider"), onClick: () => post("addProvider") },
@@ -384,7 +388,9 @@ export function createModelMenu(deps) {
   function selectModel(m) {
     selectedModel = m.id; selectedProvider = m.provider || ""
     modelBtn.textContent = m.id; closeModelMenu()
-    post("selectModel", { model: m.id, provider: m.provider || "" })
+    // 写面回执句柄（2026-11-30）：端侧 `post` 若返回 promise（桌面 `session:prefs` 往返），交回调用方
+    // ——「换模型后重试」须等槽写落定，否则重发用的是旧模型。VSC `postMessage` 返 `undefined`。
+    const pending = post("selectModel", { model: m.id, provider: m.provider || "" })
     const levels = m.reasoning || []
     // 归一 = 单源 `effortSelection`（§15.4-1）：已存值∈枚举 > 注册默认∈枚举 > **中性档 `""`**
     // （不显式 effort ⇒ 回合侧 `if (reasoning)` 假值不 patch——`panel-turn-stages.mjs`）。
@@ -393,6 +399,7 @@ export function createModelMenu(deps) {
     const visible = levels.length > 0 ? selectedReasoning : "none"
     reasoningBtn.textContent = visible === "" ? "—" : reasoningLabel(visible)
     reasoningBtn.classList.toggle("active", levels.length > 0 && visible !== "none" && visible !== "")
+    return pending
   }
 
   function toggleDropdown(el, build) {

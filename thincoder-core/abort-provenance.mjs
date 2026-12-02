@@ -31,6 +31,29 @@ export function triggerOf(signal) {
   return "unknown"
 }
 
+/** 用户中断判定（catch 面单源）：**信号的权威高于错误形态**。
+ *  2026-12-01 实测：abort 在底层可能以 `signal.reason` 对象本身、而非 `AbortError` 的形态上抛（代理 ∥ 网关路径）——
+ *  按 `e.name === "AbortError"` 判会漏掉，用户按停会被当成普通失败。四条 transport 的 catch 一律引本函数。 */
+export function isUserInterrupt(signal) {
+  return signal?.aborted === true && signal?.reason?.interrupt === true
+}
+
+/** 中断标记（四条 transport 与请求出口共用）：`interrupted` 置位，**有 message 才带** `interruptMessage`
+ *  （CLI Ctrl+C 首按的「停回合」就是无 message 形）。四处共用本函数，字段形状才一致。 */
+export function markInterrupted(result, signal) {
+  result.interrupted = true
+  const msg = typeof signal?.reason?.message === "string" ? signal.reason.message : ""
+  if (msg) result.interruptMessage = msg
+  return result
+}
+
+/** 中断行的**唯一拼装点**：有 message ⇒ `[User interrupt: <msg>]`；无 message ⇒ `[User interrupt]`。
+ *  三处消费面（`turn-loop` 的两支、`chat-call` 的 AbortError 兜底）共引，不各自拼字串。 */
+export function interruptLine(message) {
+  const text = typeof message === "string" ? message.trim() : ""
+  return text ? `[User interrupt: ${text}]` : "[User interrupt]"
+}
+
 /**
  * 产生点错误（abort 面）：AbortError + `reason` 透传 + `abortInfo` 标注。
  * message 取既有通用文案（既有前缀断言零回归——死亡行前缀逐字保留）。

@@ -16,6 +16,8 @@
  * importers (system.mjs / ls filter / tests) keep their import paths.
  */
 
+import { isAbsolute } from "node:path"
+
 const BRACE_OPEN = "\u0003", BRACE_SEP = "\u0004", BRACE_CLOSE = "\u0005"
 const EXT_GLOB_RE = /[@?+*!]\(/
 
@@ -54,8 +56,9 @@ function expandBraces(pattern) {
 /** Convert a single glob pattern to a RegExp (anchored full match). Supports the
  *  recursive "star-star" forms, single-star, "?", "[..]" character classes and
  *  {a,b} brace expansion. Malformed braces and unsupported extglob syntax throw
- *  explicit errors (no silent mismatch). */
-export function globToRegex(pattern) {
+ *  explicit errors (no silent mismatch). `flags` is forwarded to the RegExp
+ *  ("i" = case-insensitive; default = case-sensitive). */
+export function globToRegex(pattern, flags = "") {
   pattern = String(pattern)
   assertNoExtglob(pattern)
   pattern = expandBraces(pattern)
@@ -71,7 +74,7 @@ export function globToRegex(pattern) {
     .replace(new RegExp(BRACE_OPEN, "g"), "(?:")
     .replace(new RegExp(BRACE_SEP, "g"), "|")
     .replace(new RegExp(BRACE_CLOSE, "g"), ")")
-  return new RegExp(`^${escaped}$`)
+  return new RegExp(`^${escaped}$`, flags)
 }
 
 /** Whitespace-split a glob expression into parts WITHOUT splitting inside {a,b}
@@ -109,11 +112,53 @@ export function splitGlobPatterns(expr) {
   return parts
 }
 
+/** A "bare word" is a pattern that names no glob metacharacter at all (`*`, `?`, `[`, `{`),
+ *  carries no path separator and does not start with `.` (so `.gitignore` stays an exact
+ *  name). Callers that opt in (`opts.bareWord`) treat it as "any path whose name
+ *  contains this word" — equivalent to the recursive star form with the word between
+ *  two single-stars — so `case_field_acl` finds `v2_cfg_case_field_acl_delete.sql`
+ *  without the caller having to spell the wildcards. */
+export function isBareWordPattern(part) {
+  const s = String(part)
+  if (s === "" || s.startsWith(".") || s.startsWith("!") || s.includes("/")) return false
+  return !/[*?\[{]/.test(s)
+}
+
+/** First ABSOLUTE pattern among the whitespace-split parts (leading "!" stripped), or `null`.
+ *  Glob matching runs against root-relative paths, so an absolute pattern can never match
+ *  anything — every caller that scans a root must REJECT it instead of reporting a silent
+ *  zero-match. Two callers share this one predicate (the `repo_graph` tool face and
+ *  `doc-graph/outline.mjs`); writing it once here keeps the judgement from drifting into two
+ *  copies with the same error sentence. */
+export function firstAbsoluteGlobPattern(expr) {
+  return splitGlobPatterns(expr).map((p) => p.replace(/^!/, "")).find((p) => isAbsolute(p)) || null
+}
+
+/** Canonical rejection for an absolute glob pattern handed to a root-scanning caller.
+ *  `outline` rejects it in two places — the tool-face pre-check (so a workspace fanout
+ *  reports once instead of N times) and `doc-graph/outline.mjs` (the single-repo path) —
+ *  and both must say the same thing. Returns the Error rather than throwing so each caller
+ *  picks its own site. */
+export function absoluteGlobRejection(expr) {
+  return new Error(`repo_graph(outline)：glob 必须是根相对模式，收到绝对模式 "${expr}"；绝对定位请改用 paths`)
+}
+
+/** Does this string carry glob metacharacters — i.e. is it a PATTERN rather than a literal path?
+ *  `outline`'s convenience route turns a glob-shaped `query` into `effectiveGlob`, and the
+ *  workspace fanout's pre-check has to ask that same question — one predicate, one home. */
+export function looksLikeGlob(s) {
+  return /[*?{\[]/.test(String(s ?? ""))
+}
+
 /** Compile whitespace-split pattern parts (see splitGlobPatterns) into a matcher:
  *  non-"!" parts are includes, leading-"!" parts are excludes — a rel path matches
  *  when it matches ≥1 include (or there are no includes) and no exclude. Every
- *  part runs the full brace/error dialect through globToRegex (excludes too). */
-export function compileGlobMatchers(parts) {
+ *  part runs the full brace/error dialect through globToRegex (excludes too).
+ *  `opts` — `{ ignoreCase }` compiles every part with the `i` flag; `{ bareWord }`
+ *  rewrites metacharacter-free includes and excludes into the recursive contains-word
+ *  form. Both default off, so every existing caller keeps its behavior. */
+export function compileGlobMatchers(parts, opts = {}) {
+  const flags = opts.ignoreCase === true ? "i" : ""
   const includes = []
   const excludes = []
   for (const p of parts) {
@@ -121,8 +166,13 @@ export function compileGlobMatchers(parts) {
     if (part.startsWith("!")) excludes.push(part.slice(1))
     else if (part !== "") includes.push(part)
   }
-  const include = includes.map((p) => globToRegex(p))
-  const exclude = excludes.map((p) => globToRegex(p))
+  const compile = (p) => globToRegex(p, flags)
+  const include = includes.map((p) =>
+    opts.bareWord === true && isBareWordPattern(p) ? compile(`**/*${p}*`) : compile(p))
+  // Excludes speak the same dialect: a bare-word exclude that stayed an exact name would never exclude
+  // anything once the include side became a substring match (`*.sql !delete` must drop `x_delete.sql`).
+  const exclude = excludes.map((p) =>
+    opts.bareWord === true && isBareWordPattern(p) ? compile(`**/*${p}*`) : compile(p))
   const test = (relPath) =>
     (include.length === 0 || include.some((re) => re.test(relPath))) &&
     !exclude.some((re) => re.test(relPath))

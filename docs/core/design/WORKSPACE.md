@@ -9,7 +9,7 @@
 | 机制 | 共享实现 | 端侧面 |
 |---|---|---|
 | 技能 | `thincoder-core/skills.mjs` | 端侧可转口同步或异步接口 |
-| 规则 | `thincoder-core/rules.mjs` | 装配与注入由当前端消费 |
+| 规则 | `thincoder-core/rules.mjs`（作用域面：`.cursor/rules` 读取 ∕ 三分类 ∕ 尾块 ∕ JIT 注入）· `thincoder-core/rules-file.mjs`（stream 规则发现与合并——**叶档**，`config.mjs` 装载期直连它，不经 `rules.mjs`） | 装配与注入由当前端消费 |
 | 同伴实例 | `peer-instances.mjs` · `peer-domains.mjs` | 只补宿主发现信息 |
 | 工作项规则 | `ledger.mjs` · `conventions.mjs` · `escape.mjs` | 不另建规则副本 |
 | 工作项呈现 | `ledger-surface.mjs` | CLI 与 VSC 各自适配界面 |

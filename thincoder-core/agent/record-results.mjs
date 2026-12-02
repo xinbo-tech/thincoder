@@ -33,8 +33,8 @@ import { advisorRuns, stripApprovedSuffix } from "../agent-tools/advisor-async.m
 import { looksLikeReviewOutput, advisorIncompleteMarker } from "../advisor/run.mjs"
 // #949（评审 history 串台面）：同步面投递水印单点（叶档——零环）。
 import { noteReviewDelivered } from "../agent-tools/review-facts.mjs"
-// #1178：动作级只读分类（settings get ∥ manifest read 类）不失效 verify——谓词单源 = dispatch-gates。
-import { isReadonlyAction } from "./dispatch-gates.mjs"
+// #1178：动作级只读分类（settings get ∥ manifest read ∥ 工具自声明 isReadonlyAction）不失效 verify——谓词单源 = dispatch-gates。
+import { readonlyActionOf } from "./dispatch-gates.mjs"
 // 跨轮投影的**账本采集点**（CONTEXT-COMPACTION.md §1.1 · 台账 #2395）：每一条工具结果入史的同时记一笔
 // 运行记账（验证命令与结果摘要）；变更文件面仍走 `_touchedFiles` 既有归集（不另立第二份清单）。
 import { noteTurnToolFacts } from "./turn-projection.mjs"
@@ -103,7 +103,7 @@ export async function recordToolResults(agent, toolByName, results) {
         agent._calledAdvisorThisRun = false
         agent._verifiedThisRun = false
         agent._verifyPassed = undefined
-      } else if (!tool.readonly && !isReadonlyAction(toolCall.name, actionArgsOf(toolCall)) && !tool.sideEffectExempt) {
+      } else if (!tool.readonly && !readonlyActionOf(tool, toolCall.name, actionArgsOf(toolCall)) && !tool.sideEffectExempt) {
         // Non-mutating side-effect tools (bash, git): do NOT invalidate the
         // advisor review — a review is triggered by CODE MUTATIONS only
         // (user decision 2026-08-08: the guard rule is "review after code
@@ -142,7 +142,9 @@ export async function recordToolResults(agent, toolByName, results) {
           // （含类型不可判——run 缺失的 legacy 直调）⇒ 不置「已覆盖」（与 settle 面
           // 逐条 parity；设计评审保持计入——无代码面）。
           const incomplete = advisorIncompleteMarker(String(result))
-          if (!(incomplete && run?.reviewType !== "design")) {
+          // P0-3（F11/§6.2）：两轨同判——不完整评审不计覆盖（design 轨不再例外）；
+          // P0-2：陈旧结算同样不计覆盖（run.stale 由同步设计路径置位）。
+          if (!incomplete && !run?.stale) {
             agent._calledAdvisorThisRun = true
             // ADVISOR-CONVERGENCE.md §6.4 B 复位点 2（同步面）：评审覆盖成立 ⇒ 本未评审周期结束，
             // 下一周期起于完整预算（未完成尾不计——与覆盖标记同一判据分摊）。
@@ -159,7 +161,8 @@ export async function recordToolResults(agent, toolByName, results) {
               // prior never carries the raw token / designId.
               // #863 关闭点轻量化（父侧批·五裁定㈡——与 settle 面同族守卫）：closed 实例零消费面
               // （续跑仅取 open）——关闭后不写回 priorOutput（否则关闭点释放被覆盖）。
-              if (run.open && looksLikeReviewOutput(result)) {
+              // P3：不完整报告不作 prior（与 run.mjs / advisor-settle.mjs 同判）。
+              if (run.open && looksLikeReviewOutput(result) && advisorIncompleteMarker(String(result)) === null) {
                 run.priorOutput = stripApprovedSuffix(result, run.approvedSuffix)
               }
             } else {

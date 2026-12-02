@@ -40,6 +40,9 @@ export const NO_GUIDE_NOTICE = "(No AGENTS.md found — neither at the working d
 
 /** Explicit degradation sentences (PORTABILITY design §4.4 — verbatim). */
 export const NO_DOC_MAP_NOTICE = "(No document map found — no README.md under the declared document roots and none at their common ancestor — the Document ownership criterion is degraded: check placement against the Project Guide where present, and state the limitation in your findings.)"
+/** 态 2 —— 数据档本身读抛（权限 / 目录等）：与 `NO_DOC_MAP_NOTICE` 不同形，点名路径与原因（KD-M1-65 同族）。 */
+export const DOC_MAP_UNREADABLE_NOTICE = ({ path, reason }) =>
+  `(The manifest at ${path} could not be read — ${reason}; the document map is unavailable and the Document ownership criterion is degraded. Fix the manifest — do NOT declare it again. State the limitation in your findings.)`
 export const NO_STANDARDS_NOTICE = "(No project standards document — nothing in the project declares one — judge methodology compliance from the Project Guide (when present) and the review criteria above; state the limitation in your findings.)"
 export const NO_GIT_NOTICE = "(No git repository detected — change-set context is unavailable; read the review-scope files directly.)"
 
@@ -66,7 +69,7 @@ export const STANDARDS_UNREADABLE_NOTICE = ({ path, reason }) =>
  */
 export const STANDARDS_PARTIAL_NOTICE = ({ unreadable }) =>
   `(Of the standards declared in the manifest, these could not be read — ${unreadable.join("; ")};\n` +
-  "the standard set above is INCOMPLETE. Fix them — do NOT declare them again. State the limitation in your findings.)"
+  "the standard set listed above is INCOMPLETE. Fix them — do NOT declare them again. State the limitation in your findings.)"
 
 /**
  * Discover the project root for the review — user decision 2026-08-08:
@@ -189,7 +192,7 @@ export function injectProjectGuide(agent, parts, scopeFiles = []) {
   // 字段名归一：解析后的 provider 挂点两端其一（`provider` 本体字段 / `_provider` 运载字段）
   // ——取在场者，两形态同语义（都指本回合生效的 provider 对象）。
   const resolvedProvider = agent.provider ?? agent._provider
-  const ctx = providerSpec(resolvedProvider).context
+  const ctx = providerSpec(resolvedProvider, agent.config).context
   const cap = Math.max(PROJECT_GUIDE_MIN, Math.floor(ctx * PROJECT_GUIDE_FRACTION))
   const shown = text.length <= cap
     ? text
@@ -207,13 +210,24 @@ const DOC_ROOT_ORDER = ["design", "requirements", "specs", "modules", "batches"]
 
 /** Declared document roots as ABSOLUTE paths, in declaration order (`null` / missing face ⇒ no root). */
 function declaredDocRoots(base) {
-  const read = readManifest(base)
+  // P1-6：数据档读抛（权限 / 目录等）⇒ 降级到默认声明，不中断消息组装。
+  // 可见降级由调用方（`injectDocumentMap` 的 `DOC_MAP_UNREADABLE_NOTICE`）承担——点名原因，
+  // 不与「没有任何东西声明」的 `NO_DOC_MAP_NOTICE` 同形。
+  let read
+  let readError = null
+  try {
+    read = readManifest(base)
+  } catch (e) {
+    readError = `manifest read failed: ${e?.code ?? "unknown"}`
+    console.warn(`[advisor] document-map manifest read failed at ${base}: ${e?.code ?? e?.message ?? "unknown"}`)
+    read = { ok: false, manifest: null }
+  }
   const docRoot = (read.ok && read.manifest ? read.manifest : DEFAULT_MANIFEST).docRoot ?? {}
   const out = []
   for (const key of DOC_ROOT_ORDER) {
     for (const p of docRootPaths(docRoot[key], base)) if (!out.includes(p)) out.push(p)
   }
-  return out
+  return { roots: out, readError }
 }
 
 /** Common ancestor of every root (segment-wise — `docs/design` and `docs/designX` are not siblings).
@@ -243,15 +257,16 @@ function commonAncestor(paths) {
  * @returns {string|null} absolute path of the map file, or null when degraded
  */
 export function findDocumentMap(base) {
-  const roots = declaredDocRoots(base)
+  const { roots, readError } = declaredDocRoots(base)
+  if (readError) return { path: null, readError }
   for (const r of roots) {
     const p = join(r, "README.md")
-    if (existsSync(p)) return p
+    if (existsSync(p)) return { path: p, readError: null }
   }
   const ancestor = commonAncestor(roots)
-  if (!ancestor) return null
+  if (!ancestor) return { path: null, readError: null }
   const p = join(ancestor, "README.md")
-  return existsSync(p) ? p : null
+  return { path: existsSync(p) ? p : null, readError: null }
 }
 
 /**
@@ -265,8 +280,13 @@ export function findDocumentMap(base) {
  */
 export function injectDocumentMap(agent, parts, scopeFiles) {
   const base = findProjectContextRoot(agent.cwd, scopeFiles) ?? agent.cwd
-  const mapPath = findDocumentMap(base)
+  const { path: mapPath, readError } = findDocumentMap(base)
   parts.push("## Document Map")
+  if (readError) {
+    parts.push(DOC_MAP_UNREADABLE_NOTICE({ path: displayPath(manifestFilePath(base)), reason: readError }))
+    parts.push("")
+    return null
+  }
   let text = null
   if (mapPath) {
     try {
@@ -299,13 +319,13 @@ const displayPath = (p) => String(p).replaceAll("\\", "/")
  * （递归后裸文件名不再唯一；两种读法只在「子目录名是层根档名的前缀」时给出相反的序）。
  * 嵌套根（一根本身在另一根之内）⇒ 同一份档按**解析后的绝对档路径**去重、保留首次出现（首次出现的层根定排序键）；
  * 去重键在 **win32 折小写**（尺子 = `pathKey`——同一目录的两种写法是同一个目录）；折小写**只作用于去重键**，
- * 排序键与定位注仍用盘上的原字符串。
- * 不去重则同一份档进两次正文、吃两份预算。
+ * 排序键仍用盘上的原字符串（显示面另经 `displayPath` 归一 `/`）。
+ * 不去重则同一份档在路径清单里出现两次。
  * @param {string[]} dirs — 声明目录的绝对路径（声明序；`docRootPaths` 已去重）
- * @returns {{readable: {path: string, text: string}[], unreadable: {path: string, reason: string}[]}}
+ * @returns {{readable: {path: string}[], unreadable: {path: string, reason: string}[]}}
  */
 function collectStandardDocs(dirs) {
-  const members = [] // { path, dirIndex, rel, text }——收完统一排序
+  const members = [] // { path, dirIndex, rel }——收完统一排序
   const unreadable = []
   dirs.forEach((dir, dirIndex) => {
     // 逐目录四臂（判据 = §2.12「判据」块，逐臂对应）：路径不存在 ∥ stat 抛 ∥ 不是目录 ∥ 列不出来。
@@ -340,7 +360,8 @@ function collectStandardDocs(dirs) {
         mdSeen++
         const p = join(here, ent.name)
         try {
-          members.push({ path: p, dirIndex, rel, text: readFileSync(p, "utf8") })
+          readFileSync(p, "utf8") // 只判可读性：态 3 只消费路径，正文读进来即弃（不保留 ⇒ 大层不占内存）
+          members.push({ path: p, dirIndex, rel })
         } catch (e) {
           unreadable.push({ path: p, reason: `read failed: ${e?.code ?? "unknown"}` })
         }
@@ -359,7 +380,7 @@ function collectStandardDocs(dirs) {
     const key = pathKey(resolve(m.path).replaceAll("\\", "/")) // 嵌套根 ∥ 同目录大小写两种写法：同一份档（win32 折小写）
     if (seen.has(key)) continue // 保留首次出现（先出现的层根排在前面 ⇒ 排序键取它的层根）
     seen.add(key)
-    readable.push({ path: m.path, text: m.text })
+    readable.push({ path: m.path })
   }
   return { readable, unreadable }
 }
@@ -370,6 +391,11 @@ function collectStandardDocs(dirs) {
  * 标准层（`docRoot.standards`）= 一个**文档层（目录）**，不是一份档：层内成员 = 该目录**及其全部子目录**下的 `.md`
  * （大小写不敏感），按**层根相对路径**码点序；符号链接一律不跟（KD-M1-63）。
  *
+ * **态 3 是「按需读」，不是「贴正文」。** 标准层是**项目文档**，不是提示词：把它的正文拼进评审消息，等于把
+ * 「这个项目的规矩」烧进「产品对模型说的话」——换一个项目，那段正文全是错的，而它还会被当成产品的通用规则。
+ * 评审席手里有 `read`，指路即可（`PROMPT-SYSTEM.md` §8.7 三层落点：能由运行时送达的信息不靠常驻文本）。
+ * 不贴正文就没有截断：旧态 3 的预算帽与截断指针一并删去。
+ *
  * 三态（**可机判互异**，本面立身之本 = 用声明、不猜固定名）：
  *   态 1 未声明 —— `docRoot.standards` 缺键 / `null` / 一个目录都没得来 ⇒ `NO_STANDARDS_NOTICE`
  *        （零路径字面、零 `declared`）。
@@ -377,7 +403,8 @@ function collectStandardDocs(dirs) {
  *        绝对路径 + 原因）。绝不与态 1 同形。原因取值域 = `no such directory` ∥ `not a directory` ∥
  *        `no .md file` ∥ `read failed: <code>` ∥ `manifest read failed: <code>`——三类可修面不同
  *        （改路径 ∥ 改形态 ∥ 往层里放档；KD-M1-65）。
- *   态 3 读到 —— 逐档「定位注 + 正文」（目录序 + 层根相对路径码点序）；部分读不到时正文在前、半读句逐项点名不可读者。
+ *   态 3 读到 —— 逐档一行绝对路径 + 一句读指令（目录序 + 层根相对路径码点序）；部分读不到时路径清单在前、
+ *        半读句逐项点名不可读者。**正文不在场**——评审自己去读。
  *
  * 取值源 = `read.ok && read.manifest ? read.manifest : DEFAULT_MANIFEST`（同 `declaredDocRoots` 先例，
  * 不另立第二套判定）⇒ 整档缺失 / 非法一律 `std === null` ⇒ 态 1；`dirs.length === 0 ⇒ 态 1` 是硬不
@@ -415,7 +442,7 @@ export function injectProjectStandards(agent, parts, scopeFiles) {
     return null
   }
 
-  // 遍历 ∥ 排序 ∥ 嵌套去重全在 `collectStandardDocs`（本函数只留三态组装与预算——可读单元不变）。
+  // 遍历 ∥ 排序 ∥ 嵌套去重全在 `collectStandardDocs`（本函数只留三态组装与路径清单——可读单元不变）。
   const { readable, unreadable } = collectStandardDocs(dirs)
   // 态 2：声明了，一份都读不到（句中路径 = 不可读集第一项——目录项与文件项同形）。
   if (readable.length === 0) {
@@ -424,36 +451,13 @@ export function injectProjectStandards(agent, parts, scopeFiles) {
     return null
   }
 
-  // 态 3：正文（一个层的全部档共用一次注入的同一预算——按**注入序**（目录序 → 层根相对路径码点序）拼接后一次截断）。
-  // 逐档定位注先行（评审要知道读的是哪一份），多档多行、与正文同序。
-  parts.push("The documents below are the project's standards — the `.md` files of the declared standards layer. Judge methodology compliance against them.")
+  // 态 3：**按需读**——只给路径与读指令，不贴正文（理由见函数头注）。
+  parts.push("The project declares a standards layer — the `.md` files listed below are the project's own rules. Read them before judging methodology compliance; their text is not repeated here.")
   parts.push("")
-  const blocks = readable.map((r) => ({ path: r.path, text: `<!-- standards file: ${displayPath(r.path)} -->\n${r.text}` }))
-  const body = blocks.map((b) => b.text).join("\n\n")
-  // 预算算式复用同两条常量、**逐注入独立计算**（不与指南共享池——两面语义不同，不该互相记账）。
-  // providerSpec 取值在 body 之外算：上下文规格查不到也不得伪装成「没有标准档」。
-  const resolvedProvider = agent.provider ?? agent._provider
-  const ctx = providerSpec(resolvedProvider).context
-  const cap = Math.max(PROJECT_GUIDE_MIN, Math.floor(ctx * PROJECT_GUIDE_FRACTION))
-  let shown = body
-  // 计量与切片**同一单位**（码点）：两条口径混用会让含星平面字符（emoji / 生僻字）的标准档在
-  // 「其实全给了」时也报 PARTIAL、并给出 truncated at N of M 的假读数（M 是 UTF-16 长度）。
-  const chars = [...body]
-  if (chars.length > cap) {
-    // 被截断的那一份（拼接期已有逐份偏移；偏移同以码点计）——恢复指针必须指向它，否则评审拿着残缺规矩判。
-    let offset = 0
-    let cut = blocks[blocks.length - 1].path
-    for (const b of blocks) {
-      const len = [...b.text].length
-      if (cap < offset + len) { cut = b.path; break }
-      offset += len + 2 // +2 = 拼接分隔符 "\n\n"
-    }
-    // 截断的风险不在大小，在**静默**：指南截断丢的是指针，标准层截断丢的是判据本身。
-    shown = chars.slice(0, cap).join("") + `\n\n…(truncated at ${cap} of ${chars.length} chars — the standard set is PARTIAL;\nread the full file — ${displayPath(cut)} — for the rest)`
-  }
-  parts.push(shown)
-  // 半读句：正文在前，缺口逐项点名（零静默——KD-M1-65）。
+  for (const r of readable) parts.push(`- ${displayPath(r.path)}`)
+  // 半读句：路径清单在前，缺口逐项点名（零静默——KD-M1-65）。
   if (unreadable.length > 0) {
+    parts.push("")
     parts.push(STANDARDS_PARTIAL_NOTICE({ unreadable: unreadable.map((u) => `${displayPath(u.path)}: ${u.reason}`) }))
   }
   parts.push("")

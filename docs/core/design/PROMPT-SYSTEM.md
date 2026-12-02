@@ -241,6 +241,8 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 | tool-docs | 工具描述的常驻面：这个工具干什么的一句话用途，以及随它留下的端侧运行期注入锚 |
 | prompts/knowledge 的 tool-* | 被拆出的展开面：动作细则、分支、错误形、选择规则、示例与背景解释 |
 
+`common.md` 的 `## 语言` 与 `consult-base.md` 的输出规则共同承载 Markdown 排版：需要逐项阅读的枚举使用真实列表，比较使用表格，不用行内 `·` 串联成长段。前者覆盖主会话及使用公共槽的子代理，后者只覆盖 consult 独立基底。
+
 公共三观的落地面是 `common.md` 的 base 清单，即「## 成文规则沉默时的原则」那一节首句「成文规则沉默时用这些原则；规则开口时，它们就是规则背后的理由：」之后承接的清单。
 
 主 agent 的身份与协作立场住执行席 persona 头部的身份节，`persona-engineering.md` 与 `persona-normal.md` 各一份。现盘工程人格档该节名为 `## 身份与能力边界`（2026-11-28 核）；`## 角色与协作立场` 在工程那份 72 行三组版里不在，普通模式那一份仍在。
@@ -326,11 +328,12 @@ normal 与 engineering 的自动注入保持现状。injectDocs、injectProjectR
 
 ### 8.6 标准层的读时机住在执行席的 persona
 
-每个执行席在自己的 persona 里带一句动作指令，点名 `docRoot.standards`，写明本席动手前的那个时点：主 agent 定需求之前、设计席定方案与验收之前、实施席写代码之前。
+每个执行席在自己的 persona 里带一句动作指令，点名 `docRoot.standards`，写明本席动手前的那个时点：主 agent 在普通模式是动盘改代码或正文文档之前、在工程模式是定需求与验收之前；设计席定方案与验收之前；实施席写代码之前。
 这一句的义务在项目声明了该层时成立；未声明时它不要求读，未声明与不可读由 `injectProjectStandards` 的三态提示承担。
-评审席不带这一句：标准层每份档的定位注与正文由 `injectProjectStandards`（`thincoder-core/advisor/project-context.mjs`）注入评审消息的 `## Project Standards` 段。
+评审席不带这一句：标准层每份档的**绝对路径**与一句读指令由 `injectProjectStandards`（`thincoder-core/advisor/project-context.mjs`）注入评审消息的 `## Project Standards` 段——**正文不注入**，评审席按需自己去读（它有 `read`）。
+**为什么是路径而不是正文**：标准层是**项目文档**，不是提示词。把它的正文拼进评审消息，等于把「这个项目的规矩」烧进「产品对模型说的话」——换一个项目，那段正文全是错的，而它还会被当成产品的通用规则。提示词（`common.md` 与各 persona / discipline 槽）随包发布、换项目不变，所以装配；项目文档由每个项目的 manifest 声明、换项目全换，所以指路。这与 §8.7 的三层落点同向：能由运行时送达的信息不靠常驻文本。
 
-标准层的位置与内容面住 `discipline-engineering.md` 的「## 标准层（项目规范）」一节，三个执行席都装配这一槽。
+标准层的位置与内容面住**两份纪律档各自的**「## 标准层（项目规范）」一节（`discipline-engineering.md` 与 `discipline-normal.md`，措辞逐字相同），三个执行席都装配其中之一。
 那一节给出这一层是什么，并带一句共用读指令，把 `docRoot.standards` 读作存放编程标准、手册与既定约定的目录；各席的动手时点不写在那里。
 **为什么**：共用读指令答的是读哪个目录，与席位无关；时点随席位而变，写在那节就得枚举三个时点。persona 才是每个席位读到自己身份与工作起点的那一档（§5.2「场景→槽位矩阵」）。
 
@@ -369,7 +372,8 @@ persona 里那一句只写时点、声明条件与键名，不复述层的构成
 
 验证包括：
 
-- 每个执行席的最终装配文本里有一句 `docRoot.standards` 的读指令，写明本席的动手时点；断言取 persona 槽那一段，共用纪律档那节既有的读指令不计入（否则判据恒成立）。评审基底的标准层正文只经 `## Project Standards` 段注入，角色提示词不另写一句读指令。
+- 每个执行席的最终装配文本里有一句 `docRoot.standards` 的读指令，写明本席的动手时点；断言取 persona 槽那一段，共用纪律档那节既有的读指令不计入（否则判据恒成立）。评审基底的标准层**路径清单与读指令**只经 `## Project Standards` 段注入，正文不在评审消息里出现；角色提示词不另写一句读指令。
+- 评审系统提示词的四个分支（设计轨、代码轨 round1 / round2 / round3）都装配 `common.md`：术语表（含单元 / 集成测试的定义）、行为准则与工具边界在场；`## 工具路由` 按评审工具表裁剪，不列 `write` / `git` / `step`；`knowledge` 在评审工具表内（`common.md` 要求读者用它取回主题正文）。
 - 每个场景的装配结果与其槽位文件按 §5.2 的顺序一致；未登记的场景名在入口抛错并点名 `scenario` 与该值，`consult` 走显式分支返回 `consult-base.md`，两者不共用返回路径。
 - 装配调用点传 mode：产品主链取会话现读值显式传入，工具面入口在 mode 缺失或取值非法时抛错并点名 `mode`；`expandKnowledgeTopics` 的 `tiny` 标记由调用点给出。
 - 顶层会话的请求里没有 git 上下文与工作目录树快照，OS、工作目录与会话起始一行在场。

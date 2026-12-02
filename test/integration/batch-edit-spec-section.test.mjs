@@ -36,11 +36,7 @@ function fixture(tag) {
   projects.push(root)
   writeFileSync(join(root, "PROJECT-MANIFEST.json"), JSON.stringify({ version: 1, docRoot: { batches: "docs/batches" } }, null, 2))
   mkdirSync(join(root, "docs/batches"), { recursive: true })
-  // 骨架模板的占位行在散文里点名了这份档（口径的娘家）⇒ 夹具必须让它真在盘，否则模板自身的那处指针就是 `档缺`。
-  mkdirSync(join(root, "docs/core/design"), { recursive: true })
-  writeFileSync(join(root, "docs/core/design/DOC-GRAPH.md"), "# 行数档位口径\n\n## §3 行数档位口径\n\n夹具占位档（模板散文里点名它，含它所点的节）。\n")
-  // 夹具写的是**自己的 §2**：模板占位先整行剔掉——占位散文里点名的真实档在临时项目里不在盘，
-  // 留着它这一笔就永远是一条 `档缺`（占位不是记录，真记录里也不留占位）。
+  // 夹具写的是**自己的 §2**：模板占位行整行剔掉（占位不是记录，真记录里也不留占位）。
   const record = batchSkeleton({ date: "2026-11-02", topic: "fixture", source: "集成夹具", prev: "无（独立批）", baseSha: "未取到（夹具直调骨架）", ledger: "#1990", board: "core" })
     .replace("<§2 模板占位：本批条目（覆盖） / 设计档落点 / 机制设计 / 受影响文件与测试覆盖 / 验收对照 / 关键决策 / 上抛项>",
       `验收 A10：四档六处旧说法清零。\n${OBSOLETE}\n验收 A12：收口对账两半跑过。`)

@@ -53,7 +53,7 @@ export async function distillCommand(args, exitSoon) {
   console.error("[distill] extracting candidates...")
   let candidates
   try {
-    candidates = await extractCandidates(provider, transcript)
+    candidates = await extractCandidates(provider, transcript, { settings: config })
   } catch (error) {
     console.error(`[distill] ${error.message}`)
     return 1

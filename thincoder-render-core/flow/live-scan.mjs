@@ -1,18 +1,18 @@
 /**
  * live-scan.mjs — 增量 md 冻结切点扫描器（核件 · 单源 = `docs/render-core/design/RENDER-CORE.md` §2 KD-RC-10）：
  *   `liveCut(raw, from = 0) → { cut, blockStart, inline }` —— 纯件（零 DOM ∕ 零 md 依赖）：保守：只放行「可证」的
- *   切点，其余留热区；`tailHeadEnd(text, cut)` = 热区行内有效前缀界（画件分片输入）。
+ *   切点，其余留热区；`inline` 恒为 `false`，热区统一走完整 `md()`；`tailHeadEnd(text, cut)` 是保留的行内前缀查询。
  *
  * 切点规则（保守律 —— 全部「可证才放行」，未证者留热）：
  *   · 块界 = `\n\n+` 串（整串消费完 ∧ 后随非换行）；前一行为「消费换行行」（列表 ∕ 引用 ∕ 表格）⇒ 串长须 ≥ 3
  *     （该行构造匹配会吃掉一枚换行 ⇒ 至少两枚须存活，否则段结构跨界合并，与核 md 全量分片不等）。
- *   · 段内 = 行内构造「完整闭合于冻结区之内」的位置；未证者退点；星构造行界后「死亡」（换行后无法再配对 ⇒
- *     按字面已闭）；行首块标记未定型 ∕ 已定块行 ∕ 围栏（行内任意位置）⇒ 段内切点至多其起点。
+ *   · 段内不冻结：CommonMark 的强调可跨行，后置引用定义还会反向改变先前段落；开段整体留热区，
+ *     只在可证明的块界提交。行首块标记未定型 ∕ 已定块行 ∕ 围栏仍约束块界切点。
  *   · 边界 = 冻结末字符与热区首字符的跨界再解释禁列（尾转义 ∕ 星串邻接 ∕ 尾换行串 ∕ 尾波浪串 ∕ 尾反引）。
  *   · 病态边界：长未闭构造期间帧成本退全量 md 同阶（登记 · KD-RC-10）。
  */
 
-// ─── 行内构造跳进（核 md 正则语义；limit = 冻结区上界，闭合须整体在区内）────────
+// ─── 行内构造预扫描（limit = 冻结区上界，闭合须整体在区内；最终语法由 AST 解析器裁决）────────
 
 const BODY_RE = /[*_`~\n]/
 
@@ -123,7 +123,7 @@ function linkSpanAt(text, i, limit) {
   while (j < n && text[j] !== "]") j += 1
   if (j >= n) return -1
   if (j + 1 >= n) return -1 // 右邻未定：未来可成链接 ⇒ 未证
-  if (text[j + 1] !== "(") return 0 // 右邻已定非 `(` ⇒ 字面括 ⇒ 闭
+  if (text[j + 1] !== "(") return -1 // 后置引用定义可反向改变前文；本段不冻结
   let k = j + 2
   while (k < n && text[k] !== ")") k += 1
   if (k >= n || k + 1 > limit) return -1
@@ -326,6 +326,19 @@ function regionScan(text, start) {
   return { breaks, hazard, pending }
 }
 
+/** 可稳定提交区：列表、缩进块、行首 HTML 与潜在引用都可由后续输入反向扩展，
+ *  整块留热；普通闭合段落、标题、分隔线和不跨块的行内构造仍可提交。 */
+function stableBlockRegion(text, start, end) {
+  const region = text.slice(start, end)
+  if (region.includes("[")) return false
+  for (const line of region.split("\n")) {
+    if (/^(?: {4}|\t)/.test(line)) return false
+    if (/^ {0,3}</.test(line)) return false
+    if (/^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(line)) return false
+  }
+  return true
+}
+
 /** 边界规则：冻结末字符 a 与热区首字符 b 的跨界再解释禁列。 */
 function boundaryOk(a, b) {
   if (a === undefined) return true
@@ -368,33 +381,16 @@ export function liveCut(raw, from = 0) {
     if (br.q > closureBound) continue
     if (br.consumes && br.q - br.p < 3) continue
     if (firstUnresolved(text, start, br.q) >= 0) continue
+    if (!stableBlockRegion(text, start, br.q)) continue
     if (!boundaryOk(text[br.q - 1], text[br.q])) continue
     blockCut = br.q
     break
   }
-  // ② 段内候选：首个单元内的最近安全位
-  const unitEnd = scan.breaks.length > 0 ? scan.breaks[0].p : n
-  const unitCls = lineClass(text, start, Math.min(unitEnd, n), unitEnd < n)
-  let inlineCut = -1
-  if (unitCls !== "block") {
-    let cap = Math.min(unitEnd, closureBound)
-    if (scan.hazard >= 0) cap = Math.min(cap, scan.hazard)
-    if (scan.pending >= 0) cap = Math.min(cap, scan.pending)
-    let p = cap
-    while (p > start) {
-      const u = firstUnresolved(text, start, p)
-      if (u < 0 && boundaryOk(text[p - 1], text[p])) { inlineCut = p; break }
-      let next = u >= 0 ? u : p - 1
-      while (next > start && !boundaryOk(text[next - 1], text[next])) next -= 1
-      if (next <= start) break
-      p = next
-    }
-  }
+  // ② 开段不做段内冻结。只有完整块界之后的 HTML 与全量 md() 对拍稳定；
+  //    后置引用定义与跨行强调在开段内均可能重写已经到达的行内结果。
+  const inlineCut = -1
   if (blockCut > inlineCut) {
-    return { cut: blockCut, blockStart: blockCut, inline: tailInline(text, blockCut) }
+    return { cut: blockCut, blockStart: blockCut, inline: false }
   }
-  if (inlineCut > start) {
-    return { cut: inlineCut, blockStart: start, inline: tailInline(text, inlineCut) }
-  }
-  return { cut: start, blockStart: start, inline: tailInline(text, start) }
+  return { cut: start, blockStart: start, inline: false }
 }

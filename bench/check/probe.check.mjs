@@ -105,7 +105,7 @@ check("实施轮腿：真 buildSpawnChild 直调——任务书行 / 异步形 /
     materialize(root, fixture.sandboxFiles)
     const entry = { provider: "probe-fixture", model: "probe-fixture-model" }
     const parent = buildProbeParent({ cwd: root, config: { agent: { subagentTurns: 40 } }, model: entry.model })
-    installProbeProvider(parent, probeProviderEntry({ entry, user: null, maxTokens: 4096 }).providerEntry)
+    installProbeProvider(parent, probeProviderEntry({ entry, user: null }).providerEntry)
     const model = `${entry.provider}:${entry.model}`
     const { built, facts } = await assemblyLeg({ parent, model, batchDoc: fixture.batchDoc })
     assert.equal(facts.asyncForm, true, "wantAsync ⇒ 异步形返回注（_upstream.sync = false）")

@@ -170,9 +170,9 @@ const ACTION_SPECS = {
   },
   update: {
     type: "object",
-    required: ["id"],
+    required: ["uid"],
     properties: {
-      id: { type: "number", description: "Row number (global)." },
+      uid: { type: "string", description: "Row identity (UUIDv7) — globally unique across machines." },
       title: { type: "string", description: "Title; omitted ⇒ unchanged." },
       detail: { type: "string", description: "Body; omitted ⇒ unchanged." },
       owner: { type: "string", description: "Owner — set it to hand the row over; omitted ⇒ unchanged." },
@@ -182,9 +182,9 @@ const ACTION_SPECS = {
   },
   close: {
     type: "object",
-    required: ["id", "status"],
+    required: ["uid", "status"],
     properties: {
-      id: { type: "number", description: "Row number (global)." },
+      uid: { type: "string", description: "Row identity (UUIDv7) — globally unique across machines." },
       status: { type: "string", enum: ["已核销", "已废弃"], description: "Target state: settle or withdraw." },
     },
     additionalProperties: false,
@@ -202,7 +202,7 @@ const UNION_PARAMETERS = {
     owner: { type: "string", description: "Owner: on query and count it filters (exact username); on add and update it sets the value." },
     title: { type: "string", description: "Title: required on add, changeable on update — trimmed non-empty and at most 200 characters." },
     detail: { type: "string", description: "Body: on add and update, optional, at most 4000 characters." },
-    id: { type: "number", description: "Row number: required on update and close; the numbering is global." },
+    uid: { type: "string", description: "Row identity: required on update and close; the identity is a UUIDv7, globally unique across machines." },
   },
   additionalProperties: false,
 }
@@ -256,11 +256,11 @@ function makeTeamLedgerTool(actions, { readonly = false, writeFace = false } = {
           return JSON.stringify(payload, null, 2)
         }
         case "update": {
-          const payload = await request(server, token, "PATCH", `/api/client/ledger/${encodeURIComponent(String(rest.id))}`, { title: rest.title, detail: rest.detail, owner: rest.owner, status: rest.status })
+          const payload = await request(server, token, "PATCH", `/api/client/ledger/${encodeURIComponent(String(rest.uid))}`, { title: rest.title, detail: rest.detail, owner: rest.owner, status: rest.status })
           return JSON.stringify(payload, null, 2)
         }
         case "close": {
-          const payload = await request(server, token, "POST", `/api/client/ledger/${encodeURIComponent(String(rest.id))}/close`, { status: rest.status })
+          const payload = await request(server, token, "POST", `/api/client/ledger/${encodeURIComponent(String(rest.uid))}/close`, { status: rest.status })
           return JSON.stringify(payload, null, 2)
         }
         default:

@@ -27,7 +27,7 @@
  * 的 depthOnly 分支）——一律**动态 import** 本模块链（ledger-db.mjs 静态 import node:sqlite ⇒
  * 消费侧静态 import 会破 W8 契约②）。
  */
-import { AGING_DAYS, EVIDENCE_TOO_LONG_MAX, PENDING_STATUSES, nowIso, openLedger, resolveLedgerRoot } from "./ledger-db.mjs"
+import { AGING_DAYS, EVIDENCE_TOO_LONG_MAX, PENDING_STATUSES, newUid, nowIso, openLedger, resolveLedgerRoot } from "./ledger-db.mjs"
 import { resolveDeclaredRef } from "./declaration.mjs"
 import { filePartOf, namesPointer } from "./ledger-close-proof.mjs"
 // 本地日界随收口重锚族搬进 `ledger-close.mjs`（`closeEvidenceText` 依赖它）——本档反向 import 取用，
@@ -160,8 +160,8 @@ export function ledgerAdd({ cwd, row, boundary }) {
       wroteBatchTrigger: row.trigger === "归批",
     }, boundary)
     const now = nowIso()
-    const r = db.prepare(`INSERT INTO items (kind, status, title, board, req_doc, task_book, evidence, trigger, resume_when, created_at, updated_at) VALUES (?, '待讨论', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.kind, row.title, row.board ?? null, row.req_doc ?? null, row.task_book ?? null, row.evidence ?? null, row.trigger ?? null, row.resume_when ?? null, now, now)
+    const r = db.prepare(`INSERT INTO items (uid, kind, status, title, board, req_doc, task_book, evidence, trigger, resume_when, created_at, updated_at) VALUES (?, ?, '待讨论', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(newUid(), row.kind, row.title, row.board ?? null, row.req_doc ?? null, row.task_book ?? null, row.evidence ?? null, row.trigger ?? null, row.resume_when ?? null, now, now)
     return Number(r.lastInsertRowid)
   } finally { db.close() }
 }

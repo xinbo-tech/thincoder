@@ -1,8 +1,8 @@
 /**
  * thincoder-core/ledger-close.mjs — 台账收口重锚族（从 `ledger-cmd.mjs` 整族搬出，2026-11-11 ·
- * `docs/core/design/BATCH-RECORD.md` §4.18-D「分档结论」①）。
+ * `docs/core/design/BATCH-RECORD.md` §4.18「收口分流」①）。
  *
- * 为什么拆：`ledger-cmd.mjs` 改前已越 500（判据单源 = `docs/core/design/DOC-GRAPH.md` §3「行数档位口径」），
+ * 为什么拆：`ledger-cmd.mjs` 改前已越 500（判据单源 = `docs/core/standards/CODE-TIER.md`「文件档位与两个时点」），
  * 而收口重锚族还要在本批加一支（被取代的收口要关掉「每条在途行都须点名」那一臂）；刀法 = 按符号边界
  * 整族搬、零语义改。
  *
@@ -10,8 +10,8 @@
  * 出口：`ledger-cmd.mjs` 逐名转出（`ledger.mjs` 的公共面零改 ⇒ 调用方零改）。
  * `localDay` 随族搬入（`closeEvidenceText` 依赖它）：`ledger-cmd.mjs` 反向 import 取用——依赖单向，无环。
  *
- * 判据原文 = `docs/core/design/LEDGER.md` §10.2 ∥ §2.17 收口步序（写序与补偿单源 =
- * `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.17）；本档只实现。
+ * 判据原文 = `docs/core/design/LEDGER.md` §10.2 ∥ `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.19
+ * 写序与补偿；本档只实现。
  */
 import { openLedger, resolveLedgerRoot } from "./ledger-db.mjs"
 import { filePartOf } from "./ledger-close-proof.mjs"
@@ -25,7 +25,7 @@ export const localDay = (ms) => { const d = new Date(ms); const p = (n) => Strin
 /** 完成清单共用判据：必填数字数组、无重复、每个 id 都属于本批且现态为在途；`requireAllInFlight = true`
  *  时还要求所有在途行都点名。
  *  `认账不排期` 只是非活跃行的重锚政策，不能让在途行绕过完成清单。
- *  **`requireAllInFlight` 无缺省**（`docs/core/design/BATCH-RECORD.md` §4.18-D「③ 的实现面」）：缺省值就等于
+ *  **`requireAllInFlight` 无缺省**（`docs/core/design/BATCH-RECORD.md` §4.18「③ 的实现面」）：缺省值就等于
  *  替调用方决定「没做完的行算不算完成」——正常两路传 `true`，被取代的收口传 `false`，写成必传。 */
 function completedSetForRows(completed, rows, { requireAllInFlight } = {}) {
   if (typeof requireAllInFlight !== "boolean") {
@@ -123,7 +123,7 @@ function retreatInFlightRow(db, base, row, boundary, sentence) {
  *  两跳逐跳走既有写核（迁移表 ∥ 写门 ∥ 核销门逐跳判），不直写 SQL；每行结清时把 `closeEvidence`
  *  按既有追加规则写入 `evidence`，前置 `收口 <YYYY-MM-DD>：`（人手证据与收口证据在行上可分）。
  *  任一行拒 ⇒ `ROLLBACK`、台账零改、返回形 `failed`；档账跨存储的写序与补偿不在此承诺
- *  （单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.17）。
+ *  （单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.19）。
  *  @returns {{batch:string, settled:{id:number,title:string,from:"在途"|"待核销"}[], conditioned:object[],
  *    retreated:object[], alreadyAnchored:object[], failed:string|null}} `settled` 逐行点名每一枚被结清的行（含起点——
  *    两种起点的回执各一行）；`conditioned` = 改挂条件的行；`retreated` = 退回边走过的行（仅 `requireAllInFlight = false` 那一路可能非空）。 */

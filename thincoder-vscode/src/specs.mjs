@@ -79,12 +79,13 @@ export function effortEnumForModel(model) {
  * session showed two percentages under the same `context X%` label (端差 M2). `pct` = null when the
  * estimate is 0（零值不显示门留在端侧）；`tokens` = 状态行 `Yk` 尾串源（#677 I16a——两值同点产出，
  * `ratio` = 该 agent 的估算校准比（宿主传 `tokenRatioOf(agent)`）——**无缺省**。
- * 档位不是入参（§2.1 ∥ §2.3）：有效窗口恒等于模型窗口，分母只由 provider 那一行决定。
+ * `settings` = 整份 config（核读 `config.modelContext` ∥ `config.agent.contextCaps`）——**无缺省**：
+ * 有效窗口 = min(modelContext 声明 ∥ 静态表, 档位上限)，分母由此二者决定。
  * 语义边界：仅 history 的估算（`historyReading`）——留给**无 agent 面**（面板还没绑定 agent、
  * 从未发过请求）。握有 agent 的面一律走 `ctxUsageForAgent`（整量、与 CLI 状态行同一分子）。
  */
-export function ctxUsageForHistory(history, provider, ratio) {
-  const { tokens, pct } = historyReading(history, provider, ratio)
+export function ctxUsageForHistory(history, provider, ratio, settings) {
+  const { tokens, pct } = historyReading(history, provider, ratio, settings)
   return { tokens, pct: tokens ? pct : null }
 }
 
@@ -99,8 +100,8 @@ export function ctxUsageForAgent(agent, extras) {
   return { tokens, pct: tokens ? pct : null }
 }
 
-/** 占比单值形（既有名面——设计档 `WEBVIEW.md` §4.6 派生单点）。第三参 `ratio` 同 `ctxUsageForHistory`：无缺省；档位不是入参。 */
-export function ctxPercentForHistory(history, provider, ratio) { return ctxUsageForHistory(history, provider, ratio).pct }
+/** 占比单值形（既有名面——设计档 `WEBVIEW.md` §4.6 派生单点）。`ratio` ∥ `settings` 同 `ctxUsageForHistory`：无缺省。 */
+export function ctxPercentForHistory(history, provider, ratio, settings) { return ctxUsageForHistory(history, provider, ratio, settings).pct }
 
 /** 占比单值形（握 agent 面）：同 `ctxUsageForAgent`，`extras` 无缺省。 */
 export function ctxPercentForAgent(agent, extras) { return ctxUsageForAgent(agent, extras).pct }

@@ -3,8 +3,8 @@
  * ② `ledger migrate --dry-run | --confirm`：变体键库一次性合并——三件套 = dry-run 零写 / 先备份（拷贝 + 读回同计数）/ 幂等（全字段等值）；
  *   六步 = 备份 → 源就绪与列集判 → 单事务迁入（事务内读回核验）→ 回收源（rename 进 `ledger-trash`，不 unlink）→ 报告 → 汇总。执行主体 = 父侧 ops（KD-LN6）。
  * ③ `ledger audit`：逐 `*.db` 定性（目标库 / 变体源 / 空库 / 不可归因（有行）/ 不可读（坏档）；stat 失败 ⇒ 读取失败态）+ 候选根集合归因；只报告零动作。
- * 铁律：**13 数据列逐字复制（不含 id）+ id 重发**（两库 id 空间重叠；列集单源 = `DATA_COLUMNS`——`resume_when`
- * 落地后 12 ⇒ 13，设计档 §3.4）；备份 / 回收目录 = `ledgerDirPath()` 的**兄弟位**（§2.11#6 ⇒ 夹具根外零写）；
+ * 铁律：**14 数据列逐字复制（不含 id）+ id 重发**（两库 id 空间重叠；列集单源 = `DATA_COLUMNS`——`resume_when`
+ * 落地后 12 ⇒ 13、`uid` 落地后 13 ⇒ 14，设计档 §3.4 ∥ §2「行身份」）；备份 / 回收目录 = `ledgerDirPath()` 的**兄弟位**（§2.11#6 ⇒ 夹具根外零写）；
  * 迁移走直接 SQL（§6.1 写门不拦迁移本身 ⇒ 风险行出旗不拦截）；本档静态 import node:sqlite ⇒ 消费侧一律动态 import（W8 契约②——同 ledger-db.mjs）。
  */
 import { createHash } from "node:crypto"
@@ -13,23 +13,33 @@ import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { resolveDeclaredRef } from "./declaration.mjs"
-import { ledgerDirPath, ledgerKey, openLedger, resolveLedgerRoot } from "./ledger-db.mjs"
+import { ledgerDirPath, ledgerKey, newUid, openLedger, resolveLedgerRoot } from "./ledger-db.mjs"
 import { resolveProjectRoot } from "./manifest.mjs"
 
-/** 13 数据列（**等值比对列集**——不含 id：id 重发，§2.2 语义保全 / AC-M2-12；`resume_when` 落地后\n *  12 ⇒ 13——设计档 §3.4）。 */
+/** 14 数据列（**等值比对列集**——不含 id：id 重发，§2.2 语义保全 / AC-M2-12；`resume_when` 落地后
+ *  12 ⇒ 13——设计档 §3.4；`uid` 落地后 13 ⇒ 14——设计档 §2「行身份」判据 3）。
+ *  **`uid` 追加在末尾**：`writeGateFlag` 按位置取 `values[1]`（status）与 `values[5]`（task_book），
+ *  插在中间会静默错位。 */
 export const DATA_COLUMNS = [
   "kind", "status", "title", "board", "req_doc", "task_book",
   "evidence", "trigger", "executor", "created_at", "updated_at", "closed_at", "resume_when",
+  "uid",
 ]
-/** 旧库可缺列容忍集（缺则按 NULL 映射照迁）：`executor`（F-LX1 前的旧 DDL）∥ `resume_when`
- *  （P5 落地前的旧 DDL——设计档 §3.4）。其余任一数据列缺 ⇒ 列集不可归因，拒（fail-closed）。 */
-const TOLERATED_MISSING = ["executor", "resume_when"]
+/** 旧库可缺列容忍集：`executor`（F-LX1 前的旧 DDL）∥ `resume_when`（P5 落地前的旧 DDL——设计档 §3.4）
+ *  ∥ `uid`（行身份落地前的旧 DDL——设计档 §2「行身份」判据 3）。缺的列全落在集内 ⇒ 照迁：前两列按
+ *  NULL 映射，`uid` **当场生成**（留 NULL 会让迁入行在下次写面开库前无身份，读面回 `uid: null`）。
+ *  其余任一数据列缺 ⇒ 列集不可归因，拒（fail-closed）。 */
+const TOLERATED_MISSING = ["executor", "resume_when", "uid"]
 /** 备份面根 / 回收面根（`ledgerDirPath()` 的**兄弟位**——同派生于可覆盖基，§2.11#6）。 */
 export function ledgerBackupRoot() { return join(dirname(ledgerDirPath()), "ledger-backup") }
 export function ledgerTrashRoot() { return join(dirname(ledgerDirPath()), "ledger-trash") }
 
 const sha16 = (s) => createHash("sha1").update(s).digest("hex").slice(0, 16)
 const isFile = (p) => { try { return statSync(p).isFile() } catch { return false } }
+/** 去重签名（**不含 `uid`**）：`uid` 是行身份，不是内容——把它算进等值护栏会让「同内容两行」不再去重，
+ *  也会让重跑迁移把同一行判成新行。等值核验（`verifyImported`）仍用全列 `sig`——目标行不得被动过。 */
+const UID_AT = DATA_COLUMNS.indexOf("uid")
+const dedupSig = (values) => JSON.stringify(values.filter((_, i) => i !== UID_AT))
 const sig = (values) => JSON.stringify(values)
 const byStatus = (rows) => rows.reduce((m, r) => { const s = r.values[1]; m[s] = (m[s] ?? 0) + 1; return m }, {})
 const openRead = (file) => new DatabaseSync(file, { readOnly: true }) // 源库 / 备份读回 / 审计一律只读
@@ -56,7 +66,12 @@ function batchStamp(date) {
 function readRows(db, missing = []) {
   const cols = DATA_COLUMNS.filter((c) => !missing.includes(c))
   return db.prepare(`SELECT id, ${cols.join(", ")} FROM items ORDER BY id`).all()
-    .map((r) => ({ id: Number(r.id), values: DATA_COLUMNS.map((c) => (missing.includes(c) ? null : r[c] ?? null)) }))
+    .map((r) => ({
+      id: Number(r.id),
+      // 缺 `uid` 的旧源：**当场生成**而不是留 NULL——否则迁入行在下次写面开库前一直无身份，
+      // 读面回 `uid: null`，与 AC-M2-43「每行有跨机唯一 uid」不符。生成值随行落库，等值核验两侧一致。
+      values: DATA_COLUMNS.map((c) => (missing.includes(c) ? (c === "uid" ? newUid() : null) : r[c] ?? null)),
+    }))
 }
 /** 源描述（dry-run / 步 2 / 备份读回 / 审计共用的只读面；失败收为 `error` 而非抛）。`refusal` = 就绪判：不可读 / 无 items 表 / 缺 `executor` 以外数据列 ⇒ 拒；仅缺 `executor`（旧 DDL 正常态）⇒ NULL 映射照迁（§2.2 步 2 / KD-LN10）。 */
 function describeSource(file) {
@@ -198,7 +213,7 @@ export function runLedgerMigrate(args, { cwd = process.cwd(), out = console.log,
   try {
     db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(busyMs))}`)
     const existing = readRows(db)
-    const seen = new Set(existing.map((r) => sig(r.values)))
+    const seen = new Set(existing.map((r) => dedupSig(r.values)))
     const existingById = new Map(existing.map((r) => [r.id, sig(r.values)]))
     const inserted = []
     db.exec("BEGIN")
@@ -207,7 +222,7 @@ export function runLedgerMigrate(args, { cwd = process.cwd(), out = console.log,
       for (const s of plan.sources) {
         const entry = { key: s.key, path: s.path, rows: s.desc.rows, migrated: 0, skipped: 0, idMap: {}, missingColumns: s.desc.missing }
         for (const row of readRowsOf(s.path, s.desc.missing)) {
-          const s0 = sig(row.values)
+          const s0 = dedupSig(row.values)
           if (seen.has(s0)) { entry.skipped++; report.skippedRows.push({ source: s.key, id: row.id }); continue }
           const newId = Number(insert.run(...row.values).lastInsertRowid)
           entry.idMap[String(row.id)] = newId

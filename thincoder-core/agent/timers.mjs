@@ -29,6 +29,9 @@ export const TIMER_MAX_PENDING = 8
  *  核重排面不设界（防御 = 非有限正数 ⇒ `nextFireAt` 返 `null` 照消费——下限校验在工具面）。 */
 export const TIMER_MIN_EVERY_MS = 60_000
 
+/** Node.js `setTimeout` 32 位有符号延迟上限（~24.85 天）：超过此值会溢出为 1ms 立刻触发，需分片接力。 */
+export const MAX_TIMEOUT_MS = 2_147_483_647
+
 /** 日历式 `HH:MM` 形判据（防御面——工具面为唯一生产者，两处同形）。 */
 const DAILY_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
@@ -145,7 +148,12 @@ export function createTimerWatch({ getAgent, onFire, timer = setTimeout, clear =
     if (deadline == null) { disarm(); return null } // 无在途 / 开关关 / 无载体——撤旧，零注册
     disarm() // 单槽：重复武装 = 撤旧立新（延迟按最近到期重算）
     const delay = Math.max(0, deadline - now())
-    handle = timer(() => { handle = null; onFire?.() }, delay)
+    if (delay > MAX_TIMEOUT_MS) {
+      // 超出 32 位 setTimeout 上限：挂一段接力定时，到点仅重同步，避免溢出成 1ms 提前触发或自旋。
+      handle = timer(() => { handle = null; sync() }, MAX_TIMEOUT_MS)
+    } else {
+      handle = timer(() => { handle = null; onFire?.() }, delay)
+    }
     try { handle?.unref?.() } catch { /* unref 失败不阻断（一次性闩自然退出） */ }
     return delay
   }

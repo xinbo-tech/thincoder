@@ -55,7 +55,7 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `session:delete` | `{slot}` | 同信封；末项拒 `last-session`，其他失败 `slot-missing`。 |
 | `session:resume` | 无 | 同信封；失败 reason 仅 `no-project`，核兜底总会选择一个槽。 |
 | `history:page` | `{key,before}`；before=null 为尾页 | 成功 `{ok:true,messages,hasOlder,next,meta,flags,queue,providerState,seed?}`；失败 `{ok:false,reason:"bad-key"|"slot-missing"}`。next 为下一游标或 null，queue 恒为 string[]，seed 仅尾页可携。 |
-| `session:prefs` | `{key,patch}`；patch 仅 `provider/model/effort` | 统一信封加成功时的 `meta`；reason 为 `invalid-patch/model-required/bad-key/slot-missing`。provider 变更必须同送 model；仅 effort 可为 null。选定写回可另携 `providerState` 或 `carryover:{ok:false,reason}`。 |
+| `session:prefs` | `{key,patch}`；patch 仅 `provider/model/effort` | 统一信封加成功时的 `meta`；reason 为 `invalid-patch/model-required/bad-key/slot-missing`。provider 变更必须同送 model；仅 effort 可为 null。换模型只写会话槽，不写回 defaultModel；成功可另携 `providerState`。 |
 | `session:flags` | `{key,patch}`；patch 仅 `planMode/autoApprove/advisorGuard` 的布尔项或 `mode` 三档枚举 | `{ok,flags?}`；成功时 flags 为活值，agent 不在场可缺席。失败 reason 闭集为 `bad-key/invalid-patch/slot-missing/apply-failed`。 |
 | `msg:send` | `{key,text,images?}`；images 为 dataURL string[] | 立即成功 `{ok:true,providerState}`，可叠加 `queued:true` 或 `degraded:"non-vision"|"partial"`；失败 `{ok:false,reason,started:false}`。reason 为 `bad-key/provider-invalid/queue-full/busy/aborted`；provider-invalid 另携 `providerKind:"defaultModel"|"provider"`。 |
 | `msg:interrupt` | `{key,message?}` | `{ok:true}` 或 `{ok:false,reason:"idle"|"bad-key"|"queue-full"}`；携文 queue-full 时不中止也不入队。 |
@@ -76,13 +76,13 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `question:respond` | `{promptId,answer}`；answer 为 string 或 null | 成功 `{ok:true}`；null 结算为 `(user cancelled)`。失败 reason 仅 `unknown-prompt/bad-kind/bad-answer`，挂起保留且不 resolve。 |
 | `secret:respond` | `{promptId,values}`；values 为对象或 null | 成功 `{ok:true}`；失败 reason 仅 `unknown-prompt/bad-kind/bad-values`，挂起保留且不 resolve。 |
 
-提问重试复用同一 promptId 和同一挂起门。回执失败、拒绝或 invoke 抛错时卡与输入草稿保留，用户再次调用 `question:respond`；不得改走末条用户消息重发路径。错误横幅的“重试末条用户消息”是另一独立路径。
+提问重试复用同一 promptId 和同一挂起门。回执失败、拒绝或 invoke 抛错时卡与输入草稿保留，用户再次调用 `question:respond`；不得改走末条用户消息重发路径。错误横幅的“重试末条用户消息”与“换模型后重发”是另两条独立路径。
 
 ### 2.3 provider、模型与设置
 
 | 通道 | 请求载荷 | 回执与 reason |
 |---|---|---|
-| `provider:list` | 无 | `{ok,providers,active,presets,defaultModel}`；providers 行含 `name,shape,baseURL,hasKey,maskedKey,active,proxy,modelContext,modelContextText,context,available?,unavailableReason?,failure?`，presets 为 `{name,desc,baseURL}[]`。 |
+| `provider:list` | 无 | `{ok,providers,active,presets,defaultModel}`；providers 行含 `name,shape,baseURL,hasKey,maskedKey,active,proxy,format,grounding,available?,unavailableReason?,failure?`，presets 为 `{name,desc,baseURL}[]`。**2026-12-03**：逐行三键 `modelContext` ∥ `modelContextText` ∥ `context` 随用户裁定退场（窗口声明住设置层顶层 `config.modelContext`）。 |
 | `provider:save` | `{name,shape,baseURL?,key?,format?,proxy?}` | `{ok,reason}`；reason 为 `invalid-shape` 或核错误开放串，成功可携 `providerState`。 |
 | `provider:remove` | `{name}` | `{ok,reason}`；空名为 `invalid-shape`，激活渠道保护等失败为核原文开放串。 |
 | `provider:verify` | `{name}` | `{ok,reason?,models?,failure?}`；reason 为 `timeout/malformed/unavailable`，探不通不禁止保存。 |
@@ -90,7 +90,6 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 | `provider:delKey` | `{name}` | `{ok,reason}`；reason 为 `invalid-shape/unavailable` 或核写错误开放串。只删 key、保留条目，不做写后探测。 |
 | `provider:models` | `{baseURL,apiKey?,format?,proxy?}`，表单暂存值不落盘 | `{ok,models}` 或 `{ok:false,models:[],reason}`；空 baseURL 为 `invalid-shape`，探针失败为核错误开放串。 |
 | `provider:setProxy` | `{name,proxy:boolean}` | `{ok,reason}`；reason 为 `invalid-shape/unavailable` 或核写错误开放串。true 写 proxy，false 删 proxy 键。 |
-| `provider:setModelContext` | `{name,model,k}` | `{ok,reason}`；k 为 K 单位正整数，缺席/null/空白删除该模型声明。reason 为 `invalid-shape/invalid-value/unavailable` 或核写错误开放串。 |
 | `provider:setGrounding` | `{name,grounding:boolean}` | `{ok,reason}`；true 写 `providers[].grounding`，false 删该键（不落 `false`）。非 Google 格式渠道（`format !== "google"`）写盘前拒，reason 点名原因；reason 另有 `invalid-shape/unavailable` 或核写错误开放串。行面判据 = `provider:list` 逐行 `format`（`PROVIDER.md` §10.1）。 |
 | `model:list` | `{provider}` | 成功 `{ok,models}`，失败 `{ok:false,models:[],reason}`；models 项含 `id,effortEnum,thinkOff`，reason 为核错误开放串。 |
 | `model:catalog` | 无 | `{ok,models,unavailable}`；models 项含 `provider,id,effortEnum,thinkOff`，失败渠只进入 unavailable。 |
@@ -125,7 +124,7 @@ preload 的 `EVENT_CHANNELS` 是实际可订阅闭集。除 `ev:config` 与 `ev:
 
 写通道失败不得伪造成功。会话事件中的 `ev:queue.items` 与 `history:page.queue` 来自同一 `queueView` 快照；`delivered` 只在真实消费时携带，消费前忙态排队不进入对话流，消费时恰好形成一个用户块。
 
-`msg:send` 长回合立即返回 queued/degraded/错误，终局通过事件到达。非视觉带图降级窗口可在读图后返回；附件弃项、降级、装配中止和 carryover 失败必须在回执或可见事件中呈现。
+`msg:send` 长回合立即返回 queued/degraded/错误，终局通过事件到达。非视觉带图降级窗口可在读图后返回；附件弃项、降级与装配中止必须在回执或可见事件中呈现。
 
 审批、提问和 secret 的 promptId 精确匹配。未知 id、跨 kind、错误 verdict/answer/values 不 resolve 挂起，调用方可在同一卡重试；always 只在审批成功后更新 AUTO 与 flags。
 

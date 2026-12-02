@@ -8,7 +8,7 @@
 
 session:prefs 写 provider/model/effort；effort 候选来自 specForModel。applySession 在写后重施，在飞回合顺延。
 
-模型菜单行只分组展开，模型条目 click 选择。显式实变触发 defaultModel carryover；失败回滚选中并显示，carryover 失败不撤销槽写。
+模型菜单行只分组展开，模型条目 click 选择。换模型只写会话槽（不写回 defaultModel）；失败回滚选中并显示。
 
 ## 2. 队列
 

@@ -4,14 +4,14 @@
  * SSE parsing → provider/sse.mjs
  */
 
-import { providerSpec, requestBudget, resolveEnableThinking } from "../config.mjs"
+import { providerSpec, requestBudget, policyBudget, resolveEnableThinking } from "../config.mjs"
 import { DEFAULT_BODY_IDLE_MS } from "../config-defaults.mjs"
 import { resolveProviderSecrets } from "../env-ref.mjs"
 import { proxyFetch } from "../proxy.mjs"
 import { withUserAgent } from "../client-identity.mjs"
 import { escapeMessages, stripLocalMessageFields } from "../escape.mjs"
 import { logEvent, errText, classifyErr, headText } from "../log.mjs"
-import { abortError, annotateAbort, deathLine } from "../abort-provenance.mjs"
+import { abortError, annotateAbort, deathLine, isUserInterrupt, markInterrupted } from "../abort-provenance.mjs"
 import { recordChatTrace } from "../traces/trace-store.mjs"
 import { readSSE } from "./sse.mjs"
 export { readSSE } from "./sse.mjs"
@@ -52,20 +52,17 @@ export function createProvider(config) {
     baseURL: config.baseURL.replace(/\/+$/, ""),
     apiKey: config.apiKey,
     model: config.model,
-    maxTokens: config.maxTokens,
-    temperature: config.temperature,
-    thinking: config.thinking,
-    reasoningEffort: config.reasoningEffort,
     tpm: config.tpm,
     rpm: config.rpm,
     format: config.format,
     chatPath: config.chatPath,
     proxy: config.proxy,
     proxyUri: config.proxyUri,
-    // 派生运行视图（CONTEXT-COMPACTION.md §2.1 档位上限）：档位与档位上限表随这次白名单拷贝走。
-    // 丢掉这两个键的后果不是「少一个只读字段」，是封顶回落到 normal 档缺省表——tiny 会话会少封一半。
+    // 派生运行视图（CONTEXT-COMPACTION.md §2.1 档位上限）：会话档位随这次白名单拷贝走（数据来源 = `bindProviderContextPolicy` 落的 `mode`）。
+    // 2026-12-03 批：不再拷贝 `contextCaps`——档位上限表与模型窗口声明住设置层
+    // （`config.agent.contextCaps` ∥ `config.modelContext`），由读面经 `chat(provider, { settings })` 带过去，
+    // provider 形状的对象上不得再有这两个键。
     ...(config.mode !== undefined ? { mode: config.mode } : {}),
-    ...(config.contextCaps !== undefined ? { contextCaps: config.contextCaps } : {}),
   }
 }
 
@@ -88,6 +85,38 @@ export function effectiveBodyIdleMs(provider) {
     ? provider.bodyIdleTimeoutMs : DEFAULT_BODY_IDLE_MS
 }
 
+/** 流收尾后的中断判定（2026-12-01 批 interrupt-after-stream）——**唯一判定点**，四条 transport 同覆盖。
+ *
+ *  为什么不能只在各 transport 的 catch 里判：abort 会把响应体直接终结（socket 被销毁 ∥ 流被解绑），
+ *  而 `for await (const chunk of response.body)` 在这种情况下会**正常收尾而不抛错** ⇒ catch 里的
+ *  `if (e.name === "AbortError" && signal?.reason?.interrupt)` 根本进不去（循环体内那次 `signal.aborted`
+ *  检查要有「下一个 chunk」才走得到，abort 后就没有下一个了）。实测（2026-12-01，真实上游）：
+ *  gemini 返回 `interrupted=undefined` 且 `partial=undefined`，OpenAI 形落 `partial=true`、同样无 `interrupted`。
+ *
+ *  判据（两支同守「完整响应不动」：`finishReason != null` 即已有终态，abort 晚到不得把成功改成失败）：
+ *  - `reason.interrupt === true` ⇒ 标 `interrupted`（+ 有 message 时带 `interruptMessage`，无 message 时
+ *    不造假文案——CLI Ctrl+C 首按的「停回合」就是这个形）。已收内容原样保留；`agent/turn-loop.mjs`
+ *    的 `if (response.interrupted)` 分支据此提交部分输出、注入 `[User interrupt…]` 并抛 AbortError 续跑。
+ *  - 其余任何已中止信号（timeout ∥ stop ∥ cancel ∥ **无 reason 的裸 `abort()`**）⇒ 按 `abortError`
+ *    抛出：截断的响应不得冒充完成（需求 §6.3「未知要显式」同向——裸 abort 走这一支，`deathLine`
+ *    会把它标成 `abort(unknown@provider:…)`）。`partial` **不**豁免：socket 断连是底层表象，发起者是中止方。
+ * @param {object} result — transport 返回的统一结果
+ * @param {AbortSignal|undefined} signal
+ * @returns {object} 同一个 result（必要时就地补字段）
+ */
+export function settleAbortAfterStream(result, signal) {
+  if (!result || !signal?.aborted) return result
+  // 完整收尾的响应不动：abort 晚到（响应已完）不得把成功改成失败。两支同守。
+  if (result.finishReason != null) return result
+  if (isUserInterrupt(signal)) {
+    if (!result.interrupted) markInterrupted(result, signal)
+    return result
+  }
+  // 已知非用户中止（stop ∥ cancel ∥ timeout）或 reason 缺失的裸 abort：本轮被中止，
+  // 截断的结果不得冒充完成——即使 transport 已因 socket 断连判成 `partial`。
+  throw abortError(signal, "provider", "post-stream")
+}
+
 export async function chat(provider, opts = {}) {
   // LOGGING（docs/design/LOGGING.md）：llm:* 事件统一在此落点——所有 chat 调用
   // （主回合/消化轮/compress/distill/advisor/子代理/auto-think/consult）都经本函数，
@@ -102,7 +131,8 @@ export async function chat(provider, opts = {}) {
   const pname = provider?.name ?? provider?.model ?? "unknown"
   logEvent("llm:start", { provider: pname, model: provider?.model ?? "", stage: logCtx.stage, turn: logCtx.turn, auto: logCtx.auto === true, child: logCtx.child })
   try {
-    const result = await chatImpl(provider, opts)
+    // 出口补一步中断判定：abort 可能让流循环正常收尾（见 settleAbortAfterStream 档头）。
+    const result = settleAbortAfterStream(await chatImpl(provider, opts), opts.signal)
     logEvent("llm:done", {
       provider: pname, model: provider?.model ?? "",
       ms: Date.now() - t0,
@@ -130,7 +160,7 @@ export async function chat(provider, opts = {}) {
 }
 
 /** chat 本体（LOG(LLM) 事件包装之外——见上方 chat 包装器）。 */
-async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWait, signal, streamRules, firedPatterns, toolChoice, parallelToolCalls, logCtx }) {
+async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWait, signal, streamRules, firedPatterns, toolChoice, parallelToolCalls, logCtx, measuredPrompt, reserveTokens, modelParams, settings }) {
   // #57（provider-config-family 批）：凭据值位 `${env:VAR}` 消费侧解析——单源 `../env-ref.mjs`
   // （CONFIG.md §6.3）。格式分派之前：四 transport ∕ 续写 ∕ advisor ∕ 子代理 ∕ 压缩同享；
   // 未设 ∕ 空串 ∕ 畸形 ⇒ 此处抛错（点名变量，无回退）。
@@ -142,9 +172,10 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
   if (!apiKey) throw new Error(`API key missing for provider "${provider?.name ?? provider?.model ?? "unknown"}" — configure it in Settings (Providers) or ~/.thincoder/config.json`)
   // Sanitize BEFORE format dispatch — image poisoning bricks anthropic/google sessions
   // the same way it bricks OpenAI-format ones (all raster-only).
-  // providerSpec: spec with the provider-level context override (PROVIDER.md §6.15) — the
-  // window/clamping logic below reads the overridden value where it matters.
-  const spec = providerSpec(provider)
+  // providerSpec: spec with the context resolution chain (PROVIDER.md §6.15) — the
+  // window/clamping logic below reads the resolved value where it matters. 2026-12-03 批：
+  // 模型窗口声明住设置层顶层（`settings.modelContext`），经 `opts.settings` 传入，不读 provider 条目。
+  const spec = providerSpec(provider, settings)
   messages = stripImagesForTextModel(messages, spec)
   // #853 D-PR32：历史图片累计字节预算——发送前对消息副本累计驱逐（最老先弃；history 本体零触）。
   messages = capHistoryImages(messages)
@@ -163,9 +194,11 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
     const result = await anthropicChat(provider, {
       messages,
       tools: tools?.length ? normalizeTools(tools) : null,
-      onToken, onReasoning, onWait, signal, toolChoice,
+      onToken, onReasoning, onWait, signal, toolChoice, reserveTokens, modelParams,
       // §6.17 豁免面：内部阶段标签（compress / distill / 续写）需传到发送面净判
       logCtx,
+      measuredPrompt,
+      settings,
     })
     return result
   }
@@ -175,9 +208,11 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
     const result = await geminiChat(provider, {
       messages,
       tools: tools?.length ? normalizeTools(tools) : null,
-      onToken, onReasoning, onWait, signal, toolChoice,
+      onToken, onReasoning, onWait, signal, toolChoice, reserveTokens, modelParams,
       // §6.17 豁免面：内部阶段标签（compress / distill / 续写）需传到发送面净判
       logCtx,
+      measuredPrompt,
+      settings,
     })
     return result
   }
@@ -190,8 +225,10 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
     return responsesChat(provider, {
       messages,
       tools,
-      onToken, onReasoning, onWait, signal, toolChoice,
+      onToken, onReasoning, onWait, signal, toolChoice, reserveTokens, modelParams,
       logCtx, // §6.17 豁免面（compress / distill / 续写）
+      measuredPrompt,
+      settings,
     })
   }
 
@@ -211,42 +248,44 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
   }
   // 保守抑制（非能力断言）：带 `noUsageStream` 的行 = 核不主动发 stream_options.include_usage（glm 族已实测带该参数全 200）；逐族等级 = MODEL-SPECS.md §15.2
   if (!spec.noUsageStream) body.stream_options = { include_usage: true }
-  // §6.17 发送面同源：max_tokens = requestBudget().maxTokens（显式才发——spec.maxOutput 是预留面非合同值）
-  // 同一个预算对象也交给发送前净判（§2.2「stats、守卫和压缩使用同一预算对象」——本档不重算第二份）。
-  const budget = requestBudget(provider, spec)
+  // §2.2 发送面同源：max_tokens = requestBudget().maxTokens = reserve（**恒有值**——输出预留三档都发出它；
+  // 「服务端不发时自己会留多少」那三档已于 2026-11-29 退役，用户侧已无渠道级覆盖可设）。
+  // 同一个预算对象也交给发送前净判（§2.2「stats、守卫和压缩使用同一预算对象」）——**体与守卫共用它**：
+  // 守卫因此不再另算一份，`reserveTokens` 只需在一处接上，两处分家在结构上不可能。
+  const budget = requestBudget(provider, spec, reserveTokens, settings)
   if (budget.maxTokens !== undefined) body.max_tokens = budget.maxTokens
-  if (provider.temperature != null) {
-    let t = provider.temperature
+  if (modelParams?.temperature != null) {
+    let t = modelParams?.temperature
     if (spec.tempRange) {
       t = Math.min(spec.tempRange[1], Math.max(spec.tempRange[0], t))
       t = Math.round(t * 100) / 100
     }
     body.temperature = t
   }
-  if (provider.thinking) body.thinking = provider.thinking
+  if (modelParams?.thinking) body.thinking = modelParams?.thinking
   // reasoning_effort is a provider-native parameter — routers/proxies (model ID with "/"
   // prefix like kimi/kimi-k3) may misinterpret it, causing empty responses or 400s.
   const isRouter = provider.model.includes("/")
-  if (provider.reasoningEffort && !isRouter && provider.format !== "anthropic" && provider.format !== "google") {
-    if (spec.reasoningEffortEnum && !spec.reasoningEffortEnum.includes(provider.reasoningEffort)) {
+  if (modelParams?.reasoningEffort && !isRouter && provider.format !== "anthropic" && provider.format !== "google") {
+    if (spec.reasoningEffortEnum && !spec.reasoningEffortEnum.includes(modelParams?.reasoningEffort)) {
       throw new Error(
-        `reasoning_effort "${provider.reasoningEffort}" not supported by model "${provider.model}"; ` +
+        `reasoning_effort "${modelParams?.reasoningEffort}" not supported by model "${provider.model}"; ` +
         `valid values: ${spec.reasoningEffortEnum.join(", ")}`
       )
     }
-    body.reasoning_effort = provider.reasoningEffort
+    body.reasoning_effort = modelParams?.reasoningEffort
   } else if (
     // D-14（MODEL-SPECS §9.6 · 批 2026-09-20-channel-onboarding）：effort 族非百炼渠道的
     // 「off 静默失效」——两端「关思考」发的是 `thinking:null` 标记（CLI cmd-think.mjs / VSC
-    // reasoning-mode.mjs），该标记在 `if (provider.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段
+    // reasoning-mode.mjs），该标记在 `if (modelParams?.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段
     // = UI 显 OFF 实际在想（假告知，同 PROVIDER.md §6.12 先例）。`reasoning_effort:"none"` 是
     // 实测唯一有效 off 路径（hy3 / seed：tok=0、rc 消失）。五 guard 面（MODEL-SPECS §9.9 B-5）：
     // 无枚举行（hy4-preview）透传不变 / 显式档优先只携该档（上支）/ 百炼 flash 同义多携 /
     // 枚举不含 "none" 者（kimi-k3）不发 / 含 "/" 路由形态名不发（复用 isRouter）。
-    provider.thinking === null &&
+    modelParams?.thinking === null &&
     spec.thinkApi === "effort" &&
     spec.reasoningEffortEnum?.includes("none") &&
-    provider.reasoningEffort == null &&
+    modelParams?.reasoningEffort == null &&
     !isRouter
   ) {
     body.reasoning_effort = "none"
@@ -254,7 +293,7 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
   // enable_thinking — Bailian hybrid-thinking switch (PROVIDER.md §6.12): qwen3.x defaults to
   // thinking ON, so an explicit off must send enable_thinking:false or the server keeps thinking.
   // NOT gated by isRouter: the whitelist keys on model prefix + Bailian host, not the model-ID slash.
-  const enableThinking = resolveEnableThinking(provider, spec)
+  const enableThinking = resolveEnableThinking(provider, spec, modelParams)
   if (enableThinking !== undefined) body.enable_thinking = enableThinking
   if (tools?.length) body.tools = tools
   // 2026-08-31：tool_choice 能力层（透传 OpenAI 语义）；
@@ -263,9 +302,11 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
   if (parallelToolCalls === true) body.parallel_tool_calls = true
 
   const estimated = estimateRequestTokens(body)
-  // §6.17 发送面净判（第二道）：`estPrompt` = 输入侧估算——不减掉 `max_tokens` 会把输出预算白扣一份
+  // §2.5 发送面净判（第二道）：`estPrompt` = 输入侧估算——不减掉 `max_tokens` 会把输出预算白扣一份。
+  // 判据优先取整量实测 `measuredPrompt`（压缩判定读的同一个数）；预算面 = 上面体那一处已算好的**同一个
+  // 对象** `budget`（两出口在本档逐位相等，已实测）——体与守卫同源，`reserveTokens` 只在一处接上。
   const estPrompt = estimated - (body.max_tokens ?? 0)
-  assertPromptFits(provider, estPrompt, logCtx, budget)
+  assertPromptFits(provider, estPrompt, logCtx, budget, measuredPrompt)
   await rateGate(provider, estimated, onWait, signal)
 
   const response = await requestWithRetry(provider, body, signal, onWait)
@@ -315,6 +356,11 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
         onReasoning,
         onWait,
         signal,
+        // 输出预算随本次调用下传（与首次同档）：续写是同一逻辑调用的子请求，预算换档会让
+        // 「守卫读的数」与「续写那条请求实发的数」分家。
+        reserveTokens,
+        modelParams,
+        settings,
         // TRACES.md §6.1：续写是同一逻辑调用的子请求——logCtx 原样透传（元数据与门控
         // traces.enabled 对续写调用同样生效，不在出口静默越过开关）
         // fix round1（D-TR1）：续写子请求标记 isContinuation:true（T-TR14——true =
@@ -322,8 +368,8 @@ async function chatImpl(provider, { messages, tools, onToken, onReasoning, onWai
         logCtx: { ...logCtx, isContinuation: true },
       })
     } catch (error) {
-      // §6.14 失败可见性：续写失败注入 _warnings（agent 机读线可见）不整轮飞出；AbortError 用户中断透传
-      if (error?.name === "AbortError") throw error
+      // §6.14 失败可见性：续写失败注入 _warnings（agent 机读线可见）不整轮飞出；中断透传
+      if (error?.name === "AbortError" || signal?.aborted) throw error
       result._warnings ??= []
       result._warnings.push({ name: "continuation-failed", message: `output continuation failed: ${error.message}` })
       break
@@ -439,8 +485,9 @@ async function requestWithRetry(provider, body, signal, onWait) {
       // 原 call-site 分叉删除）。
       response = await proxyFetch(url, opts, provider.proxyUri)
     } catch (error) {
-      // AGENT-LOOP-SUBAGENT.md §6.12 站点 #2（第 24 批）：fetch 拒否面补标来源（undici 拒否的 AbortError 现场无 reason）
-      if (error.name === "AbortError") throw annotateAbort(error, signal, "provider", "request")
+      // 中断面：信号是权威（同 `isUserInterrupt` 的档头）——非 `AbortError` 形态的中止不得被当成
+      // 可重试网络错误推进重试链。§6.12 站点 #2：fetch 拒否面补标来源。
+      if (error.name === "AbortError" || isUserInterrupt(signal)) throw annotateAbort(error, signal, "provider", "request")
       lastError = error
       continue
     }

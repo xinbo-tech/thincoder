@@ -7,7 +7,7 @@
  */
 import { ansi, C } from "./ansi.mjs"
 import { readClipboardText, insertPastedText } from "./clipboard.mjs"
-import { QUESTION_CUSTOM, applyQuestionStep, isYesNoModal } from "./interaction.mjs"
+import { QUESTION_CUSTOM, applyQuestionStep, isYesNoModal, isRetryModal, RETRY_SWITCH_MODEL } from "./interaction.mjs"
 import { formatMultiQuestionAnswers } from "@thincoder/core/tools/question.mjs"
 import { inputContentWidth } from "./layout.mjs"
 import { moveCursorVertical } from "./render.mjs"
@@ -37,24 +37,33 @@ export function denyModalForOwner(state, key, { pushLine, render } = {}) {
 }
 
 /** permission 确认模态：y/n/a（a = approve + AUTO ON）；batch（D-B1）：a/o/n（Esc = deny）。
- *  `continue` / `retry` = y/n-only 族（判据单源 `isYesNoModal`——X8 跟进①：`retry` 框不
- *  广告 `a`，零会话级 AUTO 副作用）。
+ *  `continue` = y/n-only 族（`isYesNoModal`）；`retry` = 三键族（`isRetryModal`：`y` 重试 ∥
+ *  `m` 换模型 ∥ `n` 停）；`retry-noswitch` = y/n-only 族（无选择面兜底）；三族都不广告 `a`，零会话级 AUTO 副作用。
  *  consume：valid 键或 Esc 走 resolve 分支；其余键静默吞掉（模态独占）。 */
 export function handlePermissionMode(str, key, ctx) {
   const { state, agent, pushLine, render } = ctx
   if (!state.permission) return false
   const answer = (str || "").toLowerCase()
-  // `yOnly` = 本框键面仅 y/n（continue / retry）；`isContinue` 仅保轨迹行豁免（continue 有
+  // `yOnly` = 本框键面仅 y/n（continue / retry-noswitch）；`isContinue` 仅保轨迹行豁免（continue 有
   // 自有输出行——retry **保留** `[approved]` / `[denied]` 轨迹行）。
   const isContinue = state.permission.name === "continue"
   const yOnly = isYesNoModal(state.permission.name)
+  const isRetry = isRetryModal(state.permission.name)
   const isBatch = Boolean(state.permission.batch)
-  const validKeys = yOnly ? ["y", "n"] : isBatch ? ["a", "o", "n"] : ["y", "n", "a"]
+  const validKeys = yOnly ? ["y", "n"] : isRetry ? ["y", "n", "m"] : isBatch ? ["a", "o", "n"] : ["y", "n", "a"]
   if (validKeys.includes(answer) || key.name === "escape") {
     const { resolve, name } = state.permission
     state.permission = null
     state.permissionPreview = []
     state.status = "Processing..."
+    // retry 三键族第三键（用户 2026-11-30 要求）：`m` = 换模型——回一个第三态，不当布尔返回
+    // （`agent-turn.mjs` 据此开模型选择面）。轨迹行与 approve/deny 两态并列，不叠一行。
+    if (isRetry && answer === "m") {
+      pushLine(`  [model] switch model`, C.warn)
+      resolve(RETRY_SWITCH_MODEL)
+      render()
+      return true
+    }
     if (isBatch) {
       // Merged batch ask: resolve the verdict string; dispatch applies it
       // (approveAll = batch-scope allowance only, NOT the persistent AUTO flag).
@@ -65,12 +74,12 @@ export function handlePermissionMode(str, key, ctx) {
       render()
       return true
     }
-    if (answer === "a" && !yOnly) {
+    if (answer === "a" && !yOnly && !isRetry) {
       agent.autoApprove = true
       pushInject(agent, { role: "user", content: "[System reminder: AUTO mode is now ON. All tool calls are automatically approved. Use /auto to disable.]" })
       pushLine(`  [auto] AUTO ON: tool calls no longer prompt for approval (/auto to disable)`, C.warn)
     }
-    const approved = answer === "y" || (answer === "a" && !yOnly)
+    const approved = answer === "y" || (answer === "a" && !yOnly && !isRetry)
     // leave trail: record approval/denial in conversation (continue prompt has its own output, don't duplicate)
     if (!isContinue) {
       pushLine(`  [${approved ? "approved" : "denied"}] ${name}`, approved ? C.dim : C.error)

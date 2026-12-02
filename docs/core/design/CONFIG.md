@@ -47,7 +47,7 @@
 
 装载期「用户文件里某个值不合法 ⇒ 回落默认」这一类告警有且只有一个出口：`thincoder-core/config-warn.mjs` 的 `warnConfig`。
 
-家族成员 = `providers[].modelContext` 的形状与取值、`agent.contextCaps`、`agent.compactThreshold` 越输入上限与非法值、`agent.keepToolTurns`、`agent.consultModels` 与 `agent.subagentModel(s)`、`agent.poolLimits`，以及运行期 `modelContext` 与端点自报的 4× 量级守卫与未知模型回落。
+家族成员 = 顶层 `modelContext` 的形状与取值、`agent.contextCaps`、`agent.compactThreshold` 越输入上限与非法值、`agent.keepToolTurns`、`agent.consultModels` 与 `agent.subagentModel(s)`、`agent.poolLimits`，以及运行期 `modelContext` 与端点自报的 4× 量级守卫与未知模型回落。
 
 出口判据 = `process.stderr.isTTY`：终端那头有人，照常出词；stderr 被管道接管时静默。理由：这类告警的读者是改 `config.json` 的人。本进程被当子进程拉起（工具调用、CI、端壳）时，这句话只能落在调用方的回执里，而调用方既无权改用户配置，也不该把「有一个值不对」读成一件要处理的事——同一句话每拉起一次就重复一次。
 
@@ -134,7 +134,7 @@ embedding 键的保存只补缺口、不改既有值：`embeddingPatch` 在磁�
 
 ### 5.6 档位上下文上限
 
-`agent.contextCaps` 是三个键的对象：`{ tiny, normal, engineering }`，值 = 正整数 K，缺省 256 / 512 / 512（`config-defaults.mjs` 的 `DEFAULTS.agent.contextCaps`）。有效窗口 = min(模型窗口, 该档上限 × 1024)：模型窗口小于上限时用模型窗口，大于时用上限。
+`agent.contextCaps` 是三个键的对象：`{ tiny, normal, engineering }`，值 = 正整数 K，缺省 512 / 1024 / 1024（`config-defaults.mjs` 的 `DEFAULTS.agent.contextCaps`，2026-11-30 用户裁定翻倍）。有效窗口 = min(模型窗口, 该档上限 × 1024)：模型窗口小于上限时用模型窗口，大于时用上限。
 
 读取：`window-policy.mjs` 的 `resolveContextCaps(config)` 把三键归一（缺键与非法值回 DEFAULTS），`contextCapTokens(provider)` 给出 token 封顶，`effectiveWindow` 与 `budgetOf` 各处封一次顶。
 
@@ -150,9 +150,9 @@ VSC：面板写支 `saveAgentSettingsFromPanel` 以 `positiveIntValue` 逐键判
 
 值域 = 正整数 K。0、负数、小数、表外档名三处各拒一次，拒绝句都点名键与规则。两面写法只差值形：整对象腿（`agent.contextCaps`）只收 number，逐键写面容十进制整数文本并归一后落盘。
 
-装载期归一：数字串归一为数字，0 与其余非法值清出内存镜像、回落该档缺省并告警一条（一次进程内每键一条，出口见 §2.4）；磁盘原文不改。派生视图（`provider.mode` ∥ `provider.contextCaps`）由 `config.mjs` 的 `bindProviderContextPolicy` 写到运行时 provider 上，磁盘不携。
+装载期归一：数字串归一为数字，0 与其余非法值清出内存镜像、回落该档缺省并告警一条（一次进程内每键一条，出口见 §2.4）；磁盘原文不改。**档位与上限不写到 provider 上**（2026-12-03 用户裁定「provider 条目上不得有任何模型语义的值」）：`contextCapTokens(provider, settings)` 在每次读数上从 `settings.agent.contextCaps` 现取，运行时 provider 上不留派生副本。
 
-端侧绑定三处（`CONTEXT-COMPACTION.md` §2.1 的闭集）：VSC 在 `agent/setup.mjs` 槽档落定后绑一次（`agentFields.contextCaps` 随 `agent.config` 进 `bindProviderContextPolicy`）；桌面打开态读数由 `openingSeed` 把 `contextCaps` 带进 `sessionReading`；服务端压缩垫片按会话档位绑在 provider 副本上（`agent_chats.mode`，结构 v27）。三处都不读磁盘原文，只读装载期归一后的内存镜像。
+端侧三处各自把 `settings` 带到读数面上（`CONTEXT-COMPACTION.md` §2.1 的闭集）：VSC 在 `agent/setup.mjs` 槽档落定后把 `agent.config` 交给读数；桌面打开态读数由 `openingSeed` 把 `contextCaps` 带进 `sessionReading`；服务端压缩垫片按会话档位取同一张表（`agent_chats.mode`，结构 v27）。三处都不读磁盘原文，只读装载期归一后的内存镜像。
 
 **为什么键按档而不按渠道**：上限是会话档位的策略，不是一张渠道的事实；同一张渠道在 tiny 与 normal 两个会话里应当封出两个不同的窗口。
 
@@ -164,7 +164,63 @@ VSC：面板写支 `saveAgentSettingsFromPanel` 以 `positiveIntValue` 逐键判
 
 写面各走本端通道：CLI `saveProxy` 直写；VSC `saveAgentSettingsFromPanel` 经 `positiveIntValue` 判值域（空控件不回写，非正整整载荷零写并点名该键）；桌面 `settings:agent` 单键 patch，主进程 `POSITIVE_INT_PATHS` 判值域（`null` = 回缺省）。三面的读面都回装后整表。
 
-值域：`enabled` 与触发面各键为布尔；`intervalTurns` / `probeThreshold` / `errorThreshold` / `maxPerRun` 为正整数，`minCooldownTurns` 为非负整数；`model` / `reasoningEffort` 为空或字符串（空 = 继承会话模型）。装载期支持 `false` 简写与对象局部覆写两种盘形（`config.mjs`“独立「Planning next moves」规划步配置归一”一段）。
+值域：`enabled` 与触发面各键为布尔；`intervalTurns` / `probeThreshold` / `errorThreshold` / `maxPerRun` 为正整数，`minCooldownTurns` 为非负整数；`model` / `reasoningEffort` 为空或字符串（空 = 继承会话模型）。装载期支持 `false` 简写与对象局部覆写两种盘形，归一单源 = `config-normalize.mjs` 的 `normalizePlanningNextMoves(raw)`（`loadConfig` 与 VSC `hydrateRun` 共用）。
+
+**三端装配面必须真的把这个键送进 `agent.config.agent`**（2026-11-30 端差修复）：
+
+- 核 `resolvePlanningConfig` 的判据是 `agent?.config?.agent?.planningNextMoves`——键缺失与用户关闭同形，都返回 null。
+- CLI 与桌面走 `assembleAgent` → `loadConfig()`，天然满足。
+- VSC 曾手抄一份 19 键的 `agentFields` 漏掉本键，规划步在 VSC 端整条链路不启动（设置面板能开能写盘，agent 读不到）。
+- 现 VSC 的 `agentFields` 基底 = `...DEFAULTS.agent` 摊平 + 盘上原文覆盖，核新增的 agent 配置键自动流到本端。
+
+**VSC `agentFields` 的 19 个手抄键逐条核对结论**（2026-11-30，C 完整）：
+
+- **删除 13 个**（VSC 归一与核 `loadConfig` 同义，实测 13/13 同值）：`subagentTurns` ∥ `maxTurns` ∥ `contextCaps` ∥ `consultTurns` ∥ `consultTimeoutMs` ∥ `waitForTimeoutMs` ∥ `poolLimits` ∥ `autoThink` ∥ `timerWake` ∥ `injectProjectRules` ∥ `injectDocs` ∥ `injectMemories` ∥ `goalTurns`——它们的 VSC 硬编码缺省与 `DEFAULTS.agent` 逐键同值，留着等于把核缺省钉死在端侧，核改缺省时端侧不跟随（正是端差的成因）。
+- **保留 6 个**（VSC 归一与核不同义）：`subagentModel` ∥ `subagentModels`（核内单源清洗，盘上原文未清洗）· `verifyGuard`（判据 `=== true`，盘上非布尔一律 false）· `compactThreshold`（`?? null`，核 DEFAULTS 无此键）· `consultModels`（预设池 `loadConsultPool` 而非盘上原文）· `streamRules`（与 `.thincoder/rules` 文件规则合并）。
+- **新增 1 个**：`planningNextMoves`（核单源归一 `normalizePlanningNextMoves`）。
+
+判据：**端侧只保留「归一与核不同义」的键**。同义的键一旦手抄，核改缺省时端侧静默不跟随；不同义的键必须手抄，否则端侧语义丢失。
+
+**`config` 顶层其余段逐段核对结论**（2026-11-30，批 #107）：
+
+VSC 的 `agent.config` 由 `agent-state.mjs` 的 `applySlotSessionState` 整建，原只有 `advisor` ∥ `agent` ∥ `hooks` ∥ `proxy` ∥ `shell` ∥ `providersList` ∥ `websearch` ∥ `traces` ∥ `fetch` 九段。逐段核对核 `loadConfig()` 的顶层面：
+
+- **`browser` —— 真端差，已修**：核读点 = `browser/session.mjs` 的 `ctx?.agent?.config?.browser?.allowDomains`；缺段 ⇒ `[]` ⇒ 用户在 `config.json` 里配的域名白名单在 VSC 端**完全失效**。现 `cfgBag.browser` = `{...DEFAULTS.browser, ...raw.browser}`，`agent.config.browser` 同式回退。
+- **`defaultModel` —— 真端差，已修**：核读点 = `session-lifecycle.mjs` 的 `agent.config?.defaultModel`（会话恢复的模型面）；缺键 ⇒ 恒 `undefined`。现 `cfgBag.defaultModel` 按核 `loadConfig` 同规则归一（非空字符串，否则 `null`）。
+- **`memory` —— 非端差**：VSC 的记忆面走自己的 `embed-config.mjs`（`memoryDbPath()` 直读 `loadRaw().memory.dbPath`），不经 `agent.config.memory`。
+- **`embedding` —— 非端差**：同上，`embed-config.mjs` 自建 embedder。
+- **`mcp` —— 非端差**：VSC 的 MCP 工具经 `opts.mcpServers` → `buildToolTable` 装配，不经 `agent.config.mcp`。
+- **`diagnostics` —— 非端差**：`heapWatch` / `heapSnapshot` 在 `loadConfig` 装载期读，不进 `agent.config`。
+
+判据：**核从 `agent.config.X` 现读的段必须在端侧整建时存在**；核只在装载期读、或端侧有自持通道的段不必进 `agent.config`。
+
+**端侧配置面 = 核 `loadConfig()` 的输出**（2026-11-30 用户裁定「都要改成从核 agent.config 读，各端不应该有自己的」）：
+
+- VSC 的 `hydrateRun` 直接调核 `loadConfig()`，`cfgBag` 的 `agentFields` 取 `core.agent`、其余各段取 `core.<段>`——装载期归一（DEFAULTS 摊平 ∥ `planningNextMoves` ∥ `compactThreshold` ∥ `contextCaps` ∥ `consultModels` 清洗 ∥ `subagentModel` 清洗 ∥ `verifyGuard` promote ∥ `keepToolTurns` ∥ `proxy` ∥ `shell` ∥ `team` ∥ `browser` ∥ `traces` ∥ `fetch` ∥ `diagnostics`）全在核里做，端侧不再复刻任何一条规则。
+- 端侧**零覆盖**：`consultModels` ∥ `streamRules` ∥ `providersList` 三处原端特有覆盖已全部删除——前两者核 `loadConfig` 已做同一件事（`sanitizeConsultModels` 用准入后的 provider 名单，比端侧用 `raw.providers` 更严；`streamRules` 的合并已从 `agent/assemble.mjs` 移入核 `loadConfig(cwd)`），后者 `core.providersList` 就是同一份。
+- `loadConfig(cwd)` 的 `cwd` 可选：给了才合并 `.thincoder/rules/*.md` 文件规则；没给的调用面（设置面板、重读、测试、`acp.mjs` 的 `isConfigured` 探针）不碰文件系统，`agent.streamRules` 保持盘上数组原样。
+- `loadConfig()` 抛（盘上 JSON 坏）⇒ 回落本档手建缺省值——软失败，不阻启动。
+- 判据：**端侧不得复刻核的装载期归一规则**。复刻一份 = 核改规则时端侧静默不跟随，这正是端差的成因（`planningNextMoves` 漏读、`browser.allowDomains` 白名单失效、`defaultModel` 会话恢复失效，三起同源）。
+
+**三端现状**（2026-11-30 核查）：
+
+| 端 | 装配路径 | 端特有覆盖 |
+|---|---|---|
+| CLI | `assembleAgent` → `loadConfig(cwd)` | 零 |
+| 桌面 | `assembleFor` → 核 `coreAssemble({ cwd, deps, toolsFinalize })` → `loadConfig(cwd)` | **零**——`agent-assemble.mjs` 是核装配的薄壳，不建 config；其余 `loadConfig()` 调用点全是只读消费面（设置面板、IPC、菜单、provider 列表、槽面、MCP 列表），不参与 `agent.config` 构造 |
+| VSC | `hydrateRun` → 核 `loadConfig(cwd)` | **零**（2026-11-30 删尽三处） |
+
+桌面端设置面板的 `DEFAULTS.agent.planningNextMoves` 用法是**面板缺省种子**（键缺席时展示什么），不是 agent 配置覆盖——它 import 核 `DEFAULTS`，核改缺省时面板自动跟随。
+
+### 5.8 模型语义参数
+
+`modelParams` 是三个键的对象：`temperature` / `thinking` / `reasoningEffort`。**它住设置层顶层**（`config.modelParams`），**不住渠道条目**。理由 = 同一条目下的模型各不相同，不存在统一的模型语义设置（2026-12-03 用户裁定）；旧位置 `providers[].temperature` ∥ `providers[].thinking` ∥ `providers[].reasoningEffort` 只停读：不归一、不剥键、不告警。
+
+三处的关系：盘上 `config.modelParams` → 会话视图 `agent.modelParams`（与 `agent.provider` 同层，`agent/setup.mjs` 在 `agent.provider = provider` 同点写入）→ 逐调用 `chat(provider, { modelParams })` 下发（`agent/chat-call.mjs`、`auto-think.mjs`、`planning-step.mjs`、`agent-tools/consult.mjs`、`advisor/run.mjs` 等）。**任何一次性 provider 克隆上都不再挂这三个键**。
+
+值域逐模型取规格表：`temperature` 取 `tempRange`、`thinking` 取族别 off 形（单源 `think-off.mjs`）、`reasoningEffort` 取 `reasoningEffortEnum`；发送前核按模型核对，越界即钳或拒。这与退役的 `providers[].maxTokens`（逐档逐字取用、无任何交叉核对）是同一把尺子下的两种待遇：**按模型核过的留下，没核过的退役**。
+
+写入面：CLI `/think`（`on|off|effort <level>|temp <value>`）；VSC 面板推理档经 `agent/setup.mjs` 落 `agent.modelParams`。桌面端无模型语义控件（其源码 `reasoning` ∥ `thinking` 零命中）。
 
 ## 6. 端侧适配
 

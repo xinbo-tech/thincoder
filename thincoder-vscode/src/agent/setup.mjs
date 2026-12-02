@@ -18,13 +18,11 @@ import { loadSlot } from "../extension/session-io.mjs"
 import { expandHome } from "@thincoder/core/expand-home.mjs"
 import { resolveEngineeringManifest, projectView } from "@thincoder/core/manifest.mjs"
 import { loadRaw, resolveProviders } from "@thincoder/core/config-io.mjs"
-import { DEFAULTS, bindProviderContextPolicy, normalizeProxy, sanitizeSubagentModel, sanitizeSubagentModels } from "@thincoder/core/config.mjs"
+import { DEFAULTS, bindProviderContextPolicy, normalizeProxy, loadConfig } from "@thincoder/core/config.mjs"
 import { resolveWorkMode } from "@thincoder/core/config-migrate.mjs"
-import { loadConsultPool } from "../extension/presets.mjs"
 import { setSlotEngDesignTokens, setSlotPlanMode } from "../extension/session-slot-write.mjs"
 import { appendImagePointer, detectRestoredSession, applyMcpWarnings } from "./setup-reminders.mjs"
 import { memoryFor } from "../embed-config.mjs" // §2.6 表注处置（裁定①）：记忆 ∕ 索引句柄（W8 经动态 import——静态闭包零 sqlite）
-import { mergeFileRules } from "@thincoder/core/rules.mjs" // B7 3a：规则面全档核单源（端壳判据档退役）
 // 机读线两形态归一（CONTEXT-COMPACTION §1.1「槽与迁移」）：核 `applySession` 与本档共用同一实现。
 // 生效面如实：首轮 `agent.history` 还是普通字段（这一行给的是新数组），随后 `bindCarrierFace` 把访问器
 // 挂到面板载体上、载体内容来自上游 `activeLines`（已交出外层轮数组）；此后每次装配这一行经 setter
@@ -49,13 +47,13 @@ const settingsTool = vscSettingsFace(coreSettingsTool())
 
 /**
  * agent 对象工厂——首轮-only（hydrateRun 每轮 reconcile）。归类：A = 回合级预算/守卫
- * （resetRunState 每 runAgent 清零——AC6）；C = 会话级保留（_tasks/_goal/_engDesignTokens 不复位）；
+ * （resetRunState 每 runAgent 清零——AC6）；C = 会话级保留（_tasks/goal/_engDesignTokens 不复位）；
  * B = run 绑定（每轮重指）；池载体（_asyncSubagents/…）不在此——挂共享 history 数组。
  */
 export function buildTopLevelAgent() {
   return {
     // C — 会话级状态（单例收益本体——hydrate 槽 reconcile / destroy 重建回填）
-    _tasks: [], _goal: null,
+    _tasks: [], goal: null,
     _engDesignTokens: null, // 惰性建 Map（spawn-gate/advisor.mjs ??= 既有）
      _pendingInject: [], // A 复位 + restore 槽回填（resetRunState / applySlotSessionState——agent-state.mjs）
     // 注入三段（CONTEXT-COMPACTION §1.1）：A 固定格位 ∥ B 待发队 ∥ C 累积内容——三段都不落 `agent.history`。
@@ -84,13 +82,6 @@ export function buildTopLevelAgent() {
   }
 }
 
-let warnedSubagentModelCfg = false // #861：raw 读点清洗警告——进程级一次性（hydrateRun 每轮重读；同 presets.mjs 先例）
-function warnSubagentModelCfgDropped(dropped) {
-  if (warnedSubagentModelCfg || dropped.length === 0) return
-  warnedSubagentModelCfg = true
-  console.warn(`[config] agent.subagentModel/subagentModels: ${dropped.length} invalid entr${dropped.length === 1 ? "y ignored" : "ies ignored"} (filtered — no crash):\n  - ${dropped.join("\n  - ")}`)
-}
-
 /**
  * hydrateRun —— host 装配（顶层复用与新建（`setupAgentRun`）同路径）：复位（A）→ W14 三缝接线 →
  * config 读（AC7）→ 槽水合（槽↔hydrate 映射表）→ 工具表基础集 → run 绑定 + 前向镜像 →
@@ -99,7 +90,7 @@ function warnSubagentModelCfgDropped(dropped) {
  * @returns {{ agent, history, fullHistory, input }}（`agent.tools` = baseSet；核 `runAgent` 追加
  *  家族段；`input` = 贴图指引施用后的最终用户输入串——调用方传核 `runAgent`）
  */
-export async function hydrateRun(agent, { provider, cwd, input, opts, depth, role, getAuto, restore = false }) {
+export async function hydrateRun(agent, { provider, cwd, input, opts, depth, role, getAuto, modelParams = null, restore = false }) {
   const { mcpServers, engState, engDesignReviewed, resume = false, autoTurn = false, batchDoc = null } = opts
 
   // per-run 复位先于一切 reconcile（含核 runAgent 侧 inheritedGuard 应用）
@@ -114,23 +105,8 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   let advisorCfg = { guard: false }
   let cfgMode = DEFAULTS.agent?.mode ?? "normal"
   let cfgEngineering = false
-  let cfgVerifyGuard = false
-  let cfgCompactThreshold = null
-  // §2.1 档位上下文上限（`CONTEXT-COMPACTION.md` §2.1）：本端原本一个键都没读——有效窗口因此
-  // 恒等于模型裸窗口，tiny ∥ normal ∥ engineering 三档的读数与压缩线一模一样。
-  let cfgContextCaps = undefined
   let cfgProxy = undefined
   let cfgShell = null
-  let cfgSubagentModel = null
-  let cfgSubagentModels = null
-  let cfgSubagentTurns = 100
-  let cfgMaxTurns = 200
-  let cfgConsultModels = []
-  let cfgConsultTurns = 40
-  let cfgConsultTimeoutMs = 600_000
-  let cfgPoolLimits = null // §5 D-24a（R14）：async 池角色域容量——每次入池判定时读（effectivePoolLimits 校验）
-  let cfgWaitForTimeoutMs = undefined // wait_for default override (TOOLS.md §6.7 — CLI parity); undefined → tool default 30s
-  let cfgGoalTurns = null // 表注：核 `post-turn.mjs` 读 `agent.config.agent.goalTurns ?? 200`（缺省 null ⇒ 核默认）
   let cfgProviders = []
   let cfgWebsearch = { apiKey: "" } // structured search; empty key → Bing fallback
   let cfgHooks = null // P2 批 §2.16：hooks 段随 config 读入（`runHooks` 消费面）
@@ -138,50 +114,35 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   // 默认 OFF（2026-09-05 发布隐私裁定）——agent.config.traces 由此整建——每轮拾取外部变更
   let cfgTraces = { ...DEFAULTS.traces }
   let cfgFetch = { ...DEFAULTS.fetch } // WEB-BACKEND-DEEPSEEK（CONFIG.md §6.5）：fetch 段随 config 读入——核读点 = `agent.config.fetch.backend`（形同 traces）
-  // #175（W15 · a 半）：autoThink 键随 config 归一（默认 false——核 DEFAULTS）；timer-wake 阶段 2：
-  // `agent.timerWake` 键随 config 归一（默认 true；消费 = 核 `timers.mjs` `timerWakeEnabled` 活读——VSC 端经 `extension/timer-watch.mjs` 闩装配，B3 收编）——
-  // 两者皆「显式键优先、缺省 = 核 DEFAULTS」。
-  let cfgAutoThink = DEFAULTS.agent?.autoThink === true
-  let cfgTimerWake = DEFAULTS.agent?.timerWake !== false
-  // #1420（PROMPT-SYSTEM.md §6.24）：注入开关随 config 归一（默认 true——判据 `!== false`）——缺则
-  // 面板 ∕ config.json 对该键关不掉（timer-wake 阶段 2 三处穿透先例）。
-  let cfgInjectDocs = DEFAULTS.agent?.injectDocs !== false
-  let cfgInjectProjectRules = DEFAULTS.agent?.injectProjectRules !== false // #1465（§6.27）：① 项目指令块独立键
-  let cfgInjectMemories = DEFAULTS.agent?.injectMemories !== false
-  let cfgStreamRules = [] // #130 A-1/A-2：stream 规则（`.thincoder/rules` 文件规则并入 config 规则）
+  // 浏览器域名收束（BROWSER-TOOL.md §3.2）：核读点 = `browser/session.mjs` 的 `ctx?.agent?.config?.browser?.allowDomains`
+  // ——本端原本不传该段 ⇒ 用户在 config.json 里配的 allowDomains 在 VSC 端恒空（白名单完全失效）。
+  let cfgBrowser = { ...DEFAULTS.browser }
+  // 顶层 defaultModel（PROVIDER.md §6.16 M3）：核读点 = `session-lifecycle.mjs` 的 `agent.config?.defaultModel`
+  // （会话恢复的模型面）——本端原本不传 ⇒ 该段在 VSC 端恒 undefined。归一规则同核 `loadConfig`。
+  let cfgDefaultModel = null
+  let rawAgent = null // 盘上 agent 段原文——`loadConfig()` 抛时的回落基底
+  // 核 `loadConfig()` 归一结果——端侧配置面的**唯一来源**（2026-11-30 用户裁定「都要改成从核
+  // agent.config 读，各端不应该有自己的」）。装载期归一（DEFAULTS 摊平 ∥ planningNextMoves ∥
+  // compactThreshold ∥ contextCaps ∥ consultModels 清洗 ∥ subagentModel 清洗 ∥ verifyGuard promote ∥
+  // keepToolTurns ∥ proxy ∥ shell ∥ team ∥ browser ∥ traces ∥ fetch ∥ diagnostics）全在核里做，
+  // 端侧不再复刻任何一条规则。抛（盘上 JSON 坏）⇒ null ⇒ 回落本档手建缺省值（软失败，不阻启动）。
+  let core = null
   try {
     const raw = loadRaw()
+    rawAgent = raw.agent ?? null
+    core = loadConfig(cwd)
     advisorCfg = raw.agent?.advisor ?? { guard: false }
     cfgMode = resolveWorkMode(raw.agent)
     cfgEngineering = raw.agent?.engineering ?? false
-    cfgVerifyGuard = raw.agent?.verifyGuard === true // opt-in, CLI parity
-    cfgCompactThreshold = raw.agent?.compactThreshold ?? null // null = auto from model context
-    cfgContextCaps = raw.agent?.contextCaps // 档位上限三键（缺键 ⇒ 核 `resolveContextCaps` 取缺省 256/512/512）
     cfgProxy = normalizeProxy(raw.proxy) // web tools consult agent.config.proxy (resolveWebProxy)
     cfgShell = typeof raw.shell === "string" && raw.shell ? expandHome(raw.shell) : null // bash tool shell override (CLI parity)——群 A 批 A2：`~` 单点归一（只读——不写回）
-    const smCfg = sanitizeSubagentModel(raw.agent?.subagentModel), smsCfg = sanitizeSubagentModels(raw.agent?.subagentModels) // #861（§6.7.1）：核内单源清洗（与 CLI loadConfig 同判）
-    cfgSubagentModel = smCfg.value
-    cfgSubagentModels = smsCfg.value
-    warnSubagentModelCfgDropped([...smCfg.dropped, ...smsCfg.dropped])
-    cfgSubagentTurns = raw.agent?.subagentTurns ?? 100 // subagent turn cap (CLI parity)
-    cfgMaxTurns = raw.agent?.maxTurns ?? 200
-    cfgConsultModels = loadConsultPool() // consultation model list (CONSULTATION.md——F-4 清洗后合法池)
-    cfgConsultTurns = raw.agent?.consultTurns ?? 40 // consultation turn budget (panel-exposed)
-    cfgConsultTimeoutMs = raw.agent?.consultTimeoutMs ?? 600_000 // consultation wall-clock watchdog (panel-exposed)
-    cfgPoolLimits = raw.agent?.poolLimits ?? null // §5 D-24a: async pool per-domain limits（校验在 scheduler 读点）
-    cfgWaitForTimeoutMs = raw.agent?.waitForTimeoutMs ?? undefined // wait_for timeout override — tool applies its own default/cap when absent
-    cfgGoalTurns = raw.agent?.goalTurns ?? null // 表注：goal 轮预算（核缺省 200——null ⇒ 核默认）
-    cfgProviders = resolveProviders().providers // for subagent model overrides
+    cfgProviders = resolveProviders().providers // 回落面：`loadConfig()` 抛时用
     cfgWebsearch = raw.websearch ?? { apiKey: "" }
     cfgHooks = raw.hooks ?? null
     cfgTraces = { ...DEFAULTS.traces, ...(raw.traces ?? {}) }
     cfgFetch = { ...DEFAULTS.fetch, ...(raw.fetch ?? {}) }
-    cfgAutoThink = raw.agent?.autoThink ?? cfgAutoThink // #175a：显式键优先（缺省 = 核 DEFAULTS）
-    cfgTimerWake = raw.agent?.timerWake ?? cfgTimerWake // 显式键优先（缺省 = 核 DEFAULTS——默认开；判据 `!== false`）
-    cfgInjectDocs = raw.agent?.injectDocs ?? cfgInjectDocs // 显式键优先（缺省 = 核 DEFAULTS——默认开；判据 `!== false`）
-    cfgInjectProjectRules = raw.agent?.injectProjectRules ?? cfgInjectProjectRules // #1465：同式
-    cfgInjectMemories = raw.agent?.injectMemories ?? cfgInjectMemories
-    cfgStreamRules = mergeFileRules(raw.agent?.streamRules ?? [], cwd) // #130 A-1：与 CLI `assembleAgent` 同语义
+    cfgBrowser = { ...DEFAULTS.browser, ...(raw.browser ?? {}) }
+    cfgDefaultModel = typeof raw.defaultModel === "string" && raw.defaultModel.trim() ? raw.defaultModel : null
   } catch { /* config unreadable — defaults */ }
 
   // 槽 reconcile：顶层会话绑定（opts.engPersist）每轮读权威槽（hydrate = 唯一 reconcile 点）；
@@ -190,24 +151,27 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   const sessionData = (depth === 0 && bind?.cwd && bind?.slot)
     ? (() => { try { return loadSlot(bind.cwd, bind.slot) } catch { return null } })()
     : null
+  // 端差根治（2026-11-30 用户裁定「都要改成从核 agent.config 读，各端不应该有自己的」）：
+  // `agentFields` 与其余各段**直接取核 `loadConfig(cwd)` 的归一结果**——装载期归一全在核里做，
+  // 端侧**零覆盖**。核新增配置键、核改缺省值、核改归一规则，本端自动跟随。
+  // （`consultModels` ∥ `streamRules` ∥ `providersList` 三处原端特有覆盖已删：前两者核 `loadConfig`
+  //  已做同一件事，后者 `core.providersList` 就是同一份。`streamRules` 的合并已从 `assembleAgent`
+  //  移入核 `loadConfig(cwd)`——合并属装载期归一，不是装配期动作。）
+  // 回落：`loadConfig()` 抛（盘上 JSON 坏）时用本档手建的缺省值——软失败，不阻启动。
   const cfgBag = {
     mode: cfgMode,
     engineering: cfgEngineering,
-    advisor: advisorCfg,
-    agentFields: {
-      subagentModel: cfgSubagentModel, subagentModels: cfgSubagentModels, subagentTurns: cfgSubagentTurns,
-      maxTurns: cfgMaxTurns, verifyGuard: cfgVerifyGuard, compactThreshold: cfgCompactThreshold, contextCaps: cfgContextCaps,
-      consultModels: cfgConsultModels, consultTurns: cfgConsultTurns, consultTimeoutMs: cfgConsultTimeoutMs,
-      waitForTimeoutMs: cfgWaitForTimeoutMs, poolLimits: cfgPoolLimits, autoThink: cfgAutoThink, timerWake: cfgTimerWake,
-      // #1420 #1465：注入开关三键（默认开——判据 `!== false`；消费点 = 核 `agent/setup.mjs` 判点）
-      injectProjectRules: cfgInjectProjectRules, injectDocs: cfgInjectDocs, injectMemories: cfgInjectMemories,
-      goalTurns: cfgGoalTurns,
-      streamRules: cfgStreamRules, // #130 A-2：经 agentFields → agent.config.agent.streamRules（消费 = 核 chat）
-    },
-    proxy: cfgProxy, shell: cfgShell, providersList: cfgProviders, websearch: cfgWebsearch,
-    hooks: cfgHooks,
-    traces: cfgTraces,
-    fetch: cfgFetch,
+    advisor: core ? core.advisor : advisorCfg,
+    agentFields: core ? core.agent : { ...DEFAULTS.agent, ...(rawAgent ?? {}) },
+    proxy: core ? core.proxy : cfgProxy,
+    shell: core ? core.shell : cfgShell,
+    providersList: core ? core.providersList : cfgProviders,
+    websearch: core ? core.websearch : cfgWebsearch,
+    hooks: core ? core.hooks : cfgHooks,
+    traces: core ? core.traces : cfgTraces,
+    fetch: core ? core.fetch : cfgFetch,
+    browser: core ? core.browser : cfgBrowser,
+    defaultModel: core ? core.defaultModel : cfgDefaultModel,
   }
   const { mode, engineering, droppedExpired } = applySlotSessionState(agent, {
     slot: sessionData,
@@ -263,11 +227,16 @@ export async function hydrateRun(agent, { provider, cwd, input, opts, depth, rol
   // W9 端差适配——**前向镜像**（§2.3 件 1「面板推送腿」行：前向镜像落 host 装配段，每 run 一次；
   // 回填 ∕ 比对块随主循环退役迁往 `callbacks.onTurnEnd`——核 `post-turn.mjs` 每工具执行轮末恰一次）：
   // 核工具族读 CLI 载体名（agent.provider / agent.tasks / agent.planMode / agent.goal）——本端载体 =
-  // 语义同值的入参 / _tasks / _planMode / _goal；task 分支走核 `_onTaskUpdate` 缝（核 `prepareRun` 装配）。
+   // 语义同值的入参 / _tasks / _planMode / goal；task 分支走核 `_onTaskUpdate` 缝（核 `prepareRun` 装配）。
   agent.provider = provider
+  // 2026-12-03 批（台账 #133）：**本回合的模型语义参数**（`temperature` ∥ `thinking` ∥
+  // `reasoningEffort`）是与 `provider` 并列的独立面——端侧选择器（VSC 面板推理档）逐回合
+  // 下发到这里，**不再并进 provider 克隆**：核从不读条目上的这三键（用户裁定「不应该有任何
+  // provider 级别的模型参数」），合进克隆 ⇒ 选择器静默失效（交付评审 id=24 🔴#1）。
+  // 基值 = `agent.modelParams`（`createAgent` 支的 `config.modelParams`），本回合覆写叠加其上。
+  if (modelParams) agent.modelParams = { ...(agent.modelParams ?? {}), ...modelParams }
   agent.tasks = agent._tasks ?? []
-  agent.planMode = agent._planMode === true
-  if (agent._goal) agent.goal = agent._goal
+   agent.planMode = agent._planMode === true
 
   // Live state channel（D-SF1 状态汇）：agent **对象**引用（非数组）——池条目状态摘要 live 重读。
   if (opts.stateSink) {

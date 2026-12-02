@@ -14,6 +14,7 @@
 import { basename, dirname } from "node:path"
 
 import { fmtItem, truncNote } from "./format.mjs"
+import { docLocation, sameDocDomain } from "./output-annotations.mjs"
 import { docPriorityRank, isNonAuthDocPath } from "./target-resolve.mjs"
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/")
@@ -347,13 +348,25 @@ export function buildDocContextPack(db, target, byPath, isProc) {
   for (const d of paired.filter((x) => x.direct).slice(0, 2)) readingPack.push({ path: d.path, lines: d.lines, role: "doc" })
   for (const c of coveredCode.filter((x) => x.kind === "code").slice(0, 4)) readingPack.push({ path: c.path, lines: c.lines, role: "target" })
 
+  const targetLocation = docLocation(target.path)
+  const hasCrossDomain = pairedAll.some((d) => !sameDocDomain(target.path, d.path))
+  const sameDomain = paired.filter((d) => sameDocDomain(target.path, d.path))
+  const crossDomain = paired.filter((d) => !sameDocDomain(target.path, d.path))
+  const pairedLines = !hasCrossDomain
+    ? paired.map((d) => fmtItem(d, d.reason))
+    : [
+        ...(sameDomain.length > 0 ? [`  同域 ${targetLocation.root} · ${targetLocation.domain}（${sameDomain.length} 档）：`, ...sameDomain.map((d) => fmtItem(d, d.reason))] : []),
+        ...(crossDomain.length > 0 ? [`  跨域（${crossDomain.length} 档）：`, ...crossDomain.map((d) => fmtItem(d, d.reason))] : []),
+      ]
+
   const lines = [
     `[Context Pack · Doc] ${target.path} (${target.lines} 行)`,
+    `引用面总览：配对 ${pairedAll.length} · 被引 ${citedByAll.length} · 覆盖源码 ${coveredCodeAll.length} · 断链 ${missing.length}`,
     "",
     "1. 配对/关联文档：",
     ...(paired.length > 0
       ? [
-          ...paired.map((d) => fmtItem(d, d.reason)),
+          ...pairedLines,
           ...truncNote(pairedAll.length, paired.length, "配对文档尚有"),
         ]
       : ["  - （无）"]),

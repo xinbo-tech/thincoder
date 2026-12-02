@@ -55,9 +55,11 @@ async function scene(t, { files = {}, ...script } = {}) {
     writeFileSync(join(cwd, rel), content)
   }
   mkdirSync(join(home, ".thincoder"), { recursive: true })
-  // `maxTokens: 4096` 与 `modelContext: 128` 都是**本档夹具的前提**，不是被测行为：这题要的正是「窗口压到 128K、
-  // 固定开销越过压缩线（96K）」那一格（见下方 `assertFixedOverheadOverLine`），而 #2398 的发送前守卫要求
-  // prompt + max_tokens ≤ 窗格——默认 reserve（32K）会把 limit 压到 96K。
+  // `modelContext: 172` 是**本档夹具的前提**，不是被测行为：这题要的正是「窗口压到 172K、
+  // 固定开销越过压缩线（≈114K）而仍落在 limit（≈132K）之内」那一格（见下方 `assertFixedOverheadOverLine`），
+  // 而 #2398 的发送前守卫要求 prompt + max_tokens ≤ 窗格。`claude-fake-1` 是 absent 档（预留 = 窗口 ÷ 4）
+  // ⇒ 窗口是这一格的唯一旋钮（原夹具用 `_reserveTokens: 4096` 撑 limit，该槽位已随 2026-12-03 的
+  // 「provider 上不得有模型侧参数」裁定撤掉）。
   // 第 3 批系统提示词瘦身后，空项目默认固定开销降至 ≈83K（低于 96K 压缩线），因此在夹具临时项目放入一份
   // 模拟大型项目的 `AGENTS.md`（约 +18K 估算）使固定开销稳定越过 96K 压缩线且低于 124K limit ⇒ 原判据与可达性门一格不动。
   if (!Object.hasOwn(files, "AGENTS.md")) {
@@ -66,7 +68,8 @@ async function scene(t, { files = {}, ...script } = {}) {
   }
   writeFileSync(join(home, ".thincoder", "config.json"), JSON.stringify({
     defaultModel: "fake-anthropic:claude-fake-1",
-    providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${endpoint.port}/v1`, format: "anthropic", apiKey: "test-key", maxTokens: 4096, modelContext: { "claude-fake-1": 128 } }],
+    modelContext: { "claude-fake-1": 172 },
+    providers: [{ name: "fake-anthropic", baseURL: `http://127.0.0.1:${endpoint.port}/v1`, format: "anthropic", apiKey: "test-key" }],
     agent: { planningNextMoves: false },
   }, null, 2))
   const launch = () => {
@@ -89,7 +92,7 @@ function assertFixedOverheadOverLine(endpoint) {
   const turn = endpoint.requests.find((r) => !r.summary)
   assert.ok(turn, "至少一发对话请求（本档的会话确实发过话）")
   const fixed = estimateText(String(turn.body.system ?? "")) + estimateText(JSON.stringify(turn.body.tools ?? []))
-  const threshold = requestBudget({ model: "claude-fake-1", format: "anthropic", maxTokens: 4096, modelContext: { "claude-fake-1": 128 } }).threshold
+  const threshold = requestBudget({ model: "claude-fake-1", format: "anthropic" }, undefined, undefined, { modelContext: { "claude-fake-1": 172 } }).threshold
   assert.ok(fixed > threshold, `夹具前提：固定开销估算 ${fixed} 应越过压缩线 ${threshold}`)
 }
 

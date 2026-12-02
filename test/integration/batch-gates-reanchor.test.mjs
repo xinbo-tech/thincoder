@@ -240,7 +240,7 @@ test("CLI 14-13 全归档批补关：close / status 两路都冻结并落 §1 �
   // ④ 全归档但档头号不在账（额外半状态）⇒ 补关拒，逐项点名并指回 check
   {
     const { root } = await archivedRecord("14-13-extra")
-    writeFileSync(recOf(root), readFileSync(recOf(root), "utf8").replace(/^> 台账 = #\d+/m, "> 台账 = #9999"))
+    writeFileSync(recOf(root), readFileSync(recOf(root), "utf8").replace(/^> 台账 = #\d+(?:「[^」]*」)?/m, "> 台账 = #9999"))
     const before = readFileSync(recOf(root), "utf8")
     await assert.rejects(
       () => parent.execute({ action: "close", path: recOf(root), completed: [], closeEvidence: "证据" }, ctx0(root)),

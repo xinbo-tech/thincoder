@@ -11,7 +11,7 @@
  * 〔零回声〕∥ 修复跳过 ∥ 压缩跳过）——**回合不阻断**（一面一条警告）。核件原文复用（不收窄 schema、不二次包装——KD-SV-113）。
  * 压缩垫片（§17.3 A3.2）＝ `{ history, provider, config: { traces: { enabled: false } }, cwd, tasks: [] }`——**专用垫片**，
  * 勿与 env 垫片混用；`tasks: []` = `applyCompression` 读 `agent.tasks.length` 的注入面（服务面零任务重注入）。
- * 阈值口径 = **核 `resolveCompactThreshold` 现算**（与客户端同源，服务端不自持）：值 = `resolveCompactThreshold(undefined, provider).value`，
+ * 阈值口径 = **核 `resolveCompactThreshold` 现算**（与客户端同源，服务端不自持）：值 = `resolveCompactThreshold(undefined, provider, settings).value`，
  * provider = 会话档位已绑的那一份（`mode` 入参 ⇒ `bindProviderContextPolicy` 副本）——有效窗口 = `min(模型窗口, 档位上限)`，
  * 与客户端状态行 ∥ 压缩线同一个窗口。`mode` 缺位（旧行 ∥ 未设）⇒ 不绑，按 normal 档缺省表算。
  * 不读客户端的 `agent.compactThreshold`：服务端配置面没有那一项，且那个数是按客户端窗口派生的。
@@ -169,16 +169,16 @@ export async function specOfRef({ db, ref, coreSpecs = null, log = null } = {}) 
  * 回放逐值重建面：`reasoning` 键在场 ⇔ 消息携 `reasoning_content` **且它是原文**——空串不写键）。
  *
  * `spec` = `chat.mjs` 事先解出的 `assistantSpec`，可为 `null`（名字不可解 ∥ 缺核 ⇒ 未声明族：不带该键、不抛错）。
- * `provider` = `chat.mjs` 传的 `modelExit.provider ?? null`（本渠道描述子；`null` 只表示没有 off 证据，不判成非思考）。
- * 第三参由 `isThinkingRequest(provider, spec)` 算出（核面同件，本函数不重算模式）。三支结果：
+ * `modelParams` = `chat.mjs` 传的 `modelExit.modelParams ?? null`（模型语义参数面；`null` 只表示没有 off 证据，不判成非思考）。
+ * 第三参由 `isThinkingRequest(modelParams, spec)` 算出（核面同件，本函数不重算模式）。三支结果：
  * ① `required` 族握着非空原文 ⇒ 逐字带上，不问模式；
  * ② `required` 族没有非空原文且思考模式 ⇒ 构造点的报错**原样抛出**（不并进缺核回落），由调用点按既有「模型错误」
  *    终态收场——省键静默会让下一次带 `tools` 的请求照旧 400（机制正文 = `docs/core/design/AGENT-LOOP.md` §5.4）；
  * ③ `required` 族没有非空原文且有效非思考模式 ⇒ 不带该键、不抛错（需求 `docs/core/requirements/AGENT-LOOP.md` §7）。
  */
-export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = null, spec = null, provider, coreSpecs = null, log = null } = {}) {
-  // `provider` 无默认值：缺实参是调用方的错，不替它补默认（显式 `null` 合法——没有 off 证据的那一档）。
-  if (provider === undefined) throw new Error("assistantTurnOf: provider is required — 传本渠道的描述子（没有描述子时传 null），本函数不替调用方补默认")
+export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = null, spec = null, modelParams, coreSpecs = null, log = null } = {}) {
+  // `modelParams` 无默认值：缺实参是调用方的错，不替它补默认（显式 `null` 合法——没有 off 证据的那一档）。
+  if (modelParams === undefined) throw new Error("assistantTurnOf: modelParams is required — 传模型语义参数面（没有时传 null），本函数不替调用方补默认")
   const calls = (Array.isArray(toolCalls) ? toolCalls : []).map((call) => ({
     id: call.id,
     name: call.name,
@@ -207,7 +207,7 @@ export async function assistantTurnOf({ text = "", toolCalls = [], reasoning = n
   }
   if (specs === null) return { message: selfBuilt(), data: { toolCalls: calls } } // 缺核 ⇒ 自建形（回合不阻断）
   // 模式在构造点之外算一次（单点 = `isThinkingRequest`）：取核面缺这一件是装配错误，不是「核件运行期抛 ⇒ 自建形回落」那一档。
-  const thinkingMode = specs.isThinkingRequest(provider, spec)
+  const thinkingMode = specs.isThinkingRequest(modelParams, spec)
   let message
   try {
     message = specs.assistantEchoMessage(
@@ -288,6 +288,7 @@ function diffRangeOf(before, after) {
  * A3 压缩（§17.3——回合起跑段：本轮消息与投递落库后、模型调用前）：阈值触发 ⇒ 压缩（摘要调用经垫片 provider——同一出口，
  * `usage` 行可归因）⇒ 覆盖区间差分求 ⇒ 出标记面（`covers` + `compactionSummary`）。`entries`/`history` 同序（修复注入的合成行经前向对齐补 `null`）；
  * `provider` = loopback 描述子（缺位 ⇒ 跳过——回合不阻断）；`pad` = 会话垫片（`_compressFailures` 计数挂面）；
+ * `settings` = 核配置面（服务端配置面**没有** `agent` 段 ∥ `modelContext` ⇒ 读不到时核回落 `DEFAULTS` 档位上限表；
  * `coreCompact` ∥ `corePolicy` = 核件注入口（单测直引真件）；压缩线 = 核 `resolveCompactThreshold` 现算（无 `threshold` 参数）。
  * 出 = `{ history, mode, compactionSummary, covers, shrunk, skipped }`：`covers`/`compactionSummary` 非空 ⇒ 调用侧落标记行（落库单源——`appendMessage`）。
  */
@@ -296,6 +297,7 @@ export async function compactTurnHistory({
   history = [],
   provider = null,
   mode = null,
+  settings = null,
   systemPrompt = null,
   tools = null,
   signal,
@@ -339,7 +341,7 @@ export async function compactTurnHistory({
   let compressed = false
   // 压缩线 = 核现算（与客户端同源）：服务端不读客户端的 `agent.compactThreshold`——服务端配置面没有那一项，
   // 而那个数是按客户端窗口派生的。窗口 = 档位已绑的那一份（`scoped`）。
-  const threshold = policy.resolveCompactThreshold(undefined, scoped).value
+  const threshold = policy.resolveCompactThreshold(undefined, scoped, settings).value
   try {
     compressed = await core.compressIfNeeded(
       compactPad,

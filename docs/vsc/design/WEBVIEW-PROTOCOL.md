@@ -87,7 +87,7 @@
 | `retry` | 无 | 取最后一条 user 内容，走同一 routeUserTurn，忙时不另开并发回合。 |
 | `abort` | 无 | 仅 running 时中止当前主会话 controller。 |
 | `interrupt` | `{message}` | 以 interrupt reason 中止并续跑，不进入普通队列。 |
-| `selectModel` | `{model,provider?}` | 写 workspaceState 与会话槽；显式实变可写 defaultModel。 |
+| `selectModel` | `{model,provider?}` | 写 workspaceState 与会话槽；只改当前会话的模型，不写 defaultModel。 |
 | `selectReasoning` | `{reasoning}` | 写 workspaceState 推理偏好。 |
 | `newSession` | 无 | busy 时警告并拒绝。 |
 | `switchSession` / `deleteSession` | `{slot}` | busy 时警告并拒绝；delete 保留至少一个会话。 |

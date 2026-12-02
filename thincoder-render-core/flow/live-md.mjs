@@ -1,6 +1,6 @@
 /**
  * live-md.mjs — 增量 md 重渲画件（核件 · 单源 = `docs/render-core/design/RENDER-CORE.md` §2 KD-RC-10）：
- *   ① `paintLiveMd(el, raw)` —— 分片画件（首绘 = 分片全绘；增帧 = 提交段追加 + 热区换代；幂等帧零写；
+ *   ① `paintLiveMd(el, raw)` —— 分片画件（闭合块追加，热区统一经完整 `md()` 换代；幂等帧零写；
  *      非前缀扩展 ∕ 热区失连 ⇒ 复位全绘；异常 ⇒ `textContent = raw` 并复位）；冻结切点扫描 = `./live-scan.mjs`
  *      （`liveCut`）——本档只含渲染面；
  *   ② `liveInline(text)` —— 段内续写渲染器（inline 语境：经核 `mdInline` 组装 + `\n`→`<br>` 单换行步 ——
@@ -45,14 +45,15 @@ function pushBucket(st, parent, nodes) {
   st.hot.push({ parent, nodes })
 }
 
-/** 提交增量 [st.cut, res.cut)：**行内有效前缀**（首个段界⁄已定块级构造之前）入开段；界限之后块级 `md` 追加。
- *  块界径：前缀续段 + 段闭 + 界限后段（自段界 ∕ 块构造起 ⇒ 块级复合位，不做首段壳吸收）；
- *  段内径（`res.cut > res.blockStart`）：整段增量入开段（增量无段界 ∕ 无块级构造）。 */
+/** 提交增量 [st.cut, res.cut)。当前 liveCut 只返回块界，整段由 `md()` 渲染后追加。
+ *  保留的行内分支由 `res.inline` 显式分开；块界分支不做首段壳吸收，避免 setext、缩进块和 HTML 块被截开。 */
 function commitDelta(el, st, text, res) {
   const doc = el.ownerDocument
   const delta = text.slice(st.cut, res.cut)
   if (delta === "") return
-  const head = res.cut > res.blockStart ? res.cut : Math.min(tailHeadEnd(text, st.cut), res.cut)
+  const head = res.inline
+    ? (res.cut > res.blockStart ? res.cut : Math.min(tailHeadEnd(text, st.cut), res.cut))
+    : st.cut
   if (head > st.cut) {
     if (!st.para) {
       st.para = doc.createElement("p")
@@ -69,7 +70,7 @@ function commitDelta(el, st, text, res) {
   }
 }
 
-/** 热区渲染（换代）：开段前缀入段 ∕ 边界后块级 md（自段界 ∕ 块构造起 ⇒ 块级复合位）；语境 = inline 时开段续开。 */
+/** 热区渲染（换代）：块级模式把整个热区交给 `md()`；保留的行内模式才拆分续段前缀。 */
 function renderHot(el, st, text, res) {
   const doc = el.ownerDocument
   const tail = text.slice(res.cut)
@@ -80,7 +81,9 @@ function renderHot(el, st, text, res) {
     }
     return
   }
-  const boundary = tailHeadEnd(text, res.cut)
+  // Block-only mode sends the whole hot region through md(). Splitting at the
+  // first line/block boundary would drop the pre-boundary text when inline=false.
+  const boundary = res.inline ? tailHeadEnd(text, res.cut) : res.cut
   const pre = text.slice(res.cut, boundary)
   const post = text.slice(boundary)
   if (res.inline && pre !== "") {

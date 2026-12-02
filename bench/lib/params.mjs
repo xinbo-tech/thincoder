@@ -2,13 +2,19 @@
  * lib/params.mjs — 跑批参数单源（设计 §2.13-1 · KD-32 / KD-34 · 台账 #264 / #266）：
  * provider 条目构造（config clone + 覆写）+ 枚举面判定。
  *
- * 构造面（§2.9-1 冻结）：请求参数只住**条目**——核从条目读 `maxTokens` / `temperature` / `reasoningEffort`，
- * 且请求体模型名取条目（`chatImpl`）⇒ 覆写不落条目会**静默失效**。
+ * 构造面（2026-12-03 裁定后）：**模型参数一律走每调用参数**——provider 条目上不得有任何模型侧的核读
+ * 字段（用户裁定：「不应该有任何 provider 级别的模型参数！不要为了过去的错误制造新的错误！」·
+ * 「我他妈的自己部署的服务器我也不会写在provider上！」）。
+ * 本档把档位值落 bench 自己的键：输出预算 `_benchReserveTokens`、模型参数 `_benchModelParams`，由
+ * `client.mjs` 的 `liveTransport` 抬成 `chat()` 的 `opts.reserveTokens` / `opts.modelParams`；核从不读
+ * 这两个键。条目上只剩 `model`（请求体模型名取条目——`chatImpl`）与渠道字段。
+ * 本档的参数名与 `judge.json` 的 `maxTokens` 键保留——那是 bench 自己的档位词汇（要多少输出预算）。
  * 本档 = 四处（`pipeline.mjs` 条目构造 · `run.mjs` 启动门 · `bench/preflight.mjs` · 测试）共用单源
  * ——防「预检一套、跑批另一套」漂移（KD-34 被否候选 ②）。
  *
- * 思考强度（KD-32 中档口径）：档位字段 `reasoningEffort` 优先；缺省沿用户 config 条目原值；两者皆无 ⇒
- * **不发该字段**（键不落条目）。豁免面（核守卫同判 · `chatImpl`）：`model` 含 `/`
+ * 思考强度（KD-32 中档口径）：档位字段 `reasoningEffort` 优先；缺省沿**设置层**
+ * `config.modelParams.reasoningEffort`；两者皆无 ⇒ **不发该字段**（键不落条目）。豁免面（核守卫同判 ·
+ * `chatImpl`）：`model` 含 `/`
  * （路由形态名）或 `format ∈ {anthropic, google}` ⇒ effort 不启送 ⇒ 记录面按「未发送」语义处置
  * （§2.2-13 两键不写）。
  *
@@ -24,13 +30,31 @@ import { specMatch } from "../../thincoder-core/config.mjs"
 /** 思考强度词表（七值 · `models.json` 档位字段取值域——§2.4⑥；越表 ⇒ 装载即拒）。 */
 export const EFFORT_VALUES = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
-/** provider 条目构造（§2.9-1 冻结）：克隆 base（用户 config 条目 / dry-run 夹具条目）+ 覆写四字段
- *  （`model` / `maxTokens` / `temperature` / `reasoningEffort`）。
- *  `reasoningEffort == null` ⇒ **键不落条目**（沿 base 原值——透传纪律：档位与 config 两处皆无 ⇒ 核不发该字段）。 */
+/** bench 进程级设置面：`effortFace` / `enumerationPreflight` 的 config 腿唯一来源。各入口装载用户
+ *  config 后调一次 `setBenchSettings(loadConfig())` —— 不逐层穿参，避「预检一套、跑批另一套」。
+ *  缺省 null ⇒ 该腿只认显式传入的 `settings`（测试与库调用面）。 */
+let _benchSettings = null
+
+/** 记下本轮的用户设置面（`config.modelParams` 的来源）。 */
+export function setBenchSettings(settings) {
+  _benchSettings = settings ?? null
+}
+
+/** provider 条目构造：克隆 base（用户 config 条目 / dry-run 夹具条目）+ 覆写 `model`（请求体模型名取条目）；
+ *  模型参数落 bench 自己的键 `_benchModelParams`（`temperature` / `reasoningEffort`，非空时才落），
+ *  输出预算落 `_benchReserveTokens`；两者都由 `client.mjs` 的 `liveTransport` 抬成 `chat()` 的每调用参数
+ *  （条目上不得有模型侧字段——2026-12-03 裁定）。
+ *  `reasoningEffort == null` ⇒ **键不落**（沿设置层原值——透传纪律：档位与配置两处皆无 ⇒ 核不发该字段）。 */
 export function buildProviderEntry(base, { model, maxTokens, temperature, reasoningEffort = null }) {
-  const entry = { ...base, model, maxTokens, temperature }
-  if (reasoningEffort != null) entry.reasoningEffort = reasoningEffort
-  return entry
+  const params = {}
+  if (temperature !== undefined) params.temperature = temperature
+  if (reasoningEffort != null) params.reasoningEffort = reasoningEffort
+  return {
+    ...base,
+    model,
+    ...(Object.keys(params).length ? { _benchModelParams: params } : {}),
+    ...(maxTokens == null ? {} : { _benchReserveTokens: maxTokens }),
+  }
 }
 
 /** 路由 / format 豁免面（核守卫同判——`chatImpl`）：命中 ⇒ effort 不启送（§2.13-⑤）。
@@ -40,12 +64,21 @@ export function isEffortExempt(model, user) {
   return user?.format === "anthropic" || user?.format === "google"
 }
 
-/** 实发 effort 面（§2.2-13 入档语义）：`{ value, from }`——`models.json` = 档位覆写 / `config` = 用户配置原值；
- *  豁免面或两处皆无 ⇒ `null`（**未发送** ⇒ 两键不写——KD-35）。 */
-export function effortFace(entry, user) {
-  const value = entry?.reasoningEffort ?? user?.reasoningEffort ?? null
+/** 实发 effort 面（§2.2-13 入档语义）：`{ value, from }`——`models.json` = 档位覆写 / `config` = 设置层
+ *  （`config.modelParams.reasoningEffort`；2026-12-03 起模型参数住这里，不再住渠道条目）；豁免面或两处
+ *  皆无 ⇒ `null`（**未发送** ⇒ 两键不写——KD-35）。
+ *  **第一参 = 参测清单条目**（`roster.mjs` 的形状：`{ label, provider, model, …, reasoningEffort? }`）——
+ *  两个生产调用点（`pipeline.mjs:185` ∥ `probe/driver.mjs:90`）传的都是它。档位覆写读它的**平键**
+ *  `reasoningEffort`：读 `_benchModelParams` 是读**已构造的 provider 条目**那个形状，本函数的入参从不是它
+ *  ⇒ `from: "models.json"` 那一支在线上不可达，且「条目声明了档位、设置层另有值」时登记面会把实发档位
+ *  记成设置层那个值（线上发 A、账上记 B）。
+ *  **不留渠道条目兜底**（2026-12-03 裁定「不应该有任何 provider 级别的模型参数」）：条目侧的
+ *  `reasoningEffort` 连同旧位置一并撤净，这里只认档位覆写与设置层两处。 */
+export function effortFace(entry, user, settings = null) {
+  const fromEntry = entry?.reasoningEffort ?? null
+  const value = fromEntry ?? (settings ?? _benchSettings)?.modelParams?.reasoningEffort ?? null
   if (value == null || isEffortExempt(entry?.model, user)) return null
-  return { value, from: entry.reasoningEffort != null ? "models.json" : "config" }
+  return { value, from: fromEntry != null ? "models.json" : "config" }
 }
 
 /** 温度裁剪对账（报警腿 · §2.13-④）：核按 `spec.tempRange` 归一裁剪（`chatImpl`）——
@@ -86,7 +119,7 @@ const whoOf = (s) => (String(s.id ?? "").length === 1 ? `判官 ${s.id} 位` : `
  * `providers == null` ⇒ provider 面（①）与槽位 config 面跳过（`--dry-run` 不读用户 config）。
  * 返回 `{ blockers, warnings, lines }`：blockers = 阻断集（①②③，拒跑依据——逐条点名）· warnings = 报警集（④）。
  */
-export function enumerationPreflight({ entries = [], slots = [], pool = [], providers = null } = {}) {
+export function enumerationPreflight({ entries = [], slots = [], pool = [], providers = null, settings = null } = {}) {
   const blockers = []
   const warnings = []
   const lines = []
@@ -101,7 +134,7 @@ export function enumerationPreflight({ entries = [], slots = [], pool = [], prov
       who: `模型 ${e.label}`,
       provider: e.provider,
       model: e.model,
-      effort: e.reasoningEffort ?? user?.reasoningEffort ?? null,
+      effort: e.reasoningEffort ?? (settings ?? _benchSettings)?.modelParams?.reasoningEffort ?? null,
       temperature: e.temperature ?? 0,
       user,
       providers,
@@ -113,7 +146,7 @@ export function enumerationPreflight({ entries = [], slots = [], pool = [], prov
       who: whoOf(s),
       provider: s.provider,
       model: s.model,
-      effort: user?.reasoningEffort ?? null, // 判官面 effort 沿 provider 条目原值（不覆写——§2.10.3）
+      effort: (settings ?? _benchSettings)?.modelParams?.reasoningEffort ?? null, // 判官面 effort 沿设置层原值（不覆写——§2.10.3）
       temperature: 0, // 判官温度冻结 0（§2.10.1）
       user,
       providers,

@@ -135,7 +135,7 @@ function attachToolDrivenLegs(agent, callbacks) {
     if (goalChanged) {
       const g = turnAgent._goal
       callbacks.onGoal?.(g
-        ? { status: g.status === "active" ? "active" : g.status === "complete" ? "done" : g.status, objective: g.objective, criteria: g.criteria }
+        ? { status: g.status, condition: g.condition, startedAt: g.startedAt ?? null, turnsEvaluated: g.turnsEvaluated ?? 0, tokensSpent: g.tokensSpent ?? 0, lastReason: g.lastReason ?? null }
         : { status: "cancelled" })
     }
     goalRef = turnAgent._goal ?? null
@@ -155,7 +155,7 @@ function attachToolDrivenLegs(agent, callbacks) {
  * 每回合构造一次、跨续跑迭代共用——装配只在**首段**发生（旧端每段重 hydrate 的形态随主循环退役）。
  */
 export async function runTurnLoop(panel, deps) {
-  const { text, cwd, p, callbacks, images, history, fullHistory, autoTurn, upstreamTurn, susp, timerTurn, turnSlot, tLog, askInPanel, slotStamp } = deps
+  const { text, cwd, p, callbacks, images, history, fullHistory, autoTurn, upstreamTurn, susp, timerTurn, turnSlot, tLog, askInPanel, slotStamp, modelParams = null } = deps
   // §11: guard-carry 只在本回合首个（resume=false）runAgent 应用一次（resume 迭代不重取）
   const inherited = autoTurn ? null : (panel._guardCarry ?? null)
   if (inherited) panel._guardCarry = null
@@ -197,7 +197,9 @@ export async function runTurnLoop(panel, deps) {
     distillSignal: ro.distillSignal, // B
     toolDecorate: undefined, // 裁定①（装配写回）
   }
-  const hydrateCtx = { provider: p, cwd, input: text, opts: ro, depth: 0, role: null, getAuto: () => panel._autoApprove }
+  // 2026-12-03 批（台账 #133）：`modelParams` = 本回合的模型语义参数（面板推理档等端侧选择器解出），
+  // 与 `provider` 并列下发——`hydrateRun` 在 `agent.provider` 同点写 `agent.modelParams`。
+  const hydrateCtx = { provider: p, cwd, input: text, opts: ro, depth: 0, role: null, modelParams, getAuto: () => panel._autoApprove }
   let agent = null // 首段装配产物（resume 迭代复用——核 `opts.agent` 通道即面板单例）
   let turnInput = text // 贴图指引施用后的最终输入串（hydrate 返回面）
   let runAgent = null // 核 loop（动态 import——W8 契约②）

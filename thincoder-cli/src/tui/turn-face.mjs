@@ -36,8 +36,10 @@ export function createTurnFace(ctx) {
     // Slash commands: handled locally, don't enter agent loop. 斜杠 busy 期提交在 key-handler
     // 门禁被吞（白名单已删——斜杠同吞——INPUT-LOCK-BEHAVIOR-REVISED）——submit 仅非 busy 期可达。
     if (text.startsWith("/")) {
-      await handleSlash(text)
+      const outcome = await handleSlash(text)
       render()
+      // `/goal <condition>` 设完立即开一轮（设计 = docs/core/design/GOAL.md §5）：条件即首个 prompt。
+      if (outcome?.startTurn) await turn(outcome.startTurn)
       return
     }
 
@@ -57,6 +59,9 @@ export function createTurnFace(ctx) {
   const turnCtx = {
     agent, state, pushLine, pushLabel, render, scheduleRender: render, ensureAssistantLabel,
     askPermission, askQuestion, askBatchPermission, askSecretInput, handleSlash: null,
+    // retry 三键族的 `m`（换模型——用户 2026-11-30）：模型选择面在命令层后建，同 `handleSlash`
+    // 惰性回填。缺省 null 是**可检的缺席**（`agent-turn.mjs` 据此退回 y/n 两键），不是空函数。
+    openModelPicker: null,
     // AGENT-LOOP-ASYNC-POOL.md §7 timer 载体②：空闲 idle deadline 闩（index.mjs 装配后回填——同 handleSlash 惰性回填法）
     timerWatch: null,
     get assistantLabeled() { return conversation.assistantLabeled },

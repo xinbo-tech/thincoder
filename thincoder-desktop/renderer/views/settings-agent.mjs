@@ -47,7 +47,7 @@ export const NAMED_FIELDS = Object.freeze([
   { path: "agent.poolLimits.other", word: "settings.agent.poolLimits.other", kind: "number" },
   { path: "agent.poolLimits.advisor", word: "settings.agent.poolLimits.advisor", kind: "number" },
   { path: "agent.compactThreshold", word: "settings.agent.compactThreshold", kind: "number" },
-  // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 ∕ CONFIG.md §5.6）：值是正整数 K（tiny 256 / normal 512 / engineering 512 缺省）。
+  // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1 ∕ CONFIG.md §5.6）：值是正整数 K（tiny 512 / normal 1024 / engineering 1024 缺省）。
   // 控制空 = 不回写（键不在盘上 = 缺省生效）；0 ∥ 负 ∥ 小数 ∥ 文本到不了盘（主进程 `settings:agent` 拿核谓词拒）。
   { path: "agent.contextCaps.tiny", word: "settings.agent.contextCaps.tiny", kind: "number" },
   { path: "agent.contextCaps.normal", word: "settings.agent.contextCaps.normal", kind: "number" },

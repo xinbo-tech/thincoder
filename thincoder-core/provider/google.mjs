@@ -10,7 +10,7 @@ import { requestWithRetry } from "./retry.mjs"
 import { effectiveFetchTimeoutMs, effectiveBodyIdleMs } from "./core.mjs"
 import { abortError, timeoutError, isUserInterrupt, markInterrupted } from "../abort-provenance.mjs"
 import { terminateBody } from "../stream-destroy.mjs"
-import { requestBudget } from "../config.mjs"
+import { requestBudget, policyBudget } from "../config.mjs"
 import { providerSpec } from "../model-specs.mjs"
 import { googleThinkingOff } from "../think-off.mjs"
 import { DEFAULT_BODY_IDLE_MS } from "../config-defaults.mjs"
@@ -282,21 +282,21 @@ export function buildToolConfig(toolChoice, grounding) {
 
 /** Build and send a Gemini chat request. Returns the same shape as core.mjs chat.
  *  2026-08-31 会诊 #6：接入 rateGate/recordRate（原实现完全绕过 TPM/RPM 闸门）。 */
-export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, logCtx }) {
+export async function chat(provider, { messages, tools, onToken, onReasoning, onWait, signal, toolChoice, logCtx, measuredPrompt, reserveTokens, modelParams, settings }) {
   const systemMessages = messages.filter((m) => m.role === "system")
   const contents = convertMessages(messages)
   // §2.2 发送面：只读 maxTokens（输出合同）——请求体与发送前净判共用这一个对象，不各算一套。
-  const budget = requestBudget(provider)
+  const budget = requestBudget(provider, undefined, reserveTokens, settings)
 
   // off 形只在调用方**显式要求关思考**时发（`thinking.type === "disabled"`）；形态与「该族到底有没有
   // 有效 off 路径」一律引核单源（`googleThinkingOff` / `specForModel` 系——本档零副本，`MODEL-SPECS.md` §4）。
-  const offCfg = provider.thinking?.type === "disabled" ? googleThinkingOff(providerSpec(provider)) : null
+  const offCfg = modelParams?.thinking?.type === "disabled" ? googleThinkingOff(providerSpec(provider, settings)) : null
 
   const body = {
     contents,
     generationConfig: {
-      ...(provider.temperature != null ? { temperature: provider.temperature } : {}),
-      // §6.17 发送面同源：显式才发（requestBudget().maxTokens——无显式 ⇒ undefined ⇒ 字段不落）
+      ...(modelParams?.temperature != null ? { temperature: modelParams?.temperature } : {}),
+      // §2.2 发送面同源：maxTokens = reserve（**恒有值**——输出预留三档都发它；用户侧已无渠道级覆盖可设）
       ...(budget.maxTokens !== undefined ? { maxOutputTokens: budget.maxTokens } : {}),
       // off 形：只有规格**未**声明 `thinkAlwaysOn === true` 的族才发，且发上游合法形 `thinkingBudget: 0`。
       // 2026-12-01 真实上游实测：`thinkingLevel:"none"` ⇒ 400 INVALID_ARGUMENT（枚举无 none，全部受测模型同判）；
@@ -335,7 +335,8 @@ export async function chat(provider, { messages, tools, onToken, onReasoning, on
   // §6.17 发送面净判：估准面补 `tools`（原只投影 messages）；body 用 `maxOutputTokens`、无 `max_tokens` 键 ⇒ 减项恒 0
   const estimated = estimateRequestTokens({ messages, tools })
   const estPrompt = estimated - (body.max_tokens ?? 0)
-  assertPromptFits(provider, estPrompt, logCtx, budget)
+  // 预算面 = 体那一处已算好的同一个对象（§2.2）；判据优先取整量实测（§2.5）——不另算第二份。
+  assertPromptFits(provider, estPrompt, logCtx, budget, measuredPrompt)
   await rateGate(provider, estimated, onWait, signal)
 
   // 2026-08-31：5xx/网络与 OpenAI 格式统一退避重试链（原完全无重试——Gemini 高峰

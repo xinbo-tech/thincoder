@@ -140,11 +140,15 @@ export function classifyResponsesErrorCode(code) {
 const CONTEXT_OVERFLOW_PHRASES = ["maximum context length", "context_length_exceeded", "prompt is too long"]
 
 /** 越窗 typed 错误（§6.17）：三实数逐字带出（prompt / max_tokens / 窗口，另附 limit）；kind / retryable
- *  复用同族既有词表（`classifyResponsesErrorCode("context_length_exceeded")`），零新词。 */
-export function contextOverflowError(provider, prompt, budget, remedy) {
+ *  复用同族既有词表（`classifyResponsesErrorCode("context_length_exceeded")`），零新词。
+ *  `basis` = 被判那个数的口径（`"measured"` ∥ `"estimated"`，§2.5）：A 之后这个数可能来自整量实测、
+ *  也可能来自发送面估算，两个口径的数不同量——不标口径，读者拿它跟状态行比对时分不出比的是哪一个。
+ *  词表与 stats 面同两条（§2.5「按 `basis` 取两种，不做第三种」）；缺省按估算（两条来路都显式传）。 */
+export function contextOverflowError(provider, prompt, budget, remedy, basis) {
   const cls = classifyResponsesErrorCode("context_length_exceeded")
+  const word = basis === "measured" ? "measured" : "estimated"
   const err = new Error(
-    `context overflow: prompt ~${prompt} tokens · max_tokens ${budget.maxTokens ?? "not sent"}` +
+    `context overflow: ${word} prompt ~${prompt} tokens · max_tokens ${budget.maxTokens ?? "not sent"}` +
     ` · window ${budget.window} (limit ${budget.limit}) — ${remedy} [model ${provider?.model ?? "unknown"}]`,
   )
   err.kind = cls.kind
@@ -179,22 +183,41 @@ export function overheadOverflowError(provider, budget, usage) {
   return err
 }
 
-/** 发送面净判（§6.17 第二道，四个装配面同形一次调用）：`estPrompt` = 输入侧估算
+/** 发送面净判（`CONTEXT-COMPACTION.md` §2.5 的第二道，四个装配面同形一次调用）：判据 = **整量测度的实测值**
+ *  `measuredPrompt`（= `contextUsage(agent, …).total`，压缩判定与状态行读的**同一个数**）；调用方拿不到
+ *  整量读数时（非会话链路：标题、蒸馏、顾问、独立基准）退回发送面估算 `estPrompt`
  *  （= `estimateRequestTokens(X) − (body.max_tokens ?? 0)`，四面同一定义——不减会把输出预算白扣一份）。
+ *  为什么必须以实测为主：只判未校准估算时，校准比 < 1 的长会话（估算比实测高）会被**假越窗**拦在本地——
+ *  服务端一次都没收到，而会话本身装得下。
  *  内部阶段豁免：`compress` / `distill` / 续写本身就是越线后用来把上下文降下来的那次调用，
  *  判它 = 判掉止血动作本身（标签已存在，零新增机制）。
- *  `budget` = **调用方已算好的预算对象**（`requestBudget` ∥ `policyBudget`，与本链两个数同源）——
- *  本档不自己重算一次预算（`CONTEXT-COMPACTION.md` §2.2「stats、守卫和压缩使用同一预算对象」）：
+ *  `budget` = **调用方已算好的预算对象**——守卫读**有效窗口**那一支 `policyBudget`（§2.2：压缩阈值、
+ *  stats、发送前守卫读它）；本档不自己重算一次预算（§2.2「stats、守卫和压缩使用同一预算对象」）：
  *  重算一处就会与调用方那处按不同窗口算，报文里的 limit 与它拿来判的 limit 成了两个数。
  *  缺参即拒，不给默认值：漏传时 `estPrompt > undefined` 恒为假 ⇒ 守卫静默放行（比不守更贵）。 */
-export function assertPromptFits(provider, estPrompt, logCtx, budget) {
+export function assertPromptFits(provider, estPrompt, logCtx, budget, measuredPrompt) {
   const stage = logCtx?.stage
   if (stage === "compress" || stage === "distill" || logCtx?.isContinuation === true) return
   if (!budget || typeof budget.limit !== "number") {
-    throw new Error(`assertPromptFits: budget is required (the caller's requestBudget() / policyBudget() object) — got ${JSON.stringify(budget)}; a missing budget would silently disable the pre-send guard`)
+    throw new Error(`assertPromptFits: budget is required (the budget object shared by this call's body and guard) — got ${JSON.stringify(budget)}; a missing budget would silently disable the pre-send guard`)
   }
-  if (!(estPrompt > budget.limit)) return
-  throw contextOverflowError(provider, estPrompt, budget, "the request was not sent; reduce the conversation (/compact or prune) before retrying")
+  // 判据优先级：整量实测 > 发送面估算。两个数都是「输入侧」口径（应答的输出预留不在其中），
+  // 与 `budget.limit`（= 有效窗口 − 输出预留）同面 ⇒ 可直接比。
+  // 口径只在这里判**一次**：`judged` 与报文的 `basis` 都从同一个布尔取——旧写法用 `judged === measuredPrompt`
+  // 反推来源，可达情形下结论虽对，但那是值相等碰对的，不是分支决定的。
+  const hasMeasured = Number.isFinite(measuredPrompt) && measuredPrompt > 0
+  // 两个数都不可用 ⇒ 抛，与 `budget` 那条同形。本档文档自己写着「漏传时守卫静默放行（**比不守更贵**）」——
+  // 那条纪律适用于 `budget`，就同样适用于被判的那个数：`NaN > limit` 恒为假，守卫会一声不响地全放行。
+  if (!hasMeasured && !Number.isFinite(estPrompt)) {
+    throw new Error(`assertPromptFits: no usable prompt measurement (measuredPrompt=${measuredPrompt}, estPrompt=${estPrompt}) — a non-finite judge silently passes every request (worse than not guarding)`)
+  }
+  const judged = hasMeasured ? measuredPrompt : estPrompt
+  if (!(judged > budget.limit)) return
+  throw contextOverflowError(
+    provider, judged, budget,
+    "the request was not sent; reduce the conversation (/compact or prune) before retrying",
+    hasMeasured ? "measured" : "estimated",
+  )
 }
 
 /** HTTP 400 越窗报文 ⇒ typed 错误（§6.17）；未命中 ⇒ 原样返回入参错误（不发明分类）。 */

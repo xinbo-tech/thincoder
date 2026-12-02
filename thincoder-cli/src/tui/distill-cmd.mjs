@@ -18,7 +18,7 @@ export async function runDistill(ctx) {
   try {
     const { extractCandidates, historyToTranscript, saveCandidate } = await import("../distill.mjs")
     pushLine("[distill] Analyzing session...", C.tool)
-    const candidates = await extractCandidates(agent.provider, historyToTranscript(flat))
+    const candidates = await extractCandidates(agent.provider, historyToTranscript(flat), { settings: agent.config })
     if (candidates.length === 0) {
       pushLine("[distill] No knowledge worth saving from this session", C.dim)
       return

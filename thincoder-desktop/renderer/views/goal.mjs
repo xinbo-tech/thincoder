@@ -41,7 +41,7 @@ function liveGoalCard() {
   return document.querySelector('[data-card="goal"]') ?? null
 }
 
-/** 目标卡（核体直取 + 端壳装饰）：`goal` = `goal` 切片记录（`{ status, objective, criteria }` —— 宿主桥按
+/** 目标卡（核体直取 + 端壳装饰）：`goal` = `goal` 切片记录（`{ status, condition, startedAt, turnsEvaluated, tokensSpent, lastReason }` —— 宿主桥按
  *  核 `agent.goal` 单源投影）；不可见 ⇒ `null`（卡不在场 —— 零节点）；`open`（#554② 开合态 —— 挂载面读数传入）
  *  非真 ⇒ 卡挂载即隐藏（默认合；开合切换 = `toggleGoalPanel` 就地施用，零重挂）。 */
 export function goalCardNode(goal, { open = false } = {}) {

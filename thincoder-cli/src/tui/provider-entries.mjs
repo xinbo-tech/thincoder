@@ -7,7 +7,7 @@
  * 验收不落在崩溃那一层等于没验那个 bug，所以它从 `model-picker.mjs` 的闭包搬出来，让用例能
  * import 直接喂参数——L1 与用例共用同一个函数，测试不复制实现。
  *
- * 零 TUI 运行时依赖：`isHidden` ∥ `ctxText` 由参数进来（实现住 `provider-admin.mjs`），本档不
+ * 零 TUI 运行时依赖：`isHidden` 由参数进来（实现住 `provider-admin.mjs`），本档不
  * import `render.mjs` ∥ picker 绑定 ⇒ 用例无需终端。
  *
  * 渲染层不加 `?? ""` 之类的防御：防御留在渲染处会把坏条目重新藏起来——准入过滤是全仓唯一入口
@@ -22,12 +22,13 @@ function droppedHeaderText(count) {
 }
 
 /**
- * buildProviderEntries({ providers, activeProvider, activeModel, dropped, isHidden, ctxText }) → entries[]
+ * buildProviderEntries({ providers, activeProvider, activeModel, dropped, isHidden }) → entries[]
  *
  * 参数契约：
- * - 六个键调用方必须写全，不得省略任一键；**真必填只有三项**——`providers`（数组）·
- *   `isHidden`（函数 `(provider) => boolean`）· `ctxText`（函数 `(provider) => string`，取该渠道
- *   已声明的上下文回显）。缺一项或类型不符 ⇒ 抛 `TypeError` 点名该参数。
+ * - 五个键调用方必须写全，不得省略任一键；**真必填只有两项**——`providers`（数组）·
+ *   `isHidden`（函数 `(provider) => boolean`）。缺一项或类型不符 ⇒ 抛 `TypeError` 点名该参数。
+ *   （2026-12-03 批：「该渠道已声明的上下文回显」`ctxText` 随 `providers[].modelContext` 退役——
+ *   模型窗口声明搬设置层顶层 `config.modelContext`，渠道粒度不再有窗口读数可显。）
  * - 另三项的「无」是合法值域，不抛：`activeProvider` = `string | null`、`activeModel` =
  *   `string | null`（会话槽无值即 `null`），函数内按 `?? null` 归一；`dropped` = `string[] |
  *   undefined`（载体只在有丢弃时才存在，缺即无丢弃、与 `[]` 同义），按 `?? []` 归一。
@@ -44,16 +45,12 @@ export function buildProviderEntries({
   activeModel: rawActiveModel,
   dropped: rawDropped,
   isHidden,
-  ctxText,
 } = {}) {
   if (!Array.isArray(rawProviders)) {
     throw new TypeError(`buildProviderEntries: "providers" must be an array (got ${rawProviders === null ? "null" : typeof rawProviders})`)
   }
   if (typeof isHidden !== "function") {
     throw new TypeError(`buildProviderEntries: "isHidden" must be a function (provider) => boolean (got ${typeof isHidden})`)
-  }
-  if (typeof ctxText !== "function") {
-    throw new TypeError(`buildProviderEntries: "ctxText" must be a function (provider) => string (got ${typeof ctxText})`)
   }
   const activeProvider = rawActiveProvider ?? null
   const activeModel = rawActiveModel ?? null
@@ -68,15 +65,14 @@ export function buildProviderEntries({
     const shown = active && activeModel ? ` ${activeModel}` : ""
     const marker = active ? "●" : ""
     // A1（第 20 批 §12.5）：渠道警示（(no key) / (不可用)）在 text 里，与既有状态标
-    // （(ctx …) / ← session）同簇；note 收窄为 baseURL（补充信息——超宽随行右截断可接受）。
+    // （← session）同簇；note 收窄为 baseURL（补充信息——超宽随行右截断可接受）。
     const sessionNote = active ? " ← session" : ""
     const keyStatus = p.apiKey ? "" : " (no key)"
     const unavailable = p._unavailable ? " (不可用)" : ""
-    const ctxTag = ` (ctx ${ctxText(p)})`
     entries.push({
       type: "item",
-      text: `${p.name.padEnd(12)}${shown}${ctxTag}${keyStatus}${unavailable}${sessionNote}`,
-      action: "open-models",
+      text: `${p.name.padEnd(12)}${shown}${keyStatus}${unavailable}${sessionNote}`,
+      action: "open-provider",
       provider: p.name,
       marker,
       note: p.baseURL,
@@ -86,7 +82,5 @@ export function buildProviderEntries({
   entries.push({ type: "header", text: "Management" })
   entries.push({ type: "item", text: "Add provider…", action: "add" })
   if (providers.length > 1) entries.push({ type: "item", text: "Remove provider…", action: "remove" })
-  entries.push({ type: "item", text: "Set / change API key…", action: "key" })
-  entries.push({ type: "item", text: "Set context window (K)…", action: "model-context" })
   return entries
 }

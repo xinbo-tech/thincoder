@@ -104,7 +104,7 @@ export async function prepareRun(agent, input, callbacks, {
   let outline = ""
   // §6.17 每 run 现算：数值在场 = 显式原样；不在场 = auto 现算（按在用 provider——切模型后下一 run 跟手）。
   // 派生值不落 agent.compactThreshold（显式键永不被改写）。auto 档走**有效窗口**（§2.1）。
-  const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider).value
+  const threshold = resolveCompactThreshold(agent.config?.agent?.compactThreshold, agent.provider, agent.config).value
   // 注入开关（PROMPT-SYSTEM.md §6.24 · 台账 #1420）：判据 `!== false`（缺省 = 现行为零变）——
   // 逐 run 现读 `agent.config` ⇒ `settings` 工具 ∕ `/config` 写入后本会话下一次组装即生效。
   const injectDocs = !tiny && agent.config?.agent?.injectDocs !== false
@@ -121,7 +121,8 @@ export async function prepareRun(agent, input, callbacks, {
   // §6.17 估算自校准比（`_tok` / `_tokRatio`）**不在本处清**：本函数是每 run 的 pre-flight，
   // 而在每轮用户消息上归零会让池化比退化成单样本（R2 失效）。初值在 `agent.mjs` 构造字面量，
   // 清空点 = `/new`（`session-lifecycle.mjs`）∥ `key` 变自清（`token-window.mjs` `recordTokenSample`）。
-  // §6.17.1 链三自适应额度：run 级一次——本处复位（一次 = 全部额度；同一 run 内第二次独立越窗直接抛）。
+  // §5.2 越窗自愈额度：run 起点复位（本 run 首回合的额度）；此后每回合由 `agent/turn-loop.mjs`
+  // 的环头复位——额度 = **每回合一次**（同一回合内第二次独立越窗直接抛）。
   agent._overflowRetried = false
   // Cumulative provider cache accounting (batch 2026-10-18-context-cache-visibility):
   // the service reports prompt_cache_hit/miss per response; the terminal faces each kept

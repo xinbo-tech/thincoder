@@ -214,7 +214,7 @@ function resolveEvalProvider(modelOverride) {
   if (!plan.provider?.name) {
     throw new Error(`No usable provider resolved (${plan.reason || "check ~/.thincoder/config.json or pass --model provider:model"})`)
   }
-  return plan.provider
+  return { provider: plan.provider, modelParams: cfg.modelParams ?? null, settings: cfg }
 }
 
 async function main() {
@@ -230,8 +230,8 @@ async function main() {
     return
   }
 
-  const provider = resolveEvalProvider(opts.model)
-  const spec = providerSpec(provider)
+  const { provider, modelParams, settings } = resolveEvalProvider(opts.model)
+  const spec = providerSpec(provider, settings)
   const modelLabel = `${provider.name}:${provider.model}`
   console.log(`=== Prompt Behavior Eval (model=${modelLabel}, mode=${opts.mode}, cases=${selected.length}, runs=${opts.runs}) ===`)
 
@@ -247,11 +247,11 @@ async function main() {
       runTotal += 1
       const t0 = Date.now()
       const res = await runCaseLoop(c, surface, async ({ messages, tools }) => {
-        const reply = await chat(provider, { messages, tools, logCtx: { stage: `eval:${c.slug}`, cwd: REPO_ROOT, traces: false } })
+        const reply = await chat(provider, { messages, tools, logCtx: { stage: `eval:${c.slug}`, cwd: REPO_ROOT, traces: false }, settings, modelParams })
         return {
           ...reply,
           _echoMsg: reply?.toolCalls?.length
-            ? assistantEchoMessage(reply, spec, isThinkingRequest(provider, spec))
+            ? assistantEchoMessage(reply, spec, isThinkingRequest(modelParams, spec))
             : null,
         }
       })

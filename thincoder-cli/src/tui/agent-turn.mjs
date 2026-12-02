@@ -20,6 +20,8 @@ import { t } from "@thincoder/core/i18n.mjs" // 回合停止行词面单源（SE
 import { continueDecision } from "@thincoder/core/agent/continue-decision.mjs" // #677 · I10 续跑判定单源（#127 ④ 双写退役）
 import { ContinueError } from "@thincoder/core/agent.mjs" // 撞帽类（cap 记录只在撞帽续跑 ∥ 撞帽收口两格落）
 import { ansi, C } from "./ansi.mjs"
+// retry 三键族的第三态（用户 2026-11-30 要求）：`m` = 换模型——键面判据单源 `interaction.mjs`
+import { RETRY_SWITCH_MODEL, RETRY_NO_SWITCH_MODAL } from "./interaction.mjs"
 import { buildToolCallbacks, sweepToolBlocks } from "./tool-events.mjs"
 import { freezeAllSubTasks } from "./subagent-blocks.mjs" // freezeReclaimDigestedBlocks 随 AGENT-LOOP-ASYNC-POOL.md §8.1 三阶段 段迁 suspension-drive.mjs
 import { ensureSessionTitle } from "@thincoder/core/generate-title.mjs"
@@ -229,8 +231,11 @@ async function runAgentTurnBody(ctx, text, opts) {
             // 不带 message；中断提示现在走待发队（B 段，`[User interrupt: <msg>]`），线上不会有它 ⇒
             // 回滚 = 从待发队摘掉那条，不碰机读线（在线上摘会丢掉整个轮元素）。
             const q = Array.isArray(agent._pendingInject) ? agent._pendingInject : null
-            const bad = (m) => m?.role === "user" && String(m?.content ?? "").startsWith("[User interrupt:")
-              && String(m.content).includes("undefined")
+            // 无 message 形 = `[User interrupt]`（核 turn-loop 现形）；`…: undefined` 是旧形（在飞会话兼容）。
+            const bad = (m) => m?.role === "user" && (
+              String(m?.content ?? "").trim() === "[User interrupt]"
+              || (String(m?.content ?? "").startsWith("[User interrupt:") && String(m.content).includes("undefined"))
+            )
             if (q) agent._pendingInject = q.filter((m) => !bad(m))
           }
           pushLine(t("status.stopped"), C.warn)
@@ -292,13 +297,48 @@ async function runAgentTurnBody(ctx, text, opts) {
         pushLine(`[error] ${errLine}`, C.error)
         pushLine(`→ Provider: ${agent.provider?.baseURL}`, C.dim)
         pushLine(`→ Model: ${agent.provider?.model}`, C.dim)
-        const willRetry = await new Promise((resolve) => {
-          state.permission = { name: "retry", args: { message: errLine }, resolve }
-          state.status = "Retry after provider error?"
-          render()
-        })
-        state.permission = null
-        if (willRetry) {
+        // 2026-11-30 用户要求：除 `y` / `n` 外可 `m` 换模型——错误恢复的目的就是把这一回合跑完，
+        // 所以换完**直接重试**（不退回输入框）。选择面复用 `/model` 的 `ctx.openModelPicker`
+        // （`model-picker.mjs` selectModel：只写会话槽，**不写回** `config.defaultModel`——
+        // 2026-11-30 用户裁定）——不另造第二套切模型写面。Esc 取消换模型 ⇒ **回到同一提示**
+        // （permission 模态每次重开都构造新 promise，不复用旧 resolve）。
+        let retryAction = "stop"
+        if (typeof ctx.openModelPicker !== "function") {
+          // 选择面缺席（测试直呼 ∥ 端未装配）⇒ 用 y/n-only 模态名（`retry-noswitch`）：键面只给
+          // y/n，`m` 被吞——绝不进 loop（`m` 无面可开，重开提示只会空转）。
+          const ok = await new Promise((resolve) => {
+            state.permission = { name: RETRY_NO_SWITCH_MODAL, args: { message: errLine }, resolve }
+            state.status = "Retry after provider error?"
+            render()
+          })
+          state.permission = null
+          retryAction = ok ? "retry" : "stop"
+        } else {
+          for (;;) {
+            const choice = await new Promise((resolve) => {
+              state.permission = { name: "retry", args: { message: errLine }, resolve }
+              state.status = "Retry after provider error?"
+              render()
+            })
+            state.permission = null
+            if (choice !== RETRY_SWITCH_MODEL) { retryAction = choice ? "retry" : "stop"; break }
+            const before = `${agent.activeProvider}:${agent.activeModel}`
+            try {
+              await ctx.openModelPicker()
+            } catch (e) {
+              pushLine(`[error] ${e?.message ?? e}`, C.error)
+            }
+            const after = `${agent.activeProvider}:${agent.activeModel}`
+            if (after !== before) {
+              pushLine(`[model] ${after} — retrying`, C.tool)
+              retryAction = "retry"
+              break
+            }
+            pushLine(`[model] unchanged (${after})`, C.dim)
+            // 未换模型（Esc ∥ 选了同一个）⇒ 回到同一个 retry 提示
+          }
+        }
+        if (retryAction === "retry") {
           state.controller = makeController()
           continue
         }

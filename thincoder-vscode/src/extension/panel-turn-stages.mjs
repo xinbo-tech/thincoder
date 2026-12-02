@@ -87,14 +87,17 @@ export async function resolveTurnStage({ panel, turnSlot, providerName, modelOve
   const { runModel, stampProvider, sessionStampModel } = resolveTurnModelAndStamp({ providerName: resolvedName, modelOverride, slotRef, baseModel })
   if (runModel && runModel !== p.model) p = { ...p, model: runModel }
   const slotStamp = { activeProvider: stampProvider, activeModel: sessionStampModel }
-  // Reasoning selector → provider fields. "off" AND "none" (the effort enum's lowest
+  // Reasoning selector → per-call modelParams (settings layer). "off" AND "none" (the effort enum's lowest
   // level, labeled "off" in the UI) are a true thinking toggle — previously "none"
   // fell into the effort branch and left thinking:enabled untouched, so the button
   // never actually disabled thinking. (Endpoints that force thinking server-side —
   // e.g. the Zhipu coding plan — will still emit reasoning regardless.)
-  if (reasoning) p = { ...p, ...resolveReasoningMode(reasoning, p.model, specForModel) }
+  // 2026-12-03 批（台账 #133）：解出的值落**本回合的模型语义参数**（`modelParams`），不再并进
+  // provider 克隆——核不读条目上的 `thinking` ∥ `reasoningEffort`，旧形会让选择器静默失效
+  // （交付评审 id=24 🔴#1）。下发面 = `hydrateRun` 的 `modelParams`。
+  const turnModelParams = reasoning ? resolveReasoningMode(reasoning, p.model, specForModel) : null
   // 回传面（契约 A-2）：resolvedName（核解析入选渠道）/ p / slotStamp / slotData。
-  return { done: false, providerName: resolvedName, p, slotStamp, slotData }
+  return { done: false, providerName: resolvedName, p, slotStamp, slotData, modelParams: turnModelParams }
 }
 
 /** 迁出自 `panel-chat.mjs`（本批逐字搬迁——`b.mjs` 收尾段）：回合收尾——标题 + 落盘 +

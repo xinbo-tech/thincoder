@@ -176,18 +176,8 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   // §7.4（AGENT-LOOP.md）：task 未更新轮数在链起点复位（续跑保留）；
   // 新用户回合起点顺手清扫已全员 `done` 的旧清单（例如会话恢复或自动回合遗留）。
   agent._turnsSinceTaskUpdate = 0
-  // §7.4 收尾自检的一次性位同点复位：一个用户回合链只提醒一次（续跑保留——与 `_turnsSinceTaskUpdate` 同点同条件）。
-  agent._taskSweepReminded = false
   if (!(autoTurn || upstreamTurn || timerTurn)) {
     clearCompletedTasks(agent)
-  }
-  // AGENT-LOOP-ASYNC-POOL.md §8.8「清扫判据与合法差异」: an auto-turn's guard marks are inherited by the next USER run (not
-  // reset) so auto-turn changes never escape the guard silently.
-  const g = agent._inheritedGuard
-  if (g) {
-    restoreGuard(agent, g)
-    agent._inheritedGuard = null
-    return
   }
   agent._mutatedThisRun = false
   agent._verifiedThisRun = false
@@ -204,7 +194,7 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   // ADVISOR-CONVERGENCE.md §6.4 B 复位点 1（穷举两处之一）：新用户回合起点 · 无继承时——回到完整预算。
   // 「非自动回合」合取：digest / timer / upstream 三类自动回合同样不带 `resume`（同样进本块），
   // 但它们落在周期中间而非起点——不清零，否则「用户回合 → 自动回合 → 用户回合」每段重新拿满 5 条，
-  // 上限被自动回合吃掉。自动回合留下的值经 `INHERITED_GUARD_KEYS` 回填（`if (g)` 支）。
+  // 上限被自动回合吃掉。自动回合留下的值经 `INHERITED_GUARD_KEYS` 回填（下方 `if (g)` 支）。
   if (!(autoTurn || upstreamTurn || timerTurn)) {
     agent._advisorReminders = 0
     agent._advisorHonestySent = false
@@ -220,6 +210,15 @@ function resetRunBookkeeping(agent, { resume, autoTurn, upstreamTurn, timerTurn 
   agent._pendingCompact = null
   agent._graphReadingPack = []
   agent._planningRunState = null
+  // AGENT-LOOP-ASYNC-POOL.md §8.8「清扫判据与合法差异」: an auto-turn's guard marks are inherited by the next USER run (not
+  // reset) so auto-turn changes never escape the guard silently.
+  // 先完成全部 per-run 私有字段复位，再覆盖回填继承的护栏键——防止早退漏掉 _emptyRetries / _zeroWriteStreak /
+  // _pendingCompact / _batchWrites / _planningRunState 等非继承字段。
+  const g = agent._inheritedGuard
+  if (g) {
+    restoreGuard(agent, g)
+    agent._inheritedGuard = null
+  }
 }
 
 export async function beginRun(agent, input, callbacks, opts = {}) {

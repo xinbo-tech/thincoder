@@ -19,7 +19,7 @@
  */
 import { basename, isAbsolute, relative, resolve } from "node:path"
 
-import { ALLOWED_MIGRATIONS, nowIso, openLedger, PENDING_STATUSES, resolveLedgerRoot } from "./ledger-db.mjs"
+import { ALLOWED_MIGRATIONS, newUid, nowIso, openLedger, PENDING_STATUSES, resolveLedgerRoot } from "./ledger-db.mjs"
 import { declaredPublicRoots, resolveDeclaredRef } from "./declaration.mjs"
 import { batchDirs, isBatchFace } from "./doc-check/existence.mjs" // 批档根集与前缀包含判据单源（§6.4 第三支——不另造根枚举）
 import { assertAnchorBatchSettleable, assertCloseOutProof, filePartOf, isReservedPointer, namesPointer, RESERVED_POINTER_MARKER } from "./ledger-close-proof.mjs"
@@ -329,7 +329,7 @@ async function sameFaceScan({ cwd, boundary, face }) {
  * @param {{cwd:string, ledgerNo:number|null, newDebt:string|null, targetAbs:string, taskBook:string, title:string,
  *   kind:string, board:string|null, boundary?:string, executorSessionId?:string|null, agent?:object}} o
  *   `newDebt` = 非空字符串（为什么这不是候选里那几条）；空串 ∥ 全空白 ⇒ 按未给判；与 `ledger` 同携 ⇒ 拒。
- * @param {(id:number)=>void} writeRecord — 写批档（`wx` 独占创建；真实行号已可得）
+ * @param {(id:number, rowTitle:string)=>void} writeRecord — 写批档（`wx` 独占创建；真实行号与行标题已可得）
  * @returns {Promise<{id:number, created:boolean, claimed?:boolean, tookOver:"new"|"discussed"|"designed"|"live",
  *   normalized:boolean, sameFace:{face:string|null, n:number, m:number, declared:string|null}|null}>} `claimed` = 本笔认领了预定行
  *   （不开新行）；`normalized` = 接手支把带预定标记的指针同笔改写成普通形（`true` ⇒ 本笔有一次台账写；
@@ -375,8 +375,8 @@ export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, ta
         // 步 2：先落一行不带指针的 `待讨论`（`在途` 被 DDL 咬合 CHECK 强制非空指针）+ `trigger` 不填；
         // 声明新事者同拍带理由入 `evidence`（步 4 的值计算在 `patch.evidence` 缺省时保留行现值）
         const now = nowIso()
-        const r = db.prepare(`INSERT INTO items (kind, status, title, board, evidence, created_at, updated_at) VALUES (?, '待讨论', ?, ?, ?, ?, ?)`)
-          .run(kind, title, board, newDebtReason ? `${NEW_DEBT_EVIDENCE_PREFIX}${newDebtReason}` : null, now, now)
+        const r = db.prepare(`INSERT INTO items (uid, kind, status, title, board, evidence, created_at, updated_at) VALUES (?, ?, '待讨论', ?, ?, ?, ?, ?)`)
+          .run(newUid(), kind, title, board, newDebtReason ? `${NEW_DEBT_EVIDENCE_PREFIX}${newDebtReason}` : null, now, now)
         id = Number(r.lastInsertRowid)
         created = true
         row = db.prepare("SELECT * FROM items WHERE id = ?").get(id)
@@ -393,7 +393,7 @@ export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, ta
           // 判成「另一批持有」——`hit.ok` 判的恰恰是在盘。
           if (pathKey(abs) !== pathKey(targetAbs)) throw new Error(bindOwnedError(id, row.task_book))
           // 接管（不动状态）：档可能已不在盘（残留态）——照写一次 `wx`，撞已有档时由调用方报
-          writeRecord(id)
+          writeRecord(id, row.title ?? title ?? "")
           // 接手同笔收编预定标记（§6.4）：档此刻已由本批建立，标记的「档未建」语义当场失效；留着的指针还会
           // 让一致性检查把它当预定行整条豁免（`ledger-consistency` 对 `isReservedPointer` 的行不判）⇒ 从此
           // 不再受检。普通指针这一支零台账写——带标记才是接手支唯一的那笔 UPDATE，且档已落盘、过得了写门。
@@ -404,7 +404,7 @@ export async function ledgerBindBatch({ cwd, ledgerNo = null, newDebt = null, ta
         }
       }
       // 步 3：落档——必须先于步 4（写门两形都判「解析出的档在盘」）
-      writeRecord(id)
+      writeRecord(id, row?.title ?? title ?? "")
       // 步 4：行写入走同一函数体（迁移表 → 机检 → executor → 写门 → UPDATE），不直写 SQL。
       // 认领径的 `task_book` 写规范形（`taskBook` 由调用方按 `relative(root, abs)` 给）⇒ 标记剥掉，
       // 该行此后是普通行集成员（`filePartOf` 同址，选行判据零改）。

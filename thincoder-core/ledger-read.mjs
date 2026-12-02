@@ -6,7 +6,7 @@
  * 两出口共用的**统一序列化单源**（N1：零 SQL 复刻、零表名泄漏——行集直用核 `ledgerQuery`）；
  * ② `runLedgerList(args, opts)` —— CLI 命令 runner（严格解析 · fail-closed——§2.7 / §3.1）。
  *
- * 载荷（§3.2 冻结形）：`{ projects: [{ root, name, schemaVersion, rows }] }`；行 = `id` + 12 数据列
+ * 载荷（§3.2 冻结形）：`{ projects: [{ root, name, schemaVersion, rows }] }`；行 = `id` + 14 数据列
  * （列集单源 = `DATA_COLUMNS`——D-10 直引，不另立副本；`evidence` 仅 full 入行）；缺列（旧库）按
  * null 归一；`schemaVersion` = 库 `PRAGMA user_version` 如实回读（旧库未标 = 0）；库不在 / 非台账库
  * ⇒ 项目不出项（空集）。

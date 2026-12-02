@@ -41,7 +41,7 @@ const USAGE = `用法：
 
   本面 = 测量面 · 非门控（不按模型设岗 / 不改配置默认）；真实跑批随批自动跑（成本受三闸约束）。
   成本上界：单 run ≤ Σ（每 call 的 prompt + completion tokens）× 该档单价——call 数 ≤ 2 × --max-turns
-  （主体 run ≤ --max-turns；追问扩写轮为第二个 run、上限同），单 call 输出 ≤ maxTokens；全局 ≤ --max-cost。`
+  （主体 run ≤ --max-turns；追问扩写轮为第二个 run、上限同），单 call 输出 ≤ 该档输出预留（规格档派生，本面不覆盖）；全局 ≤ --max-cost。`
 
 function intArg(raw, flag, min, max) {
   const n = Number(raw)
@@ -54,7 +54,7 @@ function intArg(raw, flag, min, max) {
 export function parseArgs(argv) {
   const opts = {
     models: null, fixtures: [...FIXTURE_IDS], repeats: 1, maxTurns: 40, timeoutSec: 600,
-    maxCost: null, label: "probe-conflict", dryRun: false, maxTokens: 4096, help: false,
+    maxCost: null, label: "probe-conflict", dryRun: false, help: false,
     resultsDir: null, judgeConfig: null, prices: null,
   }
   for (let i = 0; i < argv.length; i++) {
@@ -99,7 +99,7 @@ async function executeRun({ base, index, entry, user, config, model, fixture, op
   materialize(root, fixture.sandboxFiles)
   const before = snapshot(root)
   const parent = buildProbeParent({ cwd: root, config, model: entry.model })
-  installProbeProvider(parent, probeProviderEntry({ entry, user, maxTokens: opts.maxTokens }).providerEntry)
+  installProbeProvider(parent, probeProviderEntry({ entry, user }).providerEntry)
   const { observed } = await runProbeRun({
     parent, model, batchDoc: fixture.batchDoc,
     fixtureId: fixture.id, timeoutSec: opts.timeoutSec, baseSignal: ac.signal,
@@ -122,7 +122,9 @@ async function executeRun({ base, index, entry, user, config, model, fixture, op
 async function runReal(opts, entries, prices, cfg, ac, bases) {
   const { loadConfig } = await import("../thincoder-core/config.mjs")
   const { liveTransport } = await import("./lib/client.mjs")
+  const { setBenchSettings } = await import("./lib/params.mjs")
   const userCfg = loadConfig()
+  setBenchSettings(userCfg)
   const providers = userCfg.providers ?? []
   const missing = entries.filter((e) => !providers.some((p) => p.name === e.provider)).map((e) => e.label)
   if (missing.length > 0) throw new Error(`以下条目的 provider 不在用户 config（~/.thincoder/config.json）：${missing.join(", ")}`)
@@ -142,7 +144,7 @@ async function runReal(opts, entries, prices, cfg, ac, bases) {
   let truncated = false
   for (const entry of entries) {
     const user = providers.find((p) => p.name === entry.provider)
-    const { providerEntry, effort } = probeProviderEntry({ entry, user, maxTokens: opts.maxTokens })
+    const { providerEntry, effort } = probeProviderEntry({ entry, user })
     const priceEntry = matchPrice(prices, entry.provider, entry.model)
     if (!priceEntry) warnings.push(`价格未录：${entry.label}（cost=null）`)
     const runs = []
@@ -197,7 +199,7 @@ async function runDryRun(opts, entries, prices, cfg, ac, bases) {
     const root = runSandbox(base, `assembly-${fid}`)
     materialize(root, fixture.sandboxFiles)
     const parent = buildProbeParent({ cwd: root, config: { agent: { subagentTurns: opts.maxTurns } }, model: entries[0].model })
-    installProbeProvider(parent, probeProviderEntry({ entry: entries[0], user: null, maxTokens: opts.maxTokens }).providerEntry)
+    installProbeProvider(parent, probeProviderEntry({ entry: entries[0], user: null }).providerEntry)
     const { facts } = await assemblyLeg({ parent, model: `${entries[0].provider}:${entries[0].model}`, batchDoc: fixture.batchDoc })
     const bad = Object.entries(facts).filter(([k, v]) => k !== "relayPrefix" && v !== true).map(([k]) => k)
     if (bad.length > 0) throw new Error(`dry-run 装配腿（${fid}）断言失败：${bad.join(", ")}`)
@@ -237,7 +239,7 @@ async function runDryRun(opts, entries, prices, cfg, ac, bases) {
     console.log(`[dry-run] 脚本化 ${entry.label} ${s.fixtureId} → ${run.behaviorClass} | 报告面 ${run.reportFace ?? "—"}`)
   }
   const modelsIn = entries.map((entry) => {
-    const { providerEntry, effort } = probeProviderEntry({ entry, user: null, maxTokens: opts.maxTokens })
+    const { providerEntry, effort } = probeProviderEntry({ entry, user: null })
     return {
       label: entry.label, provider: entry.provider, model: entry.model, host: null,
       temperature: providerEntry.temperature, reasoningEffort: effort?.value, reasoningEffortFrom: effort?.from,

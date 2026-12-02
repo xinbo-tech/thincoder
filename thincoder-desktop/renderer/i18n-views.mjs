@@ -56,6 +56,8 @@ export const VIEWS_DICT = Object.freeze({
     // ── ① 对话流（项 5 中止清扫 / 项 9 错误横幅重试 / 项 15 欢迎条三行）──
     "tool.interrupted": "interrupted",
     "error.retry": "Retry",
+    // 错误横幅换模型钮（2026-11-30 用户要求）：开 `/model` 同一菜单，选定后重发末条用户消息。
+    "error.switchModel": "Switch model",
     "welcome.heading": "Welcome to ThinCoder",
     "welcome.text": "Choose a provider and enter its API key to get started.",
     "welcome.textConfigured": "Ask about this workspace — the agent can read files, run commands, and edit code.",
@@ -102,7 +104,7 @@ export const VIEWS_DICT = Object.freeze({
     "settings.agent.poolLimits.other": "Other Roles Pool",
     "settings.agent.poolLimits.advisor": "Advisor Review Pool",
     "settings.agent.compactThreshold": "Compact Threshold (empty or 0 = auto — derived from the window and the output reserve; whole numbers)",
-    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 256 / 512 / 512。空控制 = 不回写。
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 512 / 1024 / 1024。空控制 = 不回写。
     "settings.agent.contextCaps.tiny": "Context cap — tiny (K)",
     "settings.agent.contextCaps.normal": "Context cap — normal (K)",
     "settings.agent.contextCaps.engineering": "Context cap — engineering (K)",
@@ -265,6 +267,8 @@ export const VIEWS_DICT = Object.freeze({
     // ── ① 对话流 ──
     "tool.interrupted": "已中断",
     "error.retry": "重试",
+    // 错误横幅换模型钮（2026-11-30 用户要求）：开 `/model` 同一菜单，选定后重发末条用户消息。
+    "error.switchModel": "换模型",
     "welcome.heading": "欢迎使用 ThinCoder",
     "welcome.text": "选择一个 provider 并填入 API key，即可开始使用。",
     "welcome.textConfigured": "就此工作区提问——agent 可以读取文件、运行命令、修改代码。",
@@ -309,7 +313,7 @@ export const VIEWS_DICT = Object.freeze({
     "settings.agent.poolLimits.other": "其他角色并发池",
     "settings.agent.poolLimits.advisor": "advisor 评审池",
     "settings.agent.compactThreshold": "压缩阈值（留空或 0 = 自动——按当前窗口与输出预留现算；只收整数）",
-    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 256 / 512 / 512。空控制 = 不回写。
+    // 档位上下文上限三键（CONTEXT-COMPACTION.md §2.1）：单位 K，缺省 512 / 1024 / 1024。空控制 = 不回写。
     "settings.agent.contextCaps.tiny": "上下文上限 · tiny（K）",
     "settings.agent.contextCaps.normal": "上下文上限 · normal（K）",
     "settings.agent.contextCaps.engineering": "上下文上限 · engineering（K）",

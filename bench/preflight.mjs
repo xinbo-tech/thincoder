@@ -16,7 +16,7 @@ import { realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { head } from "./lib/output.mjs"
-import { buildProviderEntry } from "./lib/params.mjs"
+import { buildProviderEntry, setBenchSettings } from "./lib/params.mjs"
 
 const BENCH_DIR = dirname(fileURLToPath(import.meta.url))
 
@@ -71,7 +71,9 @@ export async function main(argv = process.argv.slice(2)) {
     const { enumerationPreflight } = await import("./lib/params.mjs")
     const { loadConfig } = await import("../thincoder-core/config.mjs")
     const entries = selectEntries(loadRoster(join(BENCH_DIR, "models.json")), null)
-    const providers = loadConfig().providers ?? []
+    const userCfg = loadConfig()
+    setBenchSettings(userCfg)
+    const providers = userCfg.providers ?? []
     const blockers = []
     let slots = []
     let pool = []

@@ -174,9 +174,9 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
   // ⇒ 与同一槽数据经核 `sessionReading`（同入参：槽档 + 配置上限表）算出的候选值对拍。
   // 夹具：1M 窗渠道、缺省上限表 256/512/512 — 两个方向的窗口应分别是 256K 与 512K。
   // 本块临时改写模块级共享配置档（`configPath`），块尾还原——不让残留配置漏到同档后一个用例。
-  const channel = { name: "probe", apiKey: "probe-key", model: "probe-model", modelContext: { "probe-model": 1024 } }
+  const channel = { name: "probe", apiKey: "probe-key", model: "probe-model" }
   const writeConfig = (mode) => writeFileSync(configPath, JSON.stringify({
-    providers: [channel], defaultModel: `${channel.name}:${channel.model}`, agent: { mode },
+    providers: [channel], defaultModel: `${channel.name}:${channel.model}`, agent: { mode }, modelContext: { "probe-model": 1024 },
   }, null, 2))
   const history = Array.from({ length: 400 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(400) }))
   /** 同一槽数据、同一入参：`openingSeed` 的候选值（槽档 + 配置上限表都入参）。 */
@@ -184,7 +184,7 @@ test("斜径 /eng 与控件 setMode 同走 session:flags → 槽写 → ev:flags
     const config = loadConfig()
     return sessionReading(loadSlotFile(cwd, 1), {
       providers: config.providersList, fallback: config.provider, defaultModel: config.defaultModel,
-      caps: config.agent?.contextCaps,
+      caps: config.agent?.contextCaps, modelContext: config.modelContext,
     })
   }
   const openAt = () => {

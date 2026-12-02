@@ -10,7 +10,8 @@
    （`.tool-head[data-status="error"|"done"] [data-seg="status"]` 两段 —— 段级落法；无 `running` 行级），本段零重复。 */
 
 /* 错误横幅（项 9 —— 形源 = VSC `.error-retry-btn` ∥ 核 `renderErrorBanner`）：
-   `.error-text`（文面）+ `.error-details`（原生 `details` 折叠）+ `.error-retry-btn`（单枚出口）。 */
+   `.error-text`（文面）+ `.error-details`（原生 `details` 折叠）+ 两枚出口（重试 ∥ 换模型 ——
+   2026-11-30 用户要求增第二枚，样式同源）。 */
 .error-text { flex: 1; }
 .error-details { margin-top: 6px; }
 .error-details summary { cursor: pointer; font-size: var(--fs); opacity: 0.7; }
@@ -24,7 +25,7 @@
   font-size: var(--fs);
   overflow: auto;
 }
-.error-retry-btn {
+.error-retry-btn, .error-switch-btn {
   margin-top: 6px;
   padding: 3px 12px;
   border: 1px solid var(--error-fg);
@@ -35,7 +36,7 @@
   font-size: var(--fs);
   align-self: flex-start;
 }
-.error-retry-btn:not(:disabled):hover { background: var(--diff-del-bg); cursor: pointer; }
+.error-retry-btn:not(:disabled):hover, .error-switch-btn:not(:disabled):hover { background: var(--diff-del-bg); cursor: pointer; }
 
 /* 停止痕（项 6 —— 值源 = VSC `finish`：提示色 + 斜体 —— 流尾非块节点）。 */
 .chat-stopped { margin-top: 0; color: var(--warn); font-style: italic; }

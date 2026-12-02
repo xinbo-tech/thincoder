@@ -88,15 +88,18 @@ function syncNoteOf(result) {
   return null
 }
 
-/** goal 面投影（R5 · B10 —— 逐字同 VSC `src/agent.mjs`：`active` 原样 ∕ `complete ⇒ done` ∕ 余（`blocked`）原样；
- *  goal 缺席（取消 ∕ 未设）⇒ `{ status: "cancelled" }`）。核 `agent.goal` = 唯一写者（goal 工具）⇒ 单源；
- *  值形对齐核卡渲染预期（`cards/panel.mjs` `renderGoalPanel` 读 `{ status, objective, criteria }`）。 */
+/** goal 面投影（设计 = `docs/core/design/GOAL.md` §5）：状态词原样（`active` / `paused` / `complete` / `blocked`）；
+ *  goal 缺席（取消 ∕ 未设）⇒ `{ status: "cancelled" }`。核 `agent.goal` = 唯一载体（`/goal` 与 `goal` 工具同写）⇒ 单源；
+ *  值形对齐核卡渲染预期（`cards/panel.mjs` `renderGoalPanel` 读 `{ status, condition, … }`）。 */
 function goalInfoOf(goal) {
   if (!goal) return { status: "cancelled" }
   return {
-    status: goal.status === "active" ? "active" : goal.status === "complete" ? "done" : goal.status,
-    objective: goal.objective,
-    criteria: goal.criteria,
+    status: goal.status,
+    condition: goal.condition,
+    startedAt: goal.startedAt ?? null,
+    turnsEvaluated: goal.turnsEvaluated ?? 0,
+    tokensSpent: goal.tokensSpent ?? 0,
+    lastReason: goal.lastReason ?? null,
   }
 }
 

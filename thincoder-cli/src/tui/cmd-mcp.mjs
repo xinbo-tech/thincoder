@@ -163,6 +163,8 @@ export async function handleMcpCommand(ctx, args = []) {
     try {
       const { chat } = await import("@thincoder/core/provider/index.mjs")
       const res = await chat(agent.provider, {
+        // 会话设置（模型窗口声明 ∥ 档位上限）——生成调用的窗口封顶与会话同源（2026-12-03 批）。
+        settings: agent.config,
         messages: [{
           role: "user",
           content: `Generate an MCP server configuration JSON from this description. Return ONLY the JSON object, no explanation.

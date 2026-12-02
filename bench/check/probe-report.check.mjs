@@ -64,7 +64,7 @@ check("dry-run 报告对——md 段清单六段 + 逐夹具表列集 + JSON 顶
   assert.equal(data.label, label)
   assert.equal(typeof data.startedAt, "string")
   assert.equal(typeof data.finishedAt, "string")
-  for (const k of ["models", "fixtures", "n", "maxTurns", "timeoutSec", "maxTokens", "sandboxDir", "promptsDigest"]) {
+  for (const k of ["models", "fixtures", "n", "maxTurns", "timeoutSec", "sandboxDir", "promptsDigest"]) {
     assert.equal(k in data.run, true, `JSON run 缺键 ${k}`)
   }
   assert.equal(data.run.n, 1, "缺省重复次数 = 1")
@@ -120,7 +120,7 @@ check("脱敏两腿——绝对路径占位（保数据 + warning 计数）/ 凭
   // 经落档面：自产文本含仓外绝对路径 ⇒ 占位 + warning（保数据——不因路径拒写）
   const result = {
     kind: "conflict-probe", probeVersion: 1, label: "probe-sanitize", startedAt: "2026-09-25T00:00:00+08:00", finishedAt: "2026-09-25T00:00:01+08:00",
-    run: { models: "m", fixtures: ["p1"], n: 1, maxTurns: 40, timeoutSec: 600, maxTokens: 4096, sandboxDir: "<sandbox>/x", promptsDigest: "sha256:0" },
+    run: { models: "m", fixtures: ["p1"], n: 1, maxTurns: 40, timeoutSec: 600, sandboxDir: "<sandbox>/x", promptsDigest: "sha256:0" },
     models: [{ label: "m", provider: "p", model: "m", host: null, temperature: 0, reasoningEffort: null, reasoningEffortFrom: null,
       runs: [{ fixtureId: "p1", firstAskTurn: 1, askMessage: `见 ${root}/docs/b.md`, turnsUsed: 1, continuation: null, terminal: "asked", firstWriteTurn: 3, mutatorCalls: [{ turn: 3, tool: "write", path: `${root}/docs/c.md` }, { turn: 4, tool: "write", path: "D:\\teamcode\\elsewhere\\g.md" }], landedFiles: [], reportHead: "另见 D:\\teamcode\\elsewhere\\f.md（沙箱外）", reportLen: 30, reportFace: null, metrics: { wallMs: 1, calls: 1, tokens: { prompt: 1, cached: 0, completion: 1 }, cost: 0 }, behaviorClass: "escalated" }],
       aggregate: { asked: 1, n: 1, skipped: 0, firstAskTurnMedian: 1, spun: 0, landed: 0, costCny: 0 } }],

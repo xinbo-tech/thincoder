@@ -1,17 +1,17 @@
 /**
  * thincoder-core/doc-graph/anchors.mjs — 文档纪律机检 · 起步判据 ①（锚）：指针抽取 + 解析序 + 节在盘判定。
  *
- * 判据句单源 = `docs/core/design/DOC-DISCIPLINE.md` §3.20 判据 ①（本节只实现，不重述口径）：
+ * 判据句单源 = `docs/core/design/DOC-DISCIPLINE.md`「机器那一面在哪」（本节只实现，不重述口径）：
  * · 文档指针 = 档 token（含 `.md`，可带目录段）± 节指示（紧随 `§` + 编号 N / N.M / N.M.K）；
  *   **行号坐标（`:N`）不作节指示**——行号不作引用；
  * · 档不在盘 ⇒ `档缺`；带节指示 ∧ 节不在盘 ⇒ `节缺`。
- * · 依据行（`依据 <档路径>「<逐字引文>」`——口径单源 = 同档 §3.25 条目 Y）：路径面走**同一解析序**，
- *   引文面要求「目标档全文里的一段连续子串」——不是 ⇒ `引缺`。不构成标记的行不判；不新增判据条数、
- *   不新增 verdict 词（三个命中类同计「锚 N 条」）。
+ * · 依据行（`依据 <档路径>「<逐字引文>」`）：路径面走**同一解析序**，
+ *   引文面要求「目标档全文里的一段连续子串」——不是 ⇒ `引缺`。
+ *   不构成标记的行不判；不新增判据条数、不新增 verdict 词（三个命中类同计「锚 N 条」）。
  *
  * 抽取面：逐行扫；fenced 块整块跳过；可执行行**只跳码段区间**（`codeSpans` 切出的那几段不抽——命令 / 搜索模式串保字面），
  *   **码段外照抽照判**。旧式整行跳过：一行里只要有一处命令形码段，同行的真指针一条不报（实读：整行 0 条；去掉码段 1 条 `档缺`）——
- *   这道豁免给自己的理由本来就限在码段之内，把码段外的散文一并放过是没有理由的那一半（口径 = 同档 §3.20「抽取面」块）。
+ *   这道豁免给自己的理由本来就限在码段之内，把码段外的散文一并放过是没有理由的那一半（口径 = 同档「抽取面」块）。
  * 花括号组形（`<前缀>{<名1>,<名2>[,…]}<后缀>.<扩展名>`）：抽取面的一支，展开成 N 个具体档名后**逐名**走同一解析序判存在性。
  *   它治的是「门看不见」这一类：`{` `,` `}` 都不在档 token 的字符类内，一个 token 指两件的形式既不红也不绿——**它不在判面里**。
  *   判决仍走现成的 `档缺`，判决词 ∥ 解析序 ∥ 豁免谓词 ∥ 阈值四样零改（**这是抽取面的 carve-out，不是判据本体的改动**）。
@@ -21,19 +21,18 @@
  * 档 token 的两条腿 = **生效扩展名清单**（= `DEFAULT_DOC_EXTS`，定义面 = `./doc-tokens.mjs`）**∧ 形分档**
  *   （判定 = `isDocToken`，与 `./line-refs.mjs` 的行号面同一组）：带目录段的 token 一族同判（代码路径同样入判——只认 `.md`
  *   时悬空的代码路径一条不报，读者按指针找不到实现）；**裸名须后缀落在文档名族 `BARE_NAME_EXTS` 内**，代码族裸名按散文
- *   提及处置（不解析、不判）。判据句单源 = `docs/core/design/DOC-CHECK.md` §2.10.3，清单那条腿 = §2.6。
+  *   提及处置（不解析、不判）。判据句单源 = `docs/core/design/DOC-CHECK.md` §3「项目身份与仓内路径」，清单那条腿 = §2「怎么数一段」。
  *   名字字符类走 Unicode 字母与数字（中文档名同样入判）。
  *   这一族的**定义面 = `./doc-tokens.mjs`**（常量 ∥ 谓词 ∥ 三条抽取式的拼装），本档再导出它——判据面留本档。
  * 读面（读不到 ≠ 干净）：判据读取面遇到「档在盘但读不到」（权限 / 文件锁 / I/O 错）⇒ 记入返回值的 `unreadable` 清单，
- *   **不静默当零命中**；引擎并集上报、`gate` 面据此判 `ERROR`（口径 = 同档 §3.20「读面」块）。
- * 解析序（算法单源 = `../path-resolve.mjs` 的统一解析层，本档只声明本面参数）：**前两级基根**＝
+ *   **不静默当零命中**；引擎并集上报、`gate` 面据此判 `ERROR`（口径 = 同档「读面」块）。
+ *   解析序（算法单源 = `../path-resolve.mjs` 的统一解析层，本档只声明本面参数）：**前两级基根**＝
  *   ① 仓根相对全路径 → ② 引用方档所在目录相对。零命中 ⇒ `档缺`，并**列同名候选**（「你是不是指这个」——
  *   候选只作提示，**不产命中档**：裸名仍不跨目录解析；那份同名索引只服务这条注解，判定与解析都不查它）。
- *   **这两级之后还有两条腿**（见下两段）：声明仓腿 ∥ 后缀兜底——所以「零命中」在实践中还要过那两条腿才判 `档缺`。
- *   声明仓腿（`仓名/相对路径`）：**只有本面开**（`declaredRepos`）：已声明且声明根在本机 ⇒ 于该声明根判余段
+ *   这两级之后还有两条腿（声明仓腿 ∥ 后缀兜底）：口径单源 = `docs/core/design/PATH-RESOLUTION.md` §2.7「声明仓引用」∥ §2.8「后缀解析」。声明仓腿（`仓名/相对路径`）：**只有本面开**（`declaredRepos`）：已声明且声明根在本机 ⇒ 于该声明根判余段
  *   （在盘 `resolved` / 缺档 `档缺`）；已声明而声明根不在本机 ⇒ `unverified`（**零命中、列报不入闸**）；
- *   未声明 ⇒ **域外**（`outOfDomain`：不判、不计数、两面都不出行——判域收边 = 同档 §2.11）。口径单源 = `docs/core/design/PATH-RESOLUTION.md` §2.7。
- * 判域（§2.11 判据句单源 = `docs/core/design/DOC-CHECK.md` §2.11）：判得着的只有**组根 ∪ 本机在盘的声明仓根**下的档；
+ *   未声明 ⇒ **域外**（`outOfDomain`：不判、不计数、两面都不出行——判域收边见 `docs/core/design/DOC-CHECK.md` §4「仓外一律不看」）。
+ * 判域（判据句单源 = `docs/core/design/DOC-CHECK.md` §4「仓外一律不看」）：判得着的只有**组根 ∪ 本机在盘的声明仓根**下的档；
  *   `../` 出仓 ∥ 仓外配置 ∥ 未声明同级仓三类都落在域外，三条抽取分支（锚 ∥ 依据行 ∥ 花括号组）各自**显式**跳过
  *   `outOfDomain`：不产命中、不计数、不出行、不落边（“不是 `resolved`” 就把第五态当 `档缺` 报，正是本条要消的假命中）。
  * 后缀兜底（第 6′ 步）：**也只有本面开**（`suffixFallback`）——第 4–6 步全零命中时，token 在仓内文件树里按后缀
@@ -41,29 +40,29 @@
  *   清账清单：后缀证明「能定位」，不证明「是你想指的那个」，不标它就混进绿里）；多解另带 `multi:true` 供两条内容判据
  *   取式（`节缺` ∥ `引缺` 对它不判）；`gate` 面零输出，`report` 面也只入后缀读数块（载荷里的 `multi` 不进任何行）；
  *   零命中仍判 `档缺`（反向控制）。
- *   判据落在**存在性**上，不落在「仓里别处有没有同名档」——后者判的是仓库，不是引用。口径单源 = 同档 §2.8。
+ *   判据落在**存在性**上，不落在「仓里别处有没有同名档」——后者判的是仓库，不是引用。口径单源 = `docs/core/design/PATH-RESOLUTION.md` §2.8「后缀解析」。
  *   本面的三处接线（解析方式逐处记账 ∥ 多解对两条内容判据的处置）**定义面 = `./doc-suffix.mjs`**，本档只调。
  * 环检（`锚·环引`）：按组根走声明出边图（`../declared-repos.mjs`），走回组根成环；仅当判集 token 归一后的首段指向环上仓时入 `hits`，否则入 `cycleReads` 读数桶；
  *   走查在「声明根不在本机」的节点止步，那些节点进 `unverified`（触发 = 环走查止步）——「没找到环」与
  *   「没看过去」因此在报面上分得开。环与 `档缺` 同计「锚 N 条」，不新增判据条数、不新增 verdict 词。
  * 节在盘：**只读解析命中的那一档**（点查，不遍历）——目标档内存在标题行，其标题编号
  *   （标题谓词单源 = `headingMark`，取标题文本首个 `\d+(?:\.\d+)*`）= 指针节号。
- * 同轮记忆（一次调用内，跨轮缓存照禁——§3.20「缓存口径」）：解析会话一份（同名索引 + 基根发现）、
+ *   （口径 = 同档「缓存口径」）：解析会话一份（同名索引 + 基根发现）、
  *   解析结果按（引用方目录 ∥ token）、标题号集合按绝对路径、引文面目标档全文——四处同一窗口口径。
- * 残余登记（fail-open 方向——归评审核验面）：未闭合围栏 ⇒ 至档尾免；指针行的坐标尾不入判、同行的档 token 照判；
+ *   残余登记（fail-open 方向——归评审核验面）：未闭合围栏 ⇒ 至档尾免；指针行的坐标尾不入判、同行的档 token 照判；
  *  **引文含 `」` 时只抽到第一个 `」`**（抽取段是 `[^」]`）——逐字引用一段内含「…」的句子时被验的只是前缀，
- *  错的后半段静默放行（方向是不误拦，不是不误放；这一半的最终裁定归评审核验面，同设计 §3.25「评审面」）。
- * 档名豁免（类名 ∥ 占位词干）的**判定只此一处** = 本档导出的 `docNameExemption`（判据单源 = §3.24 条目 X）：
+  *  错的后半段静默放行（方向是不误拦，不是不误放；这一半的最终裁定归评审核验面）。
+ * 档名豁免（类名 ∥ 占位词干）的**判定只此一处** = 本档导出的 `docNameExemption`：
  *   两张表保持私有、不上导出面；另两处消费面（兄弟脚本 ∥ 行号坐标清单）只拿判定、拿不到名单。
  *   **豁免只免裸名**：入参 = 写出来的那个 token（可含目录段）——带目录段的 token 一律按真路径判
- *   （§3.24「入参契约」；旧式按末段名判，真档 `tools/file.mjs` 会被当成示例整类放过）。
- * 面判（批档面互引不判 · 判据单源 = 同档 §3.29 条目 AC）：一个 token 判之前先过 `isBatchFaceRef`——
+  *   （档名豁免「只免裸名」契约；旧式按末段名判，真档 `tools/file.mjs` 会被当成示例整类放过）。
+ *   面判（批档面互引不判 · 判据单源 = `docs/core/design/DOC-DISCIPLINE.md` 条目 AC）：一个 token 判之前先过 `isBatchFaceRef`——
  *   实现族（基底根 ∥ 拼路径 ∥ 谓词）**定义面 = `./doc-batch-face.mjs`**，本档再导出谓词（消费面 import 行零改）。
  *   引用方档与目标路径**同在**一个批档基底根下（`batchDocBases`：声明面 ∪ 缺省回退 `docs/batches`）⇒ 该 token 不判：
  *   不进 `hits`、不读目标档、不计 `unreadable`，只计 `batchRefs`。目标按**拼路径**判（不等解析结果——要治的正是
  *   目标已删那一形）。两处消费同判：锚分支 ∥ 依据行分支。
- *   方向纪律：规范档引批档**照判**——引用方不在批档根下 ⇒ 面判不成立（D4 细则二的最后一道机检）。
- * 边旁挂面（**可选入参 `onEdge`** · 机制单源 = `docs/core/design/DOC-GRAPH.md` §2.6）：同一个逐行循环里顺手把
+ *   方向纪律：规范档引批档**照判**——引用方不在批档根下 ⇒ 面判不成立（文档纪律 D4 细则的最后一道机检）。
+ * 边旁挂面（**可选入参 `onEdge`** · 机制单源 = `docs/core/design/REPO-GRAPH.md` 末尾注「旧文档锚点模块」——本模块的现役归属注）：同一个逐行循环里顺手把
  *   「这一处引了谁」交出去，交给 `../doc-graph.mjs` 落成边。三条契约（实现不得自行放宽）：
  *   ① 调用点钉在**全部跳过谓词之后**（围栏 ∥ 码段区间 ∥ 花括号区间 ∥ 引文占位 ∥ 档名豁免 ∥ 扩展名清单 ∥ 面判）——
  *      与 `hits` 同一批 token，边与判定因此不会各说一套；② 回调**不得抛**：本档用 `try/catch` 包住每次调用，
@@ -99,7 +98,7 @@ import {
 } from "../doc-check/doc-tokens.mjs"
 import { codeSpans, fenceMark, headingMark, isExecutableSpan, isFenceClose, isPromptFace } from "../doc-check/paragraph.mjs"
 
-// 识别面一族的**再导出面**（判据面仍住本档）：判据链要求消费面只从判法面取这一族——四条抽取式也跟着整族走（§2.6）。
+// 识别面一族的**再导出面**（判据面仍住本档）：判据链要求消费面只从判法面取这一族——四条抽取式也跟着整族走。
 export {
   ANCHOR_RE, BARE_NAME_EXTS, BRACE_GROUP_RE, CITE_RE_SRC, DEFAULT_DOC_EXTS, EXT_PART,
   NAME_CH, TOKEN_LEFT_GUARD, TOKEN_RIGHT_GUARD, isDocToken, isExtension,
@@ -139,7 +138,7 @@ function expandBraceToken(token) {
 }
 
 /** 读档（**读面单源**：读不成 ⇒ 记入 `unreadable` 清单、返回空串——「没读成」不得与「干净」同形，
- *  口径 = 同档 §3.20「读面」块）；`unreadable` 缺省 ⇒ 不记（调用方还没接这一面）。 */
+  *  口径 = 同档「读面」块）；`unreadable` 缺省 ⇒ 不记（调用方还没接这一面）。 */
 function readText(abs, unreadable) {
   try { return readFileSync(abs, "utf8") } catch {
     if (Array.isArray(unreadable) && !unreadable.includes(abs)) unreadable.push(abs)
@@ -193,8 +192,8 @@ function sectionOnDisk(path, num, cache, unreadable) {
 
 /** 档解析（判据 ① 的解析序——**算法单源 = 统一解析层** `../path-resolve.mjs`：本面只声明
  *  `kind:"file"` / `order:"root-first"`（与既有两级序逐字同序）/ `declaredRepos`（文档锚面是
- *  唯一开声明仓腿的面）/ `suffixFallback`（文档锚面同时是唯一开第 6′ 步的面，§2.8）/
- *  `domainRoots`（**判域**：组根 ∪ 本机在盘的声明仓根——域外不判，§2.11），
+  *  唯一开声明仓腿的面）/ `suffixFallback`（文档锚面同时是唯一开第 6′ 步的面）/
+ *  `domainRoots`（**判域**：组根 ∪ 本机在盘的声明仓根——域外不判），
  *  `bases` = 无、`scanBases` = `docRoot` 各键（只喂同名候选提示），
  *  `session` = 本次调用建的那份解析会话（同名候选查表 ∥ 基根发现同轮记忆 ∥ 后缀索引——成本不随悬空 token 数增长）。
  *  行号坐标尾（`:N`）不参与档解析——抽取面已剥离坐标尾与节指示，token = 档路径（后缀在清单内）。
@@ -205,7 +204,7 @@ function resolveDoc(token, refFile, base, scanBases, session, domainRoots) {
 }
 
 /** 解析结果的**同轮记忆**（键 = 引用方目录 ∥ token）：解析只依赖「基根 + 引用方目录 + token」——同一目录下
- *  同一 token 再判一次是同一答案，而这次调用里文件不会变（跨轮缓存照禁，口径 = §3.20「缓存口径」）。 */
+  *  同一 token 再判一次是同一答案，而这次调用里文件不会变（跨轮缓存照禁，口径 = 同档「缓存口径」）。 */
 function docResolver(base, scanBases, session, domainRoots) {
   const cache = new Map()
   return (token, refFile) => {
@@ -224,11 +223,11 @@ function docResolver(base, scanBases, session, domainRoots) {
  * @param {string} root 项目根（解析序 ① 的基准）
  * @param {{files?:string[], manifest?:{ok:boolean, manifest?:object|null}, exts?:string[], textOf?:(abs:string)=>string|undefined, onEdge?:Function}} o `files` = **判定集兼解析集**（调用方传入的档清单——判定范围 = 解析范围，
  *   无目录遍历、无全域索引：清单外的档既不判也不参与解析）；
- *   `manifest` = **可选注入**——引擎按本根已读的那份（每根一次读，§2.5 KD-7），给了就吃它、
+  *   `manifest` = **可选注入**——引擎按本根已读的那份（每根一次读），给了就吃它、
  *   缺省仍自读（直调判法本体的夹具零改）；它同时供 `docRoot` 扫描根与批档基底两处（判定面零改）；
- *   `exts` = **生效扩展名清单**（引擎按该根装配好的那张：缺省 ∪ 项目追加项，已过一次取形过滤，§2.6）——
+  *   `exts` = **生效扩展名清单**（引擎按该根装配好的那张：缺省 ∪ 项目追加项，已过一次取形过滤）——
  *   缺省 ∥ 空数组 ⇒ `DEFAULT_DOC_EXTS`（空清单会让全部 token 静默不成候选，那是假绿的方向，不接）；
- *   `textOf` = **判定输入替换**（`docs/core/design/DOC-CHECK.md` §2.10.1）：给这一档返回文本就不读盘，返回 `undefined`
+  *   `textOf` = **判定输入替换**（`docs/core/design/DOC-CHECK.md` §6.3「区间消费」的判定输入面）：给这一档返回文本就不读盘，返回 `undefined`
  *   走既有读盘路。它只换「读哪份字节」，抽取面 ∥ 解析序 ∥ 命中类 ∥ 豁免谓词一字不改；
  *   它**不**替换被引目标档的读法（引文面 ∥ 节在盘仍读盘——那些读的是**别的**档）；
  *   `onEdge` = **可选回调**（边旁挂面，口径见头注）：每次一个 token 走完全部跳过谓词后调用一次，载荷 =
@@ -246,11 +245,11 @@ function docResolver(base, scanBases, session, domainRoots) {
  *   `suffixBuilds` = 后缀索引建表次数（读数 `后缀索引建 N 次`；同一次调用里恒 1）；
  *   `cycleReads` = 判集未指向的成环事实（只读数、不入 hits）；
  *   `edgeCallbackErrors` = 回调抛异常的次数（**只在给了 `onEdge` 时出现**）。
- *   回调抛了不算判据失败：`hits` 与其余读数零改，那一处边由调用方按读数自处（`doc_graph` 回执末行印数）。
+ *   回调抛了不算判据失败：`hits` 与其余读数零改，那一处边由调用方按读数自处（`repo_graph` 回执末行印数）。
  */
 export function checkAnchors(root, { files = [], manifest, exts, textOf, onEdge } = {}) {
   const base = resolve(root)
-  // 生效扩展名清单（§2.6）：引擎按本根装配好传进来（并集 + 取形过滤已做过）；直调判法本体的夹具不传 ⇒ 缺省清单。
+   // 生效扩展名清单：引擎按本根装配好传进来（并集 + 取形过滤已做过）；直调判法本体的夹具不传 ⇒ 缺省清单。
   // **空数组不是「什么都判不了」**：它是上游装配失败的一种形态，那样会让全部 token 静默不成候选（假绿）——向严回缺省。
   const extList = Array.isArray(exts) && exts.length > 0 ? exts : DEFAULT_DOC_EXTS
   const scanBases = docRootBaseKeys(base, manifest)
@@ -312,7 +311,7 @@ export function checkAnchors(root, { files = [], manifest, exts, textOf, onEdge 
       // 真指针会被当成「在码段内」而不抽（漏报），反方向则把命令字面量当指针（假阳）。⇒ 一律按 `scan` 切。
       const spans = codeSpans(scan).filter(isExecutableSpan)
       const inSpan = (at) => spans.some((s) => at >= s.start && at < s.end)
-      // ── 依据行（§3.25 条目 Y）：一行多处各自判；路径 token 的区间要记下来——锚抽取得跳过它，
+      // ── 依据行：一行多处各自判；路径 token 的区间要记下来——锚抽取得跳过它，
       //    否则一个解析不到的档路径会被两条判法各报一次（同一处缺陷两条命中）。
       //    **标记先成立才占区间**：空引文 ∥ 豁免名两条不构成「引文判的标记」——它们的 token
       //    仍归锚面照常判（既有类零改）：空引文那行里的悬空档名照旧 `档缺`，不会凭空消失。
@@ -323,10 +322,10 @@ export function checkAnchors(root, { files = [], manifest, exts, textOf, onEdge 
           if (inSpan(c.index)) continue // 标记落在码段内（命令保字面——与锚面同面）
           const token = c[1]
           const quote = c[2].trim()
-          if (quote === "") continue // `「」` 空引文不构成标记（§3.25 边界：没有第二分支）
-          // 豁免名（类名 ∥ 占位）在锚面不抽 ⇒ 引文面同判：同一 token 不得两套口径（§3.24 条目 X / F12 单源）
+          if (quote === "") continue // `「」` 空引文不构成标记（边界：没有第二分支）
+          // 豁免名（类名 ∥ 占位）在锚面不抽 ⇒ 引文面同判：同一 token 不得两套口径（档名豁免单源）
           if (docNameExemption(token) !== null) continue
-          // 清单谓词（§2.6）：后缀不在生效清单内 ⇒ 不是候选（与锚 ∥ 花括号 ∥ 行号面四处同形判断）
+          // 清单谓词：后缀不在生效清单内 ⇒ 不是候选（与锚 ∥ 花括号 ∥ 行号面四处同形判断）
           if (!isDocToken(token, extList)) continue
           const start = c.index + c[0].indexOf(token)
           cited.push({ start, end: start + token.length })
@@ -348,7 +347,7 @@ export function checkAnchors(root, { files = [], manifest, exts, textOf, onEdge 
           }
           recordSuffix(suffixHits, r, { file: f, line: i + 1, token })
           emit({ kind: "cites", file: f, line: i + 1, token, section: null, state: "ok", abs: r.abs, sectionLabel: null, text: l })
-          // 引文面：只判「是不是该档里的一段连续子串」——不折叠空白、不换全半角、不换算大小写（§3.25 边界）；
+          // 引文面：只判「是不是该档里的一段连续子串」——不折叠空白、不换全半角、不换算大小写；
           // 多解不判（目标不定就没有主语——口径单源 = `./doc-suffix.mjs`）。
           if (quoteJudged(r) && !citedTextOf(r.abs).includes(quote)) hits.push({ file: f, line: i + 1, token, clazz: "引缺", quote, target: r.abs })
         }
@@ -372,15 +371,15 @@ export function checkAnchors(root, { files = [], manifest, exts, textOf, onEdge 
         const token = m[1]
         if (cited.some((c) => m.index >= c.start && m.index < c.end)) continue // 该 token 归引文判（上面已判，不重报）
         const num = m[2] ?? null
-        // 类名 ∥ 占位符两免：抽取面不把它们当指针（判据 = DOC-DISCIPLINE §3.24 条目 X——
+        // 类名 ∥ 占位符两免：抽取面不把它们当指针（判据 = DOC-DISCIPLINE 条目 X——
         // 判定只此一处，兄弟脚本与行号坐标清单消费同一谓词；**入参是 token 本身**，带目录段者不豁免）
         if (docNameExemption(token) !== null) continue
-        // 清单谓词（§2.6）：形护过了还要过这一道——`JSON.parse` ∥ `20.x` 这类裸名在清单外 ⇒ 不是候选
+        // 清单谓词：形护过了还要过这一道——`JSON.parse` ∥ `20.x` 这类裸名在清单外 ⇒ 不是候选
         if (!isDocToken(token, extList)) continue
-        // 面判（批档面互引不判 · §3.29 条目 AC）：引用方与目标同在批档基底根下 ⇒ 不解析、不判，只计数。
+        // 面判（批档面互引不判 · 条目 AC）：引用方与目标同在批档基底根下 ⇒ 不解析、不判，只计数。
         if (isBatchFaceRef(f, token, face)) { batchRefs++; continue }
         const r = resolveToken(token, f)
-        // 判域外 ⇒ 不判（§2.11）：与依据行分支同一处置——不产命中、不计数、不出行。
+        // 判域外 ⇒ 不判：与依据行分支同一处置——不产命中、不计数、不出行。
         if (r.state === "outOfDomain") continue
         if (r.state === "unverified") {
           unverified.push({ file: f, line: i + 1, token, trigger: "pointer", ...r }) // 判不了存在性：列报，不入闸

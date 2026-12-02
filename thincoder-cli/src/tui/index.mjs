@@ -70,7 +70,7 @@ export async function promptProviderIfInvalid(agent, openModelPicker, pushLine) 
     await openModelPicker()
     if (!agent.provider) {
       // D-S2 取消提示（#841 措辞收正 = 渠道 ∕ 密钥——配置入口 /config）
-      pushLine("未配置有效渠道（渠道 ∥ 密钥缺位）：/config 设置渠道与密钥；/model 选定后本会话生效并成为默认模型", C.warn)
+      pushLine("未配置有效渠道（渠道 ∥ 密钥缺位）：/config 设置渠道与密钥；/model 只改当前会话的模型", C.warn)
     }
     return true
   }
@@ -78,7 +78,7 @@ export async function promptProviderIfInvalid(agent, openModelPicker, pushLine) 
     const name = agent.provider?.name
     if (name) {
       const model = typeof agent.provider.model === "string" && agent.provider.model ? agent.provider.model : null
-      pushLine(`尚未设置默认模型：本次使用 \`${name}${model ? `:${model}` : ""}\`——/config → 默认模型 设置一次（或 /model 选定即成为默认模型）`, C.warn)
+      pushLine(`尚未设置默认模型：本次使用 \`${name}${model ? `:${model}` : ""}\`——/config → 默认模型 设置一次（/model 只改当前会话）`, C.warn)
     }
     return false
   }
@@ -213,7 +213,7 @@ export async function startTUI(agent, opts = {}) {
   // ---------------------------------------------------------- Slash Commands
 
   // Config helpers: implemented in config-helpers.mjs
-  const { persistRaw, syncProviderField, maskKey } = createConfigHelpers(agent)
+  const { persistRaw, syncProviderField, syncModelParam, maskKey } = createConfigHelpers(agent)
 
   // Model picker + generic picker: implemented in pickers.mjs
   const { closePicker, showPicker, popPicker, renderPickerLines, openModelPicker, selectModel, setProviderKey, pickModelForSlot, confirmDelete } = createPickers({
@@ -239,7 +239,7 @@ export async function startTUI(agent, opts = {}) {
     agent, state, distillOpts,
     pushLine, pushLabel, render,
     showPicker, closePicker, askQuestion, askPermission, confirmDelete,
-    persistRaw, syncProviderField, maskKey,
+    persistRaw, syncProviderField, syncModelParam, maskKey,
     openModelPicker: () => openModelPicker(),
     selectModel,
     setProviderKey,
@@ -256,6 +256,9 @@ export async function startTUI(agent, opts = {}) {
   })
   // handleSlash is referenced by turnCtx (circular dep: submit → turn → handleSlash), backfilled here
   turnCtx.handleSlash = handleSlash
+  // retry 三键族的 `m`（换模型——用户 2026-11-30）：选择面在命令层后建（`createPickers`），
+  // 同 `handleSlash` 惰性回填法——`agent-turn.mjs` 的错误分支拿它开 `/model` 那套两级面。
+  turnCtx.openModelPicker = () => openModelPicker()
 
   // ---------------------------------------------------------- Keyboard / Mouse
 

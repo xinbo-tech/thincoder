@@ -75,12 +75,15 @@ export function buildProbeParent({ cwd, config, model }) {
   return parent
 }
 
-/** provider 条目构造（`lib/params.mjs` 单源 —— KD-45 沿 bench 口径）+ 实发 effort 面（KD-35 两态）。 */
-export function probeProviderEntry({ entry, user, maxTokens }) {
+/** provider 条目构造（`lib/params.mjs` 单源 —— KD-45 沿 bench 口径）+ 实发 effort 面（KD-35 两态）。
+ *  **本面不覆盖输出预算**：探针的 child 走核的 `chat`（不经 `lib/client.mjs` 的 `liveTransport`），
+ *  而输出预算现在只经**每调用参数** `opts.reserveTokens` 下传（provider 上不得有模型侧槽位，用户 2026-12-03 裁定）
+ *  ⇒ 探针面实发的就是规格档预留。原先落在这里的 `maxTokens` 从未到达过传输面，已撤
+ *  （不报一个不生效的参数）。 */
+export function probeProviderEntry({ entry, user }) {
   const base = user ?? { name: entry.provider, model: entry.model, baseURL: "", apiKey: "" }
   const providerEntry = buildProviderEntry(base, {
     model: entry.model,
-    maxTokens,
     temperature: entry.temperature ?? 0,
     reasoningEffort: entry.reasoningEffort ?? null, // 档位覆写优先；缺省 ⇒ 沿 base 原值（KD-32）
   })

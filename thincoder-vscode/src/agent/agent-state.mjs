@@ -126,6 +126,13 @@ export function applySlotSessionState(agent, { slot, engState, planModeOverride 
     // 对 traces.enabled 同键生效。
     traces: cfg.traces ? { ...cfg.traces } : { ...DEFAULTS.traces },
     fetch: cfg.fetch ? { ...cfg.fetch } : { ...DEFAULTS.fetch },
+    // 浏览器域名收束（BROWSER-TOOL.md §3.2）：核读点 = `browser/session.mjs` 的
+    // `ctx?.agent?.config?.browser?.allowDomains`——缺段 ⇒ 白名单恒空（用户在 config.json 里配的
+    // allowDomains 在 VSC 端完全失效）。直呼/旧 cfgBag（缺 browser）→ DEFAULTS.browser（空 = 不设限）。
+    browser: cfg.browser ? { ...cfg.browser } : { ...DEFAULTS.browser },
+    // 顶层 defaultModel（PROVIDER.md §6.16 M3）：核读点 = `session-lifecycle.mjs` 的
+    // `agent.config?.defaultModel`（会话恢复的模型面）——缺键 ⇒ 该段恒 undefined。
+    defaultModel: cfg.defaultModel ?? null,
   }
   // ENG-PLAN-EXCLUSION（FR31 ③ / KD10——恢复点②·VSC）：工程模式 ⇒ `_planMode` 恒 false
   // （生效值收正——优先于槽 `planMode` 与 `planModeOverride`）；纯函数面零 IO——槽值回写

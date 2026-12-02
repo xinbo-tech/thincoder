@@ -131,13 +131,12 @@ export async function runCompactionCheck(agent, ctx) {
       // 否则 = 短历史无中段。两种 no-op 的处置不同，回执不能同一句。
       const { compactNoopNote, compactOverheadNote } = await import("../agent-tools/context.mjs")
       const forced = contextUsage(agent, compactionOverhead)
-      const budget = policyBudget(agent.provider)
+      const budget = policyBudget(agent.provider, undefined, undefined, agent.config)
       // 非对话面越线时报「压不掉非对话面」（`CONTEXT-COMPACTION.md` §5）。
       const note = forced.fixedFloor > budget.limit
         ? compactOverheadNote(forced, budget.limit, budget.window)
         : compactNoopNote()
       pushInject(agent, { role: "user", content: note })
-      compacted = await compressIfNeeded(agent, threshold, callbacks, compactionOverhead, signal)
     }
     if (compacted) bookkeepCompaction(agent, ctx)
   } catch (compressError) {
@@ -165,14 +164,19 @@ export async function runCompactionCheck(agent, ctx) {
  * 压后仍超的再判两面同判（压后仍越线说明压缩解不了，再压只是重复付费）。
  * 返回是否走到了再判通过（守卫面估算未越线 ⇒ false、零动作；压后仍超⇒抛，不到达返回值）。
  */
-export async function enforceContextFit(agent, ctx, { forceCompact = false } = {}) {
+export async function enforceContextFit(agent, ctx, {
+  forceCompact = false,
+  remedy = "forced compaction ran but the prompt still exceeds the window; reduce the conversation (/compact or prune) before retrying",
+  checkTotalBeforeFixedFloor = false,
+} = {}) {
   const { threshold, callbacks, compactionOverhead, signal } = ctx
   // 判据 = prompt 估算 > `budget.limit`（**无档次门**——`limit = window − reserve`，恒为正数、恒可判；
   // 派生链没有无解格（`reserve` 已封顶）。**判据不用 maxTokens**：未发时为 undefined ⇒ NaN ⇒ 守卫静默失效（§6.17）。
   // 预算取**有效窗口**（`CONTEXT-COMPACTION.md` §2.2「stats、守卫和压缩使用同一预算对象」）：有效窗口恒等于
   // 模型窗口，守卫与压缩线同一把尺，否则只降阈值不动 limit = 「早压缩但仍放行到模型窗口」，与上界相反。
-  const budget = policyBudget(agent.provider)
+  const budget = policyBudget(agent.provider, undefined, undefined, agent.config)
   let usage = contextUsage(agent, compactionOverhead)
+  if (checkTotalBeforeFixedFloor && !forceCompact && !(usage.total > budget.limit)) return false
   // 非对话面单独越线（#2398 · `CONTEXT-COMPACTION.md` §5）：history 归零后 `total` 仍等于那六项 ⇒ 压缩无解，
   // 在强压**之前**抛 typed error（`forceCompact` 同样拦：强制压缩跳得过阈值，跳不过这条）；报文取六项分段（§5.2）。
   if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)
@@ -189,48 +193,20 @@ export async function enforceContextFit(agent, ctx, { forceCompact = false } = {
   }
   usage = contextUsage(agent, compactionOverhead)
   if (usage.total > budget.limit) {
-    const remedy = "forced compaction ran but the prompt still exceeds the window; reduce the conversation (/compact or prune) before retrying"
-    throw contextOverflowError(agent.provider, usage.total, budget, remedy)
+    throw contextOverflowError(agent.provider, usage.total, budget, remedy, usage.basis)
   }
   return true
 }
 
 /**
  * 切换预判（`CONTEXT-COMPACTION.md` §5.2）：run 装配之后、第一个回合之前，比一次实测优先的
- * `contextUsage.total` 与 `policyBudget(...).limit`。
- *
- * 存量历史可能超过新窗口：用户从 1M 模型切到 256K 模型、把 `modelContext` 调小，或换到一个
- * `maxOutput` 更大的模型（`spec` 档把 `reserve` 抬高，`limit` 随之变小）——这几种变更都让 `limit` 变小，而 `agent.history`
- * 一条没少。不预判就得等下一次请求撞上守卫：报文说 `context_overflow`，用户读到的是「上下文太大」，
- * 真实原因（刚换的配置装不下已有历史）被报文挡在后面。
- *
- * 超了就**跑 §5.1 的同一条处置链**（force 面：prune → 摘要 → 丢弃），不另立第二条路径；跑完仍超 `limit`
- * ⇒ 守卫照 §5 抛三实数，报文点明切换后的模型装不下存量历史。
- * 判据用实测优先的 `contextUsage`：切换前的最后一次响应给过真值，它比估算更接近服务端会看到的量。
- * 返回是否越线（未越线 = 零动作）。
+ * `contextUsage.total` 与 `policyBudget(...).limit`；与 `enforceContextFit` 共享同一处置原子。
  */
 export async function preflightWindowFit(agent, ctx) {
-  const { threshold, callbacks, compactionOverhead, signal } = ctx
-  const budget = policyBudget(agent.provider)
-  let usage = contextUsage(agent, compactionOverhead)
-  if (!(usage.total > budget.limit)) return false
-  if (usage.fixedFloor > budget.limit) throw overheadOverflowError(agent.provider, budget, usage)
-  try {
-    const compacted = await compressIfNeeded(
-      agent, threshold, callbacks, { ...compactionOverhead, force: true }, signal,
-    )
-    if (compacted) bookkeepCompaction(agent, ctx)
-  } catch (compressError) {
-    noteCompressFailure(agent, ctx, compressError)
-  }
-  usage = contextUsage(agent, compactionOverhead)
-  if (usage.total > budget.limit) {
-    throw contextOverflowError(
-      agent.provider, usage.total, budget,
-      "the stored history does not fit the configuration this run started with (model switch, smaller modelContext or a larger output reservation); /compact or start a fresh session, or switch back to a larger-window model",
-    )
-  }
-  return true
+  return enforceContextFit(agent, ctx, {
+    checkTotalBeforeFixedFloor: true,
+    remedy: "the stored history does not fit the configuration this run started with (model switch, smaller modelContext or a larger output reservation); /compact or start a fresh session, or switch back to a larger-window model",
+  })
 }
 
 /**
@@ -275,6 +251,7 @@ export async function finalizeAgentTurn(agent, ctx) {
   // （`_daDelivered` 维持真——内容已经给模型看过；清副本不触发任何再投递，与「投递恒一次」及
   // 用例 18-1 ∥ 18-2 的条数相抵）。不在入队处清：整回合内每一次请求都要带它。
   agent._pendingInject = []
+  agent._sentInjectRefs = null
   // R10 L3（MULTI-INSTANCE-COLLAB §2a.5 D-L3a）：回合末登记 flush——本回合写足迹整写
   // 一次（首行执行：收尾链后续任何异常都不吞登记）；无写入 → 跳过（hot 窗口自然衰减）。
   flushPeerDomains(agent)

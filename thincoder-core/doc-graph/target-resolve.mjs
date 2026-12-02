@@ -4,6 +4,11 @@
  * 级别从硬到软，命中即停，每级都带 `matchTier` 让调用面能分辨置信度（Turn 0 只采纳前三档）：
  *  1. 精确路径 → 2. 路径后缀 → 3. 精确导出符号 → 4. 路径/符号子串 → 5. 文档候选词（反引号标识符与点分属性路径） → 6. 文档章节标题与多词 token。
  *
+ * 改进点 1（2026-11-30，需求 F4 契约修订）：2–4 级命中多个候选时不再自动展开第 1 候选 ——
+ * 返回 `kind = 'ambiguous'` 并携带排序后的候选清单，由调用面拒绝展开（自动挑错候选会产出
+ * 看似完整、实际查错对象的影响面/必读包，比多一轮精确重查贵得多）。单候选仍直接命中；
+ * 5/6 级是模糊检索面，保持自动展开最优先候选。
+ *
  * 第 5 级服务配置键 / 字段路径这一类字面量：它们既不是导出符号也不是章节标题，前面四级必然落空。
  *
  * 同一级里多候选一律走 `sortCandidates`：过程档垫底、源码 > 设计 > 需求 > 标准 > 测试、
@@ -77,11 +82,14 @@ export function resolveTargetInDb(db, rawQuery, isProc) {
   if (suffixHits.length > 0) {
     const nonProc = suffixHits.filter((f) => !isProc(f.path))
     const ranked = sortCandidates(nonProc.length > 0 ? nonProc : suffixHits, isProc)
+    if (ranked.length > 1) {
+      return { kind: "ambiguous", matchTier: "suffix", query: q, candidates: ranked.map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })) }
+    }
     return {
       kind: "file",
       file: ranked[0],
       matchTier: "suffix",
-      otherCandidates: ranked.slice(1, 6).map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })),
+      otherCandidates: [],
       byPath,
       files,
     }
@@ -93,27 +101,34 @@ export function resolveTargetInDb(db, rawQuery, isProc) {
     const codeDefs = exactSyms.map((r) => byPath.get(r.file)).filter((f) => f && f.kind === "code")
     const picked = codeDefs.length > 0 ? codeDefs : exactSyms.map((r) => byPath.get(r.file)).filter(Boolean)
     const uniq = sortCandidates([...new Map(picked.map((f) => [f.path, f])).values()], isProc)
+    if (uniq.length > 1) {
+      return { kind: "ambiguous", matchTier: "symbol", query: q, candidates: uniq.map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })) }
+    }
     if (uniq.length > 0) {
       return {
         kind: "file",
         file: uniq[0],
         matchedSymbol: q,
         matchTier: "symbol",
-        otherCandidates: uniq.slice(1, 6).map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })),
+        otherCandidates: [],
         byPath,
         files,
       }
     }
   }
 
-  // 4. 路径或符号子串匹配（自动选排名第 1 候选并附其他候选，零往返浪费）
+  // 4. 路径或符号子串匹配（改进点 1：多候选拒绝自动展开 —— 子串命中天然多候选，是
+  // 「看似命中、实际查错对象」的高发区，如 `existence.mjs` 同时命中 doc-check 与 chat-compact）
   const subFiles = sortCandidates(files.filter((f) => !isProc(f.path) && normKey(f.path).includes(qNorm)), isProc)
   if (subFiles.length > 0) {
+    if (subFiles.length > 1) {
+      return { kind: "ambiguous", matchTier: "substring", query: q, candidates: subFiles.map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })) }
+    }
     return {
       kind: "file",
       file: subFiles[0],
       matchTier: "substring",
-      otherCandidates: subFiles.slice(1, 6).map((f) => ({ path: f.path, lines: f.lines, kind: f.kind })),
+      otherCandidates: [],
       byPath,
       files,
     }
@@ -122,12 +137,17 @@ export function resolveTargetInDb(db, rawQuery, isProc) {
   const validSubSyms = subSyms.filter((r) => byPath.has(r.file))
   if (validSubSyms.length > 0) {
     const rankedFiles = sortCandidates([...new Map(validSubSyms.map((r) => [r.file, { ...byPath.get(r.file), _sym: r.symbol }])).values()], isProc)
+    // 评审修正（2026-11-30）：与 3 级对齐 —— 同一符号的多个定义档同样是多候选，
+    // 只要 rankedFiles 多于一个就拒绝展开，不再额外要求符号名也多于一个。
+    if (rankedFiles.length > 1) {
+      return { kind: "ambiguous", matchTier: "substring", query: q, candidates: rankedFiles.map((f) => ({ path: f.path, symbol: f._sym, lines: f.lines })) }
+    }
     return {
       kind: "file",
       file: rankedFiles[0],
       matchedSymbol: rankedFiles[0]._sym,
       matchTier: "substring",
-      otherCandidates: rankedFiles.slice(1, 6).map((f) => ({ path: f.path, symbol: f._sym, lines: f.lines })),
+      otherCandidates: [],
       byPath,
       files,
     }

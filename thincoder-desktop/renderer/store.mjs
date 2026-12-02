@@ -56,7 +56,7 @@
  *  `subBlocks` = **子 agent 块切片**（R3b · D20）：按会话键分槽（无该键 / 非数组 ⇒ 该会话零块 —— 禁假造）；
  *  元素 = 核态机模型（`renderer/events.mjs` 归约面写，读面 `renderer/views/activity.mjs`）。`pool.running` 读数
  *  同源（活动会话在飞块数——范归约面写；`pool` 切片不再载 `blocks`——摘工具行）。`goal` = **目标面切片**（R5 · B10：
- *  按会话键存 `{ status, objective, criteria }`（写者 = 归约面 `ev:goal`——宿主桥按核 `agent.goal` 单源投影；
+ *  按会话键存 `{ status, condition, startedAt, turnsEvaluated, tokensSpent, lastReason }`（写者 = 归约面 `ev:goal`——宿主桥按核 `agent.goal` 单源投影；
  *  读面 = 目标卡 `renderer/views/goal.mjs` ∥ 状态行 🎯 非段位元素）；非载体 / 缺键 ⇒ 该会话零节点 —— 禁假造）。`ledger` = **账本警示切片**
  *  （账本可靠批 · 桌面微轮：写者 = `renderer/session-wire.mjs` `refreshRail` 唯一写路径；读面 = 会话控制下拉首行注记）。
  *  `pending` = **排队消息切片**（「对齐第二批」项 2 · **「回合中插入」批收正**）：`{ [会话键]: string[] }`
@@ -102,7 +102,7 @@ export function initialState() {
     compress: {}, // R4：压缩状态行切片（按会话键 —— 单元素四态；写者 = 归约面 `ev:compress`；读面 = 流内压缩行）
     helpLines: {}, // `/help` 行集切片（按会话键 —— `{ kind, text }[]`；写者 = `setHelpLines`；读面 = 流内帮助行族）
     stopHold: {}, // 晚到 `stopped` 丢弃闩（回合起跑门簿记 —— 按会话键；写者 = `clearTurnTraces` ∥ 摘闩 = `renderer/events.mjs` 回合首帧；门簿记非痕：不入六清 ∥ 不入 CHAT_KEYS —— 零重绘；单源 = KD-74）
-    goal: {}, // R5：目标面切片（按会话键 —— `{ status, objective, criteria }`；写者 = 归约面 `ev:goal`；读面 = 目标卡 ∕ 状态行 🎯）
+    goal: {}, // R5：目标面切片（按会话键 —— `{ status, condition, startedAt, turnsEvaluated, tokensSpent, lastReason }`；写者 = 归约面 `ev:goal`；读面 = 目标卡 ∕ 状态行 🎯）
     subBlocks: {},
     pending: {},
     attachDegraded: {},

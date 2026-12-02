@@ -131,7 +131,10 @@ export async function executeEscalateAction(args, ctx) {
     return `Error: provider "${pick.provider}" has no API key — set it in config.json before flying it in`
   }
   let effortNote = ""
-  if (pick.effort && !clampEffort(provider, pick.model, pick.effort)) {
+  // 2026-12-03 批（台账 #133）：escalate 池的 effort 覆盖不再写 provider 克隆——写**子 agent 的会话视图**
+  //（克隆一份——子 agent 否则与父会话的 `config.modelParams` 同一引用）。
+  const escalateModelParams = { ...(parent.modelParams ?? {}) }
+  if (pick.effort && !clampEffort(escalateModelParams, pick.model, pick.effort)) {
     // enum 外 effort 丢弃（preset 默认也可能对 override model 是 enum 外值）
     effortNote = ` (effort "${pick.effort}" unsupported by ${pick.model}, dropped)`
   }
@@ -144,7 +147,7 @@ export async function executeEscalateAction(args, ctx) {
   // ASYNC-RESULT-CONTAINER.md D2)。
   // `async: false` keeps the legacy synchronous flight below (backward compat).
   if (args?.async !== false) {
-    return launchEscalateAsync(parent, ctx, { task: String(task), provider, tag, effortNote })
+    return launchEscalateAsync(parent, ctx, { task: String(task), provider, tag, effortNote, modelParams: escalateModelParams })
   }
 
   const relayPrefix = makeRelay(parent, "escalate", ctx.callbacks?.onToken, provider.model ?? tag)
@@ -173,6 +176,7 @@ export async function executeEscalateAction(args, ctx) {
       role: "coder",
     })
     child._historyWindow = RECORD_WINDOW_MESSAGES // TUI-OOM-ROOTCAUSE·AGENT-LOOP.md §9.2：子代理人读线窗口（四处创建点同置）
+    child.modelParams = escalateModelParams // escalate 池的 effort 覆盖（已钳制）住子会话视图（2026-12-03 批）
     child._logId = escId // LOGGING：子内事件归属（escalate#N）
     // SUBAGENT-UPSTREAM-CHANNEL（§6.27.4 W2——escalate **sync**：单向；工具返回注走同步形）。
     child._upstream = { parent, label: escId, sync: true }

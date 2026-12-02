@@ -10,6 +10,8 @@ provider/core.mjs 编排；sse.mjs 读 OpenAI 流；anthropic/google/responses �
 
 统一返回 content、reasoning、toolCalls、usage、finishReason 与当前警告/中断/partial 字段。
 
+四条 transport 共用的是共享规则层（错误分类、重试、限流、代理、UA、中断、超时）与推理回声 `appendReasoning`。**流帧读取、usage 归一、tool_calls 拼装、结束条件四条各自一份实现**（§4.1 ∥ §4.2）——统一的只有出口形状，不是实现。
+
 ## 2. chat 流程
 
 1. providerSpec 取预算与能力。
@@ -24,9 +26,54 @@ provider/core.mjs 编排；sse.mjs 读 OpenAI 流；anthropic/google/responses �
 
 思考的 off 形按规格装配：Google 传输面上，`thinkAlwaysOn === true` 的族一个 `thinkingConfig` 都不发（关闭为 no-op），其余族发 `thinkingBudget: 0`。两条路径（传输层与标题链）共引 `think-off.mjs` 的 `googleThinkingOff`，它**只回答 wire 形态**；「能不能对用户宣称 OFF」归 `thinkOffPath`（单源 `MODEL-SPECS.md` §4，CLI `/think` 与 VSC 徽标均读它）。`thinkingLevel:"none"` 不是合法枚举，发它会把整次请求打成 400。发 `thinkingBudget: 0` 这一支**当前无真实上游读数**：唯一取到受理读数的 `gemini-3.8-flash` 属强制思考族（走零发支、永不收到这个字段），四条 pro/flash 行在本期 key 下均 404——它们的 off 宣称与这一支的受理同属未验证，待可达时重测。
 
+### 2.1 四条 transport 的请求形制
+
+分派口是单纯的 `provider.format` 三选一加兜底（`anthropic` ∥ `google` ∥ `responses`，其余落 OpenAI 形）。**三条原生 transport 在分派处提前 return**，所以下面「只在 OpenAI 形上」那一组能力在它们身上不存在。分派之前的三步净化（`stripImagesForTextModel` ∥ `capHistoryImages` ∥ `stripLocalMessageFields`）四条共享。
+
+| 面 | OpenAI 形 | Anthropic | Google | Responses |
+|---|---|---|---|---|
+| 端点 | `{baseURL}{chatPath ?? "/chat/completions"}` | `{baseURL}/messages` | `{baseURL}/models/{model}:streamGenerateContent?alt=sse&key=…` | `{baseURL}/responses` |
+| 认证 | `Authorization: Bearer` | `x-api-key` 加 `anthropic-version` | **apiKey 随 URL query，无认证头** | `Authorization: Bearer` |
+| 系统提示 | 留在 messages 的 `role:"system"` | 提升为顶层 `system` 字符串 | 提升为顶层 `systemInstruction.parts[].text` | 提升为顶层 `instructions` |
+| 消息角色名 | `user` ∥ `assistant` ∥ `tool` | `user` ∥ `assistant` | `user` ∥ **`model`** | input items |
+| 工具结果 | `role:"tool"` 消息 | `tool_result` 块 | `functionResponse` part | `function_call_output` item |
+| 图像 | `image_url` 原样发出 | data URL ⇒ base64 source；**其余 ⇒ url source** | `inlineData`；**非 data URL 静默丢弃** | `input_image` |
+| 思考控制 | `thinking` ∥ `reasoning_effort` ∥ `enable_thinking` 三支 | **一个都不发** | 仅 `thinking.type === "disabled"` 时发 `thinkingConfig` | `reasoning: { effort }` |
+| 续写 | `partialMode` ∥ `prefixMode` | 无 | 无 | 无（另有状态化链，见 §2.2） |
+
+**只在 OpenAI 形上存在的机制**（其余三条在分派处提前 return，都到不了）：
+
+- 渠道可改路径：四条 transport 的分派内只有 OpenAI 形读 `provider.chatPath`。另有一处读在标题链（`generate-title.mjs`），它按同一个兜底值组 URL，所以改 `chatPath` 也会影响标题通路。
+- 续写循环：`partialMode` ∥ `prefixMode`、`MAX_CONTINUATIONS`、`buildContinuationMessages`、`PREFIX_CONTINUATION_KEEP`。
+- 流产出后的过载重试：`insufficient_system_resource` 一次 3 秒重试。
+- `stream_options.include_usage`（`spec.noUsageStream` 为假时才发）。
+- 思考三支的装配与 off 补发（`reasoning_effort: "none"`）。
+- `escapeMessages` 的非标二次转义中和。
+- `core.mjs` 自带的第二份 `requestWithRetry`（见 §3）。
+
+**Google 的认证面值得单点**：apiKey 不是认证头，是 URL query 的 `key=`。
+
+### 2.2 Responses 的状态化链
+
+Responses 是唯一「发什么」与「怎么发」分离的 transport：本地消息历史仍是唯一事实源，transport 只决定以全量还是以链式增量发出（双轨）。
+
+三张 host 名单决定链能不能开：
+
+- **白名单**（`isStatefulHost`）：openai ∥ 百炼 ∥ bigmodel —— 允许开链。
+- **store 必开**（`isStoreRequiredHost`）：百炼 ∥ bigmodel —— 除开链外强制 `store: true`，并发一次「云端留存 7 天」知情告警。
+- **灰名单**（`isNonStatefulHost`）：deepseek —— 显式全量发送，附一次告警（官方明确 `previous_response_id` 不支持且参数静默忽略）。
+
+链的 key 是 `chainKey(messages)`：system 部分加最后一条 user 消息 —— turn 内不变、跨 turn 变、压缩后变。开链时 `body.input` 只带新的 `function_call_output` 加 `previous_response_id`；链失效（404 ∥ 400）由发送面捕获后**清链全量重发一次**。
+
+请求体与 OpenAI 形不同形的四处：system 提升为 `instructions` 而不进 `input`；tools 是扁平形（不是嵌套 `function`）；输出预算是 `max_output_tokens`；思考是 `reasoning: { effort }` 对象。
+
+内置 `web_search` 工具按 `builtinToolsFor` 的 host 白名单（openai.com ∥ 百炼 ∥ deepseek.com）开启，**由服务端执行**：它绕过本仓的工具权限门与审计（产品决策，用户拍板）。
+
 ## 3. 重试与超时
 
 `provider/retry.mjs` 的 `requestWithRetry` 与 OpenAI 主链共用状态集、次数、退避和 Retry-After 语义。流已经产出后的续写与过载处理不属于这里的 HTTP 建连重试。
+
+**重试在两处各有一份实现**：`provider/retry.mjs` 的 `requestWithRetry` 供三条原生 transport 调，`core.mjs` 自带一份供 OpenAI 形调；两者状态集与退避同源，后者另带 413 的 `/compact` 提示、401 的 Kimi 双平台诊断与掩码回显，以及 `markContextOverflow`。
 
 ### 3.1 可重试输入与停止条件
 
@@ -72,6 +119,57 @@ Google 工具参数声明在 `provider/google.mjs` 的 `normalizeTools` 一处�
 
 normalizeToolPairing 修 owner 顺序与孤儿；escapeMessages 清孤立代理。净化只改线上载荷，不改人读史。
 
+### 4.1 四条流的帧模型
+
+`readSSE` 只服务 OpenAI 形（全仓只有 `core.mjs` 引用它）；其余三条各有自己的读取器：`parseAnthropicStream` ∥ `parseGeminiStream` ∥ `responses.mjs` 的私有 `readResponseStream`。
+
+| 面 | OpenAI 形 | Anthropic | Google | Responses |
+|---|---|---|---|---|
+| 帧形 | 逐行认 `data:` | `event:` 加 `data:` 两行一组 | 只有 `data:`，无 `event:` 行 | 按空行切整帧，事件名在 data 内的 `type` |
+| 结束信号 | `data: [DONE]` 跳过 | `message_stop` | 流自然收尾 | `response.completed` ∥ `.incomplete` ∥ `.failed`，**没有 `[DONE]`** |
+| usage 取值时机 | 任何带 `usage` 的帧都覆写 | `message_start` 与 `message_delta`（后者覆写） | 每帧 `usageMetadata` | **只在终结事件取一次** |
+| finishReason 落点 | `choice.finish_reason` | `stop_reason` 映射 | `finishReason` 映射 | 从终结事件名推；`incomplete_details.reason === "content_filter"` 时单独成值 |
+| idle 看门狗 | 有（`armIdle`） | 无，交给 fetch 层 | 有（`armIdle`） | 无，交给 fetch 层 |
+| 非 SSE 降级 | 有（按整块 JSON 解析） | 无 | 无 | 无 |
+| 错误帧 | 无显式分支，靠「无 choices」出口抛 | 无 | 无 | 有：`type:"error"` 帧单独识别 |
+
+两条实测补丁住 Anthropic 读取器里：首 chunk 可能带 BOM（否则 `message_start` 被静默丢掉，连带丢 usage），以及 CRLF 空行是 `"\r"`。
+
+Google 的断流分两态：已流出内容 ⇒ `partial` 加 `networkError`（内容保留，不整轮报废）；无内容 ⇒ 抛。
+
+idle 分窗的缺省与语义见 `TIMEOUT-DIGEST.md` §1.2（`readSSE` ∥ `parseGeminiStream` 收 `idleMs` ∥ `firstChunkMs`）；Anthropic 与 Responses 不做读侧计时，交 `proxyFetch` 的 `_bodyIdleMs` ∥ `_headerTimeoutMs`。
+
+### 4.2 归一归属与已知不对称
+
+出口形状统一，但**实现不共用**：usage 归一、tool_calls 拼装、finishReason 归一侧四条各写一份。
+
+usage 归一四处，各写一份，映射到同一内部形状：
+
+- OpenAI 形 —— `sse.mjs` 的 `normalizeUsageCache`（认 `prompt_tokens_details.cached_tokens` 与顶层 `cached_tokens`）。
+- Anthropic —— `anthropic.mjs` 内联，读 `cache_read_input_tokens` ∥ `cache_creation_input_tokens` 两个缓存键。
+- Google —— `google.mjs` 内联，读 `usageMetadata` 的 `promptTokenCount` ∥ `candidatesTokenCount` ∥ `totalTokenCount`。
+- Responses —— `responses-request.mjs` 的 `normalizeUsage`，读 `input_tokens_details.cached_tokens`。
+
+tool_calls 五处（含一处跨轮合并）：
+
+| 面 | 实现 |
+|---|---|
+| OpenAI 形 | `mergeToolCalls` 加 `finalizeToolCalls`（快照帧下 arguments 是覆盖不是追加；无名槽丢弃与丢弃计数；缺 id 合成 `call_<N>`） |
+| 跨轮合并 | `core.mjs` 的 `mergeRetryToolCalls`（按 id → 按 name → 追加） |
+| Anthropic | `toolBlocks` 槽位表：`content_block_start` 开槽、`input_json_delta` 追加、`message_stop` 落定 |
+| Google | 按 `functionCall.name` 就地找槽，id 合成为 `<name>_<序号>` |
+| Responses | 两张 Map：`slots`（call_id → 槽）加 `itemToCall`（item_id → call_id） |
+
+finishReason 同样四处独立：`mapAnthropicStopReason` ∥ `mapGeminiFinishReason` ∥ Responses 的事件名推导 ∥ OpenAI 形的 `choice.finish_reason`。
+
+**规格来源有两处不对称，以下写的是当前行为**：
+
+- 温度区间只在三面被读：Anthropic 与 Responses 的发送面走静态表 `specForModel(provider.model)`，OpenAI 形走四层链 `providerSpec(provider, settings)`（§6）。**Google 不读 `tempRange`** —— 它取 `providerSpec` 只用在一处（`googleThinkingOff`）。
+- 窗口与输出预算**四面同源**：`requestBudget` 只认 `provider` 与本次调用的覆盖值，传进去的 `spec` 形参不参与任何取值。
+- 温度夹取：OpenAI 形 ∥ Anthropic ∥ Responses 三面按 `spec.tempRange` 夹取并取两位；**Google 面按原值发出，不夹取、不取整**。
+
+工具配对是一处已知缺口：`normalizeToolPairing` 在 anthropic ∥ responses ∥ 默认（OpenAI 形）三支各调一次，**Google 分支不在其中** —— Google 的配对与相邻同 role 合并住在 `convertMessages` 里自成一路（§10）。
+
 ## 5. 规格
 
 MODEL_SPECS 声明 context/maxOutput/thinking/续写/multimodal/reasoningEcho/effort 等当前能力。
@@ -82,14 +180,16 @@ lookupSpec 取末段、小写并按当前前缀匹配；specMatch 暴露是否�
 
 providerSpecResolution 依次读取：
 
-1. modelContext 的模型级 K 值。
+1. modelContext 的模型级 K 值（住**顶层** `config.modelContext`，不在渠道条目上）。
 2. listModels 缓存的 token 值。
 3. 静态表 token 值。
 4. DEFAULT_SPEC。
 
-**旧键 provider.context 已退役**（2026-11-29 用户裁定）：它不是这四层里的任何一层，代码里不留读取面；仍写在配置文件里的该键不参与解析，要声明窗口请用 modelContext。
+**旧键 provider.context 已退役**（2026-11-29 用户裁定）：它不是这四层里的任何一层，代码里不留读取面；仍写在配置文件里的该键不参与解析，要声明窗口请用顶层 `config.modelContext`。
 
 **档位上限是策略面，不在这四层里**：有效窗口 = min(providerSpec 的上下文, `agent.contextCaps[档位]` × 1024)，缺省 tiny 512 / normal 1024 / engineering 1024（K，2026-11-30 用户裁定翻倍）。四层回答的是「模型窗口」这个事实，档位不改变它；封顶在 `CONTEXT-COMPACTION.md` §2.1 的 `effectiveWindow` ∥ `budgetOf` 上落一次。
+
+**规格入口不是唯一的**：温度区间在 Anthropic ∥ Responses 的发送面由静态表 `specForModel(provider.model)` 取，OpenAI 形由本节的 `providerSpec` 取（§4.2）；**Google 不读 `tempRange`**。窗口与输出预算四面仍同源，走本节这四层。
 
 listModels 在既有成功拉取后按归一 baseURL 整条替换缓存；失败不清旧缓存。providerSpec 保持同步，未命中落下一层。
 
@@ -97,7 +197,9 @@ listModels 在既有成功拉取后按归一 baseURL 整条替换缓存；失败
 
 formatDeclaredContextK 统一 K/M 展示。异常值用当前阈值告警但照用。
 
-**输出上限分两个面**：静态表的 `maxOutput` 是**能力面**（模型族最多能输出多少），现在同时是输出预留链的第三档（`CONTEXT-COMPACTION.md` §2.2.3）；同一份 `/models` 自报里的 `max_output_tokens ∥ max_completion_tokens` 走平行的 `listedOutputTokens` 读面进 reported 档，不改本表的 `maxOutput` 本体。自报值超过本表 `maxOutput` 四倍时告警一次，照用不截断。预算面判定（含四个档的优先级表与实调读数）见 `CONTEXT-COMPACTION.md` §2.2.3。
+**输出上限分两个面**：静态表的 `maxOutput` 是**能力面**（模型族最多能输出多少），现在同时是输出预留链的第三档（③，`CONTEXT-COMPACTION.md` §2.2.3）；同一份 `/models` 自报里的 `max_output_tokens ∥ max_completion_tokens` 走平行的 `listedOutputTokens` 读面进 reported 档，不改本表的 `maxOutput` 本体。
+
+自报值超过本表 `maxOutput` 四倍时告警一次，照用不截断。预算面判定（含四个档的优先级表与实调读数）见 `CONTEXT-COMPACTION.md` §2.2.3。
 
 ## 7. 模型选择
 
@@ -111,13 +213,17 @@ state=ok/fallback/invalid。fallback 必须明示，invalid 给配置引导。�
 
 ### 7.1 切换回显的基准
 
-切换成功后那一行报两个量，各读自己的单一出口：`ctx` = `policyBudget().window`（有效窗口，已过档位封顶——`CONTEXT-COMPACTION.md` §2.1）；`out` = `requestBudget().maxTokens`（本次实发 `max_tokens`——同档 §2.2）。单点实现 = `model-picker.mjs` 的 `modelEchoText`。
+切换成功后那一行报两个量，各读自己的单一出口：`ctx` = `policyBudget().window`（有效窗口，已过档位封顶——`CONTEXT-COMPACTION.md` §2.1）；`out` = `requestBudget().maxTokens`（本次实发 `max_tokens`——`CONTEXT-COMPACTION.md` §2.2）。单点实现 = `model-picker.mjs` 的 `modelEchoText`。
 
 封顶生效时两栅都连封顶前的数一并写出：`ctx 1M→256K`（模型窗口 → 有效窗口）、`out 102K (capped from 128K)`（封顶前的请求量 → 封顶后的实发）。只报小了的那个数，读的人会以为模型本来就只有这么大。
 
-等比缩过的输出另附一句 `scaled from <基准>`：`out 96K (spec, scaled from 384K)`；封顶与缩放同时生效时两段并写。缩前量读预算对象的 `requested`（同档 §2.2），基准读 `scaledFrom`（只在比例真的小于 1 时非 `null`）。不附基准，读的人会把「按档位缩过的量」当成模型能力。
+等比缩过的输出另附一句 `scaled from <基准>`：`out 96K (spec, scaled from 384K)`；封顶与缩放同时生效时两段并写。缩前量读预算对象的 `requested`（`CONTEXT-COMPACTION.md` §2.2），基准读 `scaledFrom`（只在比例真的小于 1 时非 `null`）。不附基准，读的人会把「按档位缩过的量」当成模型能力。
 
-未封顶的 `out` 附来源词 `explicit ∥ reported ∥ spec ∥ absent`（同档 §2.2.3 四档）。`spec.maxOutput` 不上这一行：它是模型**最多能**输出多少，不是这次请求会输出多少（同档 §2.2.1）；写上去就把能力当成了读数。
+未封顶的 `out` 附来源词 `explicit ∥ reported ∥ spec ∥ absent`（`CONTEXT-COMPACTION.md` §2.2.3 的四档表；`explicit` = **本次调用的显式预留**，即 `chat()` 的 `opts.reserveTokens`）。
+
+provider 条目上不得有任何模型语义的值（用户 2026-12-03 裁定）；`temperature` ∥ `thinking` ∥ `reasoningEffort` 同日搬进设置层顶层 `config.modelParams`（三处关系见 `CONFIG.md` §5.8），窗口声明搬进顶层 `config.modelContext`（上行）。
+
+用户面的渠道级键 `providers[].maxTokens` 同日退役，不再产生这一档。`spec.maxOutput` 不上这一行：它是模型**最多能**输出多少，不是这次请求会输出多少（`CONTEXT-COMPACTION.md` §2.2.1）；写上去就把能力当成了读数。
 
 模型窗口只以「封顶前」那一栅的来源出现在这一行；一切派生读数（`limit` ∥ `threshold` ∥ 百分比分母）仍只从 `policyBudget` 取，端侧不另立算式。
 

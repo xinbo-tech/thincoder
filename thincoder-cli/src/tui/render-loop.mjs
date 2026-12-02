@@ -42,7 +42,7 @@ export function ctxCacheOf(agent, prev) {
   const len = flattenLen(agent?.history)
   const ratio = tokenRatioOf(agent)
   // 窗口用**有效窗口**（= min(模型窗口, 档位上限)，§2.1）——它是失效键的第三项（也是预算的输入）。档位自 2026-11-28 起是入参。
-  const window = effectiveWindow(agent?.provider)
+  const window = effectiveWindow(agent?.provider, agent?.config)
   const measured = agent?._lastPromptTokens ?? null
   const usageAt = agent?._usageAt ? `${agent._usageAt.turn}:${agent._usageAt.msg}` : null
   const hasBasis = agent?._ctxBasis != null

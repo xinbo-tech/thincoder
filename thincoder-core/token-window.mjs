@@ -12,8 +12,10 @@
  * `rebaseMeasured`（结构编辑后的实测基线重定，§3.1）。
  * 窗口面（2026-11-14 · tiny 档上限批；2026-11-21 批；2026-11-28 档位上下文上限批）：本档一切窗口读数取**有效窗口**
  * `effectiveWindow`（`window-policy.mjs` §2.1）= min(模型窗口, 档位上限×1024)，不再直读 `providerSpec().context`。
- * 档位自 2026-11-28 起是入参（用户裁决：tiny 缺省 256K ∥ normal·engineering 512K），本档消费的四个窗口入口都只收 provider。
- * （`keepTailSize` ∥ `tailBudgetTokens` ∥ `historyReading` ∥ `historyPercent`；`collectStaleToolOutputs` 同形；必填清单的单一出处 = §2.3）。
+ * 档位自 2026-11-28 起是入参（用户裁决：tiny 缺省 512K ∥ normal·engineering 1024K，2026-11-30 翻倍），本档消费的四个窗口入口
+ * （`keepTailSize` ∥ `tailBudgetTokens` ∥ `historyReading` ∥ `historyPercent`；`collectStaleToolOutputs` 同形）都收 provider + **尾参 `settings`**。
+ * 2026-12-03 批（用户裁定）：模型窗口声明 ∥ 档位上限表均住设置层（`settings.modelContext` ∥ `settings.agent.contextCaps`），
+ * 不再挂到 provider 形状的对象上——provider 只留会话档位 `mode`；必填清单的单一出处 = §2.3）。
  * 保留窗面（2026-11-14 · tool-output-retention 批）：`splitHistory` 的第四参 `protectFrom` 必填、无缺省——尾起点不晚于
  * 保留窗起点，压缩中段 ∥ prune 合格集 ∥ 尾部预算三面同源受益（`CONTEXT-COMPACTION.md` §1.2）；起点由 `agent` 面的
  * `retentionWindowStart` 按消息身份当刻解析，本档只收这个下标（纯函数面不读 agent 状态）。
@@ -76,14 +78,15 @@ function assertTailArgs(fnName, fixedOverhead, ratio) {
   }
 }
 
-export function keepTailSize(provider, historyLen) {
+export function keepTailSize(provider, historyLen, settings) {
   // provider is guaranteed at every call site (runAgent always builds one); the window below
   // degrades to DEFAULT_SPEC (256K) only if provider is somehow absent — acceptable
   // because the 40% history cap still bounds the tail. The modelContext override
   // (K units) is honored here (PROVIDER.md §6.15: tail formula follows the window).
   // 窗口 = **有效窗口**（§2.1/§4）= min(模型窗口, 档位上限)——它是尾预算的输入，档位参与。
+  // `settings` = 整份 config（读 `modelContext` ∥ `agent.contextCaps`）——2026-12-03 批起从会话源取，不读 provider 条目。
   // 它是**条数上限**，不是预算：一条消息的体量跨三个数量级，条数推不出容量（§4）。
-  const ctxWindow = effectiveWindow(provider)
+  const ctxWindow = effectiveWindow(provider, settings)
   return Math.min(Math.max(10, Math.floor((ctxWindow / 100_000) * 30)), Math.floor(historyLen * 0.4))
 }
 
@@ -103,11 +106,11 @@ export function keepTailSize(provider, historyLen) {
  * 乘除 `ratio` 是必需的：`threshold` 是校准后的量，尾的估算要换到同一把尺上才可比。
  * `fixedOverhead` ∥ `ratio` 都必填无缺省（§2.3）。
  */
-export function tailBudgetTokens(provider, fixedOverhead, ratio, thresholdOverride = null) {
+export function tailBudgetTokens(provider, fixedOverhead, ratio, thresholdOverride = null, settings) {
   assertTailArgs("tailBudgetTokens", fixedOverhead, ratio)
   const threshold = Number.isFinite(thresholdOverride) && thresholdOverride > 0
     ? thresholdOverride
-    : policyBudget(provider).threshold
+    : policyBudget(provider, undefined, undefined, settings).threshold
   return Math.max(0, Math.floor(threshold / ratio) - fixedOverhead - SUMMARY_TOKEN_ESTIMATE)
 }
 
@@ -348,14 +351,26 @@ export function contextUsage(agent, extras) {
     overhead: face.system + face.tools,
     fixedFloor: Math.round(((face.fixed - face.compactionSummary) + COMPACTION_SUMMARY_TOKEN_ESTIMATE) * ratio),
     threshold: agent?._ctxBasis?.threshold
-      ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider).value,
-    window: effectiveWindow(agent?.provider),
+      ?? resolveCompactThreshold(agent?.config?.agent?.compactThreshold, agent?.provider, agent?.config).value,
+    window: effectiveWindow(agent?.provider, agent?.config),
   }
 }
 
 /** 估算样本键（§6.17.1 链二校验③单源）：`format:model`——采样面与恢复面同一判据（切模型自清）。 */
 export function tokenKey(provider) {
   return `${provider?.format ?? "openai"}:${provider?.model ?? ""}`
+}
+
+/** 校准比下界（`CONTEXT-COMPACTION.md` §3，2026-12-03 越窗守卫统一测度批）：偏差方向不预设，样本自己说话。
+ *  下界只挡退化样本（比 ≈ 0 会把全部估算支清零），不挡样本给出的纠偏方向：本机实测样本
+ *  `num 4,710,952 ÷ den 5,617,511 ≈ 0.839`（估算**偏高**），旧下界 1 把这个方向整个关掉，
+ *  于是守卫按偏高的估算判、把装得下的请求拦在本地。±2 倍的带足以容下该实测值与各模型的真实偏差。 */
+export const TOKEN_RATIO_MIN = 0.5
+
+/** 校准比的钳位（两处共用）：`num` / `den` 由 `validSample` 保证有限且 `den > 0`；
+ *  钳位只在下界侧——上界侧（估算偏低 ⇒ 比 > 1）方向安全（早压），不设帽。 */
+function clampRatio(ratio) {
+  return Number.isFinite(ratio) && ratio > TOKEN_RATIO_MIN ? ratio : TOKEN_RATIO_MIN
 }
 
 /**
@@ -374,9 +389,9 @@ export function recordTokenSample(agent, provider, estPrompt, usage) {
   if (agent._tok?.key !== key) agent._tok = { key, num: 0, den: 0, est: ESTIMATOR_VERSION }
   agent._tok.num += prompt
   agent._tok.den += estPrompt
-  // 下界 = 1：已知偏差方向是估算偏低；比 < 1 会把全部估算支缩小、重开「该压没压」原始故障，
-  // 保守方向不取（仅一侧校准，零新魔数）。
-  agent._tokRatio = Math.max(1, agent._tok.num / agent._tok.den)
+  // 钳位到下界（`TOKEN_RATIO_MIN`）：旧下界 1 假定估算偏低，而实测方向相反——那个下界把纠偏通道关掉，
+  // 全部估算支虚高、把装得下的请求拦在本地。方向交回样本，只留 ±2 倍的退化保护。
+  agent._tokRatio = clampRatio(agent._tok.num / agent._tok.den)
 }
 
 /**
@@ -397,7 +412,7 @@ export function tokenSampleOf(agent) {
 export function restoreTokenSample(agent, sample, provider) {
   const ok = validSample(sample, provider)
   agent._tok = ok
-  agent._tokRatio = ok ? Math.max(1, ok.num / ok.den) : 1
+  agent._tokRatio = ok ? clampRatio(ok.num / ok.den) : 1
   return ok !== null
 }
 
@@ -406,7 +421,7 @@ export function restoreTokenSample(agent, sample, provider) {
  * 口径版本（`est === ESTIMATOR_VERSION`——口径变了，旧样本的 `den` 与新估算不同量纲）· 键匹配
  * （`key === tokenKey(provider)`——恢复后模型已换 ⇒ 不复用）。全过 ⇒ `{ key, num, den, est }`；任一不过 ⇒ `null`
  * （回到未校准档，不抛——坏样本不得拦住会话恢复 / 读数）。恢复面 `restoreTokenSample` 与读数面 `sampleRatio`
- * 同取本函数：同一判定，不写第二份。④ 比 < 1 不必单独判——由 `max(1, …)` 兜底。
+ * 同取本函数：同一判定，不写第二份。比值的钳位不在本函数——由 `clampRatio` 在下界处兜底。
  */
 function validSample(sample, provider) {
   if (!sample || typeof sample !== "object" || Array.isArray(sample)) return null
@@ -430,11 +445,11 @@ function validSample(sample, provider) {
  * 都把非正值读作「不显示」（CLI `ctxPct > 0` · VSC 分子为假回 `null` · 桌面 `usageFrameWanted` 不发帧）
  * ⇒ 读数**缺席**（不会是错数）；给缺省 1 则相反——忘传处静默显示未校准读数，看着完全正常而差一整个校准比。
  * 两种形状里只有后者会被当作事实读走，所以宁可缺席。
- * 档位经 provider 的派生视图（`mode` / `contextCaps`）参与窗口（§2.1）：分母取自 min(模型窗口, 上限×1024)。
+ * 档位经 `settings`（会话源）参与窗口（§2.1）：分母取自 min(模型窗口, 上限×1024)。
  * 空历史 ⇒ 0（状态行的 `ctxPct > 0` 显示门在端侧，不入本函数面）。
  */
-export function historyReading(history, provider, ratio) {
-  const budget = policyBudget(provider)
+export function historyReading(history, provider, ratio, settings) {
+  const budget = policyBudget(provider, undefined, undefined, settings)
   const tokens = Math.round(estimateTokens(history ?? []) * ratio)
   return {
     tokens,
@@ -471,7 +486,7 @@ export function contextReading(agent, extras) {
     throw new Error("contextReading: `extras` is required (no default) — pass agent?._ctxBasis?.overhead ?? {}")
   }
   const usage = contextUsage(agent, extras)
-  const budget = policyBudget(agent?.provider)
+  const budget = policyBudget(agent?.provider, undefined, undefined, agent?.config)
   return {
     tokens: usage.total,
     pct: Math.round((usage.total / budget.limit) * 100),
@@ -486,9 +501,9 @@ export function contextReading(agent, extras) {
 
 /** 状态行百分比薄转口（名面与 export 不变）：`historyReading` 的 `pct`——打开态读数（`sessionReading`）
  * 与无 agent 转口两处用；有 agent 的四个面（CLI 状态行 ∥ stats ∥ Desktop ∥ VSC agent 面）一律读 `contextReading`。
- * 第三参 `ratio` 同 `historyReading`：无缺省；档位经 provider 的派生视图参与窗口（§2.1）。 */
-export function historyPercent(history, provider, ratio) {
-  return historyReading(history, provider, ratio).pct
+ * 第三参 `ratio` 同 `historyReading`：无缺省；第四参 `settings` = 整份 config（会话源，读 `contextCaps`）——2026-12-03 批。 */
+export function historyPercent(history, provider, ratio, settings) {
+  return historyReading(history, provider, ratio, settings).pct
 }
 
 /** 估算校准比（§6.17）——`agent._tokRatio` 的**唯一**读出点（中性值 1 的唯一出处）：
@@ -499,10 +514,10 @@ export function tokenRatioOf(agent) {
 }
 
 /** 槽样本 ⇒ 校准比（§6.17.1 链二读数面）：判定与 `restoreTokenSample`（恢复面）同一份 `validSample`，
- * 好样本 ⇒ `max(1, num / den)`，坏样本 ⇒ `1`（下界 1 与 `recordTokenSample` 同——偏差方向已知是估算偏低）。 */
+ * 好样本 ⇒ `clampRatio(num / den)`，坏样本 ⇒ `1`（钳位与 `recordTokenSample` 同——见 `TOKEN_RATIO_MIN`）。 */
 export function sampleRatio(sample, provider) {
   const s = validSample(sample, provider)
-  return s ? Math.max(1, s.num / s.den) : 1
+  return s ? clampRatio(s.num / s.den) : 1
 }
 
 /** 陈旧工具输出门槛（§6.16.3 判据③）：低于门槛的替换是净增 token（stub 本身有长度）——常量与合格集同住本档。 */
@@ -512,15 +527,15 @@ export const PRUNE_MIN_TOKENS = 200
  * 陈旧工具输出合格集（§6.16.3——三条件合取，单源实现）：① `role === "tool"`；② **保护尾之外**（复用 `splitHistory` 的同一 `tailStart`——不新增第二处切割判据）；③ 估算 ≥ `PRUNE_MIN_TOKENS`。
  * 返回逐条计数面（prune 回执 + stats 两处消费）：`indexes` 合格索引（升序）· `tokens` 合格集估算和 · `candidates` 全史 tool 结果数 · `tailKept` 保护尾内保留数 · `belowMin` 门槛下跳过数 · `tailCount` 保护尾消息数。
  * **短历史（无中段）⇒ 合格集为空**（no-op——§6.16.3 边界）。
- * 档位经 provider 的派生视图参与窗口（§2.1）：保护尾与压缩面同取有效窗口 = min(模型窗口, 档位上限)。
+ * 档位经 `settings`（会话源）参与窗口（§2.1）：保护尾与压缩面同取有效窗口 = min(模型窗口, 档位上限)。
  * `protectFrom` 无缺省（`CONTEXT-COMPACTION.md` §1.2）：保留窗起点，原样转给 `splitHistory` 的第四参。
  * 拿不到保留窗的调用方传 `history.length`（= 不收紧）；留一个缺省就是把「保留窗内该不该被清」
  * 静默定给调用方——这一档正是本批要保护的格。
  * `fixedOverhead` ∥ `ratio` 无缺省（§2.3）：尾预算的减法链要用它们；四个消费点各自算好再传（§2.3 表）。
  */
-export function collectStaleToolOutputs(history, provider, protectFrom, fixedOverhead, ratio) {
+export function collectStaleToolOutputs(history, provider, protectFrom, fixedOverhead, ratio, settings) {
   const h = Array.isArray(history) ? history : []
-  const split = splitHistory(h, keepTailSize(provider, h.length), tailBudgetTokens(provider, fixedOverhead, ratio), protectFrom)
+  const split = splitHistory(h, keepTailSize(provider, h.length, settings), tailBudgetTokens(provider, fixedOverhead, ratio, null, settings), protectFrom)
   // 无中段（短历史）⇒ 可摘要面为空 ⇒ **全史即保护尾**（tailStart = 0——合格集必为空，同压缩面 no-op）
   const tailStart = split ? split.tailStart : 0
   const r = { indexes: [], tokens: 0, candidates: 0, tailKept: 0, belowMin: 0, tailCount: h.length - tailStart }

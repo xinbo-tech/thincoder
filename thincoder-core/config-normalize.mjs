@@ -15,6 +15,23 @@
  */
 
 import { warnConfig } from "./config-warn.mjs"
+import { DEFAULTS } from "./config-defaults.mjs"
+
+/**
+ * 规划步配置归一：布尔 `false` 简写 → `{...DEFAULTS, enabled:false}`；对象 → 局部覆写（未写字段继承
+ * DEFAULTS）；其余（缺键 ∥ 非法形）→ DEFAULTS。
+ *
+ * 单源理由（2026-11-30 端差修复）：本规则原内联在 `loadConfig` 里，VSC 端手抄配置面时漏了本键 ⇒
+ * `agent.config.agent.planningNextMoves` 恒 undefined ⇒ 核 `resolvePlanningConfig` 返回 null ⇒ 规划步
+ * 在 VSC 端整条链路不启动（设置面板能开、能写盘，但 agent 永远读不到）。两端共用本函数。
+ */
+export function normalizePlanningNextMoves(raw) {
+  return raw === false
+    ? { ...DEFAULTS.agent.planningNextMoves, enabled: false }
+    : raw && typeof raw === "object" && !Array.isArray(raw)
+      ? { ...DEFAULTS.agent.planningNextMoves, ...raw }
+      : { ...DEFAULTS.agent.planningNextMoves }
+}
 
 /** 渠道条目丢弃原因（`docs/core/design/PROVIDER.md` §6.29「丢弃要看得见」）：返回闭集四种之一，
  *  可进使用面 ⇒ `null`。**判据单源**——准入谓词 `isUsableProviderEntry` 就是本函数的 `null` 判定，

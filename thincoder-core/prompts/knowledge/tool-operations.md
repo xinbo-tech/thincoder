@@ -23,7 +23,8 @@ aliases: 工具纪律, 工具选择, 检索优先级
 在线核实要求工具表里有一个可用的在线入口。
 
 ### 代码库探索顺序
-`repo_graph(action="overview"|"context"|"outline")` → `read`（完整源码/文档）→ `doc_search` / `code_search` / `grep`。全景结构与调用链 → 完整实现与设计 → 细节补查。
+`repo_graph(action="overview"|"context"|"impact"|"symbol"|"outline")` → `read`（完整源码/文档）→ `doc_search` / `code_search` / `grep`。全景结构与调用链 → 完整实现与设计 → 细节补查。
+分界尺：grep 答「这个字面词出现在哪几行」（已知字面词要全部出现点）；`repo_graph` 答「是什么、归谁、在哪、连着谁」（结构、归属、位置、上下游与影响面）——「某个东西在哪/是什么/怎么工作」类问题由图谱起手，grep 只做定位收尾。
 
 ### 文档搜索 —— 找一份文档 vs 定位一行
 `doc_search` 用于发现：哪份文档写了某条规则、某个标准存不存在、某个决策在哪里做出、它落在哪个仓库。

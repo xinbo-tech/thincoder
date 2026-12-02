@@ -5,7 +5,7 @@
    `Send` ∕ `Stop` 静止字面（`#send-btn::after { content: "Send" }`）与 HTML 静态串口径 = C4（照搬；含 zh 环境英文两钮）。
    变量别名块（`--border → --line` 等——C2）归**端侧**（值 = 端调色板）；本档零变量声明（只用 `var()`）。
    `#toolbar` ∕ `#toolbar:has(#input-row.plan-active)` 两条随区间原样在档——容器锚命名归端（VSC = `index.html#toolbar`）。
-   **拆分债注记**：本档 **480 行**（头注 8 + 空行 1 + 正文 471；口径 = `read` 工具行数）；候选拆分面 = 下拉族出档（`.dropdown*` ∕ `#at-dropdown` 段），出不出方案按设计轮判定（`docs/core/design/DOC-GRAPH.md` §3「行数档位口径」）。 */
+   **拆分债注记**：本档 **480 行**（头注 8 + 空行 1 + 正文 471；口径 = `read` 工具行数）；候选拆分面 = 下拉族出档（`.dropdown*` ∕ `#at-dropdown` 段），出不出方案按设计轮判定（`docs/core/standards/CODE-TIER.md`「文件档位与两个时点」）。 */
 
 /* ─── Input Area ─────────────────────────────── */
 

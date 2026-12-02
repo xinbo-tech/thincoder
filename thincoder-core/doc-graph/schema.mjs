@@ -81,6 +81,12 @@ export function graphDbPath(root) {
   return join(graphDir, `${graphKey(root)}.db`)
 }
 
+/**
+ * 唯一建库入口：开库 + DDL + 迁移（补 `symbol` 列 → 建索引 → 版本失配清表），返回裸 `DatabaseSync`。
+ * **内部建库面**——只做「打开或建出一张结构最新的空库」，不解析任何源档。
+ * 调用方二分：① 同步门面 `store.mjs` 的 `syncGraph` / `rebuildEdgesOnly`（要先解析落库请走它们，
+ *  返回形 = `{ db, …读数 }`）；② 已知库新鲜的直调方（`gc-cmd.mjs` 只读、`rebuild-cmd.mjs` 配合重算）。
+ */
 export function openGraphDb(root) {
   mkdirSync(graphDir, { recursive: true })
   const dbPath = graphDbPath(root)

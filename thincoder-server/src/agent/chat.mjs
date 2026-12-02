@@ -399,10 +399,11 @@ export function selfBaseOf(address) {
 
 /** 出口 provider 装配（§16.2/§17.3——loopback 描述子；两消费面同经此点：模型出口 `buildChatExit` ∥ 压缩垫片）：配置 =
  *  `<selfBase>/v1` ＋ **本回合发送者**（登录成员）的 `admin-agent` sk 明文（§16.3——逐请求查库 ⇒ 吊销即断；谁用谁——2026-10-13 16:39 裁）＋ 会话行 `model`（**对外标识**——
- *  与会话创建面/四端客户端同形）＋ 档位（KD-SV-110——`reasoning` ∈ 当刻模型核枚举〔别名解上游真名后〕⇒ 携 `reasoningEffort`；
- *  未设 ∥ 表外 ∥ 缺核 ⇒ 零字段）。**本地 registry 复检保留**（缺模型 ⇒ 会话可建面的既有判据不变）。
+ *  与会话创建面/四端客户端同形）；档位（KD-SV-110——`reasoning` ∈ 当刻模型核枚举〔别名解上游真名后〕⇒ `modelParams.reasoningEffort`；
+ *  未设 ∥ 表外 ∥ 缺核 ⇒ 零字段）**不并进 provider 描述子**（2026-12-03 批，台账 #133——核只读每调用 `modelParams`，
+ *  挂在描述子上的旧位置已成死键）。**本地 registry 复检保留**（缺模型 ⇒ 会话可建面的既有判据不变）。
  *  失败面（§16.2）：sk 缺位（未登录/已吊销）∥ 自环基址缺位 ⇒ 抛（人话——含「重新登录控制台」）。
- *  出 = `{ provider, upstream }`（`upstream` = 上游真名——规格 ∥ 枚举取值键）。 */
+ *  出 = `{ provider, modelParams, upstream }`（`upstream` = 上游真名——规格 ∥ 枚举取值键；`modelParams` = 档位面，`null` = 零字段）。 */
 export async function chatProviderOf({ db, ref, reasoning = null, env = process.env, log = null, senderId = null, selfBaseUrl = null } = {}) {
   const { createProviderRegistry, listProviderEntries } = await import("../gateway/providers.mjs")
   const registry = createProviderRegistry(listProviderEntries(db), { env })
@@ -426,8 +427,9 @@ export async function chatProviderOf({ db, ref, reasoning = null, env = process.
       apiKey: sk.plain, // 管理面 sk 明文（服务端即消费方——§16.3）
       model: ref, // 对外标识（模型 = 会话行外标）
       name: hit.provider.name, // 日志面（provider 名）
-      ...(reasoningEffort === null ? {} : { reasoningEffort }), // 未设 ∥ 表外 ⇒ 零字段（口径②）
     },
+    // 档位面随**每调用参数**走，不住描述子（2026-12-03 批，台账 #133——核 `chatImpl` 只读 `opts.modelParams`）。
+    modelParams: reasoningEffort === null ? null : { reasoningEffort }, // 未设 ∥ 表外 ⇒ null（零字段——口径②）
     upstream: hit.model, // 上游真名（规格 ∥ 档位枚举取值键）
   }
 }
@@ -435,12 +437,13 @@ export async function chatProviderOf({ db, ref, reasoning = null, env = process.
 /** 模型出口装配（§16.2 ∥ KD-SV-129——管理会话 = 本进程网关链的**进程内客户端**）：出口配置 = 出口 provider（`chatProviderOf`
  *  ——鉴权/派发/准入三件/转发/记账全链逐字复用，零第二份）；`.provider` 随出口携带（§17.3 A3——压缩垫片同源）。
  *  网关侧拒 ⇒ 网关错误形即本出口错误（同径收尾——五终态零新形）。`chatImpl` = 核 `chat` 注入口（单元测试档；生产缺省 = 动载）。 */
-export async function buildChatExit({ db, ref, reasoning = null, chatImpl = null, env = process.env, log = null, senderId = null, selfBaseUrl = null } = {}) {
-  const { provider } = await chatProviderOf({ db, ref, reasoning, env, log, senderId, selfBaseUrl })
+export async function buildChatExit({ db, ref, reasoning = null, chatImpl = null, env = process.env, log = null, senderId = null, selfBaseUrl = null, settings = null } = {}) {
+  const { provider, modelParams } = await chatProviderOf({ db, ref, reasoning, env, log, senderId, selfBaseUrl })
   const chat = chatImpl ?? (await loadCoreChat())
   const exit = async ({ messages, tools, onToken, signal }) => // `signal` 透传核（回合中止——KD-SV-107；缺 ⇒ 核不挂取消链）
-    chat(provider, { messages, tools, onToken, signal })
+     chat(provider, { messages, tools, onToken, signal, settings, modelParams })
   exit.provider = provider // 压缩垫片 provider（§17.3 A3.2——同一出口描述子）
+  exit.modelParams = modelParams // 档位面随出口携带（`null` = 未设 ∥ 表外）——工具轮回声判据同源
   return exit
 }
 
@@ -561,6 +564,7 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
         senderId: senderId ?? chat.created_by ?? null, // 凭据主体 = 发送者（谁用谁）；唤醒轮随最近发送者（上下文缺位 ⇒ 主人兜底）
         selfBaseUrl: deps.selfBaseUrl ?? null,
         chatImpl: deps.chatImpl ?? null,
+        settings: deps.config ?? {}, // 核配置面（服务端配置面没有 `agent` 段 ⇒ 档位上限回落 `DEFAULTS`）
       }))
     } catch (e) {
       return closeFailed("model_error", e?.message ?? String(e), "")
@@ -574,6 +578,7 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
       history,
       provider: deps.compactProvider ?? modelExit.provider ?? null, // loopback 描述子（缺位 ⇒ 跳过压缩）
       mode: chat.mode ?? null, // 会话工作档位（v27——压缩线按档位封顶的有效窗口算；`null` = 未设，按 normal 判）
+      settings: deps.config ?? {}, // 核配置面（服务端配置面没有 `agent` 段 ⇒ 档位上限回落 `DEFAULTS`）
       systemPrompt: CHAT_SYSTEM_BRIEF,
       tools: tools.schemas,
       signal: controller.signal,
@@ -644,7 +649,7 @@ export async function runChatTurn({ db, chatId, content, images = [], emit = nul
           toolCalls: pending.map((call) => ({ id: call.id, name: call.name, arguments: call.args, extraContent: call.extraContent })),
           reasoning: turn?.reasoning,
           spec: assistantSpec,
-          provider: modelExit.provider ?? null, // 本渠道描述子（`buildChatExit` 的 `exit.provider`）；缺位 = 没有 off 证据，不判成非思考
+          modelParams: modelExit.modelParams ?? null, // 档位面（`buildChatExit` 的 `exit.modelParams`）；缺位 = 没有 off 证据，不判成非思考
           coreSpecs: deps.coreSpecs ?? null,
           log,
         })

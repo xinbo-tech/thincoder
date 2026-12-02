@@ -34,10 +34,24 @@ export function applyQuestionStep(q, idx) {
   }
 }
 
-/** y/n-only modal family（判据单源——key-modes / render-frame 同引）：`continue`（回合帽）
- *  与 `retry`（provider 失败面）同形 ⇒ 仅 `y` / `n`。`a` 不属该族键面（会翻会话级 AUTO）。 */
-const YES_NO_MODALS = new Set(["continue", "retry"])
+/** y/n-only modal family（判据单源——key-modes / render-frame / status-line 同引）：本族两员——
+ *  `continue`（回合帽）与 `retry-noswitch`（错误恢复的**无选择面**兜底——`ctx.openModelPicker`
+ *  缺席时用，键面只给 y/n）⇒ 仅 `y` / `n`。`a` 不属该族键面（会翻会话级 AUTO）。
+ *  `retry`（provider 失败面）自 2026-11-30 起是**三键族**——见下方 `isRetryModal`。 */
+const YES_NO_MODALS = new Set(["continue", "retry-noswitch"])
 export function isYesNoModal(name) { return YES_NO_MODALS.has(name) }
+
+/** 无选择面的 retry 模态名（`ctx.openModelPicker` 缺席时的兜底——键面只给 y/n，`m` 被吞）：
+ *  与 `retry` 分开命名，正是为了不让框题 ∥ 状态行广告一个本框做不到的键。 */
+export const RETRY_NO_SWITCH_MODAL = "retry-noswitch"
+
+/** provider 失败面的 retry 模态（用户 2026-11-30 要求）：`y` 重试 ∥ `m` 换模型 ∥ `n` 停。
+ *  换模型不新造写面——复用 `/model` 的 picker（`openModelPicker`）：选定只写会话槽，**不写回**
+ *  `config.defaultModel`（2026-11-30 用户裁定：换模型只改当前会话的模型）。
+ *  `RETRY_SWITCH_MODEL` = `m` 的 resolve 值（不是布尔——`handlePermissionMode` 对 retry 返三态）。 */
+export const RETRY_MODAL = "retry"
+export const RETRY_SWITCH_MODEL = "model"
+export function isRetryModal(name) { return name === RETRY_MODAL }
 
 export function createInteraction(ctx) {
   const { agent, state, pushLine, pushLabel, render, summarize } = ctx

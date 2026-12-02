@@ -12,7 +12,7 @@
  *   1. Take the last user message from history
  *   2. Send a minimal classification prompt (expects one-word reply)
  *   3. Map difficulty → reasoningEffort using the model's valid effort enum
- *   4. Set agent.provider.reasoningEffort before the real chat() call
+ *   4. Set agent.modelParams.reasoningEffort before the real chat() call
  */
 import { chat } from "./provider/core.mjs"
 import { specForModel } from "./config.mjs"
@@ -94,8 +94,20 @@ export async function classifyAndApply(agent, turn) {
   try {
     // #860：关思考形（族别 off 形）+ 小预算 32（原 10 token 被思考吃光）+ reasoningEffort 清空
     //（防父档外溢；effort 族 off 形由载荷门补发 reasoning_effort:"none"）。
-    const classifierProvider = { ...agent.provider, maxTokens: 32, thinking: thinkOffShape(spec), reasoningEffort: null }
+    // 小预算走**每调用参数** `opts.reserveTokens`：它是 `chat()` 的参数，不是 provider 字段、也不是配置键
+    //——provider 对象上不再有任何模型侧的槽位（用户裁定「不应该有任何 provider 级别的模型参数」；
+    // 用户面的 `providers[].maxTokens` 也已于 2026-12-03 退役）。它走同一个 `budgetOf`，所以这里压小的
+    // 那份与发送面读的是同一个数。
+    const classifierProvider = { ...agent.provider }
     const response = await chat(classifierProvider, {
+      // 会话设置（模型窗口声明 ∥ 档位上限）——分类调用的窗口封顶与会话同源（2026-12-03 批）。
+      settings: agent.config,
+      // 本次调用的输出预算（分类只要一个词；原给 10 被思考吃光）
+      reserveTokens: 32,
+      // 模型语义参数逐调用下发（2026-12-03 批，台账 #133）：分类调用要 **关思考**（族别 off 形）
+      // + 清空 reasoningEffort（防父档外溢）——它们不再是 provider 克隆上的字段，
+      // 而是本次调用的 `opts.modelParams`（用户裁定「不应该有任何 provider 级别的模型参数」）。
+      modelParams: { temperature: agent.modelParams?.temperature, thinking: thinkOffShape(spec), reasoningEffort: null },
       messages: [
         { role: "system", content: CLASSIFY_PROMPT },
         { role: "user", content: prompt },
@@ -137,6 +149,7 @@ export async function classifyAndApply(agent, turn) {
   const matched = candidates.find(e => validEfforts.includes(e))
   if (!matched) return null
 
-  agent.provider.reasoningEffort = matched
+  agent.modelParams ??= {}
+  agent.modelParams.reasoningEffort = matched
   return matched
 }

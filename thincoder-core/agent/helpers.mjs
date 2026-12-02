@@ -37,7 +37,7 @@ const GIT_TIMEOUT_MS = 5000
 const MAX_GIT_CHANGES_DISPLAY = 20
 
 export const OUTLINE_INJECT_PREFIX = "[System reminder: project dependency outline:"
-export const FILE_MUTATORS = new Set(["write", "edit", "insert_after", "apply_patch", "delete", "hashline_edit"])
+export const FILE_MUTATORS = new Set(["write", "edit", "insert_after", "apply_patch", "delete", "hashline_edit", "file_ops"])
 
 /**
  * 工具自报触达面提取**单源谓词**（`docs/core/design/TOOLS.md` §6.17 / D-TO12——批 GUARD-SCHEDULER ·
@@ -195,6 +195,11 @@ export function wroteSince(agent, mark) {
   return Number.isInteger(seq) ? seq !== mark : true
 }
 
+/** 服务端内置工具（如 Responses API web_search）产生的 tool 消息无对应 assistant.tool_calls，配对修复须原样保留。 */
+function isBuiltinToolCallId(id) {
+  return typeof id === "string" && id.startsWith("web_search_call_")
+}
+
 /** Repair malformed conversation history: remove orphan tool messages and fill missing tool results */
 export function repairHistory(history) {
   const out = []
@@ -208,7 +213,8 @@ export function repairHistory(history) {
       continue
     }
     // orphan tool message: no matching assistant tool_calls declaration, discard
-    if (m.role === "tool" && !knownIds.has(m.tool_call_id)) {
+    // (server-executed builtin tool results such as web_search_call_* have no assistant.tool_calls)
+    if (m.role === "tool" && !knownIds.has(m.tool_call_id) && !isBuiltinToolCallId(m.tool_call_id)) {
       dirty = true
       continue
     }
@@ -220,8 +226,11 @@ export function repairHistory(history) {
     const answered = new Set()
     let j = i + 1
     while (j < history.length && history[j].role === "tool") {
-      if (knownIds.has(history[j].tool_call_id)) {
-        answered.add(history[j].tool_call_id)
+      const tid = history[j].tool_call_id
+      if (knownIds.has(tid)) {
+        answered.add(tid)
+        out.push(history[j])
+      } else if (isBuiltinToolCallId(tid)) {
         out.push(history[j])
       } else {
         dirty = true // orphan tool result, discard

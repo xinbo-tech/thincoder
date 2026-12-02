@@ -133,11 +133,11 @@ export async function handleConfigCommand(ctx, args = []) {
     const consultCount = (ac.consultModels ?? []).length
     const pl = ac.poolLimits ?? {}
     const cur = poolCur(pl, DEFAULTS)
-    // §2.2 显示面（一处助手，四处共用）：数值按在用 provider 现算——auto 档 = 派生线（窗口 × 0.8 减输出预留），
+    // §2.2 显示面（一处助手，四处共用）：数值按在用 provider 现算——auto 档 = 派生线（窗口 × 0.9 减输出预留），
     // 显式档 = 该显式值；算式只在核 `resolveCompactThreshold` 里，端侧不重写。auto 旗 ⇒ 缀 ` (auto)`。
     // 不缓存：档位切换（`/tiny` ∥ `/eng`）只重绑 provider，缓存会停在旧档那条线上。
     const ctExplicit = ac.compactThresholdAuto === true ? null : nonNegativeIntValue(ac.compactThreshold)
-    const ctValue = resolveCompactThreshold(ctExplicit, agent.provider).value
+    const ctValue = resolveCompactThreshold(ctExplicit, agent.provider, agent.config).value
     const ctDisplay = String(ctValue)
     const ctSuffix = compactThresholdSuffix(ac.compactThresholdAuto)
     // 保留窗宽（§1「保留窗与跨轮清理」）：0 ∥ 缺省 = 全部轮次保留——显示面用 `(all)` 说这件事，
@@ -148,6 +148,8 @@ export async function handleConfigCommand(ctx, args = []) {
       { type: "header", text: `proxy=${proxySummary()} | maxTurns=${ac.maxTurns ?? 200} | compactThreshold=${ctDisplay}${ctSuffix} | verifyGuard=${ac.verifyGuard === true ? "on" : "off"} | consult=${consultCount} model(s) | embedding=${agent.memory?.embedder ? "on" : "off"} | traces=${tc.enabled === false ? "off" : "on"}` },
       { type: "item", text: `agent.maxTurns = ${ac.maxTurns ?? 200}`, action: "agent.maxTurns" },
       { type: "item", text: `agent.subagentTurns = ${ac.subagentTurns ?? 100}`, action: "agent.subagentTurns" },
+      { type: "item", text: `agent.goalTurns = ${ac.goalTurns ?? 200}（goal mode 轮数上限）`, action: "agent.goalTurns" },
+      { type: "item", text: `agent.goalJudgeModel = ${ac.goalJudgeModel ?? "(inherit subagentModel)"}（goal 裁判模型）`, action: "agent.goalJudgeModel" },
       { type: "item", text: `并发池 agent.poolLimits = engCoder ${cur("engCoder")} / other ${cur("other")} / advisor ${cur("advisor")}（async 分域上限）`, action: "pool" },
       { type: "item", text: `agent.compactThreshold = ${ctDisplay}${ctSuffix}`, action: "agent.compactThreshold" },
       { type: "item", text: `agent.keepToolTurns = ${keepDisplay}`, action: "agent.keepToolTurns" },
@@ -183,6 +185,8 @@ export async function handleConfigCommand(ctx, args = []) {
       pushLine(`agent.mode (new-session default): ${defaultMode}`, C.dim)
       pushLine(`agent.maxTurns: ${ac.maxTurns ?? 200}`, C.dim)
       pushLine(`agent.subagentTurns: ${ac.subagentTurns ?? 100}`, C.dim)
+      pushLine(`agent.goalTurns: ${ac.goalTurns ?? 200}（goal mode 轮数上限）`, C.dim)
+      pushLine(`agent.goalJudgeModel: ${ac.goalJudgeModel ?? "(inherit subagentModel)"}（goal 裁判模型）`, C.dim)
       pushLine(`agent.compactThreshold: ${ctDisplay}${ctSuffix}`, C.dim)
       pushLine(`agent.keepToolTurns: ${keepDisplay}（保留窗宽——0 或缺省 = 全部轮次保留）`, C.dim)
       pushLine(`agent.contextCaps: tiny ${capsK("tiny")} / normal ${capsK("normal")} / engineering ${capsK("engineering")}（请求窗口 = min(模型窗口, 上限)；模型窗口小于上限时用模型窗口）`, C.dim)
@@ -242,6 +246,24 @@ export async function handleConfigCommand(ctx, args = []) {
           pushLine(`agent.mode = ${selected.action}（新会话默认；当前会话不变）`, C.tool)
         } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
       }
+      continue
+    }
+
+    if (choice.action === "agent.goalJudgeModel") {
+      // goal 裁判模型（设计 = docs/core/design/GOAL.md §7）：空 = 回落 subagentModel → 会话模型。
+      const val = await askQuestion(`agent.goalJudgeModel (current: ${ac.goalJudgeModel ?? "(inherit subagentModel)"}；输入 inherit 回落 subagentModel):`)
+      if (!val) continue
+      const rawVal = String(val).trim()
+      const model = /^(inherit|default|-)$/i.test(rawVal) ? null : rawVal
+      try {
+        await saveProxy((cfg) => {
+          cfg.agent ??= {}
+          if (model) cfg.agent.goalJudgeModel = model
+          else delete cfg.agent.goalJudgeModel
+        })
+        pushLabel("❯ Config", ansi.bold + C.tool)
+        pushLine(`agent.goalJudgeModel = ${model || "(inherit subagentModel)"}`, C.tool)
+      } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }
       continue
     }
 
@@ -375,8 +397,10 @@ export async function handleConfigCommand(ctx, args = []) {
     const isTimeout = label === "agent.consultTimeoutMs"
     const isCompact = label === "agent.compactThreshold"
     const isKeep = label === "agent.keepToolTurns"
+    const isGoalTurns = label === "agent.goalTurns"
     const current = label === "agent.maxTurns" ? (ac.maxTurns ?? 200)
       : label === "agent.subagentTurns" ? (ac.subagentTurns ?? 100)
+      : label === "agent.goalTurns" ? (ac.goalTurns ?? 200)
       // §2.2 编辑初值 = 显示面同一个数（现算，与上面 ctValue 同一出处）
       : label === "agent.compactThreshold" ? ctValue
       : isKeep ? keepValue
@@ -402,16 +426,16 @@ export async function handleConfigCommand(ctx, args = []) {
     }
     // 两个计数值键的取值域 = 核谓词一问（§1 三端通道表 ∥ §2.2）：给 `null` ⇒ 报一行点名规则、不落盘。
     // 0 是合法值，原样写盘——这里不把 0 改写成删键（磁盘上两种同义状态，读的人分不出来）。
-    if (isCompact || isKeep) {
-      const value = nonNegativeIntValue(String(val).trim())
+    if (isCompact || isKeep || isGoalTurns) {
+      const value = isGoalTurns ? positiveIntValue(String(val).trim()) : nonNegativeIntValue(String(val).trim())
       if (value === null) {
-        pushLine(isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线按当前窗口与输出预留现算）", C.error)
+        pushLine(isGoalTurns ? "只收正整数（goal mode 轮数上限）" : isKeep ? "只收非负整数（0 = 全部保留）" : "只收非负整数（0 = 自动——压缩线按当前窗口与输出预留现算）", C.error)
         continue
       }
       // ⑥（§2.2）：显式线高过当前输入上限 ⇒ 拒写并点名上限。那条线永远不会触发（请求先撞 limit），
       // 写下去等于把压缩关掉——不是「更早压」，是「不压」。判据 = 核 `resolveCompactThreshold` 的 overLimit。
       if (isCompact && value > 0) {
-        const over = resolveCompactThreshold(value, agent.provider).overLimit
+        const over = resolveCompactThreshold(value, agent.provider, agent.config).overLimit
         if (over) {
           pushLine(`压缩阈值 ${value} 高过当前输入上限 ${over.limit}——那样的线永远不会触发（请求先撞上限）；请填不超过 ${over.limit} 的值，或 0 = 自动`, C.error)
           continue
@@ -420,10 +444,10 @@ export async function handleConfigCommand(ctx, args = []) {
       try {
         await saveProxy((raw) => {
           raw.agent ??= {}
-          raw.agent[isKeep ? "keepToolTurns" : "compactThreshold"] = value
+          raw.agent[isGoalTurns ? "goalTurns" : isKeep ? "keepToolTurns" : "compactThreshold"] = value
         })
         pushLabel("❯ Config", ansi.bold + C.tool)
-        pushLine(`${label} = ${value}${value === 0 ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 自动——压缩线按当前窗口与输出预留现算）") : ""}`, C.tool)
+         pushLine(`${label} = ${value}${value === 0 && !isGoalTurns ? (isKeep ? "（0 = 全部保留——一条工具过程也不删）" : "（0 = 自动——压缩线按当前窗口与输出预留现算）") : ""}`, C.tool)
         if (isCompact && value > 0) pushLine("显式阈值——auto 派生线不再生效（压缩线改按该显式值判定）", C.dim)
         pushLine("(restart to apply)", C.dim)
       } catch (error) { pushLine(`Save failed: ${error.message}`, C.error) }

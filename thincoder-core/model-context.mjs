@@ -2,10 +2,10 @@
  * model-context.mjs — 模型上下文解析的运行时事实面（`PROVIDER.md` §6.15 · 解析链 L1/L2 两层来源）。
  *
  * 组成三件：模块级 `baseURL → (归一 id → 条目表)` 只读缓存 · 键归一（末段 + 小写）· 值域校验
- * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `providers[].modelContext` 归一用）。
+ * （`positiveInt` 只认 number；`nonNegativeIntValue` / `positiveIntValue` 另收十进制整数文本，供配置计数值与 `config.modelContext` 归一用）。
  * 本地 import 只有一个零依赖档 `config-warn.mjs`（告警出口闸）——它零 import，所以本档不成环。
  *
- *  - L1 `providers[].modelContext[模型]`（人工声明，**K** 单位）→ `manualContextK`（返 K）
+ *  - L1 `config.modelContext[模型]`（人工声明，**K** 单位）→ `manualContextK`（返 K）
  *  - L2 `/models` 自报窗口（**token**）→ `listedContextTokens`（返 token）
  *  - L2 `/models` 自报输出上限（**token**）→ `listedOutputTokens`（返 token）
  * 同一份自报里的两个量（窗口预算 / 单次输出天花板）住两张表、两条读面，一个端报窗口不代它报输出上限。
@@ -32,7 +32,7 @@ export function positiveInt(v) {
 /**
  * 配置计数值的**唯一**取值域谓词（`CONTEXT-COMPACTION.md` §1「保留窗与跨轮清理」∥ §2.2）：
  * 数字或数字串、有限非负整数 ⇒ 该数；其余（负数 ∥ 小数 ∦ 非数字 ∥ 布尔 ∥ 对象 ∥ `null` ∥ 空串）⇒ `null`。
- * `agent.compactThreshold` / `agent.keepToolTurns` / `providers[].modelContext` 与三端输入面共用这一份，另写一个
+ * `agent.compactThreshold` / `agent.keepToolTurns` / `config.modelContext` 与三端输入面共用这一份，另写一个
  * 等价判断就是同一规则的第二个实现（改一处、别处不跟，正是不一致的老路）。
  * 数字串按十进制整数文本收（`"1e3"` ∥ `"0x10"` ∥ `"+5"` 一律 `null`）：配置里手写的这两种形是笔误，
  * 静默转数会把「想写哪个量」藏起来。空串先返回 `null`——`Number("")` 是 0，不先判就变成一个合法的 0。
@@ -53,7 +53,7 @@ export function nonNegativeIntValue(raw) {
 }
 
 /** 计数值的正整谓词（同上，`> 0` 一支）：`"0"` ∥ 负数 ∥ 小数 ∥ `"1e3"` ∥ `"0x10"` ∥ 空串 ⇒ `null`。
- *  装载期 `agent.contextCaps` 循环、`/config` 写支、`resolveContextCaps`、`contextCapTokens`、`providers[].modelContext` 归一五处共调这一份。 */
+ *  装载期 `agent.contextCaps` 循环、`/config` 写支、`resolveContextCaps`、`contextCapTokens`、`config.modelContext` 归一五处共调这一份。 */
 export function positiveIntValue(raw) {
   const n = nonNegativeIntValue(raw)
   return n === null || n <= 0 ? null : n
@@ -135,11 +135,13 @@ export function listedOutputTokens(provider) {
   return bucket ? positiveInt(bucket[0].tokens) : null
 }
 
-/** L1 读面：`providers[].modelContext[模型]` 人工声明（K 单位）。未声明 ∥ 值非法 ⇒ `null`
+/** L1 读面：`config.modelContext[模型]` 人工声明（K 单位）。未声明 ∥ 值非法 ⇒ `null`
  *  （落下一层）；两条键归一后相同 = 同一模型的两种写法 ⇒ 取对象键序第一条即用（R29④——
- *  不排序、不比较、不告警）。值非法在装载期已告警一次（`config.mjs`），此处只判不告（热路径）。 */
-export function manualContextK(provider) {
-  const table = provider?.modelContext
+ *  不排序、不比较、不告警）。值非法在装载期已告警一次（`config.mjs`），此处只判不告（热路径）。
+ *  `settings` = 整份 config（读 `modelContext`；缺 ⇒ 未声明）。声明住设置层顶层，不随渠道条目走
+ *  （用户 2026-12-03 裁定：模型窗口声明不属于渠道）。 */
+export function manualContextK(provider, settings) {
+  const table = settings?.modelContext
   if (!table || typeof table !== "object" || Array.isArray(table)) return null
   const target = normalizeModelKey(provider?.model)
   if (!target) return null

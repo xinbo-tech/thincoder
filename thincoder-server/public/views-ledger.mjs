@@ -154,7 +154,7 @@ function ledgerTable(ctx, { items, repos, open, reload }) {
   ]
   const rows = items.map((item) => {
     const tr = h("tr", { class: "row-clickable", tabindex: "0" },
-      h("td", { text: `#${item.id}` }),
+      h("td", { text: `#${item.uid}` }),
       h("td", { text: repoNameOf(item.repo, repos) }),
       h("td", { text: item.title }),
       h("td", {}, h("span", { text: statusLabel(item.status) }),
@@ -184,7 +184,7 @@ function actionNodes(ctx, item, reload) {
     note.hidden = true
     close.disabled = true
     try {
-      await ctx.api(`/api/ledger/${item.id}/close`, { method: "POST", body: { status: V.closed } })
+      await ctx.api(`/api/ledger/${item.uid}/close`, { method: "POST", body: { status: V.closed } })
       ctx.flash(t("me.ledger.closed"))
       await reload()
     } catch (error) {
@@ -202,7 +202,7 @@ function actionNodes(ctx, item, reload) {
       confirmText: t("me.ledger.withdrawSubmit"),
       submit: () => submitThen(ctx, {
         note: confirmNote, button: confirmBtn, modal,
-        call: () => ctx.api(`/api/ledger/${item.id}/close`, { method: "POST", body: { status: V.withdrawn } }),
+        call: () => ctx.api(`/api/ledger/${item.uid}/close`, { method: "POST", body: { status: V.withdrawn } }),
         flash: t("me.ledger.withdrawn"),
         reload,
       }),
@@ -221,7 +221,7 @@ export function openLedgerDetail(ctx, { item, repos = [], reload = () => {} }) {
   const footer = h("div", { class: "row-form" })
   const modal = openModal({ title: t("me.ledger.detailTitle"), body: bodyBox, footer })
   bodyBox.append(h("dl", { class: "detail-grid" },
-    h("dt", { text: t("me.ledger.col.id") }), h("dd", { text: `#${item.id}` }),
+    h("dt", { text: t("me.ledger.col.id") }), h("dd", { text: `#${item.uid}` }),
     h("dt", { text: t("me.ledger.col.repo") }), h("dd", {}, h("code", { text: repoNameOf(item.repo, repos) })),
     h("dt", { text: t("me.ledger.col.status") }),
     h("dd", {}, h("span", { text: statusLabel(item.status) }),
@@ -243,7 +243,7 @@ export function openLedgerDetail(ctx, { item, repos = [], reload = () => {} }) {
     save = h("button", { type: "button", text: t("me.ledger.save") })
     save.addEventListener("click", () => submitThen(ctx, {
       note, button: save, modal,
-      call: () => ctx.api(`/api/ledger/${item.id}`, { method: "PATCH", body: {
+      call: () => ctx.api(`/api/ledger/${item.uid}`, { method: "PATCH", body: {
         title: titleInput.value.trim(), detail: bodyArea.value, owner: ownerInput.value.trim(), status: statusSelect.value,
       } }),
       flash: t("me.ledger.saved"),

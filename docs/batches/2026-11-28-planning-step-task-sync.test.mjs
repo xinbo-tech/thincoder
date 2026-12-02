@@ -1,6 +1,5 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { createAgent } from "../../thincoder-core/agent.mjs"
@@ -315,11 +314,36 @@ test("advanceTaskUpdateTurns 在无未闭项下安全归零", () => {
   assert.equal(agent._turnsSinceTaskUpdate, 0)
 })
 
-test("提示词口径锁回禁止调用任何工具，且 tool-task 说明 <task_sync> 协同同步", () => {
-  const planningMd = readFileSync(resolve(ROOT, "thincoder-core/prompts/planning-next-moves.md"), "utf8")
-  assert.match(planningMd, /禁止调用任何工具/)
+test("task list/get 返回当前精简清单，查询不改状态也不刷新 UI", async () => {
+  const agent = makeAgent({
+    tasks: [
+      { title: "实现查询", status: "in_progress", targets: ["old.mjs"], evidence: "old" },
+      { title: "验证", status: "pending", verify: "old", result: "old" },
+    ],
+  })
+  const updates = []
+  agent._onTaskUpdate = (items) => updates.push(items)
+  agent._turnsSinceTaskUpdate = 7
+  const before = structuredClone(agent.tasks)
+  const injections = agent._pendingInject.length
 
-  const toolTaskMd = readFileSync(resolve(ROOT, "thincoder-core/prompts/knowledge/tool-task.md"), "utf8")
-  assert.match(toolTaskMd, /<task_sync>/)
-  assert.match(toolTaskMd, /不再向对话流注入陈旧提醒或回推重跑/)
+  const listed = JSON.parse(await taskTool.execute({ action: "list" }, { agent }))
+  assert.deepEqual(listed, {
+    items: [
+      { index: 1, title: "实现查询", status: "in_progress" },
+      { index: 2, title: "验证", status: "pending" },
+    ],
+  })
+  assert.deepEqual(
+    JSON.parse(await taskTool.execute({ action: "get", ref: "#2" }, { agent })),
+    { index: 2, title: "验证", status: "pending" },
+  )
+  assert.deepEqual(agent.tasks, before)
+  assert.equal(agent._turnsSinceTaskUpdate, 7)
+  assert.equal(agent._pendingInject.length, injections)
+  assert.equal(updates.length, 0)
+  assert.deepEqual(
+    Object.keys(taskTool.parameters.properties.items.items.properties).sort(),
+    ["status", "title"],
+  )
 })

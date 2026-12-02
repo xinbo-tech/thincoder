@@ -48,7 +48,7 @@ export function sessionConfigOptions(agent) {
     const value = provider ? `${provider}:${model}` : model
     opts.push({ id: "model", name: "Model", type: "select", currentValue: value, options: [{ value, name: value }] })
   }
-  const th = agent?.provider?.thinking
+  const th = agent?.modelParams?.thinking
   opts.push({ id: "thinking", name: "Thinking", type: "boolean", currentValue: th != null && th.type !== "disabled" })
   opts.push({ id: "mode", name: "Mode", type: "select", currentValue: agent?.planMode ? "plan" : "normal",
     options: [{ value: "normal", name: "Normal" }, { value: "plan", name: "Plan" }] })
@@ -134,11 +134,15 @@ export function applyConfigOption(agent, configId, value) {
       // `reasoning_effort:"none"` = 唯一有效 off 路径）；其余族 ⇒ `{ type:"disabled" }`。旧形
       // 全族一形 `{type:"disabled"}` 在 effort 族被载荷层 falsy 跳过 ⇒ 关思考静默失效。
       // on 侧同引核（thinkEnabledValue——自定义开值族 MiniMax = "adaptive"）。
-      const spec = providerSpec(agent.provider)
-      agent.provider.thinking = value ? { type: spec.thinkEnabledValue ?? "enabled" } : thinkOffShape(spec)
+      const spec = providerSpec(agent.provider, agent.config)
+      // 2026-12-03 批（台账 #133）：模型语义参数写**设置层**（`agent.modelParams`）——不再是渠道条目属性
+      //（用户裁定「不应该有任何 provider 级别的模型参数」）。写面写内存会话视图（与 CLI `/think` 同源），
+      // 盘上写入仍只走 `config.modelParams`（本路径不改落盘形——原先也不落盘）。
+      const mp = (agent.modelParams ??= {})
+      mp.thinking = value ? { type: spec.thinkEnabledValue ?? "enabled" } : thinkOffShape(spec)
       // effort 族：`null` 标记在载荷层由「无显式档」门控（provider/core.mjs 显式档优先会
       // 跳过标记）⇒ off 清档位（与 CLI `/think off` 同法——cmd-think.mjs `applyThink` off 支）。
-      if (!value) delete agent.provider.reasoningEffort
+      if (!value) delete mp.reasoningEffort
       return true
     }
     case "mode": {

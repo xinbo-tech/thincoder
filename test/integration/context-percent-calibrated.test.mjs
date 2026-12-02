@@ -11,7 +11,7 @@
  * 核 `contextReading`（`token-window.mjs`）→ CLI 渲染缓存 `ctxCacheOf` → 状态行渲染（`renderStatus`）。
  * 零外网、零付费端点、零桩：本用例不发起模型请求。
  *
- * 夹具窗口 = L1 人工声明（`modelContext: { m: 128 }` ⇒ 131_072）——**不查静态表**：`model: "m"` 会前缀命中
+ * 夹具窗口 = L1 人工声明（设置层顶层 `config.modelContext: { m: 128 }` ⇒ 131_072）——**不查静态表**：`model: "m"` 会前缀命中
  * `mimo-v2.6-pro`（1M 档），照字面当 128K 必红。
  */
 import { test } from "node:test"
@@ -31,7 +31,8 @@ import { contextTool } from "../../thincoder-core/agent-tools/context.mjs"
 import { ctxCacheOf } from "../../thincoder-cli/src/tui/render-loop.mjs"
 import { renderStatus } from "../../thincoder-cli/src/tui/status-line.mjs"
 
-const PROVIDER = { name: "t", model: "m", modelContext: { m: 128 } }
+const PROVIDER = { name: "t", model: "m" }
+const CONFIG = { modelContext: { m: 128 } }
 const HISTORY = [0, 1, 2].map((i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(30_000) }))
 const SAMPLE = { key: tokenKey(PROVIDER), num: 1473, den: 1000, est: ESTIMATOR_VERSION } // 比 = 1.473
 
@@ -86,7 +87,7 @@ test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核�
   const { slot, data } = await resumeSlot(cwd)
   assert.equal(slot, 1, "本端记录可用的槽应被复用")
   assert.ok(data, "槽数据应从盘上读回")
-  const agent = createAgent({ cwd, provider: PROVIDER })
+  const agent = createAgent({ cwd, provider: PROVIDER, config: CONFIG })
   applySession(agent, data)
   assert.ok(tokenRatioOf(agent) > 1, "恢复后校准比应 > 1（样本真的接回来了）")
 
@@ -102,5 +103,5 @@ test("CLI 16-1 恢复带 estimateSample 的会话 ⇒ 状态行百分比 = 核�
   assert.equal(shown, expected, `状态行 ${shown}% 应等于核整量读数 ${expected}%`)
   assert.equal(statsPct, expected, `stats ${statsPct}% 应等于核整量读数 ${expected}%`)
   // 校准比真的进了显示面：不是未校准读数（档位不是入参——有效窗口恒等于模型窗口）
-  assert.notEqual(expected, historyPercent(agent.history, agent.provider, 1))
+  assert.notEqual(expected, historyPercent(agent.history, agent.provider, 1, agent.config))
 })

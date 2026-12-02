@@ -58,6 +58,22 @@ function trimOutputChars(block) {
   }
 }
 
+// Only reminders that require user awareness/action belong in the conversation.
+// Planning, task, guard and other machine-control reminders stay model-side.
+const USER_VISIBLE_REMINDER_PREFIXES = [
+  "[System reminder: timer — ",
+  "[System reminder: prompt slots degraded — ",
+  "[System reminder: the provider rejected the image payload",
+  "[System reminder: the image returned by",
+  "[System reminder: the previous turn ended abnormally",
+  "[System reminder: the previous turn ended without a finish signal",
+  "[System reminder: ssh session ",
+]
+function isUserVisibleReminder(text) {
+  return USER_VISIBLE_REMINDER_PREFIXES.some((prefix) => text.startsWith(prefix))
+    || /^\[System reminder: \d+ MCP server\(s\) failed to connect at startup:/.test(text)
+}
+
 /** Build the agent callbacks + the shared flushStream for one turn.
  *          askPermission, askQuestion, askSecretInput, saveSessionImpl } */
 export function buildToolCallbacks(deps) {
@@ -476,16 +492,9 @@ export function buildToolCallbacks(deps) {
       render()
     },
     onTaskUpdate: (items) => {
-      const prevLen = Array.isArray(state.tasks) ? state.tasks.length : 0
+      // Task changes refresh the existing panel/status hint in place; they are
+      // not conversation events and must not append permanent history lines.
       state.tasks = items
-      if (items.length === 0) {
-        if (prevLen > 0) pushLine("  [task] cleared", C.dim)
-      } else {
-        const done = items.filter((i) => i.status === "done").length
-        // Leave trace with current task title: reviewing history shows what was in progress
-        const current = items.find((i) => i.status === "in_progress")
-        pushLine(`  [task] ${done}/${items.length}${current ? ` ▶ ${current.title}` : ""}`, C.dim)
-      }
       render()
     },
     // Incremental save: flush to disk every 5 tool turns — mid-crash loss window shrinks from an entire round to a few turns
@@ -497,13 +506,11 @@ export function buildToolCallbacks(deps) {
         // returning to the TUI — without flushing, old thinking bleeds into
         // the next turn and the guard reminder is invisible.
         flushStream()
-        // Mirror the last system-reminder from the待发队（B 段）——注入不在机读线上，`agent.history.at(-1)`
-        // 恒是轮壳（`.content` 为 undefined）。队列空 ⇒ 无镜像。
+        // B 段是模型控制面，不默认镜像到用户对话。仅白名单中的到期/异常
+        // 提醒需要用户感知或处理；完整内容仍按既有注入链送达模型。
         const pending = Array.isArray(agent._pendingInject) ? agent._pendingInject : []
         const last = pending.at(-1)
-        if (last?.role === "user" && typeof last.content === "string" && last.content.startsWith("[System reminder:")) {
-          // Reminders can embed long prior tables — show only the first lines
-          // (the full text is delivered in the request); 3 lines + ellipsis.
+        if (last?.role === "user" && typeof last.content === "string" && isUserVisibleReminder(last.content)) {
           const lines = last.content.split("\n")
           const shown = lines.length > REMINDER_CAP ? lines.slice(0, REMINDER_CAP).join("\n") + "\n…" : last.content
           pushLine(shown, C.warn)

@@ -156,16 +156,16 @@ after(() => {
   removeTempDirBestEffort(logsDir)
 })
 
-/** 真会话场景：假 provider + `createAgent`（`deepseek-flash` 无 `maxTokens` ⇒ absent 档）。
- *  `providerFields` 追加到 provider 条目（窗口档 `modelContext` 等）；缺省 = 模型自身窗口。 */
-async function session(t, { history = [], handler, model = "deepseek-flash", compactThreshold, tools = [], providerFields = {} }) {
+/** 真会话场景：假 provider + `createAgent`（`deepseek-flash` 静态表命中 ⇒ `spec` 档）。
+ *  `providerFields` 追加到 provider 条目；窗口档 `modelContext` 住**设置层顶层**（`config.modelContext`）；缺省 = 模型自身窗口。 */
+async function session(t, { history = [], handler, model = "deepseek-flash", compactThreshold, modelContext = null, tools = [], providerFields = {} }) {
   const stub = await providerStub(handler)
   t.after(() => stub.close())
   const provider = { model, ...providerFields, baseURL: `http://127.0.0.1:${stub.port}`, apiKey: "sk-test" }
   const agent = createAgent({
     provider,
     tools,
-    config: { agent: compactThreshold == null ? { planningNextMoves: false } : { compactThreshold, planningNextMoves: false }, traces: { enabled: false } },
+    config: { agent: compactThreshold == null ? { planningNextMoves: false } : { compactThreshold, planningNextMoves: false }, modelContext, traces: { enabled: false } },
     cwd,
     history,
   })
@@ -187,8 +187,8 @@ test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发�
   const s = await session(t, {
     history: historyWithGiant(620_000),
     // 窗口压到 320K（`CONTEXT-COMPACTION.md` §2.2 的用户现场档）：静态表命中、比例 1 ⇒ 预留取 maxOutput 384,000 撞半窗封顶 163,840
-    // ⇒ limit 163,840、压缩线 = floor(0.8 × 327,680) − 163,840 = 98,304。620,039 > 163,840 ⇒ 起跑预判（§5.2）当场处置存量历史。
-    providerFields: { modelContext: { "deepseek-flash": 320 } },
+    // ⇒ limit 163,840、压缩线 = floor(0.9 × 327,680) − 163,840 = 131,072。620,039 > 163,840 ⇒ 起跑预判（§5.2）当场处置存量历史。
+    modelContext: { "deepseek-flash": 320 },
     // 显式压缩线 750,000 抬到估算之上 ⇒ 阈值面早退，那一次压缩只可能来自 run 起跑的切换预判/安全点守卫。
     compactThreshold: 750_000,
     handler: ({ compress }) => ({ content: compress ? "SUMMARY: earlier work compressed." : "handled" }),
@@ -210,7 +210,7 @@ test('CLI 11-1 CLI 会话估算越线：压缩出现一次、回合请求照发�
   // 本轮起注入贴在这条用户消息的副本上（不另成消息）——用户那句话仍在，块接在其后。
   const sentUserMsg = turn.body.messages.filter((m) => m.role === "user").at(-1)
   assert.ok(String(sentUserMsg?.content ?? "").startsWith("continue"), "用户新发的那条消息随回合请求发出")
-  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "absent 档也发出预留（计数与实发同一个数）")
+  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "`spec` 档也发出预留（计数与实发同一个数）")
 })
 
 test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在上限内', { timeout: 120_000 }, async (t) => {
@@ -219,7 +219,7 @@ test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在�
     // 同上：窗口 320K ⇒ limit 163,840；阈值面早退（显式线 750,000），处置由起跑预判发起。
     // 摘要桩回逐字 2,800,000 字符（按现口径 3 字符/token ≈ 933,000 token ⇒ 远超 limit）——
     // `CONTEXT-COMPACTION.md` §5.1 第 ⑥ 步：摘要压不到线下就当场丢弃，不等连续失败。
-    providerFields: { modelContext: { "deepseek-flash": 320 } },
+    modelContext: { "deepseek-flash": 320 },
     compactThreshold: 750_000,
     handler: ({ compress }) => ({ content: compress ? "y".repeat(2_800_000) : "handled" }),
   })
@@ -234,29 +234,29 @@ test('CLI 11-2 摘要超长：处置链丢弃后照发，压后的请求落在�
   assert.equal(turnCalls(s.stub).length, 1, "回合请求恰一次")
   assert.ok(s.stub.requests.every((r) => r.status === 200), "零 400")
 
-  // 业务可观察：压后的估算落在用户设的窗口里。读数口径 = `contextUsage`（history + system + tools），
-  // 它**不含** A ∥ C ∥ B 三段注入，而真实请求另由 `assembleRequestMessages` 拼上那三段——所以「估算合规」
-  // 不等于「发出去的那条合规」。本行预期红（设计缺口）：压缩摘要住 `_inject`，压缩判定与这个读数都看不见它；
-  // 源档不在本批笔下，故不在此例改口径，只把读数名写成它真量的那个量。
+  // 业务可观察：压后的估算落在用户设的窗口里。读数口径 = `contextUsage`——它就是「真实装配出的那一条请求」的
+  // 同一个量：`token-window.mjs` 的 `faceEstimate` 逐段取 system ∥ tools ∥ retained ∥ inject（`agent._inject`
+  // 十格，压缩摘要就在其中）∥ sessionHead ∥ pending，六项相加即 `fixed`，`contextUsage.total` 从它取。
+  // （旧注释称该口径「不含 A ∥ C ∥ B 三段注入」并标本行预期红——两句与现盘相反：注入面在读数内，本行是绿的。）
   const after = contextUsage(s.agent, s.agent._ctxBasis.overhead)
   const limit = policyBudget(s.agent.provider).limit
   assert.ok(after.total <= limit, `压后的估算 ${after.total} 应落在 limit ${limit} 之内`)
-  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "absent 档也发出预留（计数与实发同一个数）")
+  assert.ok(s.stub.requests.every((r) => typeof r.body.max_tokens === "number"), "`spec` 档也发出预留（计数与实发同一个数）")
 })
 
-test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩——deepseek 形状与退化档各验', { timeout: 120_000 }, async (t) => {
+test('CLI 11-3 静态表命中档：越线强压一次后照发；未越线零压缩——两半段与窄窗档各验', { timeout: 120_000 }, async (t) => {
   // 安全点 ∥ 发送面（`agent/turn-loop.mjs` 里 `lastRole` 守卫之后紧接的那次 `runCompactionCheck` 调用——同序）：
   // 非会话层，本行的交互组件就是这两面。
-  const safetyPoint = async (model, tokens, handler, providerFields = {}) => {
+  const safetyPoint = async (model, tokens, handler, modelContext = null) => {
     const stub = await providerStub(handler)
     t.after(() => stub.close())
-    const provider = { model, ...providerFields, baseURL: `http://127.0.0.1:${stub.port}`, apiKey: "sk-test" }
+    const provider = { model, baseURL: `http://127.0.0.1:${stub.port}`, apiKey: "sk-test" }
     const events = { compress: [] }
     const callbacks = { onCompress: (info) => events.compress.push(info) }
     const agent = createAgent({
       provider,
       tools: [],
-      config: { agent: { planningNextMoves: false }, traces: { enabled: false } },
+      config: { agent: { planningNextMoves: false }, modelContext, traces: { enabled: false } },
       cwd,
       history: historyWithGiant(tokens),
     })
@@ -273,6 +273,7 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
       await chat(provider, {
         messages: assembleRequestMessages(agent, { systemPrompt: "test-system", toolsDeclared: false }),
         logCtx: { stage: "turn", traces: false },
+        settings: agent.config,
       })
     } catch (e) {
       error = e
@@ -281,7 +282,7 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
   }
 
   // 半段一（越线，620,000，320K 窗 ⇒ limit 163,840，静态表命中 ⇒ 预留撞半窗封顶）
-  const WIN320 = { modelContext: { "deepseek-flash": 320 } }
+  const WIN320 = { "deepseek-flash": 320 }
   const over = await safetyPoint("deepseek-flash", 620_000, ({ compress }) => ({ content: compress ? "SUMMARY: compressed." : "handled" }), WIN320)
   const overError = over.error
   assert.equal(overError, null, `越线强压后必须发得出去，实读错误：${overError?.message ?? ""}`)
@@ -296,10 +297,10 @@ test('CLI 11-3 absent 档：越线强压一次后照发；未越线零压缩—�
   assert.equal(under.events.compress.length, 0, "零压缩")
   assert.equal(compressCalls(under.stub).length, 0, "零压缩请求")
   assert.equal(turnCalls(under.stub).length, 1, "请求照发")
-  assert.equal(turnCalls(under.stub)[0].body.max_tokens, 163_840, "absent 档也发出预留：计数与实发同一个数（按 maxOutput 取量后撞半窗封顶）")
+  assert.equal(turnCalls(under.stub)[0].body.max_tokens, 163_840, "`spec` 档也发出预留：计数与实发同一个数（按 maxOutput 取量后撞半窗封顶）")
 
   // 半段三（256K 窗 / 256K 最大回答的模型 + 100,000）：静态表命中 ⇒ 基准 256,000 撞半窗封顶
-  // ⇒ reserve 128,000、limit 128,000、派生压缩线 = floor(0.8 × 256,000) − 128,000 = 76,800；
+  // ⇒ reserve 128,000、limit 128,000、派生压缩线 = floor(0.9 × 256,000) − 128,000 = 102,400；
   // 本半段把阈值面抬到天上，只量守卫：100,039 < limit 128,000 ⇒ 不误伤
   const degenerate = await safetyPoint("doubao-seed-2-1-turbo-260628", 100_000, () => ({ content: "handled" }))
   assert.equal(degenerate.error, null, "窄窗档不得被自己的上限卡死")
@@ -368,22 +369,23 @@ test('CLI 11-4b 二次越窗：typed 错误浮出、不再压、不截断', { ti
 const TRUE_RATIO = 723_272 / 491_000
 
 test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次，不吃 400', { timeout: 120_000 }, async (t) => {
-  // RTM 11-5 行的三个数：槽样本 num 723_272 / den 491_000（比 ≈1.473）· 窗档 `providers[].modelContext: 320`
-  // ⇒ window 327,680 · 显式预留 65,536（explicit 档，模型窗口 = 窗口 ⇒ 不缩）⇒ limit 262,144 ·
-  // 压缩线 = floor(0.8 × 327,680) − 65,536 = 196,608。
+  // RTM 11-5 行的三个数：槽样本 num 723_272 / den 491_000（比 ≈1.473）· 窗档 `config.modelContext: 320`
+  // ⇒ window 327,680 · 输出预留走规格档（`deepseek-flash` 静态表命中 384,000，撞半窗封顶 ⇒ 163,840，
+  // 与实发 `max_tokens` 同源）⇒ limit 163,840 · 压缩线 = floor(0.9 × 327,680) − 163,840 = 131,072。
   // 「未校准在线上、校准后越线」这个前提要一个非空的缺口：raw < 压缩线且 raw × 1.473 > limit
-  // ⇒ raw ∈ (≈177,959, 196,608)；夹具取 195,000——落在窗档的交叉段，前提才可达。
-  // 为何用显式预留：默认（静态表命中撞半窗封顶）下 limit 163,840、压缩线 98,304，
-  // limit ÷ 压缩线 = 1.667 > 样本比 1.473 ⇒ 缺口为空，这一格在默认档上构造不出来。
-  const GIANT = 195_000
+  // ⇒ raw ∈ (≈111,225, 131,072)；夹具取 120,000——落在窗档的交叉段，前提才可达。
+  // （原夹具用 `_reserveTokens: 65_536` 把小预留压进读面；该槽位已随 2026-12-03 的「provider 上不得有
+  // 模型侧参数」裁定撤掉，而半窗封顶下的这条缺口本身就非空——不需要那个旋钮。）
+  const GIANT = 120_000
   const SAMPLE = { num: 723_272, den: 491_000 }
-  const provider = { model: "deepseek-flash", apiKey: "sk-test", maxTokens: 65_536, modelContext: { "deepseek-flash": 320 } }
+  const provider = { model: "deepseek-flash", apiKey: "sk-test" }
+  const settings = { agent: { planningNextMoves: false }, modelContext: { "deepseek-flash": 320 }, traces: { enabled: false } }
   // 前提三数读生产面同一出口 `policyBudget`（有效窗口那一侧）：压缩线、守卫与尾预算都读它——
   // `requestBudget` 取的是同一算式，与它只在窗口那一边合流（有效窗口恒等于模型窗口，两个出口因此在窗口上同值）。
-  const budget = policyBudget(provider)
+  const budget = policyBudget(provider, undefined, undefined, settings)
   assert.equal(budget.window, 327_680, `夹具前提：窗口读数 ${budget.window}`)
-  assert.equal(budget.limit, 262_144, `夹具前提：limit = window − reserve = ${budget.limit}`)
-  assert.equal(budget.threshold, 196_608, `夹具前提：压缩线 ${budget.threshold}`)
+  assert.equal(budget.limit, 163_840, `夹具前提：limit = window − reserve = ${budget.limit}`)
+  assert.equal(budget.threshold, 131_072, `夹具前提：压缩线 ${budget.threshold}`)
 
   // 桩按真上游口径作答：输入估算 × TRUE_RATIO 越 limit 就回越窗 400（报文逐字同 11-4a 那一族）。
   const stub = await providerStub(({ compress, body }) => {
@@ -412,7 +414,7 @@ test('CLI 11-5 恢复带样本的长会话：首请求走估算支先压一次�
   // ② 真恢复链路：resumeSlot → applySession（样本在此被 restoreTokenSample 接回）
   const { slot, data } = await resumeSlot(sessCwd)
   assert.equal(slot, 1, "本端记录可用的槽应被复用")
-  const agent = createAgent({ provider, tools: [], config: { agent: { planningNextMoves: false }, traces: { enabled: false } }, cwd: sessCwd, history: [] })
+  const agent = createAgent({ provider, tools: [], config: settings, cwd: sessCwd, history: [] })
   applySession(agent, data)
   const ratio = tokenRatioOf(agent)
   assert.ok(ratio > 1, `恢复后校准比应 > 1（样本真的接回来了），实读：${ratio}`)
@@ -467,9 +469,9 @@ test('CLI 11-7 边界：固定开销逼近压缩线、中段可摘够 ⇒ 压缩
   const s = await session(t, {
     // 开销逼近线（约 0.8 倍线）但仍在线下：门该放行，且这靠的是「中段够大」而不是「开销小」
     tools: [giantTool(300_000)],
-    // 显式预留 65,536（explicit 档）：静态表命中时 absent 档按 maxOutput 取量会撞封顶、limit 收窄到 314,572，
-    // 固定开销 340,549 就装不下了（那是另一格）。本行要量的是「开销逼近线但仍在线下」。
-    providerFields: { maxTokens: 65_536 },
+    // 输出预留走规格档（`deepseek-flash` 静态表命中 384,000 ⇒ limit 616,000），显式压缩线 420,000 与窗口解耦
+    // ⇒ 固定开销 ≈340K 落在 (0.6×线, 线) 内且 < limit，正是本行要量的那一格。
+    // （原夹具用 `_reserveTokens: 65_536` 撑 limit；该槽位已随 2026-12-03 的裁定撤掉。）
     compactThreshold: 420_000,
     history: historyWithGiantAndTailResult(500_000),
     handler: ({ compress, body }) => ({ content: compress ? "SUMMARY: earlier work compressed." : `handled: ${lastToolResult(body)}` }),

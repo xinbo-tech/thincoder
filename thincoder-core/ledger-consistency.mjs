@@ -1,8 +1,8 @@
 /**
  * thincoder-core/ledger-consistency.mjs — 台账批-账一致性读数族（从 `ledger-cmd.mjs` 整族搬出，
- * 2026-11-11 · `docs/core/design/BATCH-RECORD.md` §4.18-D「分档结论」②）。
+ * 2026-11-11 · `docs/core/design/BATCH-RECORD.md` §4.18「收口分流」②）。
  *
- * 为什么拆：`ledger-cmd.mjs` 改前已越 500（判据单源 = `docs/core/design/DOC-GRAPH.md` §3「行数档位口径」），
+ * 为什么拆：`ledger-cmd.mjs` 改前已越 500（判据单源 = `docs/core/standards/CODE-TIER.md`「文件档位与两个时点」），
  * 而收口重锚族还要在本批加一支；刀法 = 按符号边界整族搬、零语义改。
  *
  * 族 = 半状态出路表 ∥ `unknown` 出口句 ∥ 半状态项构造 ∥ 批-账一致性读数。
@@ -25,7 +25,8 @@ import { assertBatchArg, resolveBatchRows } from "./ledger-write-ops.mjs"
 
 // ── 半状态查询面（设计档 §2.17「半状态查询面」· AC-M2-40——**读，零写**）────────────────────────
 
-/** 半状态六类的出路句（单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.17 半状态表「出路」列）。 */
+/** 半状态六类的出路句（**实现侧持有**：设计档 `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.17
+ *  「一致性读数」只列六类半状态名，出路句无设计面——本表即出处，不称设计档单源）。 */
 const HALF_STATE_EXITS = {
   "closed-but-open-rows": "重开（batch status §1 进行中 + note）后重试收口",
   "closed-but-settling": "同上，或 ledger 批量结算单笔补齐",
@@ -45,14 +46,15 @@ const halfStateOf = (name, rows, exit) => ({
 })
 
 /**
- * 批-账一致性读数（设计档 §2.17 · AC-M2-40——**只读、零写**：「明确的半状态查询面」，人不必靠一次失败的
- * 写去猜）。判据即定义，六类半状态逐条照同一节的表；`record` 三态判据单源 = `readBatchStatusLine`。
+ * 批-账一致性读数（设计档 §2.17「一致性读数」· AC-M2-40——**只读、零写**：「明确的半状态查询面」，人不必靠一次失败的
+ * 写去猜）。六类半状态名逐条照同一节；出路句**实现侧持有**（`HALF_STATE_EXITS` 本表即出处，不称设计档单源）；
+ * `record` 三态判据单源 = `readBatchStatusLine`。
  * **预定行不计入 `pointer-stale`**：档未建是它的合法态（单源 = `docs/core/design/LEDGER.md` §6.4）。
  * `open-but-unwritable` 的三合取（`record = open` ∧ 本批**无** `在途` 行 ∧ 存在 `待核销` 行）缺一不可——
  * 只按前两条判，会把每个「一行先做完、其余还在做」的合法在途批报成不一致，而恒报不一致的读数等于没有
  * 读数；加上第三条，它判的仍是同一件真事：该批此刻没有一条在途行，所以一个字也写不进去。
  * **`open-but-settled` 是预期读形**（重开一份非空全归档批的必然结果——`已核销` 不回收），不是缺陷；空行集不命中。
- * 判据 = `record !== "closed"` ∧ 行集非空 ∧ 全归档（`docs/core/design/LEDGER.md` §11.2）：`unknown` 照报
+ * 判据 = `record !== "closed"` ∧ 行集非空 ∧ 全归档（单源 = `docs/core/design/LEDGER.md` §11.3「补关」——§11.2 是锚批门，全归档补关在 §11.3）：`unknown` 照报
  * （不可判必须可见，不许静默当作已收口），但出路句换成「先修 §1」、不印「直接收口」——补关入口恒为
  * `record = open` 且 `halfStates` 恰为唯一本项目。
  * `closed-but-open-rows` 同读 `status` 与 `trigger`：在途恒算；等待态只在 trigger 非条件且非认账不排期时算。

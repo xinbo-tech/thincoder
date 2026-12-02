@@ -56,7 +56,10 @@ export async function rejudgeMain(opts, deps = {}) {
     return 0
   }
   const judgeCfg = loadJudgeConfig(judgeConfigPath()) // 判官配置不齐 ⇒ 基建错误（退出码 1——§2.14）
-  const providers = deps.providers ?? ((await import("../../thincoder-core/config.mjs")).loadConfig().providers ?? [])
+  const { setBenchSettings } = await import("./params.mjs")
+  const userCfg = deps.config ?? (await import("../../thincoder-core/config.mjs")).loadConfig()
+  setBenchSettings(userCfg)
+  const providers = deps.providers ?? (userCfg.providers ?? [])
   const client = deps.client ?? (await import("./client.mjs"))
   const { slots, pool } = resolveJudgeSlots(judgeCfg, { providers, tested: (data.models ?? []).map((m) => ({ provider: m.provider, model: m.model })) })
   const { blockers } = enumerationPreflight({ slots: [...slots, ...pool], providers })

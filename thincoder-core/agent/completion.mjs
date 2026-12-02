@@ -37,7 +37,7 @@ export function isSubstantiveResponse(response) {
  */
 function pushAssistantText(agent, response) {
   const spec = specForModel(agent.provider?.model)
-  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.provider ?? null, spec), agent.provider ?? null))
+  pushReal(agent, assistantTextMessage(response, spec, isThinkingRequest(agent.modelParams ?? null, spec), agent.provider ?? null))
 }
 
 /**

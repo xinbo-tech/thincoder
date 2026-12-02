@@ -328,11 +328,12 @@ export function sectionHasStatusLine(src, seg) {
  * 模式取形（§4.16——普通模式变体**四处替换**、余行逐字同；`mode` 缺省 = "engineering"）：
  * ① 汇总行 §2/§5 标签；② `## §2` 段头；③ §2 状态占位句；④ `## §5` 段头。
  */
-export function batchSkeleton({ date, topic, source, prev, baseSha, ledger = null, board = null, mode = "engineering" }) {
+export function batchSkeleton({ date, topic, source, prev, baseSha, ledger = null, ledgerTitle = null, board = null, mode = "engineering" }) {
   if (typeof baseSha !== "string" || baseSha.trim() === "") {
     throw new Error("batchSkeleton: baseSha is required — pass the pre-create HEAD, or 未取到（<原因>） when git cannot supply it.")
   }
   const normal = mode === "normal"
+  const safeLedgerTitle = assertLedgerTitle(ledgerTitle)
   const designerSeat = normal ? "主 agent" : "eng-designer" // ① 汇总行 §2 标签 ∥ ② §2 段头
   const implementerSeat = normal ? "实施者：主 agent ∥ coder" : "eng-coder" // ① 汇总行 §5 标签 ∥ ④ §5 段头
   return [
@@ -340,7 +341,7 @@ export function batchSkeleton({ date, topic, source, prev, baseSha, ledger = nul
     `> 六段，一段一作者：§1 讨论（主 agent）· §2 批次任务与设计（${designerSeat}）· §3 设计评审（评审子代理）· §4 用户批准（主 agent）· §5 实施记录（${implementerSeat}）· §6 验证与收口（父代理）。`,
     `> 每段只有一个作者：作者的段可 \`append\` 加内容、可就地改（\`edit\`）；非作者一概拒。`,
     `> 编制：主 agent · ${date} · 来源 = ${source}。`,
-    `> 台账 = ${ledger ?? "#<编号>"}（${board ?? (ledger ? "—" : "<板块>")} · 归批）。前情 = ${prev}。`,
+    `> 台账 = ${ledger ?? "#<编号>"}${ledger && safeLedgerTitle ? `「${safeLedgerTitle}」` : ""}（${board ?? (ledger ? "—" : "<板块>")} · 归批）。前情 = ${prev}。`,
     "## §1 讨论（主 agent）",
     // §1 状态行骨架写**纯「进行中」**：括注由主 agent 人工写（§4.10）。骨架不产一个没有机制会清的假占位
     // ——`§2`/`§5` 的占位句会被 §4.12 的被动写覆盖，`§1` 的括注没有任何机制会清，留在每一本新档上就是
@@ -389,8 +390,9 @@ export function batchSkeleton({ date, topic, source, prev, baseSha, ledger = nul
 /** 档头 `台账` 行识别形（行首 `>` + `台账` + `=`）——判定域 = **档头域**（档首至首个 `## §N` 段头前，
  *  与 F11-C 的死占位扫描同域：段体里引述的同一行不是档头行）。 */
 const LEDGER_HEADER_RE = /^>\s*台账\s*=/
-/** 台账编号枚（`#12` 形）；与模板占位 `#<编号>` 天然不同形（占位不是编号）。 */
-const LEDGER_NO_RE = /#\d+/g
+/** 台账编号枚（`#12` 形，可带标题 `#12「title」`）；与模板占位 `#<编号>` 天然不同形（占位不是编号）。
+ *  **捕获组 1 = 纯数字**——取号一律读 `m[1]`，不读 `m[0]`（`m[0]` 带标题，`Number()` 会得 NaN）。 */
+const LEDGER_NO_RE = /#(\d+)(?:「[^」]*」)?/g
 /** 档头缺行拒串（`attach` 的拒面之一——本动作只**延展**既有档头行，不造行：造行是 create 的事）。 */
 const LEDGER_HEADER_MISSING_ERROR = "batch: the record has no `> 台账 = …` line in its header zone — attach only extends an existing header 台账 line and never creates one (creating a record, header included, is create's job). Fix the header by file edit first. Nothing was written."
 /** 档头行无可接编号位拒串（既无 `#<编号>` 也无真编号——无处可接，不猜形）。 */
@@ -407,10 +409,36 @@ function ledgerHeaderLineOf(src) {
   return { lines, idx, cr, text: cr ? lines[idx].slice(0, -1) : lines[idx] }
 }
 
-/** 号集合切分（读写共用）：第一个 `（` 起的括注组不参与，前置列表逐枚取 `#\d+`。 */
+/** 括注组起点（第一个**不在 `「…」` 内**的 `（`）：标题里的 `（` 不构成组起点。用 `indexOf("（")` 切，
+ *  标题含 `（` 时切点落进标题内部，追加新号会插进标题中间——而号集仍解得开，没有任何门报出。 */
+function parenStartOf(text) {
+  let inTitle = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === "「") inTitle = true
+    else if (ch === "」") inTitle = false
+    else if (ch === "（" && !inTitle) return i
+  }
+  return -1
+}
+
+/** 号集合切分（读写共用）：括注组不参与，前置列表逐枚取 `#N` 或 `#N「title」`。 */
 function ledgerNumberMatches(text) {
-  const open = text.indexOf("（")
+  const open = parenStartOf(text)
   return [...text.slice(0, open < 0 ? text.length : open).matchAll(LEDGER_NO_RE)]
+}
+
+/** 档头行标题校验（`batchSkeleton` 的 `ledgerTitle` ∥ `appendLedgerNoToHeader` 的 `title` 共用）：标题原样
+ *  拼进档头行文法，含 `「` / `」` / 换行会把行写坏（`」` 让号枚正则提前收尾，追加的新号插进标题中间）。
+ *  `（` / `）` **允许**——括注组起点按 `parenStartOf` 判，标题里的括号不构成组起点。
+ *  fail-closed 拒，不转义：转义后读者看到的不是原标题。 */
+export function assertLedgerTitle(title) {
+  if (title == null) return null
+  const v = String(title)
+  if (/[「」\r\n]/.test(v)) {
+    throw new Error(`batch: the ledger title cannot contain 「 」 or a newline — it is spliced verbatim into the header 台账 line and those characters break that line's grammar. Got ${JSON.stringify(v)}. Nothing was written.`)
+  }
+  return v
 }
 
 /**
@@ -422,7 +450,7 @@ function ledgerNumberMatches(text) {
 export function readLedgerHeaderNumbers(src) {
   if (typeof src !== "string") return []
   const header = ledgerHeaderLineOf(src)
-  return header ? ledgerNumberMatches(header.text).map((m) => Number(m[0].slice(1))) : []
+  return header ? ledgerNumberMatches(header.text).map((m) => Number(m[1])) : []
 }
 
 /**
@@ -434,10 +462,11 @@ export function readLedgerHeaderNumbers(src) {
  * 档头仍带 `#<编号>` 死占位 ⇒ 占位**就地换成真编号**（这正是「把死占位换成真编号」的那条通道——F11-C 随之放行）。
  * @param {string} src — 档全文
  * @param {number} n — 台账行号（正整数）
+ * @param {string|null} [title] — 行标题（给了就写成 `#N「title」`——跨机时号 + 标题双认）
  * @returns {{src:string, already:boolean, line:string}} 新全文 ∥ 是否已在列表（`already` ⇒ `src` 逐字未变）∥
  *  改写后的档头行原文（回执用；`already` 时为现形）
  */
-export function appendLedgerNoToHeader(src, n) {
+export function appendLedgerNoToHeader(src, n, title = null) {
   const no = Number(n)
   if (!Number.isInteger(no) || no <= 0) {
     throw new Error(`batch: a ledger entry number is required to extend the header 台账 line — got ${JSON.stringify(n ?? null)}. Nothing was written.`)
@@ -445,18 +474,20 @@ export function appendLedgerNoToHeader(src, n) {
   const header = ledgerHeaderLineOf(src)
   if (!header) throw new Error(LEDGER_HEADER_MISSING_ERROR)
   const { lines, idx, cr, text } = header
-  const open = text.indexOf("（")
+  const open = parenStartOf(text)
   const preEnd = open < 0 ? text.length : open
   const pre = text.slice(0, preEnd)
   const nums = ledgerNumberMatches(text)
-  if (nums.some((m) => Number(m[0].slice(1)) === no)) return { src, already: true, line: text }
+  if (nums.some((m) => Number(m[1]) === no)) return { src, already: true, line: text }
+  const safeTitle = assertLedgerTitle(title)
+  const suffix = safeTitle ? `「${safeTitle}」` : ""
   let next
   if (nums.length) {
     const last = nums[nums.length - 1]
     const after = last.index + last[0].length
-    next = `${pre.slice(0, after)} · #${no}${pre.slice(after)}${text.slice(preEnd)}`
+    next = `${pre.slice(0, after)} · #${no}${suffix}${pre.slice(after)}${text.slice(preEnd)}`
   } else if (pre.includes("#<编号>")) {
-    next = `${pre.replace("#<编号>", `#${no}`)}${text.slice(preEnd)}`
+    next = `${pre.replace("#<编号>", `#${no}${suffix}`)}${text.slice(preEnd)}`
   } else {
     throw new Error(LEDGER_HEADER_NO_SLOT_ERROR)
   }

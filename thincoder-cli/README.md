@@ -310,7 +310,7 @@ Code conventions: pure `.mjs`, no semicolons, no third-party npm dependencies al
 - **ACP face round 2 (#870–#873)** — `resource_link` (@ file references from Zed, with three graceful degradations); `usage_update` `{used,size}` + ISO `updatedAt`; stable session identity (slot-key ids, delete→new); `set_config_option` returns full `configOptions` + a `type` discriminator.
 - **`thincoder ledger list --json` (#886)** — read-only ledger interface (multi-project / empty set / fully read-only).
 - **OpenCode Go presets (#906)** — `opencode-go` / `opencode-go-anthropic` available in `/model` and config (dual-protocol sides).
-- **Session-default model carryover (#883)** — picking a model inside a session writes it back as `defaultModel` for new sessions (no silent failures).
+- **Session-default model carryover (#883)** — picking a model inside a session writes it back as `defaultModel` for new sessions (no silent failures). *(Superseded 2026-11-30: model switching is session-scoped — it changes only that session's model; `defaultModel` is set explicitly via `/config` → default model.)*
 - **Core `^0.10.3`** — MCP 404 self-heal, turn-loop abort front-guards (Stop wins over the continue prompt), big edit-receipt summary line, manifest unknown-keys warning.
 - Fixed: ACP batch-2 follow-ups (delete→new disposal, `updatedAt` clamp); Home full-index version gate (#867); `/undo` bounds, console cap, advisor lightweighting (#863); ledger ghost-root discovery (#899).
 
@@ -602,7 +602,7 @@ reasoning_content and tool_calls pairing untouched
 
 ### 0.5.0 (2026-07)
 - **Codebase understanding**: `repo_outline` (dependency outline, auto-injected at startup), `code_search` (FTS5 + vectors + JSDoc), `doc_search` (chunked by ## headings), auto-incremental indexing on file writes
-- **Model adaptation**: 5 built-in presets (DeepSeek/Kimi/GLM/Qwen/MiniMax), maxTokens maxed out, truncation resume, thinking-mode APIs auto-matched
+- **Model adaptation**: 5 built-in presets (DeepSeek/Kimi/GLM/Qwen/MiniMax), truncation resume, thinking-mode APIs auto-matched
 - Session 5-slot archiving, `/session` switching, tool results shown after restore
 - Subagent streaming output visible, final reports in the conversation area
 - File tools confined to the working directory, permission preview above the input box

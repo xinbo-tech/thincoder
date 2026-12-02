@@ -61,6 +61,10 @@ function resolveCitation(citation, roots, base) {
   let mismatch = null
   let traversal = false
   for (const root of roots) {
+    const candidate = resolve(root, citation.file)
+    // P2-9：越界判定先于存在性——越界且不存在的路径不该报成 `file unreadable`
+    // （设计 §3 的四类失败分类里，越界就是 path traversal）。
+    if (!candidate.startsWith(fence)) { traversal = true; continue }
     let real
     try {
       // Path confinement: citation paths are LLM-generated — never trust them.
@@ -68,7 +72,7 @@ function resolveCitation(citation, roots, base) {
       // report) files outside the project, including API-key configs.
       // realpathSync resolves symlinks too — a link inside the project that
       // points outside must not pass the prefix check.
-      real = realpathSync(resolve(root, citation.file))
+      real = realpathSync(candidate)
     } catch {
       continue // 该候选无此文件（或不可解析）——试下一候选
     }

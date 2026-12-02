@@ -45,7 +45,7 @@ export async function chatCommand(args, ctx) {
   }
   if (headlessCfg.providerState === "fallback" && agent.provider?.name) {
     const m = typeof agent.provider.model === "string" && agent.provider.model ? `:${agent.provider.model}` : ""
-    console.error(`尚未设置默认模型：本次使用 \`${agent.provider.name}${m}\`——/config → 默认模型 设置一次（或 /model 选定即成为默认模型）`)
+    console.error(`尚未设置默认模型：本次使用 \`${agent.provider.name}${m}\`——/config → 默认模型 设置一次（/model 只改当前会话）`)
   }
   if (!agent.provider.apiKey) {
     if (!process.stdin.isTTY) {
@@ -87,11 +87,6 @@ export async function chatCommand(args, ctx) {
       },
       onToolOutput: (name, chunk) => process.stderr.write(chunk),
       onCompress: () => console.error(`\n[context] Context too long, auto-compacted (early conversation summarized by LLM)`),
-      onTaskUpdate: (items) => {
-        const done = items.filter((i) => i.status === "done").length
-        const current = items.find((i) => i.status === "in_progress")
-        console.error(`[task] ${done}/${items.length}${current ? ` ▶ ${current.title}` : ""}`)
-      },
       onUsage: (usage) => {
         usageTotal.prompt += usage.prompt_tokens ?? 0
         usageTotal.completion += usage.completion_tokens ?? 0

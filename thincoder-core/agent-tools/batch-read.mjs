@@ -148,6 +148,37 @@ export function readBatchRecord({ args, ctx, review, pickTarget }) {
   return renderWindowReceipt(src, segRaw, args?.offset)
 }
 
+/** §2 机读清单的标题行（`**受影响文件（机读清单）**` 或同名标题——前导 `#`、加粗标记与行内代码标记都剥掉，
+ *  尾部冒号忽略；与 doc-check 的 `plannedPathsOf` 同一条判据）。 */
+const CHANGE_SET_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*)?`?受影响文件（机读清单）`?(?:\*\*)?\s*:?\s*$/
+
+/**
+ * 本批变更区（F36）：从 §2 的机读清单表取第一列路径。
+ * 判据 = `docs/core/design/ADVISOR-GUARDS.md` §2.5 与 doc-check 的 `plannedPathsOf` 同源——
+ * 表头 `| 档 | 分拆方案 |`，第一列一个路径；标题缺失 / 表缺失 ⇒ 空数组（不猜）。
+ * @param {string} src — 批档全文
+ * @returns {string[]} 仓根相对路径（原样，不归一——读者按批档写的形去读）
+ */
+function batchChangeSetFromSrc(src) {
+  const body = sectionBodyLines(src, 2) ?? []
+  const at = body.findIndex((line) => CHANGE_SET_HEADING.test(line))
+  if (at < 0) return []
+  const out = []
+  let inTable = false
+  for (let i = at + 1; i < body.length; i++) {
+    const line = body[i].trim()
+    if (!line.startsWith("|")) {
+      if (inTable) break
+      continue
+    }
+    inTable = true
+    const first = (line.split("|")[1] ?? "").trim()
+    if (!first || /^[-:]+$/.test(first) || first === "档") continue
+    out.push(first)
+  }
+  return out
+}
+
 /**
  * 评审消息的批档简报块（`ADVISOR-GUARDS.md` §2.5）：块标题 + 三件（解析后的绝对路径 ∥ 档头区 ∥ 逐段一行）
  * + 两句指令句（过程证据不是评审对象；检索面那句真话）。**只给路径与索引，不复制正文**——正文每轮重发、
@@ -172,10 +203,21 @@ export function buildBatchBrief(batchDoc, cwd) {
   } catch (e) {
     throw new Error(`buildBatchBrief: the bound batch record could not be read at ${abs} — ${e?.message ?? e}. The brief is built from the record itself, never from memory: fix the binding or restore the record before a review is briefed on it.`)
   }
+  const changeSet = batchChangeSetFromSrc(src)
+  const changeSetBlock = changeSet.length > 0
+    ? [
+        "",
+        "## This batch's change set (F36)",
+        "The files this batch changes. For a document that is both in the review list and in this list, judge the parts this batch touched; the rest of that document is existing content, not this batch's work:",
+        ...changeSet.map((p) => `- ${p}`),
+        "",
+      ]
+    : []
   return [
     "## Batch record",
     `${abs} — read this file in full.`,
     batchRecordIndex(src),
+    ...changeSetBlock,
     "",
     "The batch record is process evidence, not a review target: §2 is the task book the work must satisfy, §1 is the ruling on it and §3 is the previous round's record — none of the three is a review basis. When you read it, the search face applies: `grep` / `glob` / `ls` / `tree` omit process documents unless you pass `includeProcessDocs: true`, and an empty default search does not mean the record is absent.",
     "",

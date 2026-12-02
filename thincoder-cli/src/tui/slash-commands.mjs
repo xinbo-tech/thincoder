@@ -50,7 +50,7 @@ export const SLASH_COMMANDS = [
   { name: "/model", group: "Agent", desc: "select model & manage providers" },
   { name: "/submodel", group: "Agent", desc: "subagent model per type (explore/plan/coder/eng-coder/eng-designer)" },
   { name: "/shell", group: "System", desc: "bash tool shell (git-bash/pwsh path; win11 cmd encoding fix)" },
-  { name: "/goal", group: "Agent", desc: "set/view/cancel long-term goal" },
+  { name: "/goal", group: "Agent", desc: "goal mode: /goal <condition> | pause | resume | clear | view" },
   { name: "/timers", group: "Agent", desc: "list pending timers (read-only)" },
   { name: "/think", group: "Agent", desc: "thinking mode & reasoning effort" },
   { name: "/upgrade", group: "System", desc: "check for updates & upgrade" },
@@ -130,7 +130,7 @@ export function createSlashCommands(ctx) {
       // 此前 /think 交互循环里 config 写盘失败会一路冒泡（submit 无 catch）导致面板卡死、回不了输入框。
       // 调用点（index.mjs submit 路径）统一在 handleSlash 返回后 render，UI 保持存活。
       try {
-        await handler(handlerCtx, args)
+        return await handler(handlerCtx, args)
       } catch (e) {
         ctx.pushLine(`[error] ${e?.message ?? String(e)}`, C.error)
       }
@@ -168,7 +168,7 @@ export function createSlashCommands(ctx) {
       }
     }
     if (cmd === "/config" && argIndex === 0) return match(["embedkey"])
-    if (cmd === "/goal" && argIndex === 0) return match(["set", "cancel"])
+    if (cmd === "/goal" && argIndex === 0) return match(["pause", "resume", "clear", "view"])
     if (cmd === "/fold" && argIndex === 0) return match(["on", "off"])
     if (cmd === "/mcp") {
       if (argIndex === 0) return match(["add", "http", "ws", "stdio", "ai", "remove", "connect", "list"])

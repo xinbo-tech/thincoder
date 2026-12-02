@@ -84,9 +84,14 @@ export function isReadonlyAction(toolName, args) {
     const action = args?.action
     return action === "read"
   }
-  // #9（TOOLS.md §6.19）：process 动作分级——list 保持只读分类（planMode 放行/免审批/可批并行）；
-  // kill 是破坏性动作（审批门 + planMode 拒）。
-  if (toolName === "process") return args?.action !== "kill"
+  // batch 只读动作（`BATCH-RECORD.md` §4.25）：read ∥ check 只读不写盘，planMode / readonly step 放行、免审批、不清 verify。
+  if (toolName === "batch") {
+    const action = args?.action
+    return action === "read" || action === "check"
+  }
+  // #9（TOOLS.md §6.19）：process 动作分级——仅缺省或 list 为只读分类（白名单 fail-closed，planMode 放行/免审批/可批并行）；
+  // kill 及任何未知动作一律走侧效审批门。
+  if (toolName === "process") return args?.action === undefined || args?.action === "list"
   // `step` 分叉微步（`STEP-FORK.md` §3）：readonly=true 为只读动作（planMode 放行 / 免审批 / 同轮并行）
   if (toolName === "step") return args?.readonly === true
   if (toolName !== "subagent" || !args || typeof args !== "object") return false

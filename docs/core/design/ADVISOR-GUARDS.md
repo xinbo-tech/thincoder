@@ -67,6 +67,8 @@
 
 前提失败先报前提。拒绝启动不创建有效实例、不签发凭证、不消耗评审覆盖；回执字段见 §2.6。
 
+设计轨的 `documents` 必填：缺 / 空 / 全空白 ⇒ 拒发 `documents-missing`——token 要封印到被审文档集，无集则无封印、无冻结窗、无陈旧判定。代码轨的 `documents` 可选（验收判据上下文），给了就同样过受理校验（`scope-not-doc`）。
+
 点火顺序第 2 项判的「批档缺失」是点火前可报的**前提失败**：拒绝启动，不进账链，不签凭证。§1.2 那句说的是已进结算的设计实例仍算出没有 batchDoc——那是**程序不变量违反**，throw，不当业务拒因放行签发。两处同一个条件、两个时点、两种结果，各管一面，不矛盾。
 
 ### 2.4 账链门
@@ -116,7 +118,7 @@
 |---|---|---|
 | 误配拒绝 | `type-missing` ∥ `type-invalid` ∥ `type-object-conflict` | §2.2 类型门 |
 | 误配拒绝 | `batchdoc-missing`（缺参）∥ `batchdoc-no-ledger`（账链） | §2.3 点火顺序第 2–4 项、§2.4 |
-| 范围拒绝 | `scope-not-doc`（设计轨受理）∥ `scope-missing`（代码轨无范围）∥ `scope-in-flight`（同 type+scope 在跑） | §2.3 第 5 项、§10 |
+| 范围拒绝 | `documents-missing`（设计轨 documents 缺 / 空 / 全空白）∥ `scope-not-doc`（受理）∥ `scope-missing`（代码轨无范围）∥ `scope-in-flight`（同 type+scope 在跑） | §2.3 第 5 项、§10 |
 | 失败 | §7.1 分类结果里的那一个：`stale` ∥ `no_report` ∥ 宿主不完整族 kind ∥ `no_credential` | §7.1 第 2–6 项 |
 
 `round` 为什么可以是 `—`：这一件在点火期没有值可写——轮次由实例解析产出，判定在它之前。写 `—` 说的是「本次发起没有轮次」，随手补一个数就是替调用方编。`scope-in-flight` 与失败结论发生在实例解析之后，故记将使用的轮次号。
@@ -149,6 +151,8 @@
 ### 5.1 时点
 
 机制窗口 = 点火受理到结算读取。父侧可观察下界 = 报告送达或取消/中止。子进程退出不是安全边界。
+
+同步设计评审（`async:false`）与异步同判：发起时登记在 `_syncAdvisors`（与 `_asyncAdvisors` 同形条目），冻结窗与陈旧判定两池都扫；结算前 `reviewIsStale` 为真 ⇒ 不签发、不计评审覆盖。
 
 违规写入导致 stale 时，不签发凭证、不计评审覆盖。
 
@@ -195,19 +199,20 @@
 
 ## 8. 预算跟随模型窗口
 
-`advisorContextBudget` 是纯函数：
+`advisorContextBudget` 是纯函数，**与主链同一组数**：
 
 ```js
-usable = max(0, context - outputReserve)
-limit = floor(usable * 0.8)
-compactAt = floor(limit * 0.8)
+{ limit, threshold } = policyBudget(provider)
+budget = { limit, compactAt: threshold }
 ```
 
-窗口与输出预留都取自 `requestBudget(provider)`（与主模型同一条四档链：`explicit` → `reported` → 静态表 `maxOutput` → 模型窗口 ÷ 4，见 `CONTEXT-COMPACTION.md` §2.2.3）；窗口的模型级覆盖只认 `modelContext`。
+两个数都来自 `window-policy.mjs` 的 `policyBudget`（单源 = `CONTEXT-COMPACTION.md` §2.2）：`limit` = 窗口 − 完成预留 = 物理上限（prompt + 预留输出 ≤ 窗口），`compactAt` = 主链压缩线。评审席不自带比例常量——一个窗口只有一条压缩线；评审模型与主模型不是同一个时各读自己的 provider 行，算式仍是同一套。
+
+窗口与输出预留都取自同一条四档链（`explicit` → `reported` → 静态表 `maxOutput` → 模型窗口 ÷ 4，见 `CONTEXT-COMPACTION.md` §2.2.3）；窗口的模型级覆盖只认 `modelContext`，并与其他出口一样按档位上下文上限封顶。
 
 未知模型回退默认规格并给可见告警。压缩与判死线使用同一可用窗口，不改变服务端协议。
 
-token 估算复用主循环的加权估算，避免 CJK 被扁平 chars/4 低估；比例常量和失败族不变。
+token 估算复用主循环的加权估算，避免 CJK 被扁平 chars/4 低估；失败族不变。
 
 ## 9. 验收
 
@@ -231,6 +236,8 @@ token 估算复用主循环的加权估算，避免 CJK 被扁平 chars/4 低估
 `resolveReviewDocPaths` 对相对路径使用会话项目根；绝对路径照用。
 
 工作区锚没有唯一项目根时，相对路径拒绝并给候选；无项目根时拒绝并给期望形。`..` 越根和绝对路径出当前项目都拒绝，回执带 §2.6 的标识行（`criterion=scope-not-doc`）。
+
+workspace 锚的拒文额外带一条**实发相容提示**：候选根里恰有一个是本会话改动记录（`agent._touchedFiles`，与范围回退面同一张表）命中前缀的那个时，点出它；零命中 ∥ 多命中 ⇒ 不加行（零推断——宁缺勿错，提示只是证据，永不改变拒发判定本身）。
 
 最终只接受当前项目内现存普通 `.md` 文件。docRoot 树外但项目内的文档同样受理。
 

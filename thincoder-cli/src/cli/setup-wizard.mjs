@@ -42,7 +42,7 @@ export async function setupWizard() {
         return null
       }
     } else if (choice >= 1 && choice <= presets.length) {
-      // 预设全量字段随行（format/thinking/maxTokens…）——探针分派与落盘同源（M9 需要 format）
+      // 预设字段随行（format/chatPath…）——探针分派与落盘同源（M9 需要 format）
       presetFields = presets[choice - 1][1]
       name = presets[choice - 1][0]
       baseURL = presetFields.baseURL
@@ -83,15 +83,14 @@ export async function setupWizard() {
     // D-F5b：磁盘新鲜读 → mutate → mtime 门控写（writeConfigAtomic 收口）；冲突 = 放弃
     // + 提示重试（首配场景另有实例同时写盘——极低概率；不自动合并——决策点① A）
     // MODEL-SELECTION v2：渠道条目不携模型（单值退场——2026-10-09 清除批）+ defaultModel 顶层复合（显式选定）；
-    // 预设扩展字段（format/thinking/maxTokens…）随行落盘——与 TUI wizard 近似同构（探针/聊天字段同源），
-    // 但 `thinking` 复制语义不同：本文件用 `!== undefined` → kimi/kimi-code 预设的 `thinking: null`
-    // **被落盘**；TUI 路径用真值过滤（model-picker.mjs / wizard.mjs）不落该键。
-    // `thinking: null`（NF1 = 显式 off）落盘差异已登记待口径统一（父侧）。
+    // 预设扩展字段（format/chatPath…）随行落盘——与 TUI wizard 近似同构（探针/聊天字段同源）。
+    // 2026-12-03 批（台账 #133）：`thinking` ∥ `reasoningEffort` 退出预设扩展字段（模型语义参数不是渠道属性）
+    // ——原先「`thinking: null` 复制语义端差」随之消失（那个键不再有来源）。
     const r = writeConfigAtomic(configPath, (raw) => {
       const providers = raw.providers?.length ? raw.providers : []
       const existing = providers.find((p) => p.name === name)
       const rec = { name, baseURL, apiKey } // 2026-10-09 清除批：渠道条目不携 `model`
-      for (const k of ["format", "thinking", "reasoningEffort", "maxTokens", "chatPath"]) {
+      for (const k of ["format", "chatPath"]) {
         if (presetFields?.[k] !== undefined) rec[k] = presetFields[k]
       }
       if (useProxy) rec.proxy = true // #1049 补步：答 Yes ⇒ 随本落盘一次写（No ∥ 缺省 ⇒ 零键零写）

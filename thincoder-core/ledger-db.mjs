@@ -1,6 +1,6 @@
 /**
- * ledger-db.mjs — 台账 SQLite 连接 / DDL / 枚举常量（M2 模块拆分件——设计档
- * docs/core/design/modules/ENGINEERING-MODE-V2-MODULE-LEDGER.md §2.3 拆分计划）。
+ * ledger-db.mjs — 台账 SQLite 连接 / DDL / 枚举常量（M2 模块拆分件——机制正文现住
+ * docs/core/design/LEDGER.md，拆分计划已随旧模块档退役）。
  *
  * items 表 + 三 CHECK 枚举（kind / status / trigger）+ task_book 咬合 CHECK——枚举机械锁死
  * 靠 DDL（AC-M2-2），不靠应用层 if。归档 = 软删除（状态值，无物理 DELETE——KD-M2-4）。
@@ -17,7 +17,7 @@
  * 键归一（2026-09-25 批 ledger-key-normalize · 台账 #286）：盘符大写契约直引 `session-slots.mjs`
  * `normalizeCwd`——与 session / checkpoint / traces / peers 同契约，跨端同 cwd 同键同库。
  */
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, opendirSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -28,6 +28,22 @@ import { MANIFEST_REL, owningProject } from "./manifest.mjs"
 import { resolvePathTarget } from "./path-resolve.mjs"
 // 归一步单源（KD-LN1——直引，不抽新 util：先例 = peer-domains.mjs / traces/trace-store.mjs）。
 import { normalizeCwd } from "./session-slots.mjs"
+
+/** 行身份（跨机唯一——**与整数 `id` 两件事**：`id` 给人读（`#102`、批档头部、对话引用），`uid` 给机器认
+ *  （将来本地账 ↔ 团队账的关联字段）。UUIDv7（RFC 9562：48 位毫秒时间戳 + 4 位版本 7 + 12 位 rand_a +
+ *  2 位变体 + 62 位 rand_b）——选 v7 不选 v4 的理由：时间前缀让字典序 = 创建序，将来按 `uid` 排序或做
+ *  keyset 游标不需要额外列。
+ *  @param {number} [now] 毫秒时间戳（注入缝——确定性用例）
+ *  @returns {string} 36 字符 UUIDv7 文本形 */
+export function newUid(now = Date.now()) {
+  const b = Buffer.alloc(16)
+  b.writeUIntBE(now, 0, 6) // 48 位毫秒时间戳（大端）——2^48 ms ≈ 公元 10889 年
+  randomBytes(10).copy(b, 6) // 其余 80 位随机
+  b[6] = (b[6] & 0x0f) | 0x70 // 版本 7
+  b[8] = (b[8] & 0x3f) | 0x80 // 变体 10xx
+  const h = b.toString("hex")
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
 
 /** 台账库目录（默认 = 用户数据目录；测试注入面 `_setLedgerDirForTest` 覆盖）。 */
 let ledgerDir = join(configDir, "ledger")
@@ -156,9 +172,10 @@ export const QUERY_PAGE_SIZE = 10
 /** 台账库结构版本（N2 标记**单源**——`PRAGMA user_version` 落标：写面开库 `v < 本值 ⇒ 置`；
  *  读面如实回读（旧库未标 = 0）；结构变更（新列 / 新表）同步升号——2026-10-03 read-data-interface 批。
  *  2 = `resume_when` 可空列（设计档 §3.4 P5）。
- *  3 = 同库第二张表 `doc_edges` 与两条索引（文档锚点图 · 机制单源 = `docs/core/design/DOC-GRAPH.md` §2.3
- *  ——边表与台账行住同一个 SQLite 文件，不新建第二个库）。 */
-export const LEDGER_SCHEMA_VERSION = 3
+ *  3 = 同库第二张表 `doc_edges` 与两条索引（文档锚点图 · 机制单源 = `docs/core/design/LEDGER.md` §2
+ *  ——边表与台账行住同一个 SQLite 文件，不新建第二个库；历史兼容面，现役图设计归 `docs/core/design/REPO-GRAPH.md`）。
+ *  4 = `items.uid` 跨机唯一行身份（UUIDv7——设计档 §2「行身份」；整数 `id` 原样不动）。 */
+export const LEDGER_SCHEMA_VERSION = 4
 
 /** 六态允许迁移表（ledgerUpdate 迁移前判，不在表内 → 拒）。
  *  `待讨论 → 在途` 是建档点火边；`在途 / 待核销 → 待讨论` 是未完成行的退回边；
@@ -172,19 +189,21 @@ export const ALLOWED_MIGRATIONS = {
   "已废弃": [],
 }
 
-/** `doc_edges.kind` 的闭集（设计档 `docs/core/design/DOC-GRAPH.md` §2.2 的六类）。
+/** `doc_edges.kind` 的闭集（历史兼容边表 · 机制归属 = `docs/core/design/LEDGER.md` §2「同库保留历史
+ *  `doc_edges` 表结构」；本常量即闭集单源，不另指设计档小节）。
  *  **一份闭集、两个消费面**：本档 DDL 的 CHECK 由它生成；查询面的 `kind` 收窄入参也按它校验
  *  （`doc-graph.mjs` 动态 import 本常量）——两边不各持一份字面，两份一漂就是「能存不能查」。 */
 export const DOC_EDGE_KINDS = ["cites", "cites-req", "mentions-case", "case-file", "cites-symbol", "imports"]
 
 /** 建表 DDL（幂等——设计档 §2.2 逐字；CHECK 字符串用单引号——KD7 实核）。
  *  两张表同一个 `db.exec`、同一个文件：`items`（台账行）∥ `doc_edges`（文档锚点图的边——机制单源 =
- *  `docs/core/design/DOC-GRAPH.md` §2.3，需求 F1「边表与台账同库」）。边表的三值 `state` 与本档台账的
+ *  `docs/core/design/LEDGER.md` §2「同库保留历史 `doc_edges` 表结构」）。边表的三值 `state` 与本档台账的
  *  六态无关：它是「目标在不在盘」的三态（`ok` ∥ `目标不在盘` ∥ `判不了存在性`），与 `doc_check` 的
  *  `档缺` / `unverified` 同义不同词。 */
 const DDL = `
 CREATE TABLE IF NOT EXISTS items (
   id         INTEGER PRIMARY KEY,
+  uid        TEXT,                              -- 跨机唯一行身份（UUIDv7——§2「行身份」；老库回填，见 openLedger）
   kind       TEXT NOT NULL CHECK(kind IN ('requirement','tech_todo')),
   status     TEXT NOT NULL CHECK(status IN ('待讨论','待设计','在途','待核销','已核销','已废弃')),
   title      TEXT NOT NULL,
@@ -217,8 +236,8 @@ CREATE INDEX IF NOT EXISTS doc_edges_dst ON doc_edges(dst);
 CREATE INDEX IF NOT EXISTS doc_edges_scope ON doc_edges(scope);
 `
 
-/** 老库幂等迁移共件：items 表缺该可空列 ⇒ ALTER 补列（`executor` ∥ `resume_when` 两列共用一份
- *  「复判列在否」逻辑——设计档 §3.4）。判据 = PRAGMA table_info 实查（不猜版本号）；ALTER
+/** 老库幂等迁移共件：items 表缺该可空列 ⇒ ALTER 补列（`executor` ∥ `resume_when` ∥ `uid` 三列共用一份
+ *  「复判列在否」逻辑——设计档 §3.4 ∥ §2「行身份」）。判据 = PRAGMA table_info 实查（不猜版本号）；ALTER
  *  duplicate column 竞争 → 复核列在吞 / 不在抛真错。列存在性谓词抽成单元（param exists），
  *  便于并发竞争拍直测。K-LX5：老库零删改、零重建。 */
 export function ensureColumn(db, name, { exists } = {}) {
@@ -236,6 +255,18 @@ export function ensureColumn(db, name, { exists } = {}) {
 
 /** `executor` 列补列（F-LX1——共件别名，公共面形零改）。 */
 export const ensureExecutorColumn = (db, opts) => ensureColumn(db, "executor", opts)
+
+/** 老库 `uid` 回填（设计档 §2「行身份」判据 2）：对 `uid IS NULL` 的行逐行补生成 UUIDv7。
+ *  **只在写面开库跑**（读面 `readOnly` 零 DDL / 零 ALTER / 零回填——与「读面不建库」同一条纪律）。
+ *  幂等：无 NULL 行时只是一次空 SELECT（自愈式——任何一次写面开库都把漏网行补齐）。
+ *  @returns {number} 本笔回填行数（0 = 无待补） */
+function backfillUids(db) {
+  const rows = db.prepare("SELECT id FROM items WHERE uid IS NULL").all()
+  if (rows.length === 0) return 0
+  const upd = db.prepare("UPDATE items SET uid = ? WHERE id = ?")
+  for (const r of rows) upd.run(newUid(), r.id)
+  return rows.length
+}
 
 /** 只读态开库（read-data-interface 批 FR2③——readOnly 句柄 + **零 DDL / 零 ALTER**；先例 = 本包
  *  `ledger-migrate.mjs` 的 `openRead`）：文件必已在盘；items 表缺失探针 ⇒ 视同空账返回 null
@@ -292,6 +323,10 @@ export function openLedger(cwd, { create = false, readOnly = false, boundary } =
     db.exec(DDL)
     ensureColumn(db, "executor")
     ensureColumn(db, "resume_when")
+    ensureColumn(db, "uid")
+    backfillUids(db)
+    // 部分唯一索引：回填前允许 NULL 并存（老库过渡态），回填后自然唯一。
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS items_uid ON items(uid) WHERE uid IS NOT NULL")
     markSchemaVersion(db)
   } catch (e) {
     db.close()

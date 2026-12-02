@@ -17,10 +17,10 @@ import { isRealUserMsg } from "./history-window.mjs"
 // #632（缺面族批补 · @ 文件引用对齐 · 2026-09-29）：标题源剥离单源——注入形不得进标题请求（核件
 // `file-refs.mjs`；CLI 无注入 ⇒ 零动作；VSC 同位转口 = `panel-session-write.mjs` 的 `generateTitle`）。
 import { stripAtRefs } from "./file-refs.mjs"
-// #363③（off 形族单源——MODEL-SPECS.md §16.2 / §16.4）：禁思考形与「是否可禁」一律引核
+// #363③（off 形族单源——`MODEL-SPECS.md` §4「effort 与 off」）：禁思考形与「是否可禁」一律引核
 // （`thinkOffShape` / `thinkOffPath`——本档零副本）；spec 查表同单源（`specForModel`）。
 import { specForModel } from "./model-specs.mjs"
-import { thinkOffShape, thinkOffPath } from "./think-off.mjs"
+import { thinkOffShape, thinkOffPath, googleThinkingOff } from "./think-off.mjs"
 // 拍平投影（回退支读机读线时用）：机读线按轮嵌套。
 import { flattenHistory } from "./context-push.mjs"
 
@@ -47,6 +47,9 @@ export async function generateTitle(userContent, provider) {
   // 约定，本档无门）⇒ 不发禁形（假标记：被服务端拒 / 静默失效）。
   const spec = specForModel(provider.model)
   const offShape = thinkOffPath(spec) ? thinkOffShape(spec) : null
+  // google 的 wire off 形单源（`googleThinkingOff`——本档零副本）。2026-12-01 实测：`thinkingLevel:"none"`
+  // 在上游是枚举外的值（所有受测模型均 400）；强制思考族零发，其余族发 `thinkingBudget:0`。
+  const googleOff = provider.format === "google" ? googleThinkingOff(spec) : null
 
   try {
     // #57（provider-config-family 批）：凭据值位 `${env:VAR}` 消费侧解析（CONFIG.md §6.3）——解析抛错
@@ -73,8 +76,8 @@ export async function generateTitle(userContent, provider) {
         contents: [{ role: "user", parts: [{ text }] }],
         generationConfig: {
           maxOutputTokens: MAX_TITLE_TOKENS,
-          // google 格式自身的关思考形（wire 原生——非族别取形副本）；无有效 off 路径 ⇒ 零发
-          ...(offShape !== null ? { thinkingConfig: { thinkingLevel: "none" } } : {}),
+          // google 格式自身的关思考形（wire 原生——经单源 `googleThinkingOff`）；无有效 off 路径 ⇒ 零发
+          ...(googleOff ? { thinkingConfig: googleOff } : {}),
         }, // IK9UZ8
       })
       extract = (data) => data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("")

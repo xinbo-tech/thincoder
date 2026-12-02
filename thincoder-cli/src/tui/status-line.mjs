@@ -13,7 +13,7 @@ import { sliceByWidth, stringWidth } from "./render.mjs"
 import { t } from "@thincoder/core/i18n.mjs" // 停滞轻显形（TUI.md §4 状态栏与活动）：句式键 status.quiet——词面单源（CLI 直取）
 import { resolveWorkMode } from "@thincoder/core/config.mjs" // 档名读取口归一单源（CONFIG §5.4——旧值 minimal 读成 tiny）
 import { isRealUserMsg } from "@thincoder/core/history-window.mjs" // B6 回退链：首条真实 user 消息谓词（纯件单源）
-import { isYesNoModal } from "./interaction.mjs" // X8 跟进①：y/n-only 族判据单源
+import { isYesNoModal, isRetryModal } from "./interaction.mjs" // X8 跟进①：y/n-only 族 ∥ retry 三键族判据单源
 import { flattenHistory } from "@thincoder/core/context.mjs" // 回退支拍平视图（机读线按轮嵌套）
 
 /** 标题单行化（docs/cli/design/TUI.md §4 状态栏与活动 = 单源）：固定断行字符集命中 ⇒ 一个空格（一字符换一空格——
@@ -105,6 +105,8 @@ function buildStatusLine(state, agent, { cols, slashCommands }) {
     if (isYesNoModal(state.permission.name)) {
       return state.permission.name === "continue" ? " y: continue │ n: stop" : " y: retry │ n: stop"
     }
+    // retry 三键族（用户 2026-11-30 要求）：`m` = 换模型（开 `/model` 那套两级选择面）
+    if (isRetryModal(state.permission.name)) return " y: retry │ m: switch model │ n: stop"
     if (state.permission.batch) return " a: approve all │ o: one by one │ n: deny"
     return " y: approve │ n: deny │ a: approve all (AUTO)"
   }

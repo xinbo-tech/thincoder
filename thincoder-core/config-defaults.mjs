@@ -18,12 +18,31 @@ export const DEFAULT_BODY_IDLE_MS = 120000
 
 export const DEFAULTS = {
   defaultModel: null, // top-level "provider:model" composite — new-session starting point (F-1)
+  // 模型语义参数（temperature ∥ thinking ∥ reasoningEffort）—— **会话级设置**，不再是 provider 条目的属性。
+  // 用户裁定：「不应该有任何 provider 级别的模型参数！不要为了过去的错误制造新的错误！」
+  //（2026-12-03）——同一个值换模型就从合法变非法（`kimi-k2.6` 只受理 `temperature: 1`；
+  // `glm-5.3` 恒思考、无 off 面），所以合法域只有规格表能定，不能挂在渠道上。
+  // 键缺省 = 不发该字段（交给服务端默认）；`thinking === null` 是 NF1 显式 off 标记，与「未设置」不同形，
+  // 所以缺省值 **不能** 是 `null` —— 空对象 = 三个键都不设。
+  // 每调用经 `chat(provider, { modelParams })` 下发（同 `opts.reserveTokens` 的单参体例）。
+  // `config.json` 里 `providers[].temperature/thinking/reasoningEffort` 残留旧值只停读、不归一、不剥键、不告警
+  //（照 `providers[].maxTokens` 2026-12-03 先例）。
+  modelParams: {},
+  // 模型上下文声明（**设置层顶层**，不再是 provider 条目属性——用户 2026-12-03 裁定「我他妈的
+  // 自己部署的服务器我也不会写在provider上！」）：`{ "<模型名>": <正整数 K> }`，K 单位（旧值与
+  // 同口径）。装载期归一（`config.mjs` 的 `normalizeModelContext`）：值
+  // 只收正整数，非法值该键视为未声明并告警一条。解析链 L1（`manualContextK`）读它。
+  // 缺省空对象 = 无人工声明（落 L2/L3/L4）。
+  modelContext: {},
   agent: {
     maxTurns: 200,
     subagentTurns: 100,
     subagentModel: null,  // default subagent model: "provider:model" | model name (parent provider); null = inherit parent provider
     subagentModels: {},   // per-type override: { explore, plan, coder, "eng-coder" } — priority: subagent tool model arg > this[role] > subagentModel > parent provider
     goalTurns: 200,
+    // goal mode 裁判模型（设计 = docs/core/design/GOAL.md §7）：null = 回落 subagentModel → 会话模型。
+    // 消费点 = `agent/goal-judge.mjs` `resolveJudgeModel`；设置 UI = `/config` 主菜单项。
+    goalJudgeModel: null,
     // body 阶段读侧空闲超时（毫秒，TIMEOUT-DIGEST.md §1.1）：长生成只要有数据流动就不超时，
     // 连续该值无新 chunk 才断。登记进 DEFAULTS 是为了 `settings list` 可见（判据 A3）——
     // 与 `agent.fetchTimeoutMs`（只被 config 提升、不进本表）不同的一处偏离，理由即此。
@@ -36,7 +55,7 @@ export const DEFAULTS = {
     // 档位上下文上限（K，CONTEXT-COMPACTION.md §2.1）：有效窗口 = min(模型窗口, 上限 × 1024)。
     // 三键与 `WORK_MODES` 同一闭集（tiny / normal / engineering），值只收正整数 K；0、负数、小数与数字串以外的值在装载期回落到本表的同一个键，并告警一条点名键与取值。
     // 有默认值是这条规则本身的输入：没有上限就无所谓「按档封顶」。
-    contextCaps: { tiny: 256, normal: 512, engineering: 512 },
+    contextCaps: { tiny: 512, normal: 1024, engineering: 1024 },
     verifyGuard: false,  // push model back to verify when files were mutated but verify not run (opt-in)
     // Multi-model consultation ("会诊") + escalate ("飞刀") — CLI parity with the VS Code plugin.
     // consultModels: candidate pool for BOTH consult and escalate ({ provider, model, effort? }, up to 5).

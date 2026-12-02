@@ -2,7 +2,7 @@
  * provider/sse.mjs — SSE stream reader
  * Extracted from core.mjs. Parses Server-Sent Events for LLM chat responses.
  */
-import { abortError, timeoutError } from "../abort-provenance.mjs"
+import { abortError, timeoutError, isUserInterrupt, markInterrupted } from "../abort-provenance.mjs"
 import { terminateBody } from "../stream-destroy.mjs"
 import { DEFAULT_BODY_IDLE_MS } from "../config-defaults.mjs"
 // 推理回声的可空表示与累加（设计 = `docs/core/design/AGENT-LOOP.md` §5.4）：`null` = 这一轮没给。
@@ -267,11 +267,8 @@ export async function readSSE(response, { onToken, onReasoning, rules, signal, f
     processLines(buffer.split("\n"))
   } catch (e) {
     if (idleTimer) clearTimeout(idleTimer)
-    if (e.name === "AbortError" && signal?.reason?.interrupt) {
-      result.interrupted = true
-      result.interruptMessage = signal.reason.message
-      if (idleTimer) clearTimeout(idleTimer)
-      return result
+    if (isUserInterrupt(signal)) {
+      return markInterrupted(result, signal)
     }
     // #878：看门狗终结归类归一（abort 通道下底层错误形不定）——无内容 ⇒ idle 超时错误；
     // 有部分内容 ⇒ partial + networkError（原径语义保持）。

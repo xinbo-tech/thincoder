@@ -473,7 +473,9 @@ export function createComposerPanel(deps = {}) {
   // 桌面 `#input` 查询面）· `setLoading` ∕ `applyBusyLock`（宿主忙态 ∕ 守卫推送后的重派生点——VSC
   // `panels.js` ∕ `chat-messages.js` 同址保位）· `applyWords`（**词面重派生单源**——挂载先于
   // 词表的面：端侧词表到位后调用；幂等）· `isRunning()`（重派生惯用式的读数）·
-  // `models()`（候选缓存读面——VSC `getModels` 接线面 `chat.js`）。`send` 出入两钮已内生，不出面。
+  // `models()`（候选缓存读面——VSC `getModels` 接线面 `chat.js`）· `openModelMenu(anchorEl?, onPicked?)`
+  // （**2026-11-30 增**——错误横幅「换模型」钮消费：开同一菜单，锚 ∥ 拾取回调可选；返 `true` = 已受理）。
+  // `send` 出入两钮已内生，不出面。
   return {
     inputEl: ctx.inputEl,
     setLoading,
@@ -481,5 +483,6 @@ export function createComposerPanel(deps = {}) {
     applyWords,
     isRunning: () => ctx.isRunning,
     models: () => modelMenu.models(),
+    openModelMenu: modelMenu.open,
   }
 }

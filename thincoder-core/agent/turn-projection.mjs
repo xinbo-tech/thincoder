@@ -198,8 +198,14 @@ export function registerCompletedTurn(agent, { finalResponse = null, status = "c
   // 越界即 `null`：窗宽 0（全部保留）时两处都越界，一道闸给出「一条不删」——`expiring` 为 null 时
   // 下面的清理整段不执行，`expiringTurn` 那一刻指向在途轮，绝不能单独授人以柄。
   const keep = toolProcessWindow(agent)
-  const expiring = agent._turns[agent._turns.length - keep] ?? null
-  const expiringTurn = history[history.length - 1 - keep] ?? null
+  const expiringList = []
+  if (keep > 0) {
+    const turnsCutoff = agent._turns.length - keep
+    for (let i = 0; i <= turnsCutoff; i++) {
+      const t = agent._turns[i]
+      if (t && Array.isArray(t.toolProcess) && t.toolProcess.length > 0) expiringList.push(t)
+    }
+  }
   const record = buildTurnRecord(ledger, {
     finalResponse,
     status,
@@ -215,13 +221,16 @@ export function registerCompletedTurn(agent, { finalResponse = null, status = "c
     batchDoc: agent._batchDoc ?? null,
     logsPath: logsPathOrNull(),
     toolProcess: tool.messages ?? [],
-    folded: foldHintOf(tool.lost, toolProcessLostOf(expiring)),
+    folded: foldHintOf(tool.lost, ...expiringList.map((t) => toolProcessLostOf(t))),
   })
   agent._turns.push(record)
   agent._turnLedger = null
-  if (expiring) {
-    delete expiring.toolProcess
-    if (expiringTurn) retireTurnToolProcess(agent, expiringTurn)
+  if (keep > 0) {
+    for (const t of expiringList) delete t.toolProcess
+    const histCutoff = history.length - 1 - keep
+    for (let i = 0; i <= histCutoff; i++) {
+      if (history[i]) retireTurnToolProcess(agent, history[i])
+    }
   }
   return record
 }
@@ -243,12 +252,13 @@ export function registerCompletedTurn(agent, { finalResponse = null, status = "c
 function retireTurnToolProcess(agent, turn) {
   const messages = Array.isArray(turn?.messages) ? turn.messages : []
   if (messages.length === 0) return
-  const callIds = new Set()
+  let hasCallGroup = false
+  let hasToolMsg = false
   for (const m of messages) {
-    if (!isCallGroupStart(m)) continue
-    for (const tc of m.tool_calls) if (typeof tc?.id === "string") callIds.add(tc.id)
+    if (isCallGroupStart(m)) hasCallGroup = true
+    else if (m?.role === "tool") hasToolMsg = true
   }
-  if (callIds.size === 0) return
+  if (!hasCallGroup && !hasToolMsg) return
   const before = flattenHistory(agent.history)
   const measuredEnd = agent?._usageAt ? flatIndexOf(agent.history, agent._usageAt) : before.length
   const removed = []
@@ -258,10 +268,9 @@ function retireTurnToolProcess(agent, turn) {
     const m = messages[i]
     if (!m || typeof m !== "object") continue
     if (m.role === "tool") {
-      if (typeof m.tool_call_id === "string" && callIds.has(m.tool_call_id)) {
-        removed.push(m)
-        messages.splice(i, 1)
-      }
+      // 半可定位：本轮已离开保留窗，无论其对应 assistant(tool_calls) 是否仍在内层，tool 结果一律清理。
+      removed.push(m)
+      messages.splice(i, 1)
       continue
     }
     if (!isCallGroupStart(m)) continue
@@ -282,5 +291,7 @@ function retireTurnToolProcess(agent, turn) {
       messages.splice(i, 1)
     }
   }
-  rebaseMeasured(agent, estimateTokens([...removed, ...replacedFrom]), estimateTokens(replacedTo), { before, measuredEnd })
+  if (removed.length > 0 || replacedFrom.length > 0) {
+    rebaseMeasured(agent, estimateTokens([...removed, ...replacedFrom]), estimateTokens(replacedTo), { before, measuredEnd })
+  }
 }

@@ -151,7 +151,7 @@ export function classifyEscalateSettle(parent, entry) {
  * entry.start() (immediately, or later via maybeRefillAsync when a slot frees).
  */
 export function launchEscalateAsync(parent, ctx, launch) {
-  const { task, provider, tag, effortNote } = launch
+  const { task, provider, tag, effortNote, modelParams } = launch
   parent._asyncSubagents ??= new Map()
   parent._asyncQueue ??= []
   // Async id allocation (AGENT-LOOP-SUBAGENT.md §6.7.3 precedent): reserve the relay
@@ -206,6 +206,9 @@ export function launchEscalateAsync(parent, ctx, launch) {
       role: "coder",
     })
     entry.childAgent = child // settle 分类/status touched 摘要绑定（start 时刻）
+    // 2026-12-03 批（台账 #133）：escalate 池的 effort 覆盖（已钳制）住子 agent 会话视图
+    //（`modelParams` 不再是 provider 条目属性；不传 ⇒ 沿用 `createAgent` 给的父会话视图）。
+    if (modelParams) child.modelParams = modelParams
     child._historyWindow = RECORD_WINDOW_MESSAGES // TUI-OOM-ROOTCAUSE·AGENT-LOOP.md §9.2：子代理人读线窗口（四处创建点同置）
     child._logId = relayPrefix.slice(0, -1)
     // SUBAGENT-UPSTREAM-CHANNEL（§6.27.4 W3——escalate **async**：工具返回注走异步形）。

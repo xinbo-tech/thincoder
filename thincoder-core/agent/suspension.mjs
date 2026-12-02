@@ -51,6 +51,7 @@ import { upstreamWaiting } from "../agent-tools/parent-channel.mjs"
 // 开轮判据与投递门控同源（AGENT-LOOP-ASYNC-POOL.md §1「挂起与 digest」）：容器里「有未投递条」
 // 就是 `shouldDeliverEntry` 判要投的那条；升级四步（§8.3）两支共用同一实现。
 import { shouldDeliverEntry, escalateUndigested } from "./digest-account.mjs"
+import { MAX_TIMEOUT_MS } from "./timers.mjs"
 
 /** 运行中 consult children（非 stopped 会话的在飞子调用数——挂起活度/计数同源）。 */
 function consultRunningChildren(carrier) {
@@ -88,9 +89,9 @@ export function poolLive(carrier) {
 
 /** D-S3 ③ 记账清扫：回合边界竞态落下的已 settle 项（settle 回调未及移交——发生在回合刚结束、
  * `_suspended` 尚未置位的窗口）补入 pending。幂等：`parkAsyncPending` 置 `_inPending` 防重复，
- * 键按条目实际 key 删除（两端 key 形态不同——对载体零预设）。 */
+ * 键按条目实际 key 删除（两端 key 形态不同——对载体零预设）。覆盖全部四池（subagent / advisor / bg / browser）。 */
 export function sweepSettledToPending(carrier) {
-  for (const key of ["_asyncSubagents", "_asyncAdvisors"]) {
+  for (const key of ["_asyncSubagents", "_asyncAdvisors", "_bgTasks", "_browserTasks"]) {
     const map = carrier?.[key]
     if (!(map instanceof Map) || map.size === 0) continue
     for (const [k, e] of [...map.entries()]) {
@@ -103,10 +104,11 @@ export function sweepSettledToPending(carrier) {
 }
 
 /** 后台计数（D-S8——宿主状态行 / 消息族的数据面）：{ running, queued, pending, done }。
- *  `done` = 回合尾留池的 settled 未消费项（挂起首轮 sweep 前的可见窗口）。 */
+ *  `done` = 回合尾留池的 settled 未消费项（挂起首轮 sweep 前的可见窗口）。
+ *  口径与 `poolLive` 一致：涵盖 subagent / advisor / bg / browser 四池与 consult。 */
 export function backgroundCounts(carrier) {
   const entries = []
-  for (const key of ["_asyncSubagents", "_asyncAdvisors"]) {
+  for (const key of ["_asyncSubagents", "_asyncAdvisors", "_bgTasks", "_browserTasks"]) {
     const map = carrier?.[key]
     if (map instanceof Map) entries.push(...map.values())
   }
@@ -209,11 +211,17 @@ function waitForSettleOrWake(carrier, abortSignal, latch, { deadline = null, tim
     const onTimer = () => finish("timer")
     ;(carrier._asyncWaiters ??= []).push(onSettle)
     latch.wake = () => finish("wake")
-    // opt-in deadline（§6.30.10 等待第四态）：无在途 / 未传 ⇒ 零注册（等待仍三态）。宿主不变式 = 到期即出列 / 关即 null（否则「已到期 ∧ 交付假」会 0ms 反复重注册）。
-    if (deadline != null) {
-      handle = timer(onTimer, Math.max(0, deadline - Date.now()))
+    // opt-in deadline（§6.30.10 等待第四态）：无在途 / 未传 ⇒ 零注册（等待仍三态）。
+    // 超过 Node.js 32 位 setTimeout 上限时分段接力，防止溢出成 1ms 立刻误触发。
+    const armTimer = () => {
+      if (finished || deadline == null) return
+      const delay = Math.max(0, deadline - Date.now())
+      handle = delay > MAX_TIMEOUT_MS
+        ? timer(() => { handle = null; armTimer() }, MAX_TIMEOUT_MS)
+        : timer(onTimer, delay)
       try { handle?.unref?.() } catch { /* unref 失败不阻断 */ }
     }
+    if (deadline != null) armTimer()
     if (abortSignal?.aborted) { onAbort(); return }
     abortSignal?.addEventListener("abort", onAbort, { once: true })
   })
@@ -259,6 +267,7 @@ export function startSuspension(ctx) {
     carrier._daSession = true
     hooks.onCounts?.(backgroundCounts(carrier))
     let aborted = false
+    let failed = false
     try {
       while (true) {
         if (abortSignal?.aborted) { aborted = true; break }
@@ -291,21 +300,27 @@ export function startSuspension(ctx) {
         if (hasUndeliveredEntry(carrier) || upstream) {
           const afterRun = consumedByRun()
           hooks.onDigest?.("start", backgroundCounts(carrier))
+          let digestEnded = false
+          const endDigest = () => {
+            if (digestEnded) return
+            digestEnded = true
+            hooks.onDigest?.("end", backgroundCounts(carrier))
+          }
           try {
             await runTurn("", { autoTurn: true, upstreamTurn: upstream })
           } catch (e) {
             // 消化轮自身的回合级中止不是会话停止——记边界后重入循环（池空 / 无未投递条自然退出）。
             if (e?.name === "AbortError" && !abortSignal?.aborted) {
-              hooks.onDigest?.("end", backgroundCounts(carrier))
+              endDigest()
               continue
             }
             throw e
           } finally {
             // 回收恒达窗（子代理面板批 · 2026-10-04 · §2.2）：正常 ∥ Abort-continue ∥ 异常抛三径同达；
-            // 中止径 catch 的 `onDigest("end")` 先行（continue 触 finally——既有语义序保持）。
+            // 中止径 catch 的 `onDigest("end")` 先行，普通异常径也在此成对关闭 digest 边界。
             hooks.reclaim?.(afterRun())
+            endDigest()
           }
-          hooks.onDigest?.("end", backgroundCounts(carrier))
           hooks.onCounts?.(backgroundCounts(carrier))
           continue
         }
@@ -336,6 +351,9 @@ export function startSuspension(ctx) {
           continue
         }
       }
+    } catch (e) {
+      failed = true
+      throw e
     } finally {
       if (!finished) {
         finished = true
@@ -346,10 +364,9 @@ export function startSuspension(ctx) {
         // abort 以 AbortError 抛出、循环顶检查不会再执行——不合并会把清场误走 idle 注入）。
         const abortedNow = aborted || Boolean(abortSignal?.aborted)
         aborted = abortedNow
-        // §8.3 周期终点支（账务周期的终点）：idle 退出前把容器里已投递未销账的条结账——四步
-        // （账本 → 提醒 → 离容器 → 终局披露）全是机械动作，不开任何回合；会话沉寂之后不再有消化轮，
-        // 保底不能押在「下一轮碰巧发生」上。中止径不适用（中止按 `## 6. 中止丢弃` 清账）。
-        if (!abortedNow) {
+        // §8.3 周期终点支（账务周期的终点）：仅真正正常 idle 退出前把容器里已投递未销账的条结账——
+        // 非中止异常退出（如网络错 / 鉴权错）不属于 idle 周期终点，不误触发 idle 升级，保留容器待恢复。
+        if (!abortedNow && !failed) {
           const pendingNow = carrier._pendingAsyncResults
           await escalateUndigested(
             carrier,
@@ -357,13 +374,17 @@ export function startSuspension(ctx) {
             Array.isArray(pendingNow) ? pendingNow.filter((e) => e?._daDelivered === true) : [],
           )
         }
-        const flushed = await finishSuspension(carrier, { aborted: abortedNow, injectResidual })
-        // 残差离容补发（子代理面板批 · 2026-10-04 · §2.2——C2 零发射口）：补发面 = 离容全量
-        // （抛错径同覆）；与 freezeAll 双探针幂等（归档/记录恰一次住幂等层）。
-        hooks.reclaim?.(flushed.left)
-        hooks.freezeAll?.()
-        // 注入器首错重抛（fail-loud 保持——清场两探针已行毕）。
-        if (flushed.error != null) throw flushed.error
+        if (abortedNow || !failed) {
+          const flushed = await finishSuspension(carrier, { aborted: abortedNow, injectResidual })
+          // 残差离容补发（子代理面板批 · 2026-10-04 · §2.2——C2 零发射口）：补发面 = 离容全量
+          // （抛错径同覆）；与 freezeAll 双探针幂等（归档/记录恰一次住幂等层）。
+          hooks.reclaim?.(flushed.left)
+          hooks.freezeAll?.()
+          // 注入器首错重抛（fail-loud 保持——清场两探针已行毕）。
+          if (flushed.error != null) throw flushed.error
+        } else {
+          hooks.freezeAll?.()
+        }
       }
     }
     return { reason: aborted ? "aborted" : "idle", residualInput: pendingInput.splice(0) }

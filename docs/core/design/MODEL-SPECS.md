@@ -10,11 +10,13 @@ thincoder-core/model-specs.mjs 的 MODEL_SPECS 是当前逐模型取值权威。
 
 新增或修改一行时，逐字段记录当前一手来源或实测证据；不能从名字猜能力。未核实字段不声明。
 
+**写原生基础规格，不写在线服务的扩展口径**（用户 2026-12-03 裁定）：「模型规格要按基础规格！」·「不能按扩展后的！」·「应该是32K输出，256K上下文」·「你按在线服务的写，用在其他场景比如私有部署时就会错」。开源权重与在线托管服务常给两个不同的窗口：原生 `max_position_embeddings` 是一档，服务商用 YaRN 一类外推后写进「上下文长度」的又是一档。本表收**前者**——按服务口径写，换到私有部署 ∥ 自托管 ∥ 本地量化那条路上就发不出去。行注要分清「原生」与「服务口径」两级，并在采用非一手值时如实标级。
+
 ## 2. 字段
 
 当前字段包括 context、maxOutput、thinking、partialMode、prefixMode、multimodal、thinkApi、thinkEnabledValue、reasoningEcho、thinkAlwaysOn、reasoningEffortEnum、tempRange、noUsageStream 等。
 
-`maxOutput` 是模型族的**能力上限**（最多能输出多少），现在是输出预留链的第三档：静态表没有这一行时，改取「模型窗口 ÷ 4」（`CONTEXT-COMPACTION.md` §2.2.1）。
+`maxOutput` 是模型族的**能力上限**（最多能输出多少），现在是输出预留链的第三档（③——四档序见 `CONTEXT-COMPACTION.md` §2.2.3）：端未自报输出上限时取它；静态表没有这一行时，改取「模型窗口 ÷ 4」（`CONTEXT-COMPACTION.md` §2.2.1）。
 
 multimodal 当前表示图像输入能力，不据此声明音频/视频。新模态只有在真实消费路径存在时才增加结构化字段。
 

@@ -1,8 +1,7 @@
 /** config-helpers.mjs — `/config` value/display helpers.
  *  Two groups:
- *  ① createConfigHelpers / carryoverDefaultModel / maskKey — config read/write helpers
- *     (extracted from index.mjs for shared use by slash-commands, wizard, and pickers;
- *     carryoverDefaultModel = the session-selection write-back single point — SESSION.md §6.21).
+ *  ① createConfigHelpers / maskKey — config read/write helpers
+ *     (extracted from index.mjs for shared use by slash-commands, wizard, and pickers).
  *     Disk writes go through the core's single write executor `writeConfigAtomic` (mtime-gated);
  *     this module never writes a second way.
  *  ② embeddingPatch / poolCur / effortMenuLevels / compactThresholdSuffix / compactThresholdHint
@@ -96,37 +95,27 @@ export function createConfigHelpers(agent, opts = {}) {
     return key.slice(0, 5) + "\u2026" + key.slice(-4)
   }
 
-  return { persistRaw, syncProviderField, maskKey }
-}
-
-/** 会话选定写回单点（SESSION.md §6.21 判据句 6——用户显式选定 ⇒ 同拍写回 config.defaultModel
- *  = "<provider>:<model>"；新会话起点随用户最后一次显式选择）。门内聚于本单点（KD-883-1——
- *  call-site 零判据、零复合串）：
- *  ① 槽面实变门：slotBefore 复合串 = 选定复合 ⇒ 零写（回声 ∕ 重选——系统同步不劫持全局默认）；
- *  ② 等值门：现值 `loadConfig().defaultModel` 同串 ⇒ 零写（防盘面抖动 ∥ 探针空转）。
- *  写经核 `writeConfigAtomic` + `_configPath()`（mtime 门控 + `.bak` 现场）；失败不反扑会话写、
- *  绝不抛出——畸形档 ∥ 写错误 ⇒ `{ ok:false, reason }`。返回 `{ ok:true, written:boolean }`。 */
-export async function carryoverDefaultModel({ provider, model, slotBefore = null } = {}) {
-  const composite = compositeOf(provider, model)
-  if (composite === null) return { ok: false, reason: "invalid model reference — expected provider:model" }
-  try {
-    const { loadConfig } = await import("@thincoder/core/config.mjs")
-    const { writeConfigAtomic, _configPath } = await import("@thincoder/core/config-io.mjs")
-    const before = compositeOf(slotBefore?.activeProvider, slotBefore?.activeModel)
-    if (before === composite) return { ok: true, written: false } // ① 槽面实变门（档缺 ⇒ null ⇒ 判真）
-    if (loadConfig().defaultModel === composite) return { ok: true, written: false } // ② 等值门
-    const r = writeConfigAtomic(_configPath(), (raw) => { raw.defaultModel = composite })
-    if (!r.ok) return { ok: false, reason: r.reason }
-    return { ok: true, written: true }
-  } catch (error) {
-    return { ok: false, reason: error?.message ?? String(error) }
+  /** Sync one model-semantic param (`temperature` / `thinking` / `reasoningEffort`) into the
+   *  **settings layer** `raw.modelParams[field]` and persist to disk.
+   *  2026-12-03 批（台账 #133）：模型语义参数不再是 provider 条目属性——`/think` 这类写入面改向
+   *  `config.modelParams`（用户裁定「不应该有任何 provider 级别的模型参数」）。
+   *  写法同 `syncProviderField`：磁盘 fresh raw 上单字段补丁（长跑进程的内存快照不得整体写回——
+   *  会抹掉对端对磁盘其他改动的保留）。`value === undefined` → 删该字段（删空则连 `modelParams` 一起删）。
+   *  内存 `agent.modelParams` 同步镜像（与磁盘写入面同源的单点）。 */
+  async function syncModelParam(field, value) {
+    await persistRaw((raw) => {
+      raw.modelParams ??= {}
+      if (value === undefined) {
+        delete raw.modelParams[field]
+        if (Object.keys(raw.modelParams).length === 0) delete raw.modelParams
+      } else {
+        raw.modelParams[field] = value
+      }
+    })
+    const mem = (agent.modelParams ??= {})
+    if (value === undefined) delete mem[field]
+    else mem[field] = value
   }
-}
 
-/** 复合串（比较单元构造单源——首冒号分割语义 = parseModelRef 同族）：双段非空 ⇒
- *  "provider:model"；档缺 ∕ 半缺 ⇒ null（无基线——不参与相等判定）。 */
-function compositeOf(provider, model) {
-  const p = typeof provider === "string" && provider ? provider : null
-  const m = typeof model === "string" && model ? model : null
-  return p && m ? `${p}:${m}` : null
+  return { persistRaw, syncProviderField, syncModelParam, maskKey }
 }

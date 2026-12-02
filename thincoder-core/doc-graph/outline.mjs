@@ -8,9 +8,12 @@
  * 零 `node:sqlite`、零第三方依赖，可被 `repo_graph(action="outline")` 直接调用。
  */
 import { readFile, readdir, stat } from "node:fs/promises"
-import { extname, isAbsolute, join, relative, resolve } from "node:path"
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import {
   truncate,
+  firstAbsoluteGlobPattern,
+  absoluteGlobRejection,
+  looksLikeGlob,
   splitGlobPatterns,
   compileGlobMatchers,
   normalizeEOL,
@@ -18,8 +21,6 @@ import {
 import { SKIP_DIRS } from "../skip-dirs.mjs"
 import { isProcessDocPath, docLayerName, processDocsReport } from "../tools/process-doc-mark.mjs"
 
-const DEFAULT_MAX_FILES = 80
-const HARD_MAX_FILES = 120
 const MAX_FILE_BYTES = 2_000_000
 const DEFAULT_PER_FILE_CHARS = 4500
 
@@ -222,9 +223,16 @@ function resolvePathInRoot(root, p) {
  * - 传 `paths`（数组）或 `glob`（模式）时批量扫描；若未传 `paths`/`glob` 但传了 `query` 且其为盘上路径/目录，则自动把 `query` 作为目标路径；
  * - 当同时传了 `paths`/`glob` 且传了 `query` 时，对 Markdown 按章节标题精准抽取原文（类似原 `peek(mode="sections")`）。
  */
-export async function queryOutline(root, { paths, glob, query = "", maxFiles, depth, includeProcessDocs = false } = {}) {
+export async function queryOutline(root, { paths, glob, query = "", depth, includeProcessDocs = false } = {}) {
   const absRoot = resolve(String(root ?? "."))
-  const cap = Math.max(1, Math.min(Number(maxFiles) || DEFAULT_MAX_FILES, HARD_MAX_FILES))
+  // 归属判据 = 包含关系：本根只报本根**之下**的档。绝对形、`../` 逃逸形与指向根外的目录目标都经此收敛 ——
+  // 父工作区扇出时同一个绝对档只有包含它的那个子仓收得进，其余子仓自然空仓过滤；显示形也就永不出现 `../`。
+  const rootKey = process.platform === "win32" ? absRoot.toLowerCase() : absRoot
+  const rootPrefix = rootKey.endsWith(sep) ? rootKey : `${rootKey}${sep}`
+  const underRoot = (abs) => {
+    const k = process.platform === "win32" ? String(abs).toLowerCase() : String(abs)
+    return k === rootKey || k.startsWith(rootPrefix)
+  }
   const procCache = new Map()
   const layerCache = new Map()
   const targets = []
@@ -236,14 +244,15 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
     isProcessDocPath(abs, procCache) || /(^|\/)(docs\/batches\/|batches\/|_archive\/|CHANGELOG\.md$)/i.test(display)
 
   const addFile = (abs, display, explicit = false) => {
+    if (!underRoot(abs)) return
     const key = process.platform === "win32" ? abs.toLowerCase() : abs
     if (seen.has(key)) return
+    seen.add(key)
     const proc = isProc(abs, display)
     if (!explicit && !includeProcessDocs && proc) {
       excluded += 1
       return
     }
-    seen.add(key)
     if (proc && includeProcessDocs) includedProc += 1
     targets.push({ abs, display })
   }
@@ -254,7 +263,7 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
   // 便捷路由：未传 paths 与 glob 时，允许直接用 query 传文件/目录路径（或 glob 模式）
   let effectiveGlob = typeof glob === "string" ? glob.trim() : ""
   if (effectivePaths.length === 0 && !effectiveGlob && sectionQuery) {
-    if (/[*?{\[]/.test(sectionQuery)) {
+    if (looksLikeGlob(sectionQuery)) {
       effectiveGlob = sectionQuery
       sectionQuery = ""
     } else {
@@ -272,13 +281,11 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
   }
 
   for (const p of effectivePaths) {
-    if (targets.length >= cap) break
     const abs = resolvePathInRoot(absRoot, p)
     const st = await stat(abs).catch(() => null)
     if (!st) continue
     if (st.isDirectory()) {
       for await (const rel of walkFiles(abs)) {
-        if (targets.length >= cap) break
         const childAbs = join(abs, rel)
         addFile(childAbs, relative(absRoot, childAbs).replace(/\\/g, "/"), false)
       }
@@ -290,6 +297,9 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
   if (effectiveGlob) {
     const parts = splitGlobPatterns(effectiveGlob)
     if (parts.length === 0) throw new Error(`repo_graph(outline)：非法 glob：${effectiveGlob}`)
+    // glob 匹配的是根内 rel 路径：绝对模式永远匹配不上任何 rel，只会静默零匹配 —— 明确拒绝，不把「用错了」说成「没有」。
+    const absPart = firstAbsoluteGlobPattern(effectiveGlob)
+    if (absPart) throw absoluteGlobRejection(absPart)
     let match
     try {
       match = compileGlobMatchers(parts).test
@@ -297,15 +307,16 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
       throw new Error(`repo_graph(outline)：非法 glob "${effectiveGlob}"：${e.message}`)
     }
     for await (const rel of walkFiles(absRoot)) {
-      if (targets.length >= cap) break
       if (!match(rel)) continue
       addFile(join(absRoot, rel), rel, false)
     }
   }
 
   if (targets.length === 0) {
-    const note = excluded > 0 ? processDocsReport(excluded, false) : ""
-    return `[Outline] 未匹配到任何文件${note ? ` (${note})` : ""}。`
+    if (excluded > 0) {
+      return `[Outline] 未匹配到任何可判文件：匹配 ${excluded} 档，均为过程档并已默认过滤；传 includeProcessDocs=true 可取回。`
+    }
+    return "[Outline] 未匹配到任何文件。"
   }
 
   // 标题层级与紧凑度：显式传 depth (1–4) 时按指定深度；否则按扫描档数自适应防爆上下文
@@ -354,7 +365,6 @@ export async function queryOutline(root, { paths, glob, query = "", maxFiles, de
   const modeLabel = sectionQuery ? `sections /${sectionQuery}/` : `outline · H1-H${mdMaxLevel}${mdCompact ? " 紧凑" : ""}`
   const metaParts = [`扫描 ${targets.length} 档`]
   if (sectionQuery) metaParts.push(`命中 ${hitCount} 档`)
-  if (targets.length >= cap) metaParts.push(`达上限 ${cap}`)
   if (skippedBinary > 0) metaParts.push(`跳过 ${skippedBinary} 个二进制文件`)
   const procCount = includeProcessDocs ? includedProc : excluded
   if (procCount > 0) metaParts.push(processDocsReport(procCount, includeProcessDocs))

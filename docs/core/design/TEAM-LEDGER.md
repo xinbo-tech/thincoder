@@ -6,7 +6,7 @@
 
 ## 1. 工具
 
-team_ledger 支持 query/count/add/update/close。query/count 可用 scope/status/owner；写动作使用当前 title/detail/owner/id/status 参数。
+team_ledger 支持 query/count/add/update/close。query/count 可用 scope/status/owner；写动作使用当前 title/detail/owner/uid/status 参数（`uid` = 行身份，UUIDv7 文本形——跨机唯一，与本机台账 `uid` 同形）。
 
 返回服务端行与 total。depth>0 只读 query/count；主 agent 才可写。
 

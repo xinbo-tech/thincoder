@@ -52,7 +52,7 @@ export function compactFailureNote(message, attempt) {
 
 /** 轻推锚（§6.16.5）：active goal 目标 ⇒ in_progress 任务标题 ⇒ 首个 pending 标题 ⇒ `(none set)`。 */
 function nudgeAnchor(agent) {
-  if (agent?.goal?.status === "active" && agent.goal.objective) return agent.goal.objective
+  if (agent?.goal?.status === "active" && agent.goal.condition) return agent.goal.condition
   const tasks = agent?.tasks ?? []
   const inProgress = tasks.find((t) => t.status === "in_progress")
   if (inProgress) return inProgress.title
@@ -86,7 +86,7 @@ function statsReport(agent) {
   // 合格集与 prune 本体同一组实参（§2.3 表）：`fixedOverhead` ∥ `ratio` 都当场现算，没有一处落盘。
   const stale = collectStaleToolOutputs(
     flat, agent?.provider, protectFrom ? flatIndexOf(agent.history, protectFrom) : flat.length,
-    usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
+    usage.fixed - usage.compactionSummary, tokenRatioOf(agent), agent?.config,
   )
   let toolOut = 0
   let toolCount = 0
@@ -96,7 +96,7 @@ function statsReport(agent) {
     toolOut += estimateTokens([m])
   }
   // 预算取一次，全行共用（§7.1「从同一 contextUsage ∥ policyBudget ∥ historyReading 取数，各自具名，不混用分母」）。
-  const budget = policyBudget(agent?.provider)
+  const budget = policyBudget(agent?.provider, undefined, undefined, agent?.config)
   // 分母 = `limit`（用户实际可填的量，§2.5 / §7.1）：与状态行第 6 行同一个数，`window` 只作具名读数出现。
   const pct = Math.round((usage.total / budget.limit) * 100)
   const toGo = Math.max(0, usage.threshold - usage.total) // 已越阈值 ⇒ 0（自动压缩将在下一安全点接手）

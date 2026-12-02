@@ -276,7 +276,10 @@ async function runConsultChild(ctx, session, id, m, problem, ctrl) {
     // a real consult died on qwen3.8-max effort "high" (enum is xhigh/medium/low).
     // Out-of-enum: DROP the effort entirely (the provider preset default may ALSO be
     // out-of-enum for this override model).
-    clampEffort(provider, m.model, m.effort)
+    // 2026-12-03 批（台账 #133）：effort 不再写 provider 克隆——写**子 agent 的会话视图** `modelParams`
+    //（克隆一份——`child.modelParams` 否则会与父会话的 `config.modelParams` 同一引用）。
+    const childModelParams = { ...(agent.modelParams ?? {}) }
+    clampEffort(childModelParams, m.model, m.effort)
 
     // Read-only consultant: filter the parent tool set down to readonly tools + main_history.
     // B4（TOOLS.md §6.29 ①）：整把只读集 ∪ action 级只读变体（与 core 派单面同一派生面、同一判据）。
@@ -298,6 +301,7 @@ async function runConsultChild(ctx, session, id, m, problem, ctrl) {
     // TUI-OOM-ROOTCAUSE·AGENT-LOOP.md §9.2：子代理人读线窗口（四处创建点同置）——consult 会话跨回合驻留，
     // 不置窗则 _fullHistory 仍无界（F-O1 覆盖 depth>0 全部创建点）
     child._historyWindow = RECORD_WINDOW_MESSAGES
+    child.modelParams = childModelParams // 会诊池的 effort 覆盖（已钳制）住子会话视图
     // SUBAGENT-UPSTREAM-CHANNEL 补赋（TURN-CAP-CONTINUE.md §3.1）：会诊 = 后台族（consult_start
     // 发后即返）⇒ 父在飞可答——撞帽检查点的上行 ask 与 notify_parent 同源通道。
     child._upstream = { parent: agent, label, sync: false }

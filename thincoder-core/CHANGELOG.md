@@ -3,6 +3,27 @@
 All notable changes to the core package are documented here.
 Format: Keep a Changelog · 中文 · 号在发布时定（CalVer——见 `docs/RELEASE.md` §4）。
 
+## [Unreleased]
+
+### Added
+
+- **task 只读查询**：`action:"list"` 返回带当前 1 起编号的清单，`action:"get"` 按编号或标题子串取单项；查询不改状态、不刷新面板、不注入提醒。
+
+### Changed
+
+- **task 收尾不再强制续跑**：删除未闭清单的轮末 sweep 提醒与额外模型轮；全员 `done` 自动清表保留，确未完成的项按实际状态保留。
+- **task 更新去轻推**：更新与清表不再附 context nudge；goal 自身的方向提醒不变。
+- **图谱注记降噪与消歧**：glob 的命中集内部出度改标 `→hits N`，不再据此判定全仓孤立；grep 冷仓提示删除非法 `maxColdFiles` 参数；glob/grep/ls 的测试注记只承诺直接导入关系；`ls byDirectory` 不再输出文件级关系区。
+- **工具路由与簇计算边界收敛**：glob/grep/ls 的模型可见描述按内容定位、文件名发现、目录浏览和结构查询分工；glob 簇划分与内部边计数拆入无 I/O 的 `clusters.mjs`，输出口径不变。
+- **Turn 0 图谱操作内同步复用**：候选预热与后续必读包按项目根共享当次同步 lease，多目标同根不重复扫描并统一关库；不同外部调用不复用完成结果，freshness check 不省略。
+- **搜索后确定性补未读清单**：grep/glob/ls/code_search 的真实源码命中统一进入种子采集，取消仅前 40 行或最多两个路径的漏检；下一次模型执行前直接复用 `getMissingReadingPack` 注入精确未读路径，不增加规划模型调用，不设硬写门。
+- **整档阅读判据修正**：只有未传 `offset` / `limit` 的默认整档 `read` 或此前完整阅读才解除提醒；源码与文档的显式窗口读取不再误记为 full-read。
+- **搜索被动上下文覆盖补齐**：grep 的全部命中文件都带直接权威/配对文档与直接导入测试及仓内相对路径，完整展开仍限前三个锚点；glob 的 13–100 档保留直接契约、配对文档与直接测试，仅 >100 档过滤共享契约。
+
+### Removed
+
+- **task 精简为标题与状态**：删除 `targets` / `evidence` / `verify` / `result` 字段及顶层 `result`；实测读数留在工具输出、交付与验证声明中。
+
 ## [0.11.5] — 2026-11-28
 
 ### Fixed

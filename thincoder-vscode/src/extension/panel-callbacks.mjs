@@ -242,7 +242,7 @@ export function buildPanelCallbacks(panel, deps) {
       // 仅 history 的估算，那是本批要消灭的第二个分子来源。无 agent 面（未委定）走 `ctxUsageForHistory`。
       const { tokens: ctxTokens, pct: ctxPct } = panel._agent
         ? ctxUsageForAgent(panel._agent, panel._agent?._ctxBasis?.overhead ?? {})
-        : ctxUsageForHistory(history, p, tokenRatioOf(panel._agent))
+        : ctxUsageForHistory(history, p, tokenRatioOf(panel._agent), panel._agent?.config)
       // §6.30.11（协议 §3.2 行 18）：timer 计数随载荷（webview `⏰N` 段源——核 `_pendingTimers` 活读投影）
       const timers = panel._agent?._pendingTimers ?? []
       const expired = timers.filter((x) => x.expiresAt <= Date.now()).length

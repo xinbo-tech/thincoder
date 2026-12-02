@@ -24,7 +24,7 @@ import { warnConfig } from "./config-warn.mjs"
  * multimodal:        whether multimodal (image/vision input supported)
  * thinkApi:          thinking API type: "type"=thinking.type field / "effort"=reasoning_effort field
  * thinkEnabledValue: when thinkApi is "type", the value used to enable thinking (default "enabled"; MiniMax uses "adaptive")
- * thinkAlwaysOn:     server-enforced thinking (true = always on — no off path; single source = MODEL-SPECS.md §16.3)
+  * thinkAlwaysOn:     server-enforced thinking (true = always on — no off path; single source = MODEL-SPECS.md §4)
  * reasoningEcho:     reasoning_content cross-turn echo strategy: "required"=must echo (error if missing) / "optional"=echo optional (default: don't echo)
  * reasoningEffortEnum: valid reasoning_effort enum values (if undeclared, no validation — passed through as-is)
  * tempRange:         valid temperature range [min, max] (if undeclared, no clamping)
@@ -135,10 +135,17 @@ const MODEL_SPECS = [
   // reasoningEcho undeclared (cross-turn echo unverified — R-4). The server also takes audio, this
   // repo's call path sends images only ⇒ multimodal below = image intake (no `modalities` field, §2.7).
   ["qwen3.8-omni-flash",{ context: 1_000_000, maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tempRange: [0, 2] }],
-  // 27b: context 262_144 = doc/web statement, the native value (1M is YaRN extrapolation, local
-  // deploy only); partialMode / thinkApi / tempRange same-family carry-over; reasoningEcho
+  // 27b: **基础（原生）规格**——context 262_144 ∥ maxOutput 32_768。口径 = 用户 2026-12-03 裁定（原话四条）：
+  // 「模型规格要按基础规格！」·「不能按扩展后的！」·「应该是32K输出，256K上下文」·
+  // 「你按在线服务的写，用在其他场景比如私有部署时就会错」。
+  // 原生 262,144 有一手面：`max_position_embeddings` = 262,144，多源同述「原生支持 262,144，通过 YaRN 可扩展至约 1M」
+  // （官方在线服务页 `https://help.aliyun.com/zh/model-studio/qwen3-8-27b` 的「上下文长度 1000000 / 最大输出长度 131072」是**服务口径**，按上述规矩不采用）。
+  // `32_768` = **用户裁定值**（本行**无独立一手源**——如实标级，不冒充官方口径）。
+  // 旧注（2026-12-03 前）写 context 262_144 = "the native value (1M is YaRN extrapolation, local deploy only)"
+  // 口径本就正确，本次把同一条规矩写清楚。
+  // partialMode / thinkApi / tempRange same-family carry-over; reasoningEcho
   // undeclared (cross-turn echo unverified — R-4).
-  ["qwen3.8-27b",       { context: 262_144,   maxOutput: 131_072, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tempRange: [0, 2] }],
+  ["qwen3.8-27b",       { context: 262_144,   maxOutput: 32_768,  thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tempRange: [0, 2] }],
   // No generic "qwen" fallback row: unlisted qwen names deliberately resolve to DEFAULT_SPEC
   // (256K / 32K, no vision) — per-name disposition in docs/core/design/MODEL-SPECS.md §3.
   // Do not re-add a blanket prefix row (silent inheritance is how missing rows stayed invisible).
@@ -153,8 +160,12 @@ const MODEL_SPECS = [
   ["qwen3.6-flash",     { context: 1_000_000, maxOutput: 65_536, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh"], tempRange: [0, 2] }],
   // qwen3.6-plus：同形行（共享证据块见 flash 行上）——校验级 maxOutput / 六档枚举、官方口径 context、族沿用机制位。
   ["qwen3.6-plus",      { context: 1_000_000, maxOutput: 65_536, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh"], tempRange: [0, 2] }],
-  // qwen3.6-27b：同形行——校验级 maxOutput / 六档枚举、官方口径 context（未探边）、族沿用机制位。
-  ["qwen3.6-27b",        { context: 1_000_000, maxOutput: 65_536, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh"], tempRange: [0, 2] }],
+  // qwen3.6-27b：校验级 maxOutput / 六档枚举、族沿用机制位。**context 262_144**（2026-12-03 收正——
+  // 原写 1_000_000 是错的）：官方模型信息页原文「上下文长度 262144 · 最大输入长度 260096 ·
+  // 最大输入长度（思考模式下）258048」，`https://help.aliyun.com/zh/model-studio/qwen3-6-27b`
+  // （页内更新日 2026-10-10，2026-12-03 实读）。同族 flash ∥ plus ∥ 35b-a3b 各自官方页均为 1M——
+  // 27B Dense 与其余档的窗口本来就不同，故本行不跟族值。
+  ["qwen3.6-27b",        { context: 262_144,   maxOutput: 65_536, thinking: true, partialMode: true, multimodal: true,  thinkApi: "effort", reasoningEffortEnum: ["none", "minimal", "low", "medium", "high", "xhigh"], tempRange: [0, 2] }],
   // qwen3.5-27b（2026-09-24 bench 名单批）：context 262_144 = **官方口径（定价页分档佐证——[128K, 256K) 档在售；规格页未逐名核）**；
   // maxOutput / 机制位 = **族沿用 qwen3.6-27b 行**；枚举 / 视觉面 = **未探**（不声明）。
   ["qwen3.5-27b",        { context: 262_144, maxOutput: 65_536, thinking: true, partialMode: true,  thinkApi: "effort", tempRange: [0, 2] }],
@@ -210,19 +221,33 @@ const MODEL_SPECS = [
   // （多源网络转述级，本机无该渠道——行值 + 行注即标级）；thinking「always-on adaptive」= 弱源读数 ⇒ 零口径不落字段（§14.3）。
   ["claude-fable-5.1",  { context: 1_000_000, maxOutput: 128_000 }],
   // Gemini series (Google)
+  // off 面（2026-12-01 批 google-thinking-off-form）：「有无 off 路径」与 wire 形态一律单源 `think-off.mjs`
+  // 的 `thinkOffPath` / `googleThinkingOff`。这三行**未**声明 `thinkAlwaysOn`，也未取到 `thinkingBudget:0` 的
+  // 读数（`gemini-2.5-pro` ∥ `gemini-3-pro` 在 2026-12-01 当期 key 下 404——不可达；`thinkingLevel:"none"`
+  // 则一律 400）⇒ off 面 = **未探**，待可达时重测（现下它们会发 `thinkingBudget:0`）。
   ["gemini-3-pro",      { context: 1_000_000, maxOutput: 64_000,  thinking: true, multimodal: true, format: "google", noUsageStream: true }],
   ["gemini-2.5-pro",    { context: 2_000_000, maxOutput: 64_000,  thinking: true, multimodal: true, format: "google", noUsageStream: true }],
   ["gemini-2.5-flash",  { context: 1_000_000, maxOutput: 64_000,  thinking: true, multimodal: true, format: "google", noUsageStream: true }],
   // gemini-3.1-pro（2026-09-25 批 §14.2 #2-6 · §1.7.1 父侧交付）：**尺寸行**——context 1_048_576 / maxOutput 65_536（多源
   // 网络转述级，本机无该渠道——行值 + 行注即标级）；thinking「有·计入输出预算」= 弱源读数 ⇒ 零口径不落字段（§14.3）。
+  // off 面 = **未探**（2026-12-01当期 key 下该模型 404）；`thinkingLevel:"none"` 在它上面同为 400。
   ["gemini-3.1-pro",    { context: 1_048_576, maxOutput: 65_536 }],
-  // gemini-3.8-flash ∥ gemini-3.7-flash（2026-10-10 批 §18 · 台账 #1198）：官方逐档规格页实核（as-of 2026-10-10）——
-  // 尺寸位（官方口径）：context 1_048_576 ∥ maxOutput 65_536；入 = 文/图/音/视、出 = 文（本表 multimodal = 图像面，§2.7——
-  // 音/视仅行注承载）；思考恒开（thinking_level 受理 LOW/MEDIUM/HIGH、无关闭档；显式 MINIMAL ⇒ API 校验错——官方逐档页注）
-  // ⇒ thinking + thinkAlwaysOn = 官方口径（§16.3 机制位）；机制位其余不声明（google 传输面实读——§18.3）。
-  // GA 2026-09-02（3.8）∥ 2026-08-13（3.7）；3.7 退役 2027-01-28（日程注）。
-  ["gemini-3.8-flash",  { context: 1_048_576, maxOutput: 65_536, thinking: true, thinkAlwaysOn: true, multimodal: true }],
-  ["gemini-3.7-flash",  { context: 1_048_576, maxOutput: 65_536, thinking: true, thinkAlwaysOn: true, multimodal: true }],
+   // gemini-3.8-flash ∥ gemini-3.7-flash（2026-10-10 批 §18 · 台账 #1198）：官方逐档规格页实核（as-of 2026-10-10）——
+   // 尺寸位（官方口径）：context 1_048_576 ∥ maxOutput 65_536；入 = 文/图/音/视、出 = 文（本表 multimodal = 图像面，§2.7——
+   // 音/视仅行注承载）；思考恒开（thinking_level 受理 LOW/MEDIUM/HIGH、无关闭档；显式 MINIMAL ⇒ API 校验错——官方逐档页注）
+   // ⇒ thinking + thinkAlwaysOn = 官方口径（§16.3 机制位）；机制位其余不声明（google 传输面实读——§18.3）。
+   // **2026-12-01 实测补齐**（真实上游 ∥ 经代理 ∥ gemini-3.8-flash）：`thinkingLevel:"none"` ⇒ 400 INVALID_ARGUMENT
+   // （枚举无 none）、`"low"`/`"high"` ⇒ 200、`"minimal"` ⇒ 400「not supported for this model」；
+   // `thinkingBudget:0` ⇒ 200 但**不关闭**（缺省 158 thought token，budget:0 仍 34；开 includeThoughts 还回思考正文）
+   // ⇒ thinkAlwaysOn 为真，且 off 形一律不发（wire 形态单源 = `think-off.mjs` 的 `googleThinkingOff`；
+   // 「能否对用户宣称 OFF」不归它——归 `thinkOffPath`，单源 `MODEL-SPECS.md` §4）。
+   // GA 2026-09-02（3.8）∥ 2026-08-13（3.7）；3.7 退役 2027-01-28（日程注）。
+   ["gemini-3.8-flash",  { context: 1_048_576, maxOutput: 65_536, thinking: true, thinkAlwaysOn: true, multimodal: true }],
+   ["gemini-3.7-flash",  { context: 1_048_576, maxOutput: 65_536, thinking: true, thinkAlwaysOn: true, multimodal: true }],
+   // gemini-4-neon（2026-12-01 批 · google-thinking-off-form）：尺寸位 = **实测**（`GET /v1beta/models/gemini-4-neon`
+   // 原文 `inputTokenLimit: 1048576` ∥ `outputTokenLimit: 65536`，同日同渠道）；thinking ∥ thinkAlwaysOn = **族沿用**
+   // 3.8-flash 行（同传输面、同 off 形判据）；multimodal = **族沿用** 3.8-flash 行（图像面实测在该行，本行未单独探）。
+   ["gemini-4-neon",     { context: 1_048_576, maxOutput: 65_536, thinking: true, thinkAlwaysOn: true, multimodal: true }],
   // Tencent Hunyuan (TokenHub — 聚合网关 `https://tokenhub.tencentmaas.com/v1`；批 2026-09-20-channel-onboarding)
   // hy3：thinking / thinkApi / effort 枚举 = **本渠道实测**——裸请求 reasoning_content 在场（tok=16），
   // `reasoning_effort:"none"` 即消失（实测唯一有效 off 路径）。枚举 = 七值**受理级探针**（七值全 200 受理；
@@ -328,7 +353,7 @@ export function formatContextK(tokens) {
   return `${Math.round(tokens / 1024)}K`
 }
 
-/** 人工声明上下文的展示串，**收 K**（`modelContext` 的存储单位）：`128` ⇒ `128K`、
+/** 人工声明上下文的展示串，**收 K**（`config.modelContext` 的存储单位）：`128` ⇒ `128K`、
  *  `1024` ⇒ `1M`。K→token 的展示换算**只此一处**（内部转 token 再交给 `formatContextK`）——三端读面
  *  把已声明原值直接交进来，不自己换算、不自己拼 K 串（PROVIDER.md §6.15「读面回显」· R31④）。
  *  前提：`k` 是先过 `positiveInt` 的正整数（与读链同一谓词）——非法值本函数不复判。 */
@@ -342,13 +367,13 @@ export function formatDeclaredContextK(k) {
  *
  * Chain (first available wins) — 单位差只在这里乘一次，且**解析乘点**全仓唯一（本函数内 L1；
  * 展示面的另一次在 `formatDeclaredContextK`，不回写解析值）：
- *   L1 `providers[].modelContext[模型]`（人工声明，K）→ ×1024
+ *   L1 `config.modelContext[模型]`（人工声明，K）→ ×1024
  *   L2 `/models` 自报（三字段任一，token）            → 不乘
  *   L3 `MODEL_SPECS` 静态表（token）                  → 不乘
  *   L4 `DEFAULT_SPEC`（256K，token）                  → 不乘
  *
  * 旧键 `providers[].context`（渠道级 K 覆盖）已于 2026-11-29 退役（用户裁定）：它不再是本链的一层，
- * 代码里不留读取面。仍写在配置文件里的该键静默忽略——要声明窗口请用 `modelContext`。
+ * 代码里不留读取面。仍写在配置文件里的该键静默忽略——要声明窗口请用 `config.modelContext`。
  *
  * 量级守卫（R32）：L1 的 K 值换算后 > 静态表 ×4（表无行时 = 4 × 256K）⇒ 照用 + 告警一次，
  * 不截断、不拒写——与 L2 的 4× 守卫对称。守卫住在核里：值可能来自手改 JSON（不经任何界面），
@@ -368,15 +393,17 @@ export function formatDeclaredContextK(k) {
  *
  * `source` 闭集四值（`windowSource` 的唯一来源，不并类）：`modelContext` ∥ `list` ∥ `spec` ∥ `default`。
  * `warnUnknownModel` 只在链落到 L3/L4 时触发（L1-L2 供值时 256K 告警为假）。
+ * `settings` = 整份 config（读 `modelContext`）；人工声明住设置层顶层，不随渠道条目走
+ * （用户 2026-12-03 裁定）——L1 因此由调用方经本参传入，不再从 provider 条目上读。
  */
-export function providerSpecResolution(provider) {
+export function providerSpecResolution(provider, settings) {
   const model = provider?.model ?? ""
   const hit = lookupSpec(model)
   const base = hit ?? DEFAULT_SPEC
   const matched = hit !== null
   // L1 — 人工声明（按模型，K 单位）。**解析面的 ×1024 只出现在这一处换算上**（L2 起是 token，不乘）
   // ——加第二个解析乘点 = 下一次单位事故。（展示面的 K→token 换算另在 `formatDeclaredContextK`，只出词、不回写解析值。）
-  const manualK = manualContextK(provider)
+  const manualK = manualContextK(provider, settings)
   if (manualK !== null) {
     // R32 — 人工声明的量级守卫（与 L2 的守卫对称）：换算后 > 静态表 ×4 ⇒ 照用 + 告警一次，
     // **不截断、不拒写**（异常值也可能为真；截断 = 静默改写真事实）。守卫住核——值可能来自手改 JSON
@@ -409,8 +436,8 @@ export function providerSpecResolution(provider) {
   return { spec: DEFAULT_SPEC, source: "default", matched }
 }
 
-export function providerSpec(provider) {
-  return providerSpecResolution(provider).spec
+export function providerSpec(provider, settings) {
+  return providerSpecResolution(provider, settings).spec
 }
 
 /**
@@ -431,7 +458,7 @@ export function providerSpec(provider) {
  *
  * 边界（无默认值）：`response` 未传 ⇒ 点名报错；`spec` 未传（`undefined`）⇒ 点名报错；`thinkingMode`
  * 未传 ∥ 非布尔 ⇒ 各自点名报错。`spec` 传 `null` 是合法的「未声明族」值——服务端 live 工具轮在名字不可解
- * ∥ 缺核时回落的正是它，不带该键、不抛错。`thinkingMode` 由 `isThinkingRequest(provider, spec)` 算出
+ * ∥ 缺核时回落的正是它，不带该键、不抛错。`thinkingMode` 由 `isThinkingRequest(modelParams, spec)` 算出
  * （`thincoder-core/think-off.mjs`，经 `config.mjs` 转口）；本函数不重算模式。
  * `response.toolCalls` 为空 ⇒ 入口报错并点名 `toolCalls`：工具轮消息必须带工具调用，不写成 `tool_calls: []`。
  * 纯文本轮走同档的 `assistantTextMessage`，回声键的取值次序与边界与之逐条相同。
@@ -447,7 +474,7 @@ export function providerSpec(provider) {
 export function assistantEchoMessage(response, spec, thinkingMode, provider = null) {
   if (response === undefined || response === null) throw new Error("assistantEchoMessage: response is required — 工具轮消息由调用方手里那次响应构造，本函数不替调用方补默认")
   if (spec === undefined) throw new Error("assistantEchoMessage: spec is required — 传该族的规格（未声明的族传 null），本函数不替调用方补默认")
-  if (thinkingMode === undefined) throw new Error("assistantEchoMessage: thinkingMode is required — 传 isThinkingRequest(provider, spec) 的结果，本函数不替调用方补默认")
+  if (thinkingMode === undefined) throw new Error("assistantEchoMessage: thinkingMode is required — 传 isThinkingRequest(modelParams, spec) 的结果，本函数不替调用方补默认")
   if (typeof thinkingMode !== "boolean") throw new Error(`assistantEchoMessage: thinkingMode must be a boolean — 收到 ${typeof thinkingMode}`)
   const toolCalls = Array.isArray(response.toolCalls) ? response.toolCalls : []
   if (toolCalls.length === 0) throw new Error("assistantEchoMessage: toolCalls is empty — 工具轮消息必须带工具调用；纯文本轮不经本函数构造，也不写 tool_calls: []")
@@ -486,7 +513,7 @@ export function assistantEchoMessage(response, spec, thinkingMode, provider = nu
 export function assistantTextMessage(response, spec, thinkingMode, provider = null) {
   if (response === undefined || response === null) throw new Error("assistantTextMessage: response is required — 消息由调用方手里那次响应构造，本函数不替调用方补默认")
   if (spec === undefined) throw new Error("assistantTextMessage: spec is required — 传该族的规格（未声明的族传 null），本函数不替调用方补默认")
-  if (thinkingMode === undefined) throw new Error("assistantTextMessage: thinkingMode is required — 传 isThinkingRequest(provider, spec) 的结果，本函数不替调用方补默认")
+  if (thinkingMode === undefined) throw new Error("assistantTextMessage: thinkingMode is required — 传 isThinkingRequest(modelParams, spec) 的结果，本函数不替调用方补默认")
   if (typeof thinkingMode !== "boolean") throw new Error(`assistantTextMessage: thinkingMode must be a boolean — 收到 ${typeof thinkingMode}`)
   const msg = { role: "assistant", content: response.content || null }
   if (spec?.reasoningEcho === "required") {

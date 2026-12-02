@@ -15,16 +15,18 @@
  *  - `doc-graph/target-resolve.mjs`：六级目标解析（末两级为文档候选词与章节标题）与候选排序；
  *  - `doc-graph/context-pack.mjs`：必读包拼装；
  *  - `doc-graph/format.mjs`：输出排版与「截断必报数」口径；
+ *  - `doc-graph/output-annotations.mjs`：文档分域、同域判断与唯一迁移候选（纯函数）；
  *  - `doc-graph/store.mjs`（动态）：库与同步，其下再分 `schema` / `walk` / `resolvers` / `edges`。
  *
  * W8 契约②：库面一律动态 import（`store.mjs` 与 `process-docs.mjs` 的静态闭包都达 `node:sqlite`），
- * 端壳静态闭包零命中 `node:sqlite`。本档静态引的四个子档都不碰 sqlite。
+ * 端壳静态闭包零命中 `node:sqlite`。本档静态引的五个子档都不碰 sqlite。
  */
 import { existsSync } from "node:fs"
 import { basename, dirname, isAbsolute, resolve, relative } from "node:path"
 
 import { buildCodeContextPack, buildDocContextPack } from "./doc-graph/context-pack.mjs"
-import { edgeLabel, fmtItem, formatOtherCandidatesNote, truncNote } from "./doc-graph/format.mjs"
+import { edgeLabel, fmtItem, formatAmbiguousNote, formatOtherCandidatesNote, pageNote, truncNote } from "./doc-graph/format.mjs"
+import { buildDocDistribution, formatDocDistribution, uniqueMigrationCandidate } from "./doc-graph/output-annotations.mjs"
 import { discoverSubProjects, resolveProjectRootForFile, resolveQueryRoot } from "./doc-graph/roots.mjs"
 import { normKey, resolveTargetInDb } from "./doc-graph/target-resolve.mjs"
 
@@ -34,18 +36,59 @@ export { discoverSubProjects, resolveProjectRootForFile, resolveQueryRoot } from
 
 const slash = (p) => String(p ?? "").replace(/\\/g, "/")
 
+/** One external operation's per-root sync/db lease. Never shared across operations. */
+export function createGraphLease(syncGraphImpl = null) {
+  const entries = new Map()
+  let syncGraph = syncGraphImpl
+  return {
+    async sync(root, options) {
+      const absRoot = resolve(String(root))
+      const key = normKey(absRoot)
+      if (entries.has(key)) return entries.get(key)
+      if (!syncGraph) ({ syncGraph } = await import("./doc-graph/store.mjs"))
+      const result = syncGraph(absRoot, options)
+      entries.set(key, result)
+      return result
+    },
+    close() {
+      for (const result of entries.values()) {
+        try { result?.db?.close() } catch { /* graph cleanup cannot affect the answer */ }
+      }
+      entries.clear()
+    },
+  }
+}
+
+/**
+ * 改进点 1（2026-11-30）：2–4 级解析命中多候选时，context / impact / refs 三入口共用的拒绝文。
+ * 展开错候选的输出看起来完整、实际查错对象，比多一轮精确重查贵得多（需求 F4 契约修订）。
+ */
+function ambiguousText(action, query, resolved) {
+  const top = resolved.candidates?.[0]
+  const retry = top?.path
+    ? `重查示例（按排序第 1 的候选，不是替你选）：repo_graph(action="${action}", query="${top.path}")`
+    : "请传精确路径或精确符号名重查。"
+  return [
+    `repo_graph(${action})：${JSON.stringify(query)} 命中多个候选（匹配级别 ${resolved.matchTier}），未替你自动展开。`,
+    formatAmbiguousNote(resolved.candidates),
+    retry,
+  ].join("\n")
+}
+
 /**
  * 动作 ① `context`：给定源码文件/符号/文档/关键词，返回「动笔前必读上下文包（Reading Pack）」。
  */
-export async function queryContextPack(root, query, { maxColdFiles = 0 } = {}) {
+export async function queryContextPack(root, query, { maxColdFiles = 0, graphLease = null } = {}) {
   const absRoot = resolve(String(root ?? "."))
   if (!existsSync(absRoot)) throw new Error(`repo_graph(context)：target 不存在：${absRoot}`)
   const { processDocPredicate } = await import("./doc-graph/process-docs.mjs")
   const isProc = processDocPredicate(absRoot)
-  const { syncGraph } = await import("./doc-graph/store.mjs")
-  const { db, fileCount, skippedCold } = syncGraph(absRoot, { maxColdFiles })
-  if (skippedCold || !db) return { ok: false, skippedCold: true, readingPack: [], text: "" }
+  const ownLease = graphLease ? null : createGraphLease()
+  const lease = graphLease ?? ownLease
   try {
+    const { db, fileCount, skippedCold } = await lease.sync(absRoot, { maxColdFiles })
+    // 冷仓跳过要把档数带出去：降级说明写「? files exceed 2500」等于没说（需求 F8「可见降级说明」）。
+    if (skippedCold || !db) return { ok: false, skippedCold: true, fileCount, readingPack: [], text: "" }
     const resolved = resolveTargetInDb(db, query, isProc)
     if (resolved.kind === "empty") {
       throw new Error("repo_graph(context)：query 缺失（请传源码路径、符号名、文档路径或关键词）")
@@ -56,6 +99,9 @@ export async function queryContextPack(root, query, { maxColdFiles = 0 } = {}) {
         readingPack: [],
         text: `repo_graph(context)：未在仓库（${fileCount} 档）中找到与 ${JSON.stringify(query)} 匹配的文件或导出符号；可先调 action="overview" 查看全仓骨架。`,
       }
+    }
+    if (resolved.kind === "ambiguous") {
+      return { ok: false, ambiguous: true, readingPack: [], text: ambiguousText("context", query, resolved) }
     }
 
     const { file, byPath, matchedSymbol, matchedHeading, matchedDocToken, otherCandidates } = resolved
@@ -77,7 +123,7 @@ export async function queryContextPack(root, query, { maxColdFiles = 0 } = {}) {
     }
     return pack
   } finally {
-    try { db.close() } catch { /* ignore */ }
+    ownLease?.close()
   }
 }
 
@@ -94,6 +140,7 @@ export async function queryImpact(root, query, { depth = 2 } = {}) {
   const { db } = syncGraph(absRoot)
   try {
     const resolved = resolveTargetInDb(db, query, isProc)
+    if (resolved.kind === "ambiguous") return ambiguousText("impact", query, resolved)
     if (resolved.kind !== "file") {
       return `repo_graph(impact)：未找到与 ${JSON.stringify(query)} 匹配的文件或导出符号。`
     }
@@ -193,6 +240,7 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
     if (compact && codeFiles.length === 0) return ""
     const testFiles = files.filter((f) => f.kind === "test")
     const docFiles = files.filter((f) => f.kind === "doc" && !isProc(f.path))
+    const docDistribution = buildDocDistribution(docFiles)
     const langCounts = new Map()
     for (const f of codeFiles) langCounts.set(f.lang, (langCounts.get(f.lang) ?? 0) + 1)
 
@@ -213,6 +261,30 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
       }
     }
 
+    // 改进点 3（2026-11-30）：目录级循环依赖检测 —— DFS 三色找环（方向 = 依赖方向 src→dst）。
+    // 架构审计最便宜的高价值读数：环会随时间悄悄长出来，纯罗列依赖不会指出来。
+    const WHITE = 0, GRAY = 1, BLACK = 2
+    const color = new Map()
+    const cycles = []
+    const dfsPath = []
+    const dfs = (node) => {
+      color.set(node, GRAY)
+      dfsPath.push(node)
+      for (const nxt of [...(dirDeps.get(node) ?? [])].sort()) {
+        const c = color.get(nxt) ?? WHITE
+        if (c === WHITE) dfs(nxt)
+        else if (c === GRAY) {
+          const at = dfsPath.indexOf(nxt)
+          if (at >= 0) cycles.push([...dfsPath.slice(at), nxt])
+        }
+      }
+      dfsPath.pop()
+      color.set(node, BLACK)
+    }
+    for (const d of [...dirDeps.keys()].sort()) {
+      if ((color.get(d) ?? WHITE) === WHITE) dfs(d)
+    }
+
     const hubs = [...inboundCount.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 12)
@@ -227,6 +299,8 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
     const lines = [
       `[Repo Overview] 源码 ${codeFiles.length} 档（${langSummary || "无"}）· 测试 ${testFiles.length} 档 · 权威文档 ${docFiles.length} 档`,
       "",
+      ...formatDocDistribution(docDistribution),
+      "",
       "Top Hub 源码文件（被导入最多）：",
       ...(hubs.length > 0 ? hubs.map((h) => fmtItem(h, `被 ${h.count} 档导入`)) : ["  - （无）"]),
       "",
@@ -234,6 +308,14 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
       ...(dirDeps.size > 0
         ? [...dirDeps.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 15).map(([d, set]) => `  - ${d}/ → ${[...set].sort().slice(0, 6).join("/, ")}/`)
         : ["  - （无跨目录依赖）"]),
+      "",
+      "循环依赖（目录级）：",
+      ...(cycles.length > 0
+        ? [
+            ...cycles.slice(0, 8).map((c) => `  - ⚠ ${c.join(" → ")}`),
+            ...(cycles.length > 8 ? [`  - …（尚有 ${cycles.length - 8} 个环未列出，共 ${cycles.length} 个）`] : []),
+          ]
+        : ["  - 无（目录依赖有向无环 ✅）"]),
       "",
       "入口文件（无仓内上游导入）：",
       ...(entries.length > 0 ? entries.map((e) => fmtItem(e)) : ["  - （无）"]),
@@ -243,8 +325,10 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
     if (compact) {
       return [
         `[Repo Overview] 源码 ${codeFiles.length} 档（${langSummary || "无"}）· 测试 ${testFiles.length} 档 · 权威文档 ${docFiles.length} 档`,
+        ...formatDocDistribution(docDistribution, { compact: true }),
         ...(hubs.length > 0 ? ["Top Hub：" + hubs.slice(0, 8).map((h) => `${h.path} (${h.count})`).join(", ")] : []),
         ...(dirDeps.size > 0 ? ["目录依赖：" + [...dirDeps.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8).map(([d, set]) => `${d}/→${[...set].sort().slice(0, 3).join("/")}`).join(" ; ")] : []),
+        `循环依赖：${cycles.length === 0 ? "无 ✅" : cycles.slice(0, 3).map((c) => c.join("→")).join(" ; ") + (cycles.length > 3 ? `（共 ${cycles.length} 个）` : "")}`,
         "详查任意模块上下文包：`repo_graph(action=\"context\", query=\"<路径或符号>\")`；扫文档章节树：`repo_graph(action=\"outline\", glob=\"docs/**/*.md\")`。",
       ].join("\n")
     }
@@ -257,42 +341,68 @@ export async function queryOverview(root, { maxColdFiles = 0, compact = false } 
 /**
  * 动作 ④ `refs`：查看某文件/文档的全部出入引用与断链（替代旧版 forward/reverse）。
  */
-export async function queryRefs(root, query) {
+export async function queryRefs(root, query, { edgeType = "", offset = 0, pageSize = 40 } = {}) {
   const absRoot = resolve(String(root ?? "."))
   if (!existsSync(absRoot)) throw new Error(`repo_graph(refs)：target 不存在：${absRoot}`)
+  // 改进点 2（2026-11-30）：edgeType 按 kind 过滤 + offset 翻页 —— 大档出边几十条时逐页取全，
+  // 不再「报了数却拿不到」。断链是 state 不是 kind，随输出行标注，不设 edgeType=missing。
+  const LEGAL_EDGE_TYPES = ["imports", "code-cites", "doc-covers", "doc-cites", "doc-symbol"]
+  const wantType = String(edgeType ?? "").trim()
+  if (wantType && !LEGAL_EDGE_TYPES.includes(wantType)) {
+    throw new Error(`repo_graph(refs)：edgeType 非法（${JSON.stringify(wantType)}）——取值 ∈ {${LEGAL_EDGE_TYPES.join(", ")}}`)
+  }
+  const pageOffset = Math.max(0, Math.floor(Number(offset) || 0))
+  const pageSizeN = Math.max(10, Math.min(200, Math.floor(Number(pageSize) || 40)))
   const { processDocPredicate } = await import("./doc-graph/process-docs.mjs")
   const isProc = processDocPredicate(absRoot)
   const { syncGraph } = await import("./doc-graph/store.mjs")
   const { db } = syncGraph(absRoot)
   try {
     const resolved = resolveTargetInDb(db, query, isProc)
+    if (resolved.kind === "ambiguous") return ambiguousText("refs", query, resolved)
     if (resolved.kind !== "file") {
       return `repo_graph(refs)：未找到与 ${JSON.stringify(query)} 匹配的文件或导出符号。`
     }
     const { file, otherCandidates } = resolved
-    const outEdges = db.prepare("SELECT dst, kind, detail, line, state, symbol FROM edges WHERE src = ? ORDER BY kind, dst").all(file.path)
-    const inEdges = db.prepare("SELECT src, kind, detail, line, state, symbol FROM edges WHERE dst = ? ORDER BY kind, src").all(file.path)
+    const typeSql = wantType ? " AND kind = ?" : ""
+    const typeArgs = wantType ? [file.path, wantType] : [file.path]
+    const outEdges = db.prepare(`SELECT dst, kind, detail, line, state, symbol FROM edges WHERE src = ?${typeSql} ORDER BY kind, dst`).all(...typeArgs)
+    const inEdges = db.prepare(`SELECT src, kind, detail, line, state, symbol FROM edges WHERE dst = ?${typeSql} ORDER BY kind, src`).all(...typeArgs)
+    const docFiles = outEdges.some((e) => e.state === "missing")
+      ? db.prepare("SELECT path, kind FROM files WHERE kind = 'doc'").all()
+      : []
     const note = formatOtherCandidatesNote(otherCandidates)
+    const nextHint = (label, list) =>
+      list.length > pageOffset + pageSizeN
+        ? `续读：offset=${pageOffset + pageSizeN}${wantType ? ` · edgeType=${wantType}` : ""}（${label}）`
+        : ""
 
     const lines = [
-      `[Refs] ${file.path} (${file.lines} 行 · 出边 ${outEdges.length} · 入边 ${inEdges.length})`,
+      `[Refs] ${file.path} (${file.lines} 行 · 出边 ${outEdges.length} · 入边 ${inEdges.length}${wantType ? ` · edgeType=${wantType}` : ""}${pageOffset > 0 ? ` · offset=${pageOffset}` : ""})`,
       ...(note ? [note] : []),
       "",
       "被谁引用（入边）：",
-      ...(inEdges.length > 0
-        ? [
-            ...inEdges.slice(0, 40).map((e) => `  - ${e.src} (L${e.line}) --${e.kind}--> 本档${edgeLabel(e)}${e.state === "missing" ? " · missing" : ""}`),
-            ...truncNote(inEdges.length, Math.min(40, inEdges.length), "入边尚有"),
-          ]
-        : ["  - （无）"]),
+      ...(inEdges.length === 0
+        ? ["  - （无）"]
+        : pageOffset >= inEdges.length
+          ? [`  - （offset=${pageOffset} 超出入边总数 ${inEdges.length}，调小 offset 回看）`]
+          : [
+              ...inEdges.slice(pageOffset, pageOffset + pageSizeN).map((e) => `  - ${e.src} (L${e.line}) --${e.kind}--> 本档${edgeLabel(e)}${e.state === "missing" ? " · missing" : ""}`),
+              ...pageNote(inEdges.length, Math.min(pageOffset + pageSizeN, inEdges.length), "入边尚有", nextHint("入边", inEdges)),
+            ]),
       "",
       "本档引用了谁（出边）：",
-      ...(outEdges.length > 0
-        ? [
-            ...outEdges.slice(0, 40).map((e) => `  - 本档 (L${e.line}) --${e.kind}--> ${e.dst}${edgeLabel(e)}${e.state === "missing" ? " · [断链 missing]" : ""}`),
-            ...truncNote(outEdges.length, Math.min(40, outEdges.length), "出边尚有"),
-          ]
-        : ["  - （无）"]),
+      ...(outEdges.length === 0
+        ? ["  - （无）"]
+        : pageOffset >= outEdges.length
+          ? [`  - （offset=${pageOffset} 超出出边总数 ${outEdges.length}，调小 offset 回看）`]
+          : [
+              ...outEdges.slice(pageOffset, pageOffset + pageSizeN).map((e) => {
+                const candidate = e.state === "missing" ? uniqueMigrationCandidate(e.dst, docFiles) : ""
+                return `  - 本档 (L${e.line}) --${e.kind}--> ${e.dst}${edgeLabel(e)}${e.state === "missing" ? " · [断链 missing]" : ""}${candidate ? ` · 疑似迁移候选：${candidate}` : ""}`
+              }),
+              ...pageNote(outEdges.length, Math.min(pageOffset + pageSizeN, outEdges.length), "出边尚有", nextHint("出边", outEdges)),
+            ]),
     ]
     return lines.join("\n")
   } finally {
@@ -361,9 +471,17 @@ export async function querySymbol(root, query) {
  * 根据本回合已接触的源码文件或 `repo_graph(context)` 登记的必读清单，对照 `fullReadFiles`，
  * 返回尚未整档 `read` 的高关联需求/设计档、上游调用方与同级兄弟模块。
  */
-export async function getMissingReadingPack(root, { targetFiles = [], fullReadFiles = new Set(), pinnedPack = [] } = {}) {
+export async function getMissingReadingPack(root, { targetFiles = [], fullReadFiles = new Set(), pinnedPack = [], graphLease = null, diagnostics = null } = {}) {
+  let ownLease = null
+  // 诊断出流口（需求 F8「给出可见降级说明」）：`null` 这个返回值同时承担「确实没有关联面」与「图没用成」
+  // 两种含义，关心原因的调用方据此分不清两者。传一个对象进来，这里只在**图不可用**时填它（一次同步两个答案，
+  // 不让调用方为了问原因再同步一次）。
+  const note = (patch) => { if (diagnostics && typeof diagnostics === "object") Object.assign(diagnostics, patch) }
   try {
-    if (!root || !existsSync(root)) return null
+    if (!root || !existsSync(root)) {
+      note({ available: false, reason: "root-missing" })
+      return null
+    }
     const absRoot = resolve(String(root))
     const readSet = new Set()
     for (const p of fullReadFiles) {
@@ -389,17 +507,24 @@ export async function getMissingReadingPack(root, { targetFiles = [], fullReadFi
 
     const targets = [...new Set(targetFiles.filter(Boolean))].slice(0, 3)
     if (targets.length > 0) {
+      const lease = graphLease ?? (ownLease = createGraphLease())
+      let skipped = 0
+      let coldFileCount = null
       for (const t of targets) {
         const subRoot = resolveProjectRootForFile(t, absRoot)
         const absT = isAbsolute(String(t)) ? resolve(String(t)) : resolve(absRoot, String(t))
         const relInSub = slash(relative(subRoot, absT))
         const q = relInSub && !relInSub.startsWith("..") ? relInSub : t
-        const res = await queryContextPack(subRoot, q, { maxColdFiles: 2500 })
-        if (res?.skippedCold) continue
+        const res = await queryContextPack(subRoot, q, { maxColdFiles: 2500, graphLease: lease })
+        if (res?.skippedCold) { skipped++; coldFileCount = coldFileCount ?? res.fileCount ?? null; continue }
         if (res?.ok && Array.isArray(res.readingPack)) {
           for (const item of res.readingPack) add(item, subRoot)
         }
       }
+      // 全部目标都因冷仓被跳过 ⇒ 图没用成；否则图能用，`null` 就是「确实没有关联面」。
+      note(skipped >= targets.length
+        ? { available: false, reason: "cold-skipped", fileCount: coldFileCount }
+        : { available: true })
     }
 
     if (merged.size === 0) return null
@@ -410,8 +535,11 @@ export async function getMissingReadingPack(root, { targetFiles = [], fullReadFi
     const missingSiblings = items.filter((x) => x.role === "sibling").slice(0, 2)
     if (missingDocs.length + missingTargets.length + missingCallers.length + missingSiblings.length === 0) return null
     return { missingDocs, missingTargets, missingCallers, missingSiblings }
-  } catch {
+  } catch (error) {
+    note({ available: false, reason: "error", message: error?.message || String(error) })
     return null
+  } finally {
+    ownLease?.close()
   }
 }
 
@@ -451,6 +579,7 @@ export function extractGraphQueryCandidates(text) {
  * 返回尚未读过的必读包（需求/设计档 + 目标源码 + 1跳上游 + 同级兄弟），让模型第 1 轮就能并发整档 `read`。
  */
 export async function getTurnZeroGraphPack(root, inputText, fullReadFiles = new Set()) {
+  const lease = createGraphLease()
   try {
     if (!root || !existsSync(root)) return null
     const absRoot = resolve(String(root))
@@ -467,32 +596,29 @@ export async function getTurnZeroGraphPack(root, inputText, fullReadFiles = new 
         })()
       : [absRoot]
 
-    const { syncGraph } = await import("./doc-graph/store.mjs")
     const matchedAbsPaths = []
     for (const projRoot of searchRoots) {
       if (matchedAbsPaths.length >= 2) break
       const { processDocPredicate } = await import("./doc-graph/process-docs.mjs")
       const isProc = processDocPredicate(projRoot)
-      const { db, skippedCold } = syncGraph(projRoot, { maxColdFiles: 2500 })
+      const { db, skippedCold } = await lease.sync(projRoot, { maxColdFiles: 2500 })
       if (skippedCold || !db) continue
-      try {
-        for (const q of candidates) {
-          if (matchedAbsPaths.length >= 2) break
-          const resolved = resolveTargetInDb(db, q, isProc)
-          // Turn 0 仅采纳高置信度命中（exact / suffix / symbol），不采纳宽泛 substring / tokens
-          if (resolved.kind === "file" && (resolved.matchTier === "exact" || resolved.matchTier === "suffix" || resolved.matchTier === "symbol") && resolved.file?.path) {
-            const absHit = resolve(projRoot, resolved.file.path)
-            if (!matchedAbsPaths.includes(absHit)) matchedAbsPaths.push(absHit)
-          }
+      for (const q of candidates) {
+        if (matchedAbsPaths.length >= 2) break
+        const resolved = resolveTargetInDb(db, q, isProc)
+        // Turn 0 仅采纳高置信度命中（exact / suffix / symbol），不采纳宽泛 substring / tokens
+        if (resolved.kind === "file" && (resolved.matchTier === "exact" || resolved.matchTier === "suffix" || resolved.matchTier === "symbol") && resolved.file?.path) {
+          const absHit = resolve(projRoot, resolved.file.path)
+          if (!matchedAbsPaths.includes(absHit)) matchedAbsPaths.push(absHit)
         }
-      } finally {
-        try { db.close() } catch { /* ignore */ }
       }
     }
     if (matchedAbsPaths.length === 0) return null
-    return await getMissingReadingPack(absRoot, { targetFiles: matchedAbsPaths, fullReadFiles })
+    return await getMissingReadingPack(absRoot, { targetFiles: matchedAbsPaths, fullReadFiles, graphLease: lease })
   } catch {
     return null
+  } finally {
+    lease.close()
   }
 }
 

@@ -1,6 +1,6 @@
 /**
- * ledger.mjs — 台账（需求池 / 技术待办）单一权威源（M2 模块——设计档
- * docs/core/design/modules/ENGINEERING-MODE-V2-MODULE-LEDGER.md §2.2）。
+ * ledger.mjs — 台账（需求池 / 技术待办）单一权威源（M2 模块——机制正文现住
+ * docs/core/design/LEDGER.md，拆分计划已随旧模块档退役）。
  *
  * v1 md 台账（docs/TODO.md 扫描器）→ SQLite 单表（ledger.db，项目级、不进 git）：六态 CHECK 机械
  * 锁死、COUNT 单源计数、事务保证收口原子、归档 = 软删除。行龄源 = SQLite 时间戳（无 git blame）。

@@ -307,7 +307,7 @@ export function assembleRequestMessages(agent, { systemPrompt, toolsDeclared } =
   const { messages: line, reading } = quarantineForeignOrigin(flat, {
     providerName: agent.provider?.name,
     spec,
-    thinkingMode: isThinkingRequest(agent.provider ?? null, spec),
+    thinkingMode: isThinkingRequest(agent.modelParams ?? null, spec),
     toolsDeclared,
   })
   logOriginQuarantine({ site: "turn-request", providerName: agent.provider?.name, reading })

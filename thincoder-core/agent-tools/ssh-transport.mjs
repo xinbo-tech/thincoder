@@ -1,8 +1,9 @@
 /**
  * ssh-transport.mjs — SSH 传输面单点（askpass 链 ∥ 子进程 ∥ 沉降 ∥ 输出帽）。
- * 设计 = `docs/core/design/TOOLS.md` §6.22（D-TO17/D-TO18 · 台账 #1436）。
+ * 机制归属 = `docs/core/design/TOOLS.md` §6「SSH」（四门 ∥ 帽窗 ∥ askpass 分工居 §6–§6.5；
+ * 台账 #1436 已核销）。
  *
- * 拆档由 = 设计轮判定机制档改前读数过 500（`docs/core/design/DOC-GRAPH.md` §3「行数档位口径」）——本档收**运行面**
+ * 拆档由 = 设计轮判定机制档改前读数过 500（`docs/core/standards/CODE-TIER.md`「文件档位与两个时点」）——本档收**运行面**
  * （与会话语义无关的传输原语），`ssh-session.mjs` 收**会话面**（池 / 生命周期 / 动作）。条目形
  * （entry）由 `ssh-session.mjs` 定义并持有；本档只经其字段工作（`buf` / `mask` / `_waiters` /
  * `promptRe` / `state` / `child` / `logStream` / `_notify` / `lastDataAt` / `bytes`）。
@@ -35,19 +36,19 @@ import { capText as capBudgetText, fillMarker } from "../text-budget.mjs"
 import { createStripper, createMask, escapeNote, normalizeText } from "./ssh-text.mjs"
 export { createStripper, createMask, escapeNote, normalizeText }
 
-/** 静默窗（§6.22 ③）：**只作去抖**——判尾部这半条标记到没到齐；不再单独构成「已就绪」。 */
+/** 静默窗（TOOLS.md §6「SSH」）：**只作去抖**——判尾部这半条标记到没到齐；不再单独构成「已就绪」。 */
 export const SSH_SETTLE_MS = 800
-/** 硬超时（§6.22 ③/⑥）：`send` / `read` / `secret_input` 的本次等待；到点返回部分输出 + 可读句。 */
+/** 硬超时（TOOLS.md §6「SSH」）：`send` / `read` / `secret_input` 的本次等待；到点返回部分输出 + 可读句。 */
 export const SSH_TIMEOUT_MS = 60_000
-/** `connect` 首屏等待（§6.22 ③「适用范围」拆两常量——慢设备才拖不动连接）。 */
+/** `connect` 首屏等待（TOOLS.md §6「SSH」拆两常量——慢设备才拖不动连接）。 */
 export const SSH_CONNECT_SETTLE_MS = 10_000
-/** 单次返回帽（§6.22 ⑥）：**返回窗口** = 保头 + 注记 + 保尾；省略中段回填未读缓冲。 */
+/** 单次返回帽（TOOLS.md §6「SSH」）：**返回窗口** = 保头 + 注记 + 保尾；省略中段回填未读缓冲。 */
 export const SSH_RETURN_CAP = 8000
-/** 帽窗头尾比例（§6.22 ⑥：头 60% ∥ 尾 40%——头段装接口 / ACL，尾段装结束证据）。 */
+/** 帽窗头尾比例（TOOLS.md §6「SSH」：头 60% ∥ 尾 40%——头段装接口 / ACL，尾段装结束证据）。 */
 const CAP_HEAD_RATIO = 0.6
-/** 保活缺省（§6.22 ④：`ServerAliveInterval=30`；测试态时间缝按 ms 传入后换算）。 */
+/** 保活缺省（TOOLS.md §6「SSH」：`ServerAliveInterval=30`；测试态时间缝按 ms 传入后换算）。 */
 export const SSH_KEEPALIVE_MS = 30_000
-/** 秘密环境变量名（§6.22 ②「秘密传递」行）。 */
+/** 秘密环境变量名（TOOLS.md §6「SSH」秘密传递面）。 */
 export const SECRET_ENV = "TC_SSH_SECRET"
 /** 内存缓冲保留量（仅覆盖返回帽；全量恒在 log）。 */
 export const BUF_KEEP_CHARS = 64 * 1024
@@ -93,14 +94,14 @@ export function unlinkAskpass(entry) {
 export function buildSshEnv({ wrapper, secret }) {
   const env = { ...process.env, SSH_ASKPASS: wrapper, SSH_ASKPASS_REQUIRE: "force" }
   // 占位 DISPLAY：OpenSSH < 8.4 无 `SSH_ASKPASS_REQUIRE`（RHEL 8 / CentOS 8 代）——无 DISPLAY 时
-  // askpass 不被放行（`readpass.c` allow_askpass 判据）；占位后新旧两代同走 askpass（§6.22 NS1 注）。
+  // askpass 不被放行（`readpass.c` allow_askpass 判据）；占位后新旧两代同走 askpass。
   if (!env.DISPLAY) env.DISPLAY = ":0"
   if (secret != null) env[SECRET_ENV] = secret
   else delete env[SECRET_ENV]
   return nodeChildEnv(env)
 }
 
-/** 会话命令形（§6.22 ⑤）：`-tt` 强制远端 PTY + 保活三件 + 单提示；`port`/`user` 未给 ⇒ 不下发。
+/** 会话命令形（TOOLS.md §6「SSH」）：`-tt` 强制远端 PTY + 保活三件 + 单提示；`port`/`user` 未给 ⇒ 不下发。
  *  `identityFile` 显式给出 / 记录有值 ⇒ `-i <路径>`（追加候选身份，不夺本机配置与 agent 的既有尝试序列）。
  *  预探 = `NumberOfPasswordPrompts=0`（password ∥ keyboard-interactive 两径同被短路——
  *  `sshconnect2.c` `userauth_passwd` / `userauth_kbdint` 两处同判 `attempt++ >= n`；私钥口令提示
@@ -141,8 +142,8 @@ function handleChunk(entry, text) {
 }
 
 /** 子进程挂载（双流解码 ∥ 剥离 → 遮蔽 ∥ 退出 ∥ spawn 错误——探连与会话同径）。
- *  顺序 = **先剥离后遮蔽**（§6.22 ③）：剥离只删字节、不插入 ⇒ 切不断秘密字面；每条流一份剥离状态
- *  （两个流各自成序列，不共用一个半条状态）。到达计数在这之前记（§6.22 ③ 门④ 口径 = 「回了没有」，
+ *  顺序 = **先剥离后遮蔽**（TOOLS.md §6「SSH」）：剥离只删字节、不插入 ⇒ 切不断秘密字面；每条流一份剥离状态
+ *  （两个流各自成序列，不共用一个半条状态）。到达计数在这之前记（门④ 口径 = 「回了没有」，
  *  不随遮蔽尾缓冲的后扣而变）。 */
 export function attachChild(entry, child) {
   entry.child = child
@@ -200,7 +201,7 @@ export function spawnSession(entry, { user, port, secret, identityFile = null, k
   return child
 }
 
-// ─── 就绪判据（§6.22 ③ 四门 · D-TO21）─────────────────────────────────────
+// ─── 就绪判据（TOOLS.md §6「SSH」四门）─────────────────────────────────────
 
 /** 待答标记（门①——设备正等我发键；`--More--` 走空格、确认走 y/n）。 */
 const ANSWER_MARKERS = ["--More--", "(y/n)", "Password:"]
@@ -238,8 +239,8 @@ function timeoutLabel(entry, startBytes) {
 
 /** 等到就绪（返回 reason）：`marker` ∥ `prompt` ∥ `timeout` ∥ `exited` ∥ `aborted`（`connect` 另有 `silence`）。
  *  门①② 在**每个到达 chunk** 上求值；静默窗只判「尾部这半条标记到没到齐」（去抖）——不参与求值、不推迟
- *  判断时点，也不再单独构成「已就绪」（D-TO21）。`settleOnSilence` = `connect` 首屏沿用旧口径
- *  （§6.22 ③「适用范围」：四门只判 `send` / `read` / `secret_input`）。 */
+ *  判断时点，也不再单独构成「已就绪」。`settleOnSilence` = `connect` 首屏沿用旧口径
+ *  （TOOLS.md §6「SSH」：四门只判 `send` / `read` / `secret_input`）。 */
 export function waitSettled(entry, { timeoutMs = SSH_TIMEOUT_MS, signal = null, settleOnSilence = false } = {}) {
   return new Promise((resolve) => {
     let done = false
@@ -288,7 +289,7 @@ export function waitSettled(entry, { timeoutMs = SSH_TIMEOUT_MS, signal = null, 
   })
 }
 
-/** 就绪结论注记（§6.22 ③）：提示符 ∥ 待答标记 ∥ 硬超时（**点名失败门**）∥ 中断 ∥ 退出。 */
+/** 就绪结论注记（TOOLS.md §6「SSH」）：提示符 ∥ 待答标记 ∥ 硬超时（**点名失败门**）∥ 中断 ∥ 退出。 */
 export function settleNote(entry, reason, waitedMs) {
   if (reason === "prompt") return "settled (prompt matched)"
   if (reason === "marker") return "settled (the device is waiting for input — the marker is shown above)"
@@ -319,7 +320,7 @@ export function drain(entry) {
   return { text, dropped }
 }
 
-/** 回填未读缓冲（丢最旧、保住尾证据；§6.22 ⑥）。 */
+/** 回填未读缓冲（丢最旧、保住尾证据；TOOLS.md §6「SSH」）。 */
 function backfill(entry, middle) {
   if (!middle || !entry) return
   entry.buf = middle + entry.buf // 中段先于更新字节（回填顺序 = 原序）
@@ -329,7 +330,7 @@ function backfill(entry, middle) {
   }
 }
 
-/** 返回帽窗（§6.22 ⑥ · D-TO22）：**返回总长 ≤ 帽（注记计入帽内）**——头 60% ∥ 注记 ∥ 尾 40%，
+/** 返回帽窗（TOOLS.md §6「SSH」）：**返回总长 ≤ 帽（注记计入帽内）**——头 60% ∥ 注记 ∥ 尾 40%，
  *  切点按行边界取整、取整只在头段（头段可少不可多）；省略中段**回填未读缓冲**（下一次 `read` 先交出）
  *  ⇒ 长配置按窗口连续取全，不靠翻日志。截断本体 = `text-budget.mjs` `capText`（零新截断实现）。 */
 export function capWindow(entry, text, max = SSH_RETURN_CAP) {
@@ -363,7 +364,7 @@ export function capWindow(entry, text, max = SSH_RETURN_CAP) {
   return capBudgetText(t, { max, keepHead: head, keepTail: tail, marker: markerOf })
 }
 
-/** 注记形（§6.22 ⑥）：`N` 走 `text-budget.mjs` `fillMarker` 占位约定；`H` ∥ `T` = 实保头 ∥ 尾长。 */
+/** 注记形（TOOLS.md §6「SSH」）：`N` 走 `text-budget.mjs` `fillMarker` 占位约定；`H` ∥ `T` = 实保头 ∥ 尾长。 */
 const WINDOW_MARKER = "[… N chars omitted (head H / tail T) — the omitted middle is kept; call read again to collect it …]\n"
 const windowMarker = (omitted, head, tail) =>
   fillMarker(WINDOW_MARKER, omitted).replace("H", String(head)).replace("T", String(tail))
@@ -374,7 +375,7 @@ const alignHead = (text, n) => {
   return nl >= 0 ? nl + 1 : n
 }
 
-/** 半条序列的收场（§6.22 ③ flush②）：尾部半条丢弃并计一次；其前后的可见字节照常交出。 */
+/** 半条序列的收场（TOOLS.md §6「SSH」收场边界）：尾部半条丢弃并计一次；其前后的可见字节照常交出。 */
 export function flushEscapes(entry) {
   let dropped = 0
   for (const strip of entry.strippers ?? []) {
@@ -385,7 +386,7 @@ export function flushEscapes(entry) {
   return dropped
 }
 
-/** 状态行冠形（§6.22 动作表末行）：每返回首行。 */
+/** 状态行冠形（TOOLS.md §6「SSH」动作表末行）：每返回首行。 */
 export function statusLine(entry) {
   const idle = Math.max(0, Math.round((Date.now() - entry.lastActivityAt) / 1000))
   return `[ssh (${idLabel(entry)}) ${entry.host} — ${entry.state} · idle ${idle}s]`

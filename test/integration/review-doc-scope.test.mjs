@@ -1,6 +1,6 @@
 /**
- * review-doc-scope.test.mjs — 集成用例 6-1 … 6-5（RTM CLI 端故事 6「设计评审的文档范围按项目根受理」；
- * 设计 = `docs/core/design/ADVISOR-GUARDS.md` §12「用例设计（实现面）」）。
+ * review-doc-scope.test.mjs — 集成用例 6-1 … 6-6（RTM CLI 端故事 6「设计评审的文档范围按项目根受理」；
+ * 设计 = `docs/core/design/ADVISOR-GUARDS.md` §10「评审文档路径与受理」）。
  *
  * 业务入口 = 真 `advisor` 工具（`agent-tools/advisor.mjs`）的同步设计评审轨；判据落在工具回执文本与
  * 「评审到底读没读到该文档」——不是内部函数返回值。模型侧 = `node:http` 本机假 OpenAI SSE 端点
@@ -220,6 +220,44 @@ test('CLI 6-4 workspace 锚 + 项目根相对形 ⇒ 当场拒发（ambiguous-pa
   assert.doesNotMatch(counter, /ambiguous-path/, `基面存在 ⇒ 不再报锚态，实际：${counter}`)
   assert.match(counter, /reason=not-doc-file/)
   assert.equal(s.endpoint.requests.length, 0, "反证格同样零 LLM")
+})
+
+test('CLI 6-6 workspace 锚的实发相容提示：候选根恰有本会话改动记录命中 ⇒ 拒文多一行点名；零命中 ⇒ 不加行（零推断）', { timeout: 60_000 }, async (t) => {
+  const ws = mkdtempSync(join(tmpdir(), "tc-int-hint-"))
+  t.after(() => removeTempDirBestEffort(ws))
+  for (const name of ["p1", "p2"]) {
+    mkdirSync(join(ws, name, "src"), { recursive: true })
+    writeFileSync(join(ws, name, "PROJECT-MANIFEST.json"), MANIFEST)
+  }
+  assert.equal(projectRootView(ws).state, "workspace", "夹具前置：workspace 态")
+
+  const s = await scene(t, ws, join(ws, "p1"))
+  // 命中面：本会话只在 p1 下碰过文件（运行期改动记录 = 同一张表，不种另一口径）
+  const hitAgent = { ...s.agent, _touchedFiles: [join(ws, "p1", "src", "a.mjs")] }
+  const hit = String(await review(hitAgent, ["docs/a.md"], "t6", s.batchDoc))
+  assert.match(hit, /criterion=scope-not-doc/, "拒发判定不变——提示只是证据")
+  assert.match(hit, /Session anchor is workspace \(/)
+  assert.match(hit, /This session has touched files under .*p1/, `命中面：拒文点出 p1，实际：${hit}`)
+  assert.doesNotMatch(hit, /touched files under .*p2/, "只点名命中的那个，不误报另一个")
+  assert.match(hit, /Candidates: .*p1.*p2/, "候选全列仍在（提示行不替换它）")
+  assert.equal(s.endpoint.requests.length, 0, "零 LLM")
+
+  // 零命中面：改动记录落在候选之外 ⇒ 不加行（宁缺勿错）
+  const missAgent = { ...s.agent, _touchedFiles: [join(tmpdir(), "elsewhere-x9y", "b.mjs")] }
+  const miss = String(await review(missAgent, ["docs/a.md"], "t6b", s.batchDoc))
+  assert.doesNotMatch(miss, /This session has touched files under/, `零命中 ⇒ 不加行，实际：${miss}`)
+  assert.match(miss, /criterion=scope-not-doc/)
+
+  // 多命中面：两个候选都碰过 ⇒ 不加行（零推断）
+  const multiAgent = { ...s.agent, _touchedFiles: [join(ws, "p1", "src", "a.mjs"), join(ws, "p2", "src", "b.mjs")] }
+  const multi = String(await review(multiAgent, ["docs/a.md"], "t6c", s.batchDoc))
+  assert.doesNotMatch(multi, /This session has touched files under/, `多命中 ⇒ 不加行，实际：${multi}`)
+
+  // 无记录面：没碰过任何文件 ⇒ 不加行
+  const noneAgent = { ...s.agent }
+  const none = String(await review(noneAgent, ["docs/a.md"], "t6d", s.batchDoc))
+  assert.doesNotMatch(none, /This session has touched files under/, `无记录 ⇒ 不加行，实际：${none}`)
+  assert.equal(s.endpoint.requests.length, 0, "四格均零 LLM")
 })
 
 test('CLI 6-5 会话锚 = 非项目目录（根无档、下辖 1 个项目）⇒ 当场拒发（ambiguous-path），不把下辖项目当根', { timeout: 60_000 }, async (t) => {

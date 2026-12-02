@@ -7,7 +7,8 @@
  * 对外导出面（`MIGRATIONS` ∥ `SCHEMA_VERSION` ∥ `migrate` ∥ `readVersion`）逐字不变——`db.mjs` 与调用方零改。
  *
  * 口径：v2–v21 段 = **纯搬移零语义**；v22 收正段 = 沙盒批；v23 增段 = member-face-chat 批（十六型）；
- * v24 增段 = server-mcp 批（十七型）；v25 = 审批免问旗；v26 增段 = publicnet 批（十八型：+ `security_event`）。
+ * v24 增段 = server-mcp 批（十七型）；v25 = 审批免问旗；v26 增段 = publicnet 批（十八型：+ `security_event`）；
+ * v28 = 团队台账主键 `id` → `uid`（表重建——team-ledger-uid 批）。
  * 结构单源 = `store/STORE.md` §2（逐段），本档不复制语义。
  */
 import { DDL_V1, DDL_V10, DDL_V11, DDL_V2, DDL_V3, DDL_V4, DDL_V5, DDL_V6, DDL_V7, DDL_V8, DDL_V9 } from "./migrations/ddl-v1-v11.mjs"
@@ -24,6 +25,7 @@ import {
 } from "./migrations/ddl-v12-v20.mjs"
 import { DDL_V21, DDL_V22, DDL_V23, DDL_V24, DDL_V25, DDL_V26 } from "./migrations/ddl-v21-v26.mjs"
 import { DDL_V27 } from "./migrations/ddl-v27.mjs"
+import { migrateTeamLedgerToUid } from "./migrations/ddl-v28.mjs"
 
 /** v18 回填移交（存量 `keep` ∧ 成功行 ⇒ 主机行七列 + run 行密列零化 + `'moved'`——`sandbox/SANDBOX.md` §3 主机凭据块）。
  *  同类两口径：**接收行** = 逐列值（同 runner 多行 ⇒ 后者胜——id 序）∥ **未接收行**（`keep` 未成功 ∥ 密文已零化 ∥ 余既有行）⇒ 新列 NULL/`'none'`（零伪造回填）。
@@ -70,6 +72,7 @@ export const MIGRATIONS = [
   { v: 25, up: (db) => db.exec(DDL_V25) }, // v25：`agent_chats.auto_approve` 增列（审批免问旗——KD-SV-226；语义单源 = store/STORE.md §2 v25 段）
   { v: 26, up: (db) => db.exec(DDL_V26) }, // v26：审计 CHECK 重建（十八型：+ security_event——publicnet 批 · 台账 #1243；语义单源 = store/STORE.md §2 v26 段）
   { v: 27, up: (db) => db.exec(DDL_V27) }, // v27：`agent_chats.mode` 增列（会话工作档位——压缩线按档位封顶的有效窗口算；语义单源 = store/STORE.md §2 v27 段）
+  { v: 28, up: migrateTeamLedgerToUid }, // v28：团队台账主键 `id` → `uid`（表重建 + 存量行铸 UUIDv7——语义单源 = store/STORE.md §2 v28 段）
 ]
 
 /** 当前结构版本（= 链尾段号——store/STORE.md §1）。 */

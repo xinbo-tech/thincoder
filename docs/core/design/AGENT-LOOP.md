@@ -22,10 +22,14 @@
 | agent/assemble.mjs | 配置、provider、memory、工具与依赖装配 |
 | agent/setup.mjs | prepareRun、system prompt 与上下文 |
 | agent/family-tools.mjs | depth/role/mode 工具面 |
-| agent/dispatch*.mjs | 预审、权限、执行、hooks 与结果 |
+| agent/dispatch*.mjs | 预审、权限、执行、hooks 与结果（`dispatch.mjs` / `dispatch-run.mjs` / `dispatch-gates.mjs` / `record-results.mjs`） |
 | agent/completion.mjs | 零工具回合守卫 |
-| agent/run-stages.mjs | finally 收尾、Stop 与 guard 继承 |
-| agent/post-turn.mjs | 到期 timer、自主 goal、设计轮轮数提醒与排障联网检索轻提醒（停滞检测块暂停注入） |
+| agent/run-stages.mjs | finally 收尾、Stop、越窗守卫与 guard 继承 |
+| agent/post-turn.mjs | B 段 watermark 消费、到期 timer、设计轮轮数提醒与排障联网检索轻提醒（停滞检测块暂停注入） |
+| agent/planning-step.mjs | Harness 驱动独立 `Planning next moves` 规划步与读码/图谱护栏 |
+| agent/task-lifecycle.mjs | 普通模式 `task` 清单状态追踪、规划步 `<task_sync>` 静默同步与完工清表 |
+| agent/goal-state.mjs / agent/goal-judge.mjs | goal mode 状态机与独立裁判 |
+| agent/turn-projection.mjs | 轮记录成形、保留窗与跨轮工具过程清理 |
 | agent/suspension.mjs | 挂起驱动核 |
 
 ## 3. runAgent
@@ -80,15 +84,21 @@ assembleAgent 必须接收 cwd。agent.cwd 是该会话项目身份的单一来�
 
 ### 5.2 执行
 
-只读和明确可并行的工具可并行；副作用工具打断批次并保序。执行前按 undo 规则快照。
+只读和明确可并行的工具可并行；副作用工具打断批次并保序。Phase 1 预审与批量权限询问后按原调用下标回填，确保「写后读」等批内先后次序不因权限询问重排；被预审/权限拒绝的项直接短路而不触发 `isParallelAction`。执行前按 undo 规则快照。
+
+并发工具执行期间的 `console` 捕获通过 `AsyncLocalStorage` 搭配单次安装的引用计数 hook 按异步上下文隔离，并行调用乱序结束互不干扰且不劫持全局 `console`。`_inflightTools` 保留 `Set` 读面并由 `_inflightToolCounts` 引用计数维护，并发同名工具先完成者不提前移除在跑标记。
 
 权限询问先收齐同批符合项，支持整体或逐项。没有 handler 时按当前 fail-closed 规则处理。
 
 ### 5.3 结果
 
-工具结果按 TOOL-OUTPUT-LIMITS 截断或落盘。console 捕获有界，截断有标记，并纳入最终 offload 计算。
+工具结果按 TOOL-OUTPUT-LIMITS 截断或落盘（超限提示引导使用 `read(offset/limit)`，不建议使用 shell 切片）。console 捕获有界，截断有标记，并纳入最终 offload 计算。
 
-action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控制和副作用不能共用一个模糊标记。
+无论直连执行还是经 `toolRouter` 路由，工具返回 `"Error:"` 前缀时统一以 `ok: false` 传给 `recordToolResults`（`bash` / `execute` 带合法 `filter` 命中以 `"Error:"` 开头的过滤行除外），避免失败的写调用误记 `_mutatedThisRun` / `_touchedFiles` 或清空验证状态。文件变更集 `FILE_MUTATORS` 涵盖全部七把写盘工具（含 `file_ops`），确保写闸与变更/stale 记账同源覆盖。
+
+`callModelTurn` 在组装请求前记录本次已发送的 B 段 `_pendingInject` 对象引用快照（`_sentInjectRefs`）；`injectPostTurn` 在注入本轮新提醒与到期 timer 之前只按对象引用精准剔除已送达的副本，既保留本轮 `chat()` 返回后新写入的提醒，也免疫中途 `filter` 原地删旧条引起的下标偏移。
+
+action 级分类覆盖 subagent、batch（`read` / `check` 只读）、process（`list` 白名单）等单工具多动作面，且 `dispatch` / `record-results` / `step` 统一经 `readonlyActionOf` 优先采纳工具自声明的 `isReadonlyAction`。只读、控制和副作用不能共用一个模糊标记。
 
 ### 5.4 reasoning echo
 
@@ -120,25 +130,25 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 
 边界：`response`、`spec`、`thinkingMode` 三个参数缺一，在入口抛错并点名参数，不替调用方补默认；第三参必须是布尔值。`response.toolCalls` 为空同样在入口报错并点名 `toolCalls`——工具轮消息没有工具调用是调用方的错，不写成 `tool_calls: []`。带着工具调用时逐条转写，`extra_content` 在场才带。
 
-`thinkingMode` 由 `isThinkingRequest(provider, spec)` 单点判定，住 `thincoder-core/think-off.mjs`，并经 `config.mjs` 转口。它复用同档 `thinkOffPath`，不另写族别表。判定次序：
+`thinkingMode` 由 `isThinkingRequest(modelParams, spec)` 单点判定（首参 = **模型语义参数面**——`agent.modelParams` ∥ `modelExit.modelParams`；2026-12-03 批，台账 #133：它不住渠道条目），住 `thincoder-core/think-off.mjs`，并经 `config.mjs` 转口。它复用同档 `thinkOffPath`，不另写族别表。判定次序：
 
 - `thinkAlwaysOn === true` 或非空且非 `"none"` 的 `reasoningEffort` ⇒ `true`。
 - `reasoningEffort === "none"` ∥ `thinking.type === "disabled"` ⇒ `false`。
-- `thinking === null` 且 `thinkOffPath(spec)` 为真 ⇒ `false`。
+- `thinking === null` 且 `spec.thinkApi === "effort"`（该族的 off 形本来就是 `null`）且 `thinkOffPath(spec)` 为真 ⇒ `false`。只有 effort 族有资格把 `null` 读成关闭：它的 off 形 = 置 `null` + 删 effort；type 族的 `null` 不是它的 off 形，落「其余」那一支。
 - 其余 ⇒ `true`。
 
-`provider` 与 `spec` 都必须显式传入，`null` 是合法实参，`undefined` 点名报错。
+`modelParams` 与 `spec` 都必须显式传入，`null` 是合法实参，`undefined` 点名报错。
 
 这样保留「有关思考形但关不掉」的失败可见性。依据 `thincoder-core/think-off.mjs`「if (spec?.thinkAlwaysOn === true) return false」与「if (thinkOffShape(spec) === null) return (spec?.reasoningEffortEnum ?? []).includes("none")」：kimi 的 `thinking:null` 在枚举不含 `"none"` 时没有有效 off 路径，不能据此把缺原文判成合规。
 
-有原文时不按模式省键，因为关闭标记不保证服务端没有思考。依据 `thincoder-core/provider/core.mjs`「该标记在 `if (provider.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段」。若服务端仍给了原文，丢弃它会让带 `tools` 的下一轮缺少已有回声。
+有原文时不按模式省键，因为关闭标记不保证服务端没有思考。依据 `thincoder-core/provider/core.mjs`「该标记在 `if (modelParams?.thinking) body.thinking = …` 那支被 falsy 跳过 ⇒ 服务端默认想 on、不发任何思考字段」。若服务端仍给了原文，丢弃它会让带 `tools` 的下一轮缺少已有回声。
 
-四个调用点各自解析一次 spec、调用一次 `isThinkingRequest`，再把布尔值交给构造点：
+四个调用点各自解析一次 spec、调用一次 `isThinkingRequest`（首参一律是**模型语义参数面**），再把布尔值交给构造点：
 
-- `agent/turn-loop.mjs`：`agent.provider` 与 `specForModel(agent.provider.model)`。
-- `advisor/loop.mjs`：`provider` 与 `providerSpec(provider)`。
-- `bench/lib/client.mjs`：`providerEntry` 与已在手的 `spec`。
-- 服务端 `assistantTurnOf`：`chat.mjs` 传入的 `modelExit.provider` 与事先解出的 `assistantSpec`（可以是 `null`）。
+- `agent/turn-loop.mjs`：`agent.modelParams ?? null` 与 `specForModel(agent.provider.model)`。
+- `advisor/loop.mjs`：`seams.modelParams ?? null` 与 `providerSpec(provider)`。
+- `bench/lib/client.mjs`：`providerEntry?._benchModelParams ?? null` 与已在手的 `spec`。
+- 服务端 `assistantTurnOf`：`chat.mjs` 传入的 `modelExit.modelParams ?? null` 与事先解出的 `assistantSpec`（可以是 `null`）。
 
 构造点不重算模式。官方口径是：请求带 `tools` 时，思考模式下此前各轮的推理都要原样回传；不完整回传就是 400。真机读数把「不完整」钉在**缺键**上：同一个 39 条失败请求体，只把缺失的键补成空串就从 400 变 200。所以手里没有原文时写空串，不省键——空串是合法的「没有原文」编码，占位文本才是伪造。
 
@@ -157,7 +167,7 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 
 它的 `spec` 可以是 `null`：`specOfRef` 在名字不可解或核件未装载时回 `null`（依据 `thincoder-server/src/agent/chat-compact.mjs`「缺核 ∥ 缺名 ⇒ `null`——回灌形回落自建，回合不阻断」）。`null` 等于未声明族，不带该键本就合规，这一档不抛错。
 
-`chat.mjs` 另把 `modelExit.provider ?? null` 显式传给 `assistantTurnOf` 的 `provider` 参数。缺这个实参时 `assistantTurnOf` 在入口点名报错，不补默认；显式 `null` 合法。`assistantTurnOf` 的核面增加 `isThinkingRequest`，用它和 `assistantSpec` 算出第三参；注入出口没有 `.provider` 时，这个 `null` 只表示没有 off 证据，不自行判成非思考。
+`chat.mjs` 另把 `modelExit.modelParams ?? null` 显式传给 `assistantTurnOf` 的 `modelParams` 参数。缺这个实参时 `assistantTurnOf` 在入口点名报错，不补默认；显式 `null` 合法。`assistantTurnOf` 的核面增加 `isThinkingRequest`，用它和 `assistantSpec` 算出第三参；`modelParams` 为 `null` 时，这个 `null` 只表示没有 off 证据，不自行判成非思考。
 
 不合规的一档是：族已知 `required`、手里没有非空原文且 `thinkingMode === true`。这一档必须可读，不得静默漏键，也不得回落成一条无回声的自建消息。现行为 = 写空串并写 `echo:missing` 留痕事件、不抛错（本节开头的取值次序）；`assistantTurnOf` 因此不把它并进缺核那支 catch，照常出消息。
 
@@ -213,13 +223,13 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 | 面 | 位置 | 做什么 |
 |---|---|---|
 | 写 | `thincoder-core/context-push.mjs` 的 `pushReal` | 真实消息入线的唯一入口；`role === "assistant"` 时按 `agent.provider.name` 打 `originProvider` |
-| 读（回合请求） | 同档 `assembleRequestMessages` | 回合请求的唯一构造点；第二参含必填布尔 `toolsDeclared`，缺省或非布尔在入口点名抛错。`agent/chat-call.mjs` 的 `callModelTurn` 按实际 `toolSchemas` 是否是非空数组计算它，首送与图片自愈重发都显式传入。压平之后、注入贴块之前调 `quarantineForeignOrigin(messages, { providerName: agent.provider?.name, spec, thinkingMode: isThinkingRequest(agent.provider ?? null, spec), toolsDeclared })`，其中 `spec = specForModel(agent.provider?.model)` 只解一次；按读数记日志（§5.5.6）。`null` 是 `isThinkingRequest` 的合法渠道实参，故写 `agent.provider ?? null` |
-| 读（压缩 ∥ 蒸馏请求） | `thincoder-core/compress-form.mjs` 的 `buildCompressMessages` | 压缩与蒸馏两种请求形的唯一构造点。`thinkingMode` 是第 8 个形参，`toolsDeclared` 是第 9 个形参，两者都只收布尔，缺一在入口点名抛错。`context.mjs` 按 `{ ...agent.provider, thinking: null }` 算思考模式，`explore-distill.mjs` 按 `{ ...provider, thinking: null }` 算；两处都按各自交给 `chat` 的 provider 与 `extras.tools` 实参计算，不拿未用于该请求的配置猜 |
+| 读（回合请求） | 同档 `assembleRequestMessages` | 回合请求的唯一构造点；第二参含必填布尔 `toolsDeclared`，缺省或非布尔在入口点名抛错。`agent/chat-call.mjs` 的 `callModelTurn` 按实际 `toolSchemas` 是否是非空数组计算它，首送与图片自愈重发都显式传入。压平之后、注入贴块之前调 `quarantineForeignOrigin(messages, { providerName: agent.provider?.name, spec, thinkingMode: isThinkingRequest(agent.modelParams ?? null, spec), toolsDeclared })`，其中 `spec = specForModel(agent.provider?.model)` 只解一次；按读数记日志（§5.5.6）。`null` 是 `isThinkingRequest` 的合法首参实参，故写 `agent.modelParams ?? null` |
+| 读（压缩 ∥ 蒸馏请求） | `thincoder-core/compress-form.mjs` 的 `buildCompressMessages` | 压缩与蒸馏两种请求形的唯一构造点。`thinkingMode` 是第 8 个形参，`toolsDeclared` 是第 9 个形参，两者都只收布尔，缺一在入口点名抛错。`context.mjs` 与 `explore-distill.mjs` 都按**该次请求的模型语义参数面克隆后置 `thinking: null`** 算；两处都按各自交给 `chat` 的 provider 与 `extras.tools` 实参计算，不拿未用于该请求的配置猜 |
 | 剥 | `thincoder-core/escape.mjs` 的 `stripLocalMessageFields` | 剥离表增 `originProvider`；多一枚未登记字段就是严格 provider 的 400 |
 | 存 | `thincoder-core/agent/turn-projection.mjs` 的 `retireTurnToolProcess` | 机读线在槽键 `contextHistory` 里原样往返（`context-push.mjs`「按原样装回，不筛不丢」）；`normalizeToolProcess` 只保 `turns[].toolProcess` 记录面的字段完备，不是隔离判据。换新对象时 `originProvider` 与 `reasoning_content` 同处保留（§5.5.5） |
 | 补 | `thincoder-core/session-lifecycle.mjs` 的 `applySession` | 槽渠道解析之后、机读线装回之后：槽 `activeProvider` 是**非空字符串**、且与运行态 `agent.provider.name` 不同，才给无标记的 assistant 消息补来源。空串与缺键都是「没有会话级证据」，一律不补 |
 
-启用 autoThink 且 `turn === 0` 时，`callModelTurn` 必须先完成分类与应用，再解 `spec`、计算 `thinkingMode` 并首次调用 `assembleRequestMessages`。这样分类造成的 off→on 与 on→off 都按最终 `agent.provider.reasoningEffort` 决定补键门；只调整这次调用次序，不改 `classifyAndApply` 的分类算法。
+启用 autoThink 且 `turn === 0` 时，`callModelTurn` 必须先完成分类与应用，再解 `spec`、计算 `thinkingMode` 并首次调用 `assembleRequestMessages`。这样分类造成的 off→on 与 on→off 都按最终 `agent.modelParams.reasoningEffort` 决定补键门；只调整这次调用次序，不改 `classifyAndApply` 的分类算法。
 
 `assembleRequestMessages` 是回合请求的唯一构造点，`buildCompressMessages` 是压缩与蒸馏请求形的唯一构造点。判据只读这两处，一形一处，没有第三条路把历史消息送进请求。压缩与蒸馏的中段不经过 `assembleRequestMessages`：只把隔离放在回合请求上，带异来源工具轮的会话在压缩那一轮会被再打死一次。`compress-form.mjs` 仅单向依赖 `origin-guard.mjs` 与 `context-push.mjs`（复用 `isSessionHeadAnchor` / `appendBlock` 与回合前缀对齐，无环）。
 
@@ -300,13 +310,23 @@ action 级分类覆盖 subagent、batch 等单工具多动作面。只读、控�
 1. 空响应：isSubstantiveResponse 统一判空与复位。正文或 toolCalls 任一存在即实质；连续空响应达到当前上限后失败。
 2. verify guard：普通模式 opt-in，工程模式由流程链承担。
 3. advisor guard：普通模式 opt-in，不完整或 stale 不算覆盖。
-4. 通过后提交 assistant 正文并结束（不因未闭 `task` 回推主对话，避免破观感的二次回复）；`depth === 0` 正常收尾时由 `clearCompletedTasks(agent)` 自动清空全员 `done` 清单并经 `_onTaskUpdate([])` 同步四端。
+4. 通过后提交 assistant 正文并结束（不因未闭 `task` 回推主对话，避免破观感的二次回复）；`depth === 0` 正常收尾时由 `clearCompletedTasks(agent)` 自动清空全员 `done` 清单并经 `_onTaskUpdate([])` 同步四端。只有明确新动作才续跑；清表、面板同步与补收尾声明不另开模型轮。
 
 guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成。
 
+请求出口另有一道中断判定（`thincoder-core/provider/core.mjs` 的 `settleAbortAfterStream`）：abort 会把响应体直接终结（socket 被销毁 ∥ 流被解绑），而 `for await (const chunk of response.body)` 在这种情况下会**正常收尾而不抛错**——各 transport catch 里的 `interrupted` 分支因此进不去，用户按停会被当成正常收尾。
+
+判据两支，同守「完整响应不动」（`finishReason != null` 即已有终态，abort 晚到不得把成功改成失败）：用户中断（`reason.interrupt`）⇒ 标 `interrupted` 与 `interruptMessage`（无 message 时不造假文案），已收内容原样保留，`turn-loop` 据此提交部分输出、注入中断行并续跑。
+
+其余任何已中止信号（timeout ∥ stop ∥ cancel ∥ 无 reason 的裸 `abort()`）⇒ 按 abort 抛出，截断响应不得冒充完成（需求 §6.3「未知要显式」）。`partial` 不豁免：socket 断连是底层表象，发起者是中止方。
+
+「完整响应不动」的代价要写明：这个窗口里用户按 Ctrl+I 带的那句话不会入历史（`turn-loop` 的 interrupted 分支不进，`chat-call` 的 AbortError 兜底也不进），而 CLI 已先打出一条 `[inject] …` 确认——用户看到的确认与实际效果不符。取舍依据：已完成的响应是真实结果，为一句插话把它标成中断（丢工具批、多一轮续跑）代价更大；这条窗口的呈现改进（不撒谎的提示或排队投递）另批做。
+
+出口判定是兜底，不是替代：四条 transport 的 catch 仍然各自认中断（它们手里有已收内容，能原样带出），两边同读 `abort-provenance.mjs` 的 `isUserInterrupt(signal)`——信号的权威高于错误形态（abort 可能以 `reason` 对象、非 `AbortError` 上抛）。优先级：catch 先标 `interrupted`，出口见已标即不重复写。
+
 ## 7. 回合后处理
 
-停滞检测块当下暂停：重复调用提醒不注入，该块的签名累积与判定一并停用，代码保留可恢复（同归 `docs/core/design/CONTEXT-COMPACTION.md` §1 的暂停表）。goal 注入当前目标和预算；设计角色的轮数提醒见 §7.1，排障联网检索轻提醒见 §7.2，零产出提醒归 `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6「零产出看门狗」。
+停滞检测块当下暂停：重复调用提醒不注入，该块的签名累积与判定一并停用，代码保留可恢复（同归 `docs/core/design/CONTEXT-COMPACTION.md` §1 的暂停表）。goal mode 的退出点钩子归 `docs/core/design/GOAL.md` §3（不再由 post-turn 每回合注入目标）；设计角色的轮数提醒见 §7.1，排障联网检索轻提醒见 §7.2，零产出提醒归 `docs/core/design/AGENT-LOOP-UPSTREAM.md` §6「零产出看门狗」。
 
 ### 7.1 设计轮轮数提醒
 
@@ -374,24 +394,22 @@ guard 到顶时必须诚实披露未验证或未评审，不静默宣称完成�
 为弥补轻量推理模型在长链路排障与复杂任务中容易隧道视野或潦草跳步的短板，主循环在 `agent/planning-step.mjs` 中提供由 Harness 确定性驱动的独立 `Planning next moves` 规划步，并统一呈现到三端独立的 `Planning next moves` 块：
 
 - **配置面与默认节拍**：配置项归 `agent.planningNextMoves`（`config-defaults.mjs` 默认 `enabled: true, onStart: true, onAdvisor: true, onMilestone: true, intervalTurns: 4, probeThreshold: 3, errorThreshold: 2, onCompaction: true, onQueuedInput: true, maxPerRun: 50, minCooldownTurns: 0, model: null, reasoningEffort: null`）；在 `depth === 0`、非 `planMode`、非 `upstreamTurn`（子代理上行问询轮保持轻快直答）时生效（`tiny` / `normal` / `engineering` 三档主会话均开启）。**非上行异步消化轮（`autoTurn: true`）与定时唤醒轮（`timerTurn: true`）均完整放行**：首轮按实际投递进上下文的异步结果来源（`deliverSettledAsync` + 上轮尾非挂起 `collectSettledAsync` 结转，经 `classifyDeliveredAsync` 统一分类，排除取消项与报错项）单列触发，后续工具轮（`turn > 0`）照常开放压缩/设计席/里程碑/连错/连探针/周期防跑偏规划；无新投递的空消化重试轮首轮跳过（`turn === 0` 返回 `null`）。默认每 4 个工具轮固定复盘一次（`intervalTurns: 4`），开局/评审结论/设计席交付/压缩/里程碑/连错/连探针照常即时介入；需要更密或更稀疏节拍时可通过配置调整 `intervalTurns` 与 `minCooldownTurns`。撞帽续跑段（`resume: true`）沿用 `agent._planningRunState` 中的已读/护栏/修改记忆（`run-start.mjs` 仅在非续跑链起点清零），避免续跑失忆误报。
+- **搜索后的确定性未读包（不占规划模型轮）**：`turn-loop` 在主会话、非 planMode、非上行轮记录工具结果后，额外从 `grep` / `glob` / `ls` / `code_search` 的完整结果文本采集真实源码路径（每轮最多 40 档），并调用 `injectPassiveGraphReadingPack`。该函数直接复用 `getMissingReadingPack`、既有每路径两次上限与防滚雪球过滤，经 B 段注入尚未整档阅读的需求/设计、目标源码与上游完整路径；相同原始清单按签名去重。此护栏独立于 `agent.planningNextMoves.enabled`，不等待周期规划、不增加模型调用，也不是硬写门。只有未传 `offset` / `limit` 的默认整档 `read` 或此前已完整读过的文件进入已读集合，源码和文档的显式窗口读取均不解除提醒。
+- **三端配置面同源（2026-11-30 端差修复）**：本键必须真的到达 `agent.config.agent.planningNextMoves`——核 `resolvePlanningConfig` 的判据是 `const raw = agent?.config?.agent?.planningNextMoves; if (!raw || raw === false) return null`，键缺失与「用户关闭」在它眼里同形。CLI 与桌面走 `assembleAgent` → `loadConfig()`（全量 config 含 DEFAULTS 合并），天然满足；VSC 端曾手抄一份 `agentFields`（19 个键）而漏掉本键，导致规划步在 VSC 端整条链路不启动、设置面板能开能写盘但 agent 永远读不到。修法两条：① 归一规则单源 = 核 `config-normalize.mjs` 的 `normalizePlanningNextMoves(raw)`（`loadConfig` 与 VSC `hydrateRun` 共用）；② VSC 的 `agentFields` 基底改为 `...DEFAULTS.agent` 摊平 + 盘上原文覆盖，本端归一与核不同的键在其上覆盖——核新增的 agent 配置键自动流到本端，不再靠手抄清单。
 - **九类触发节点与升级语义**：`queuedInput`（用户插话后重定锚）——端壳步边界 pickup 真的取到一条排队用户消息时才触发（`pickupQueuedAtStepBoundary` 消费成功返回真值，核循环头据此置 `queuedInputHit`），优先级压在包括 `advisor` 在内的其余全部触发之上，且不受冷却与 `justSetTimer` 让出约束：插话已作为普通用户消息进入上下文、在飞工具未被打断，规划要求先逐字读那条最新用户消息，判清它是补充、修正还是改道——补充或修正并入当前主线，改道则停下旧主线按新诉求重排；主任务锚点仍取本回合起点输入，新旧关系由模型按内容判断。空队列与携图批让位不置位（三端一致）；**斜杠首动作不统一**——CLI 不消费故不置位，VSC 与 desktop 按「计划首动作即消费」照常消费并置位；返回值形态三端不一（CLI / VSC 未消费为 `undefined`，desktop 为 `false`），核只按真值判定。开关键 `onQueuedInput`（缺省开）。① `advisor`（文档/代码评审结论核实专项，优先级仅次于 `queuedInput` 且不受冷却限制）——同步 `advisor` 返回结论（`extractAdvisorReviewType`，排除异步启动 ack、发射拒绝与评审失败）或异步 `advisor` 投递进消化轮均单列触发，按 `design` / `code` 区分标题与作用域，显式提醒严禁囫囵吞枣照单全收，必须先对照源码/权威文档/实跑结果逐条核实再决定修改或据实反驳；② `engDesigner`（设计席交付后防过度设计/过度工程复查，不受冷却限制）——同步阻塞 `subagent(role="eng-designer", async=false)` 返回（`isEngDesignerToolCall`）或异步 `eng-designer` 报告真正投递进上下文（`classifyDeliveredAsync`，排除取消与报错，不在未投递前提前扫池）均单列触发，提醒在实现前先检查是否多了多余抽象层、新档、门禁或配置开关，能削薄的先减再做；③ `start`（开局规划 / 定时唤醒规划）——普通用户轮不再按任务复杂度筛选，任意非空用户输入在首轮前一律先做开局规划（`shouldPlanOnStart` 仅判非空，不给「单步/小改动」豁免，凡涉及改代码或设计一律要求先读清原有需求、设计与完整源码再动笔）；`timerTurn: true` 定时唤醒轮在无更高优异步报告时以 `定时唤醒规划` 锚定主目标并复核状态；④ `compaction`——上下文刚完成压缩后重定锚（不受冷却限制）；⑤ `milestone`——非评审/非设计席类阶段拐点，覆盖 `step`、其余同步阻塞 `subagent` 以及异步 `subagent`/`consult`/`escalate`/`bg`/`browser` 报告投递进消化轮（首轮显示 `异步结果消化复盘` 并标明来源角色，不受冷却限制）；⑥ `error`——连续 `errorThreshold` 轮工具报错换向复盘；⑦ `probe`——未搜网且连续 `probeThreshold` 轮纯诊断探针复盘（与 §7.2 共享 `isDiagnosticProbeCall`，排除 `ssh` 连接/传输动作、用 `bash` 切片读源码的调用（改记入 `bashCodeReadCount`）以及常规本地测试/构建/git 只读检查命令 `isRoutineVerificationCommand`）；⑧ `interval`——距上次规划满 `intervalTurns` 个工具轮（`intervalTurns <= 2` 时显示 `下一步规划`，`> 2` 时显示 `长循环防跑偏复盘`）。`runPlanningStep` 成功时**仅清除本次实际消费掉的触发位**（如命中 `advisor` 只清 `advisorReviewTypes` 不误吞同批到达的 `engDesignerHit`，命中 `probe` / `error` 只分别复位对应连击，并复位 `bashCodeReadCount` / `keyholeReadCount`），避免并发到达的多个高优证据互相吞掉；此外 `tools/bash.mjs` 导出单源检测器 `isBashCodeFragmentCommand`，同步执行 `bash` 命中切片读码（如 `node -e ... readFileSync/readdirSync`、`python -c ... open().read`、或对源码/文档跑 `cat`/`head`/`tail`/`sed -n`/`Get-Content`）时，工具输出即时附带非阻塞 `[hint: ...]` 要求改用 `read` 完整读入代码文件；同时 `planning-step.mjs` 在运行期持续追踪 `hasReadDocs`、`hasReadCode`、`fullReadFiles`、`hasMutatedFiles`、`mutatedCodeFiles`、`bashCodeReadCount` 与 `keyholeReadCount`（对本回合与会话级 `agent._graphFullReadFiles` 均未整档读过的源码文件传 `limit <= 120` 小窗口切片读；已整档读过后的局部行核对不计入切片）：① 只要出现 `bash` 切片或小窗口读码，就在规划提示注入 `codeReadHint` 立即纠正；② 改盘前（`!hasMutatedFiles`）按缺口注入 **「动笔前理解闸门」**（`readinessHint`），在执行过程中反复强化「先充分理解原有需求、原有设计与完整源码（含同类上下游链路）再动笔」；③ 若出现未整档读过任何源码却已直接改源码（`mutatedCodeFiles && !hasReadCode`），立即注入 **「⚠️ 未完整读码即动笔预警」** 叫停盲改、先补完整阅读并核对是否偏离既有机制；若已整档读码并开始改源码但尚未读过项目需求/设计档（`mutatedCodeFiles && !hasReadDocs`），则注入 **「⚠️ 未核原有文档即改源码提醒」**；④ 主动图谱护栏：`runPlanningStep` 在 Turn 0（`trigger === "start"`）动态调用 `getTurnZeroGraphPack` 从用户输入预热图谱，在 `turn > 0` 锚定主目标源码（`primaryTargetFiles` 优先，顺带补读的护栏建议路径记入 `guardSuggestedPaths` 不反向扩散，防滚雪球 BFS；单路径提醒上限 2 次，改码/评审阶段停催同级模块，并跨轮继承 `agent._graphFullReadFiles` 判定已读文档/源码状态消除异步消化轮误报）调用 `getMissingReadingPack` 对照 `fullReadFiles ∪ agent._graphFullReadFiles` 把尚未整档 `read` 的直接归属需求/设计档、上游调用方与同级编排模块连同行数注入规划提示，并在规划注回执行轮时直透未读清单防总结丢失路径；同时 `agent/dispatch-run.mjs` 在源码修改成功时通过 `getEditGraphNote` 对未读设计档/1 跳上游附一次性软提示，覆盖主代理、子代理与短任务；同时不再把本地切片读码误判成外部排障 `probe`；当上一轮刚成功设置非阻塞 `timer`（`isTimerSetCall`）时，`recordPlanningTurnOutcome` 置 `justSetTimer = true` 并复位 `turnsSincePlan`，`pickPlanningTrigger` 跳过紧随其后的规划步，避免打断等待态并诱导 `sleep` 阻塞轮询；此外若当前存在在途 `_pendingTimers`，规划提示亦显式禁止 `sleep` 阻塞干等。每 run 受 `maxPerRun` 与 `minCooldownTurns` 约束。
-- **独立检查单与 100% 前缀缓存对齐**：规划指令单源在 `thincoder-core/prompts/planning-next-moves.md`，以严格增量篇幅（4–8 行、约 250–350 字以内，明确本轮只输出**内部规划笔记**、严禁写成给用户的道歉/最终答复草稿；第 1 项先做**主目标对齐与防偏航**并区分硬阻塞与旁枝，要求扩展已有功能/修改源码前必须先用 `read` 完整读入目标源码与同类既有实现的上下游文件、严禁用 `bash` 切片抓碎片并严禁另起炉灶造平行逻辑，仅记自上次规划之后 1–2 轮刚返回的新信号、无则直写「无新增」，已核旧档简写「已核」不重列清单）聚焦「主目标对齐与防偏航 / 三面查证（仓内查项目文档 + 仓外上网查一手文档与社区 issue + 交互会话下遇高杠杆互斥业务分叉或高耗时支线改道调 `question` 问用户）/ 更优路径与杠杆动作 / 下一步与比例收敛尺（含设 `timer` 后直接等待态收尾禁 `sleep`）」四项并配合九类场景差异化提示，既抑制过早收口也避免被支线技术细节带偏（不在尾注塞入催收口口令，并在 B 段注入中禁止向用户提及内部规划步/检查点）。`runPlanningStep` 通过 `summarizeGoalForAnchor` 锚定用户主任务（依次取本轮用户输入、会话 `_goal.objective`、`extractLastRealUserGoal(agent.history)` 逆向回溯最近一条真实用户消息，跳过系统提醒/异步注入），在 `turn > 0` 与异步消化/定时唤醒首轮（`autoTurn && turn === 0`）拼入尾部规划提示（`turn >= PLAN_DRIFT_WARN_TURN`（8）时追加防偏航提醒，并按 12 轮步长节流不每轮刷屏），且仅在活工具表含 `question` 且 `typeof callbacks?.onQuestion === "function"` 时附带盘中交互提问能力提示，非交互/headless 会话静默不提。请求参数与常规 `callModelTurn` 保持 100% 一致：默认复用当前会话 `provider`、原 `systemPrompt` 与 `toolSchemas` 且**不传 `tool_choice: "none"`**（实测在部分 OpenAI 兼容推理服务端上 `tool_choice: "none"` 会切换 chat template 分支、导致 `planning` 与 `turn` 前缀完全分裂无法共享 KV Cache）；改为由检查单禁止调用任何工具并在代码层忽略一切返回的 `toolCalls`（零工具调用副作用）；主会话普通模式下仅解析规划正文末尾的 `<task_sync>{...}</task_sync>` 标签静默同步 `agent.tasks`（经 `createTaskSyncStreamFilter` 与 `extractAndApplyPlanningTaskSync` 在流式呈现与 B 段注入中彻底剥离，不写主历史、跳过 `pushContextNudge`）。亦可通过 `model` / `reasoningEffort` 单独指定更强规划模型或更高思考力度。
-- **流式呈现、注入有界截断与降级**：规划步实时透传思考流（`onReasoning`）与规划正文（`onToken`，经 `createTaskSyncStreamFilter` 过滤 `<task_sync>` 标签）经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立 `Planning next moves` 块（消除思考期静默停顿），完成后经 `capPlanTextForInject` 有界截断（正文上限 `PLAN_INJECT_MAX_CHARS = 1200`，空正文回退原始思考流时尾取 `PLAN_REASONING_FALLBACK_MAX_CHARS = 900`，防止大段草稿灌爆下一执行轮）后经 B 段 `pushInject` 注入（不写永久历史）；非中止异常优雅降级，不阻断主循环；失败只记失败轮号并跳过紧随其后的一轮（退避），**不清**探针/报错连击与一次性触发证据（`advisorReviewTypes` / `engDesignerHit` / `milestoneHit` / `asyncDeliveredRoles` / `justCompacted`）—— 那些记的是「该做一次规划」的事实，重打只由退避兜住（失败不计入 `maxPerRun`），失败不当成成功。当 `agent.tasks` 非空时，尾部规划提示同步附带 1 行 `buildPlanningTaskHint` 紧凑清单摘要与未更新轮数（按开局/盘中区分措辞，强调跨多轮未完成任务可保留或继续推进、不机械清空），规划步若在正文末尾附 `<task_sync>{...}</task_sync>` 标签则就地同步并经 `_onTaskUpdate` 实时刷新四端面板，同时剥离原标签并在 B 段附简短同步回执避免主执行轮重复操作。
+- **独立检查单与 100% 前缀缓存对齐**：规划指令单源在 `thincoder-core/prompts/planning-next-moves.md`，篇幅有界（4–8 行、约 250–350 字，明确本轮只输出**内部规划笔记**、禁止调用任何工具、不写给用户的答复草稿），按四项组织：**① 主目标对齐**（判是否推进主线、有无被支线带偏）→ **② 查证缺口**（先用 `repo_graph` 拿齐归属与上下游清单；未整档 `read` 的点名补读；外部系统用法/行为没把握或准备断言其行为时列搜索工具与查询词；关键分叉标 `question`）→ **③ 更优路径**（一句）→ **④ 下一步与收敛**（1–3 个动作；证据足以回应核心诉求且无挂账即收口）。每条硬护栏只说一次一句话，不重复、不堆叠修饰性警告——约束密度有意从「每处三遍」降为「每处一遍」，判断余地交给模型（2026-11-30 用户裁定，prompt-trim 批）。场景提示与 hints（TRIGGER_REASONS、goalHint、advisorHint、engDesignerHint、codeReadHint、readinessHint、graphHint、searchHint、askHint、timerHint、toolRouting）同口径：一行 = 触发事实 + 行动指引（涉及图谱/查网的点名对应工具），不再复述检查单的强约束句。`toolRouting` 由 `buildToolRouting(toolSchemas)` 生成一行工具分工速查（12 条精选判据，`repo_graph` 排第一并带「可全工作区查」能力声明），只列实际装配的工具、空表不渲染——规划轮禁止调工具，模型不会去翻 schema 里的描述全文，分工判据必须进提示正文。`runPlanningStep` 通过 `summarizeGoalForAnchor` 锚定用户主任务（依次取本轮用户输入、会话 `goal.condition`、`extractLastRealUserGoal(agent.history)` 逆向回溯最近一条真实用户消息，跳过系统提醒/异步注入），在 `turn > 0` 与异步消化/定时唤醒首轮（`autoTurn && turn === 0`）拼入尾部规划提示（`turn >= PLAN_DRIFT_WARN_TURN`（8）时追加防偏航提醒，并按 12 轮步长节流不每轮刷屏），且仅在活工具表含 `question` 且 `typeof callbacks?.onQuestion === "function"` 时附带盘中交互提问能力提示，非交互/headless 会话静默不提。请求参数与常规 `callModelTurn` 保持 100% 一致：默认复用当前会话 `provider`、原 `systemPrompt` 与 `toolSchemas` 且**不传 `tool_choice: "none"`**（实测在部分 OpenAI 兼容推理服务端上 `tool_choice: "none"` 会切换 chat template 分支、导致 `planning` 与 `turn` 前缀完全分裂无法共享 KV Cache）；改为由检查单禁止调用任何工具并在代码层忽略一切返回的 `toolCalls`（零工具调用副作用）；主会话普通模式下仅解析规划正文末尾的 `<task_sync>{...}</task_sync>` 标签静默同步 `agent.tasks`（经 `createTaskSyncStreamFilter` 与 `extractAndApplyPlanningTaskSync` 在流式呈现与 B 段注入中彻底剥离，不写主历史；task 更新不附 context nudge）。亦可通过 `model` / `reasoningEffort` 单独指定更强规划模型或更高思考力度。
+- **流式呈现、usage 记账、注入有界截断与降级**：规划步实时透传思考流（`onReasoning`）与规划正文（`onToken`，经 `createTaskSyncStreamFilter` 过滤 `<task_sync>` 标签）经 `callbacks.onReasoning(chunk, { phase: "planning", trigger })` 流向三端独立 `Planning next moves` 块（消除思考期静默停顿），并将 `response.usage` 经 `callbacks.onUsage`、缓存命中统计及活跃 `goal.tokensSpent` 如实入账（不覆盖主执行轮的 `_lastPromptTokens`/`_usageAt` 窗口基线）；完成后经 `capPlanTextForInject` 有界截断（正文上限 `PLAN_INJECT_MAX_CHARS = 1200`，空正文回退原始思考流时尾取 `PLAN_REASONING_FALLBACK_MAX_CHARS = 900`，防止大段草稿灌爆下一执行轮）后经 B 段 `pushInject` 注入（不写永久历史）；非中止异常优雅降级，不阻断主循环；失败只记失败轮号并跳过紧随其后的一轮（退避），**不清**探针/报错连击与一次性触发证据（`advisorReviewTypes` / `engDesignerHit` / `milestoneHit` / `asyncDeliveredRoles` / `justCompacted`）—— 那些记的是「该做一次规划」的事实，重打只由退避兜住（失败不计入 `maxPerRun`），失败不当成成功。当 `agent.tasks` 非空时，尾部规划提示同步附带 1 行 `buildPlanningTaskHint` 紧凑清单摘要与未更新轮数（按开局/盘中区分措辞，强调跨多轮未完成任务可保留或继续推进、不机械清空），规划步若在正文末尾附 `<task_sync>{...}</task_sync>` 标签则就地同步并经 `_onTaskUpdate` 实时刷新四端面板，同时剥离原标签并在 B 段附简短同步回执避免主执行轮重复操作。
 
 ### 7.4 任务清单的规划步协同同步与完工自动清表
 
 单源叶模块 `thincoder-core/agent/task-lifecycle.mjs` 统一承载运行期任务状态治理（零外部 import）。
 
-本节两条机制是**交付前自检**在机制侧的兜底。自检含两半，同属「一条用户指令执行完毕」这一个时刻：报两张报表（`docs/core/requirements/NORMAL-MODE.md` F-N2.6）与清任务清单（同档 F10）。主路径是模型在交付前自己把两半都过一遍；本节的全员 `done` 自动清表与收尾自检只在它漏过时接手，**不替代自查**。
+本节机制只负责任务进度同步与完工清表，不负责在最终响应后把模型叫回来补清单。交付自检应尽量在既有工作轮内完成；只有存在明确新动作才续跑，清表、面板同步与补收尾声明都不是新动作。
 
-- **未更新轮数纯记账（`advanceTaskUpdateTurns`）**：挂接于 `agent/post-turn.mjs` 的 `injectPostTurn`。仅 `depth === 0` 且非工程模式生效；存在未闭项时每跑过一轮未调 `task` 的工具批即递增 `agent._turnsSinceTaskUpdate`，一旦调 `task` 或清单无未闭项即清零——**记账本身不向消息流注入任何提醒**，也不在交卷前打回重跑：`_turnsSinceTaskUpdate` 只供规划步提示行读，执行期不反复催更。D-AL30 的射程到此为止（完整守卫与执行期），收尾那一次另立下条。
-- **规划步协同静默同步（`buildPlanningTaskHint` + `createTaskSyncStreamFilter` + `extractAndApplyPlanningTaskSync`）**：由 §7.3 独立规划步（含每轮开局 `start` 与周期/拐点规划）统一承接。规划步全程禁止调用任何工具（代码层忽略一切 `toolCalls`，杜绝模型顺手发射业务工具调用浪费 token）；当 `agent.tasks` 非空时在规划尾部展示紧凑清单与未更新轮数，由模型结合上下文自行决定是否在规划末尾另起一行输出 `<task_sync>{...}</task_sync>` 标签（支持 `complete`/`start`/`items`/`clear`/`result`，跨多轮任务可自然延续、切勿机械清空）；`runPlanningStep` 流式过滤并剥离标签后在主会话普通模式下静默调用 `taskTool.execute`（单次上限 `MAX_PLANNING_TASK_CALLS = 3`，传 `fromPlanning: true` 跳过 `pushContextNudge`），实时经 `_onTaskUpdate` 同步四端，不写入 `agent.history`、不破前缀缓存。
-- **全员 `done` 完工自动清表（`clearCompletedTasks`）**：`depth === 0` 正常收尾（`agent/turn-loop.mjs`）及新用户回合起点（`agent/run-start.mjs`，含会话恢复遗留）若 `agent.tasks` 非空且全员 `done`，自动清空 `agent.tasks = []` 并调用 `agent._onTaskUpdate?.([])` 同步四端收起面板与清空徽标（VSC 侧在 `panel-turn-loop.mjs` 正常返回后同步回写 `agent._tasks`）；CLI 侧 `tool-events.mjs` 在清表时打印 `[task] cleared` 而非 `0/0`。
-- **收尾自检（`buildTaskSweepReminder`）**：上一条只盖得住「模型已把每项都标成 `done`」；本轮活干完但**状态没跟上**（最后一项还挂 `in_progress`）时 `every(done)` 不成立，一行都不清，面板留陈旧清单。「干完没有」代码判不了、只有模型答得了，所以在 `depth === 0` 正常收尾段（`agent/turn-loop.mjs`，`clearCompletedTasks` 之前）判一次：清单有未闭项且本链未提醒过，就注入一条提醒并多给一轮（`continue`），由模型自己核对。三条出口都给：状态落后 ⇒ `task({complete:["N"]})` 结清；全部做完 ⇒ `task({clear:true})` 清表；确实没做完 ⇒ **不动清单**、在交付里说明剩余项。文案明写**禁止为了清表把没做的标成 `done`**——留着一张陈旧清单可以补救，标错状态会把没做的活记成做完。
-  - **主路径与兜底的分工（用户 2026-11-29 裁定）**：主路径是模型**在交付前自己清**（全 `done` 自动清表、状态落后自己补 `complete`）；本条只在它漏清时叫住一次——是**保险，不替代自查**。每触发一次就多花一轮模型调用，所以提示词措辞不鼓励依赖它。顺序固定为「先让模型自清，没执行再靠提醒补清」，不得反过来。
-  - **与执行期催更分界（D-AL30）**：只在收尾那一次判，**不在完成守卫（`handleCompletion`）每轮判**。后者在每个无工具调用的响应上都会跑，在那里读清单就是当年被退掉的「隔几轮插入一条提醒」形态。
-  - **一次性位 `_taskSweepReminded`**：链起点复位（`agent/run-start.mjs` 的 `resetRunBookkeeping`，与 `_turnsSinceTaskUpdate` 同点；续跑保留），防「提醒 → 改 → 再提醒」自旋。
-  - **`turn + 1 < maxTurns` 才判**：最后一轮不提醒——否则一次正常收尾会被推成撞帽续跑，提醒白变成 `ContinueError`。
+- **未更新轮数纯记账（`advanceTaskUpdateTurns`）**：挂接于 `agent/post-turn.mjs` 的 `injectPostTurn`。仅 `depth === 0` 且非工程模式生效；存在未闭项时每跑过一轮未调 `task` 的工具批即递增 `agent._turnsSinceTaskUpdate`，一旦调 `task` 或清单无未闭项即清零。记账本身不向消息流注入提醒，只供规划步提示行读取；完成守卫、执行期与正常收尾均无 task 催更或回推。
+- **规划步协同静默同步（`buildPlanningTaskHint` + `createTaskSyncStreamFilter` + `extractAndApplyPlanningTaskSync`）**：由 §7.3 独立规划步统一承接。清单非空时由规划模型结合上下文决定是否在末尾输出 `<task_sync>{...}</task_sync>` 标签；核过滤并剥离标签后在主会话普通模式下静默调用 `taskTool.execute`（单次上限 `MAX_PLANNING_TASK_CALLS = 3`，传 `fromPlanning: true` 标记内部同步），实时经 `_onTaskUpdate` 同步四端，不写入 `agent.history`、不破前缀缓存。task 更新本身不附 context nudge。
+- **全员 `done` 完工自动清表（`clearCompletedTasks`）**：`depth === 0` 正常收尾及新用户回合起点若清单非空且全员 `done`，自动清空并经 `_onTaskUpdate([])` 同步四端收起面板与清空徽标。CLI 只原位刷新 task 面板与状态计数，不向会话流追加 `[task]` 行。
+- **未闭项原地保留**：正常收尾不再构造 sweep 提醒，也不因未闭项 `continue`。已经产出最终响应后，清表、面板同步或补收尾声明不得另开模型轮；确有未完成项时保留实际状态并在交付中说明，绝不为清表把未完成项标成 `done`。
 - **载体复位**：`_turnsSinceTaskUpdate` 在 `createAgent`（`agent.mjs`）与 VSC `buildTopLevelAgent`（`thincoder-vscode/src/agent/setup.mjs`）初始化，于非续跑回合起点（`run-start.mjs` 与 VSC `agent-state.mjs` `resetRunState`）复位，`ContinueError` 续跑段沿用前段计数。
 
 ## 8. Stop 钩子
@@ -461,7 +479,7 @@ digest-budget.mjs 统一各族的轮累计预算、超限记账和完整报告�
 | D-AL20 | digest 预算共享 | 防止各族规则漂移 |
 | D-AL28 | 实质响应复位连续空计数 | 计数语义与实现一致 |
 | D-AL29 | 复位在取得响应后 | 覆盖正文与工具两条路径 |
-| D-AL30 | 完成守卫不读 task 清单 | 清单只是进度展示；催更不改变收尾结果，只延长回合。**射程 = 完成守卫与执行期**（2026-11-29 收窄）：收尾段另有一次性自检，见 §7.4 |
+| D-AL30 | 完成守卫不读 task 清单 | 清单只是进度展示；催更不改变收尾结果，只延长回合。2026-12-01 用户裁定将同一原则贯穿正常收尾：未闭项不再触发 sweep 或额外模型轮，见 §7.4 |
 | D-AL31 | 文档注入为权威层保底名额 | 过程层与模块层命中多时会把标准与需求挤出窗口，而这两层才是判据来源 |
 
 ## 12. 验证

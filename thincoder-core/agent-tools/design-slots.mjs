@@ -84,7 +84,10 @@ function basenameOfPath(p) {
  *  = `batchAbsPathOfRun` 的两源定序）。`resolve` = 归一（分隔符 ∥ `.`/`..`）；落盘值即此形。
  *  **归属不唯一 ⇒ 不猜**：文档集里出现**多份不同的**批档（收口消费以批为键，猜错 = 消费别批的
  *  授权）⇒ 返回 null（归属 = 无，与「不含批档」同一降级层——§10 同段「比留下一个可解释的
- *  滞留槽更坏」的排序）。同一档的两种写法（分隔符 / 大小写）去重，不算两份。 */
+ *  滞留槽更坏」的排序）。同一档的两种写法（分隔符 / 大小写）去重，不算两份。
+ *  **反解回的路径是归一形**：`docSetKey` 自 2026-12-01 起经 `canonPath`（win32 折小写），所以本函数
+ *  得到的绝对路径在该平台上是小写形——只用于派生显示（末段名）与经 `batchPathKey` 的比对，
+ *  不当作原大小写可辨的身份（文件读取在 win32 上大小写不敏感，Linux 不折）。 */
 export function batchAbsPath(docSetKey) {
   if (typeof docSetKey !== "string") return null
   let list = null
@@ -115,9 +118,9 @@ export function batchAbsPathOfRun(run) {
 }
 
 /** 批档身份键（§10「匹配」）：两侧（旁列值 ∥ 收口目标 `abs`）都是 `node:path` 解析后的绝对路径；
- *  比较前分隔符归一、`win32` 下不区分大小写（宿主事实）。出处：`docSetKey` 的 `normAbs` 对绝对
- *  输入原样保留、不归一分隔符，而 `documents` 同时受理项目根相对形与绝对形 ⇒ 同一批档在
- *  `docSetKey` 里可带正斜杠或反斜杠。 */
+ *  比较前分隔符归一、`win32` 下不区分大小写（宿主事实）。本函数**保留自己的归一一层**——
+ *  它比的两侧来源不止 `docSetKey`（还有旁列值与 `resolve` 后的收口目标），不假定上游已归一。
+ *  （2026-12-01 起 `docSetKey` 自身也经 `canonPath` 归一；本函数不因此简化。） */
 export function batchPathKey(p) {
   const s = resolve(String(p)).replace(/[\\/]+/g, "/")
   return process.platform === "win32" ? s.toLowerCase() : s

@@ -2,8 +2,9 @@
  * glob-work-graph.mjs — turn glob's exact file matches into a bounded working graph.
  * Dynamically imported by tools/search.mjs: this module reaches node:sqlite through store.mjs.
  */
-import { dirname, isAbsolute, posix, relative, resolve, win32 } from "node:path"
+import { isAbsolute, posix, relative, resolve, win32 } from "node:path"
 
+import { clusterGraph } from "./clusters.mjs"
 import { processDocPredicate } from "./process-docs.mjs"
 import { resolveProjectRootForFile, resolveQueryRoot } from "./roots.mjs"
 import { syncGraph } from "./store.mjs"
@@ -86,16 +87,19 @@ export function sectionIndex(db) {
   return index
 }
 
+function pairedDocumentPath(path, byPath) {
+  const peer = path.includes("/design/")
+    ? path.replace("/design/", "/requirements/")
+    : path.includes("/requirements/") ? path.replace("/requirements/", "/design/") : ""
+  return peer && byPath.has(peer) ? peer : ""
+}
+
 function documentLine(doc, sections, byPath) {
   const line = Math.min(...doc.lines)
   const section = (sections.get(doc.path) ?? []).filter((item) => item.line <= line).at(-1)
   const location = section ? `${doc.path} §${section.title}:L${line}` : `${doc.path}:L${line}`
-  let paired = ""
-  const peer = doc.path.includes("/design/")
-    ? doc.path.replace("/design/", "/requirements/")
-    : doc.path.includes("/requirements/") ? doc.path.replace("/requirements/", "/design/") : ""
-  if (peer && byPath.has(peer)) paired = ` — paired: ${peer}`
-  return `  - ${location}${paired} · covers ${doc.seeds.size} matched file${doc.seeds.size === 1 ? "" : "s"}`
+  const peer = pairedDocumentPath(doc.path, byPath)
+  return `  - ${location}${peer ? ` — paired: ${peer}` : ""} · covers ${doc.seeds.size} matched file${doc.seeds.size === 1 ? "" : "s"}`
 }
 
 export function addKnowledgeLines(lines, model, sharedOnly = false) {
@@ -106,7 +110,7 @@ export function addKnowledgeLines(lines, model, sharedOnly = false) {
     if (docs.length > 4) lines.push(`  … ${docs.length - 4} contract documents omitted`)
   }
   if (tests.length > 0) {
-    lines.push("Verification:", ...tests.slice(0, 4).map((test) => `  - ${test.path} · directly imports ${test.seeds.size} matched file${test.seeds.size === 1 ? "" : "s"}`))
+    lines.push("Direct-import tests:", ...tests.slice(0, 4).map((test) => `  - ${test.path} · directly imports ${test.seeds.size} matched file${test.seeds.size === 1 ? "" : "s"}`))
     if (tests.length > 4) lines.push(`  … ${tests.length - 4} direct tests omitted`)
   }
 }
@@ -135,7 +139,8 @@ function contractCells(model, sharedOnly) {
   const cells = docs.slice(0, 4).map((doc) => {
     const line = Math.min(...doc.lines)
     const section = (model.sections.get(doc.path) ?? []).filter((item) => item.line <= line).at(-1)
-    return `${doc.path}${section ? ` §${section.title}` : ""} covers ${doc.seeds.size}`
+    const peer = pairedDocumentPath(doc.path, model.byPath)
+    return `${doc.path}${section ? ` §${section.title}` : ""}${peer ? ` — paired: ${peer}` : ""} covers ${doc.seeds.size}`
   })
   return { total: docs.length, line: `${cells.join(" · ")}${docs.length > 4 ? ` … ${docs.length - 4} omitted` : ""}` }
 }
@@ -153,53 +158,14 @@ function renderSmall(model) {
   const lines = [head]
   if (connectors.length > 0) lines.push(`  消费者: ${orc.line}`)
   if (con.total > 0) lines.push(`  契约: ${con.line}`)
-  if (model.tests.length > 0) lines.push(`  测试: ${testCells(model.tests)}`)
+  if (model.tests.length > 0) lines.push(`  直接导入测试: ${testCells(model.tests)}`)
   return lines.join("\n")
 }
 
-function moduleKey(path) {
-  const parts = path.split("/")
-  if (parts.length === 1) return "(root)"
-  return parts.length === 2 ? parts[0] : parts.slice(0, 2).join("/")
-}
-
-function makeClusters(model, architecture) {
-  const groups = new Map()
-  const membership = new Map()
-  const ensure = (key, kind) => {
-    if (!groups.has(key)) groups.set(key, { key, kind, paths: new Set() })
-    return groups.get(key)
-  }
-  if (!architecture) {
-    for (const [path, edges] of model.connectors) {
-      for (const edge of edges) {
-        if (membership.has(edge.dst)) continue
-        membership.set(edge.dst, path)
-        ensure(path, "orchestrator").paths.add(edge.dst)
-      }
-    }
-  }
-  for (const path of [...model.seeds].sort()) {
-    if (membership.has(path)) continue
-    const key = architecture ? moduleKey(path) : dirname(path)
-    membership.set(path, key)
-    ensure(key, "module").paths.add(path)
-  }
-  return [...groups.values()].sort((a, b) =>
-    Number(a.kind !== "orchestrator") - Number(b.kind !== "orchestrator") ||
-    b.paths.size - a.paths.size || a.key.localeCompare(b.key))
-}
-
 function renderClusters(model, architecture) {
-  const groups = makeClusters(model, architecture)
-  const groupOf = new Map()
-  for (const group of groups) for (const path of group.paths) groupOf.set(path, group.key)
-  const internalCounts = new Map(groups.map((group) => [group.key, 0]))
-  for (const edge of model.internal) {
-    if (groupOf.get(edge.src) === groupOf.get(edge.dst)) internalCounts.set(groupOf.get(edge.src), (internalCounts.get(groupOf.get(edge.src)) ?? 0) + 1)
-  }
+  const { groups, internalCounts } = clusterGraph(model, architecture)
   const orc = summariseOrchestrators(model.connectors, model.connectorOmitted)
-  const con = contractCells(model, true)
+  const con = contractCells(model, architecture)
   const lines = [`${matchedLabel(model.seeds, model.matchedCount)} · ${plural(groups.length, "cluster")}${architecture ? " · architecture" : ""}${architecture ? ` · ${plural(orc.total, "orchestrator")}${orc.total > model.connectors.length ? ` (${model.connectors.length} shown)` : ""}` : ""} · ${plural(con.total, "contract")}${con.total > 4 ? " (4 shown)" : ""}`]
   if (architecture && model.connectors.length > 0) lines.push(`  消费者: ${orc.line}`)
   const cells = groups.slice(0, 12).map((group) => `${group.key}${group.kind === "orchestrator" ? "" : "/"}(${group.paths.size} 档, ${internalCounts.get(group.key)} 内部边)`)
@@ -207,6 +173,7 @@ function renderClusters(model, architecture) {
   const clusterLine = `${cells.join(" · ")}${hidden.length > 0 ? ` … ${hidden.length} omitted` : ""}`
   lines.push(`  簇: ${clusterLine}`)
   if (con.total > 0) lines.push(`  契约: ${con.line}`)
+  if (model.tests.length > 0) lines.push(`  直接导入测试: ${testCells(model.tests)}`)
   return lines.join("\n")
 }
 
@@ -309,10 +276,10 @@ export async function appendGlobWorkGraph({ args = {}, ctx = {}, rawResult = "",
  * （`dir-signals` 的 `inboundOfFile`：`kind='imports' AND state='ok'` 的 `DISTINCT src,dst`，两端都是 `kind='code'`）。
  * 这里不另建判据：`importEdges` 已按 `src,dst` 去重，`byPath` 给 kind。
  *
- * 只写 code 行：`←N` 问的是「被源码导入几次」、`→N` 问的是「导入了多少个同一次命中集内的档」，
+ * 只写 code 行：`←N` 问的是「被源码导入几次」、`→hits N` 问的是「导入了多少个同一次命中集内的档」，
  * doc/test 行上这两个问题都没有对应读数。
  * 入图的 code 行**一律**写数（含 `0`）——`0` 与「没入图所以没数」是两件事，只写非零会让两者看起来一样；
- * 孤立档就是 `←0 · →0`，所以在行上一眼可见，不再另列孤立段。
+ * `→hits 0` 不排除命中集之外的依赖，因此不用这两个数判定全仓孤立，也不另列孤立段。
  */
 function fillRowNotes(sink, root, base, absoluteHits, byPath, dbKeys, imports, seeds) {
   const inDeg = new Map()
@@ -325,7 +292,7 @@ function fillRowNotes(sink, root, base, absoluteHits, byPath, dbKeys, imports, s
   for (const abs of absoluteHits) {
     const path = dbKeys.get(pathKey(slash(relative(root, abs))))
     if (!path || byPath.get(path)?.kind !== "code") continue
-    sink.set(slash(relative(base, abs)), ` · ←${inDeg.get(path) ?? 0} · →${outDeg.get(path) ?? 0}`)
+    sink.set(slash(relative(base, abs)), ` · ←${inDeg.get(path) ?? 0} · →hits ${outDeg.get(path) ?? 0}`)
   }
 }
 

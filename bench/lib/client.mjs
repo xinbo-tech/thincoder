@@ -1,9 +1,10 @@
 /**
  * lib/client.mjs — 调模型（复用核 provider 路径，KD-1）+ 工具环 + per-call 计时（设计 §2.9）。
  *
- * provider 条目构造面（冻结）：调用方**克隆用户 config 条目 + 覆写 `maxTokens` / `temperature` / `.model`**
- * ——核从条目读这两个字段（`chatImpl`）且请求体模型名取条目（:178），`chat` 的 opts（:117）
- * 无这两位 ⇒ 不落条目会静默失效。
+ * provider 条目构造面（2026-12-03 裁定后）：调用方**克隆用户 config 条目 + 覆写 `.model`**（请求体模型名取
+ * 条目）——核不再从条目读任何模型参数。输出预算与模型参数都是**每调用参数**：本档把 bench 自己的键
+ * `_benchReserveTokens` / `_benchModelParams` 抬成 `chat()` 的 `opts.reserveTokens` / `opts.modelParams`
+ * （provider 上不得有任何模型侧的核读字段——用户裁定：「不应该有任何 provider 级别的模型参数！」）。
  *
  * 计时口径（§1.3-3）：TTFT = 首个**非空** delta（onToken / onReasoning 先到者）− 调用发起——核的流读面
  * 只在非空 delta 时回调（`handleEvent`）。工具回合的 assistant 消息按 `assistantEchoMessage`
@@ -29,6 +30,16 @@ export function markFailureObservation(err, throttled) {
   return err
 }
 
+/** bench 自己的键 → `chat()` 每调用参数的抬升（**单源**；导出以便检查能断言这道抬升真发生，
+ *  而不是靠读注释）：`_benchReserveTokens` → `opts.reserveTokens` · `_benchModelParams` → `opts.modelParams`。
+ *  核从不读这两个键——provider 上不得有任何模型侧的核读字段（用户 2026-12-03 裁定）。 */
+export function benchCallParams(provider) {
+  return {
+    ...(Number.isFinite(provider?._benchReserveTokens) ? { reserveTokens: provider._benchReserveTokens } : {}),
+    ...(provider?._benchModelParams ? { modelParams: provider._benchModelParams } : {}),
+  }
+}
+
 /** 真实传输：核 provider 路径（请求构造 / 重试 / 续写 / 限流门全随核）。 */
 export const liveTransport = {
   async call({ provider, messages, tools, parallelToolCalls, signal }) {
@@ -37,6 +48,8 @@ export const liveTransport = {
     const t0 = Date.now()
     const opts = {
       messages,
+      // 输出预算与模型参数都走**每调用参数**——抬升单源在 `benchCallParams`（bench 自己的键 → opts）。
+      ...benchCallParams(provider),
       ...(tools?.length ? { tools } : {}),
       onToken: () => { if (firstDeltaAt == null) firstDeltaAt = Date.now() },
       onReasoning: () => { if (firstDeltaAt == null) firstDeltaAt = Date.now() },
@@ -177,8 +190,9 @@ export async function runCase({ caseObj, providerEntry, transport, signal, timeo
       // 构造点的回声缺陷按本函数既有契约收场（`error` 非 null = 基建/接口错误，该 run 判 error）：
       // 抛在 try 之外的调用会逃出 `runCase`，把一次可读的失败变成整个 run 的异常。
       try {
-        // 缺位口径与上一行 `specForModel(providerEntry?.model ?? "")` 一致：没有渠道描述子 ⇒ `null`（没有 off 证据）。
-        messages.push(assistantEchoMessage(resp, spec, isThinkingRequest(providerEntry ?? null, spec), providerEntry ?? null))
+        // 首参 = **模型语义参数面**（档位住 bench 自己的键 `_benchModelParams`——2026-12-03 批，台账 #133）；
+        // 缺位口径与上一行 `specForModel(providerEntry?.model ?? "")` 一致：没有它 ⇒ `null`（没有 off 证据，不判成非思考）。
+        messages.push(assistantEchoMessage(resp, spec, isThinkingRequest(providerEntry?._benchModelParams ?? null, spec), providerEntry ?? null))
       } catch (e) {
         error = `${e?.name ?? "Error"}: ${e?.message ?? String(e)}`
         break

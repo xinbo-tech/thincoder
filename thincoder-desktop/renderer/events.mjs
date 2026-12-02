@@ -1,7 +1,7 @@
 /**
  * events.mjs — 渲染面事件归约核心（事件通道 → 切片写者**单源** · 批档 §2.2(e) / §2.11⑧ · `docs/desktop/design/IPC.md` §1）：
  * 切片写者的**单源**——主进程只产事件 / 回执，值面落树全在本档；订阅接线面出档 `renderer/events-subscribe.mjs`
- *（二十六通道表 · `attachEvents` · 回合尾窄口携键 —— 300 行拆分层落形）；问题 / 任务切片面出档 `renderer/questions.mjs`、
+ *（二十七通道表 · `attachEvents` · 回合尾窄口携键 —— 300 行拆分层落形）；问题 / 任务切片面出档 `renderer/questions.mjs`、
  * **宿主唤醒面四切片**（挂起 ∕ 消化 ∕ 到期 ∕ 取件）= **出档 `renderer/events-wake.mjs`**（R5 先拆后改 —— 本档触 500
  * 硬限；四归约体 + 共件 `countOf` 迁入该档，本档引四件分派，无环）；
  * 位标面出档 `renderer/badges.mjs`（桌面残余批拆档产物 —— `clearQuestion` 本档 re-export 保导出名面）；
@@ -99,7 +99,7 @@ function withPool(state, { approvals = null, running = null } = {}) {
   return { ...state, pool: { ...pool, approvals: nextApprovals, approval: nextApprovals.length, running: nextRunning } }
 }
 
-// ─── 纯归约（二十四通道 → 切片；`ev:config` = 纯信号窄口不入归约）────────────
+// ─── 纯归约（二十五通道 → 切片；`ev:config` = 纯信号窄口不入归约）────────────
 
 /** `ev:approval`——待决项入池（载荷白名单 `APPROVAL_KEYS` + 去 `undefined` ⇒ 零新载荷键；条目另携**起源键**
  *  `item.key = ev.key ?? null` —— 内部簿记，消费面读取集零扩）· `pool.approval` = 待决数 ·

@@ -11,9 +11,11 @@
  *
  * **拒因优先级事实（2026-11-02 账链门落地）**：类型门 → 准入门（设计评审必携 `batchDoc`）→ 账链门（批档须挂
  * 未决台账行）→ 文档范围 → 点火。本档六例都携 `batchDoc` ⇒ 过前两门后落在账链门，而原来的夹具没有台账
- * ⇒ 会被 `batchdoc-no-ledger` 拒、一次模型请求也发不出。处置 = 夹具种一行 `在途` 账并让台账库落临时目录；
- * **`24-1` 逐字断言态 3 的用途句（现句无排序短语）**；`24-2` / `24-3` / `24-4` / `24-5` 的既有断言句不变；
- * `24-6`（层内成员递归：标准档住进子目录仍被读到）为新增。
+ * ⇒ 会被 `batchdoc-no-ledger` 拒、一次模型请求也发不出。处置 = 夹具种一行 `在途` 账并让台账库落临时目录。
+ *
+ * **2026-11-30 验收面变更（用户裁定「标准不应该是注入，应该是按需读」）**：态 3 从「贴正文」改成「列路径 +
+ * 读指令」。`24-1` / `24-4` / `24-6` / `24-7` 的「正文在场」断言改成「绝对路径在场 + 读指令在场 + 正文不在场」；
+ * `24-2` / `24-3` / `24-5` 的断言不变（它们判的是态 1 / 态 2，不涉正文）。
  *
  * 复跑：`node --test test/integration/review-standards-injection.test.mjs`
  */
@@ -29,7 +31,6 @@ import { removeTempDirBestEffort } from "../teardown.mjs"
 import { advisorTool } from "../../thincoder-core/agent-tools/advisor.mjs"
 import { buildAdvisorUserMessage } from "../../thincoder-core/advisor/messages.mjs"
 import { injectProjectStandards, NO_STANDARDS_NOTICE, NO_DOC_MAP_NOTICE } from "../../thincoder-core/advisor/project-context.mjs"
-import { providerSpec } from "../../thincoder-core/model-specs.mjs"
 // 台账模块静态链入 `node:sqlite`（W8 契约）——消费侧一律动态取（先例 `test/integration/batch-close-token-consume.test.mjs`）。
 const { _resetLedgerDirForTest, _setLedgerDirForTest, ledgerAdd, ledgerUpdate } = await import("../../thincoder-core/ledger.mjs")
 
@@ -195,20 +196,18 @@ function standardsSection(body) {
   return (end < 0 ? rest : rest.slice(0, end)).replaceAll("\\n", "\n").trim()
 }
 
-test("CLI 24-1 声明了标准层 ⇒ 评审上下文拿到层内该档的正文与定位注", { timeout: 120_000 }, async (t) => {
+test("CLI 24-1 声明了标准层 ⇒ 评审上下文拿到层内该档的绝对路径与读指令（正文不注入）", { timeout: 120_000 }, async (t) => {
   const root = fixture("241")
   writeStandard(root, STANDARDS_FILE, STANDARDS_BODY)
   writeManifest(root, STANDARDS_DIR)
   const { body } = await designReview(t, root)
   const section = standardsSection(body)
-  const cap = Math.max(8192, Math.floor(providerSpec({ model: "gpt-4o" }).context * 0.05))
   const absFile = resolve(root, STANDARDS_FILE).replace(/\\/g, "/")
 
-  assert.ok(STANDARDS_BODY.length < cap, `夹具前置：正文 ${STANDARDS_BODY.length} < 预算帽 ${cap}（句子不被截断污染）`)
-  assert.ok(section.includes("The documents below are the project's standards — the `.md` files of the declared standards layer. Judge methodology compliance against them."), `用途句在场：${section}`)
-  assert.ok(section.includes(`<!-- standards file: ${absFile} -->`), `该档绝对路径定位注在场：${section}`)
-  assert.ok(section.includes("规则甲：写代码之前先读文档。"), `该档正文首行在场：${section}`)
-  assert.ok(!section.includes(NO_STANDARDS_NOTICE), "态 3 不带降级句（拿到了正文就不是降级）")
+  assert.ok(section.includes("The project declares a standards layer — the `.md` files listed below are the project's own rules. Read them before judging methodology compliance; their text is not repeated here."), `读指令在场：${section}`)
+  assert.ok(section.includes(`- ${absFile}`), `该档绝对路径在场：${section}`)
+  assert.ok(!section.includes("规则甲：写代码之前先读文档。"), `该档正文不在场（按需读，不贴正文）：${section}`)
+  assert.ok(!section.includes(NO_STANDARDS_NOTICE), "态 3 不带降级句（拿到了路径就不是降级）")
 
   // 行 24-1 的第二半「返该档绝对路径」：注入面的回执（同一夹具、同一数据档；第三参无缺省 —— 空范围传 `[]`）。
   const parts = []
@@ -244,18 +243,20 @@ test("CLI 24-3 删掉该键 ⇒ 态 1 句；零正文、零路径字面、零 de
   assert.ok(!/declared/i.test(section), "零 declared")
 })
 
-test("CLI 24-4 层内两份档 ⇒ 两份正文都在，注入序 = 层根相对路径码点序（同目录即名序，a.md 在前）", { timeout: 120_000 }, async (t) => {
+test("CLI 24-4 层内两份档 ⇒ 两份绝对路径都在，注入序 = 层根相对路径码点序（同目录即名序，a.md 在前）", { timeout: 120_000 }, async (t) => {
   const root = fixture("244")
   writeStandard(root, `${STANDARDS_DIR}/b.md`, "# 乙档\n\n## 附则\n\n条款乙：先写设计再写码。\n") // 档内自带二级标题：段尾不得被它骗走
   writeStandard(root, `${STANDARDS_DIR}/a.md`, "# 甲档\n\n条款甲：先读需求再动手。\n")
   writeManifest(root, STANDARDS_DIR)
   const { body } = await designReview(t, root)
   const section = standardsSection(body)
+  const absA = resolve(root, `${STANDARDS_DIR}/a.md`).replace(/\\/g, "/")
+  const absB = resolve(root, `${STANDARDS_DIR}/b.md`).replace(/\\/g, "/")
 
-  assert.ok(section.includes("条款甲：先读需求再动手。"), `a.md 正文在场：${section}`)
-  assert.ok(section.includes("条款乙：先写设计再写码。"), `b.md 正文在场：${section}`)
-  assert.ok(section.indexOf("条款甲") < section.indexOf("条款乙"), `注入序 = 层根相对路径码点序（同目录即名序，a 在 b 前）：${section}`)
-  assert.ok(section.includes("<!-- standards file: ") && section.split("<!-- standards file: ").length === 3, "两份档各有定位注")
+  assert.ok(section.includes(`- ${absA}`), `a.md 路径在场：${section}`)
+  assert.ok(section.includes(`- ${absB}`), `b.md 路径在场：${section}`)
+  assert.ok(section.indexOf(absA) < section.indexOf(absB), `注入序 = 层根相对路径码点序（同目录即名序，a 在 b 前）：${section}`)
+  assert.ok(!section.includes("条款甲") && !section.includes("条款乙"), `两份正文都不在场（按需读）：${section}`)
   assert.ok(!section.includes(NO_STANDARDS_NOTICE), "态 3 不带降级句")
 })
 
@@ -284,10 +285,10 @@ test("CLI 24-6 标准档住进子目录 ⇒ 评审上下文照样拿到（层内
   const absRoot = resolve(root, `${STANDARDS_DIR}/zhi.md`).replace(/\\/g, "/")
   const absSub = resolve(root, `${STANDARDS_DIR}/sub/nei.md`).replace(/\\/g, "/")
 
-  assert.ok(section.includes("条款内：先写设计再写码。"), `子目录里的档正文在场（递归）：${section}`)
-  assert.ok(section.includes(`<!-- standards file: ${absSub} -->`), `该档绝对路径定位注在场：${section}`)
-  assert.ok(section.includes(`<!-- standards file: ${absRoot} -->`), `层根档的定位注也在场：${section}`)
-  assert.ok(section.indexOf("条款内") < section.indexOf("条款根"), `注入序 = 层根相对路径码点序（sub/nei.md 在 zhi.md 前）：${section}`)
+  assert.ok(section.includes(`- ${absSub}`), `子目录里的档路径在场（递归）：${section}`)
+  assert.ok(section.includes(`- ${absRoot}`), `层根档的路径也在场：${section}`)
+  assert.ok(section.indexOf(absSub) < section.indexOf(absRoot), `注入序 = 层根相对路径码点序（sub/nei.md 在 zhi.md 前）：${section}`)
+  assert.ok(!section.includes("条款内") && !section.includes("条款根"), `两份正文都不在场（按需读）：${section}`)
   assert.ok(!section.includes(NO_STANDARDS_NOTICE), "态 3 不带降级句")
 })
 
@@ -323,8 +324,8 @@ test("CLI 24-7 会话锚 = 工作区根（无数据档）⇒ 标准层与文档�
 
   // 一段夹具、两段断言：一条根推导喂两个消费者。
   const std = sliceSection(body, "## Project Standards", ["## Document Map", "## Instructions"])
-  assert.ok(std.includes(`<!-- standards file: ${absStd} -->`), `标准档绝对路径定位注在场（base = 子项目根）：${std}`)
-  assert.ok(std.includes("规则甲：写代码之前先读文档。"), `标准档正文在场：${std}`)
+  assert.ok(std.includes(`- ${absStd}`), `标准档绝对路径在场（base = 子项目根）：${std}`)
+  assert.ok(!std.includes("规则甲：写代码之前先读文档。"), `标准档正文不在场（按需读）：${std}`)
   assert.ok(!std.includes(NO_STANDARDS_NOTICE), "态 3 不带「没有任何东西声明」那句降级语")
 
   const map = sliceSection(body, "## Document Map", ["## Instructions"])

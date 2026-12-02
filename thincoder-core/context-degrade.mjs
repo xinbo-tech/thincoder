@@ -45,7 +45,7 @@ export function pruneStaleToolOutputs(agent) {
   const usage = contextUsage(agent, agent?._ctxBasis?.overhead ?? {})
   const stale = collectStaleToolOutputs(
     flat, agent.provider, protectFromOf(agent, flat),
-    usage.fixed - usage.compactionSummary, tokenRatioOf(agent),
+    usage.fixed - usage.compactionSummary, tokenRatioOf(agent), agent.config,
   )
   const counts = {
     pruned: stale.indexes.length,

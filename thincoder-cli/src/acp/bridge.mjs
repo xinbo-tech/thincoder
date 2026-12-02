@@ -205,7 +205,7 @@ export function buildAcpCallbacks({ sessionId, agent, notify, request, log = () 
     // agent 为活引用：切模型 ∥ 切档后 size 随动（不得构造期固化）。
     onUsage: (usage) => update("usage_update", {
       used: (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0),
-      size: policyBudget(agent?.provider).window,
+      size: policyBudget(agent?.provider, undefined, undefined, agent?.config).window,
     }),
     onWait: (ev) => {
       const s = waitStatusText(ev)

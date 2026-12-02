@@ -151,7 +151,7 @@ function fixtureLedger(t, root) {
   return dir
 }
 
-/** 一条真会话（假 provider + `createAgent`；`deepseek-flash` 无 `maxTokens` ⇒ absent 档）。 */
+/** 一条真会话（假 provider + `createAgent`；`deepseek-flash` 静态表命中 ⇒ `spec` 档）。 */
 function makeSession(t, stub, root) {
   const agent = createAgent({
     provider: { model: "deepseek-flash", baseURL: stub.baseURL, apiKey: "sk-test" },

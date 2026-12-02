@@ -8,33 +8,67 @@
  *    `resolveReviewRootsFor` 判定本体自 `agent/write-gate.mjs` 迁入（write-gate 同名再出口保
  *    既有 import 面）；`resolveReviewDocPaths` = 评审文档路径解析单源；
  *  - 2026-10-25（评审文档路径收正批）：该解析器收为**单规则**——相对形按会话项目根 / 绝对形
- *    照用 / 受理 = 项目内现存 `.md`；候选试探与歧义归一退场（判据正文 = `ADVISOR-GUARDS.md` §12）。
+ *    照用 / 受理 = 项目内现存 `.md`；候选试探与歧义归一退场（判据正文 = `ADVISOR-GUARDS.md` §10）。
  *  - 2026-11-02（path-resolution-unify 批）：路径判定改调统一解析层（`../path-resolve.mjs`）——
  *    本面只留受理判据；拒因词 `no-project-root` 退役，拆成 `ambiguous-path`（判不出唯一基根）
  *    ∥ `dangling-path`（无项目根）。
  */
 import { existsSync, statSync } from "node:fs"
-import { isAbsolute, join, relative, sep } from "node:path"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { DEFAULT_MANIFEST, docRootPaths, readManifest } from "../manifest.mjs"
 import { owningProject, projectRootView } from "../manifest-discovery.mjs"
 import { resolvePathTarget } from "../path-resolve.mjs"
 
-/** ABS 归一（cwd 相对 → cwd 拼接）——陈旧判定 / 冻结拦截 / 评审范围键同源（ADVISOR-GUARDS.md §5 E-4）。 */
+/** ABS 归一（cwd 相对 → cwd 拼接）——陈旧判定 / 冻结拦截 / 评审范围键同源（`ADVISOR-GUARDS.md` §5.3 判据同源）。 */
 export function normAbs(p, cwd) {
   const s = String(p)
   return /^[a-zA-Z]:[\\/]/.test(s) || s.startsWith("/") || s.startsWith("\\\\") ? s : join(cwd, s)
 }
 
-/** Canonical scope key for design reviews（写法差异不误建新实例；第 33 批自 advisor-async.mjs 迁入）。 */
+/** 路径归一为可作实例键的形：`resolve` 折叠 `.` / `..` 与重复分隔符 → 统一正斜杠 → win32 折小写
+ *  （宿主事实；同维度判例 = `design-slots.mjs` 的 `batchPathKey` 与 `design-slots.mjs` 的 `resolve` 径）。
+ *  `docSetKey` ∥ `codeReviewScopeKey` **共用这一处**——同一档写成正斜杠 / 反斜杠 / 相对 / 绝对 /
+ *  尾分隔符 / 含 `..`，必须落到同一个键上；否则一次运行里同一个文档集会算成两件事，静默开新实例、
+ *  丢掉修复轮的 prior（2026-12-01 统一，此前只有代码轨归一）。
+ *  **UNC 前导双反斜杠**：`resolve` 保留，折成正斜杠后为 `//server/share/…`——两侧写法一致即同键，不做剥头。 */
+function canonPath(p, cwd) {
+  const s = resolve(normAbs(p, cwd)).replace(/\\/g, "/")
+  return process.platform === "win32" ? s.toLowerCase() : s
+}
+
+/** Canonical scope key for design reviews（写法差异不误建新实例；第 33 批自 advisor-async.mjs 迁入；
+ *  2026-12-01 归一口径与 `codeReviewScopeKey` 统一——见 `canonPath`）。 */
 export function docSetKey(documents, cwd) {
   const list = [...new Set((documents ?? [])
     .filter((d) => typeof d === "string" && d.trim())
-    .map((d) => normAbs(d, cwd)))]
+    .map((d) => canonPath(d, cwd)))]
   return JSON.stringify(list.sort())
 }
 
+/** Canonical scope key for **code** reviews（与 `docSetKey` 同式，扩到 `paths` ∪ `documents`）。
+ *  代码评审的被审对象 = `paths`（文件 / 目录）；`documents` 是验收判据上下文，也入键（同一次活
+ *  换了判据档就是另一件事）。两者归一为绝对路径后排序去重——**写法差异（相对 / 绝对、顺序）
+ *  不误建新实例**。两边都空 ⇒ `null`（调用方决定 sentinel）。
+ *  为何要这把尺：`openCodeRun` 原先只取「最新 OPEN」的 code 实例，不看范围 —— 一次运行里换了被审
+ *  文件的第二件活被读成第一件活的修复轮，上一批结论表作为 prior 注入（2026-12-01 实测三次）。 */
+export function codeReviewScopeKey(paths, documents, cwd) {
+  // 入参守卫与同族消费面同形（`advisor/messages.mjs` 的 `resolveScopeFiles` ∥ `advisor/notice.mjs` 的
+  // `scopeSummary` 都是 `Array.isArray(x) ? x : []`）：工具面无 schema 校验器，`paths` 传字符串时
+  // 不得在这里 TypeError——那不是设计好的拒发（不带判据名、不登记 `_advisorRefusals`，F21/N8 两头落空）。
+  // 分隔符、尾分隔符、win32 大小写全归一（`canonPath`——与 `docSetKey` 共用同一处）：`normAbs`
+  // 把相对形 join 到 cwd 后得本机分隔符，而模型给的绝对形常是正斜杠——不归一就会因为一个字符
+  // 开新实例、静默丢掉修复轮的 prior。
+  const norm = (list) => [...new Set((Array.isArray(list) ? list : [])
+    .filter((p) => typeof p === "string" && p.trim())
+    .map((p) => canonPath(p, cwd)))].sort()
+  const p = norm(paths)
+  const d = norm(documents)
+  if (p.length === 0 && d.length === 0) return null
+  return JSON.stringify({ p, d })
+}
+
 /** **写门面**评审根的 docRoot 键集（`agent/write-gate.mjs` 的 `resolveReviewTargetPaths` 消费）——
- *  设计评审**受理面不再消费**本键集（受理 = 项目内现存 `.md`，判据单源 = `ADVISOR-GUARDS.md` §12）。
+ *  设计评审**受理面不再消费**本键集（受理 = 项目内现存 `.md`，判据单源 = `ADVISOR-GUARDS.md` §10）。
  *  2026-10-04 自 `agent/write-gate.mjs` 迁入（键集本体零变；write-gate 同名再出口）。
  *
  *  **七层**（`docs/core/design/MANIFEST.md` §2.3「Schema 与默认值」的 `docRoot` 七键条）：`standards` = 标准层（目录语义，见同档
@@ -72,8 +106,23 @@ function isInside(p, root) {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
+/** 实发相容提示（workspace 锚专属，零推断）：候选根里哪个是**本会话真正碰过**的（有运行期改动记录）。
+ *  证据 = `agent._touchedFiles`（advisor.mjs 范围回退面同源——它已经在消费这张表，口径零新立）；
+ *  逐字前缀匹配（normAbs 归一 + 路径分隔符归一，大小写不敏感——Windows 大小写漂移免疫）；**零猜测**：
+ *  零命中 ∥ 多命中 ∥ 空候选 ∥ 非数组都返回 null，一行都不加（宁缺勿错——错行比缺行更误导）。 */
+export function touchedCandidateHint(candidates, touchedFiles) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return null
+  if (!Array.isArray(touchedFiles) || touchedFiles.length === 0) return null
+  const norm = (p) => String(p).replace(/[\\/]+/g, "/").toLowerCase()
+  const hits = candidates.filter((c) => {
+    const base = norm(c)
+    return touchedFiles.some((f) => norm(f).startsWith(base.endsWith("/") ? base : base + "/"))
+  })
+  return hits.length === 1 ? hits[0] : null
+}
+
 /**
- * **评审文档路径解析单规则**（判据正文 = `docs/core/design/ADVISOR-GUARDS.md` §12）——逐文档：
+ * **评审文档路径解析单规则**（判据正文 = `docs/core/design/ADVISOR-GUARDS.md` §10）——逐文档：
  *   ① 路径判定全部经统一解析层（`kind:"file"` / `order:"root-first"` / `bases` = 无 /
  *      `scanBases` = `docRoot` 各键——只喂同名候选，不作受理基底；本面受理面零放宽）；
  *   ② 判不出唯一基根（层判 `ambiguous`——工作区锚）⇒ `ambiguous-path` + 候选全列；

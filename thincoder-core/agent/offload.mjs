@@ -74,7 +74,7 @@ export async function offloadToolResult(text, callId, dir = join(configDir, "too
     await writeFile(file, text, "utf8")
     if (!overLimit) return `${text}\n\n[... full content saved to: ${file}\nPage through it with the read tool (offset/limit) if you need the full text later.]`
     return buildDualEndPreview(text, TOOL_RESULT_PREVIEW) + `\n\n[... output too large (${text.length} chars total), full content saved to: ${file}\n` +
-      `Page through it with the read tool (offset/limit) or sed -n 'START,ENDp' — do NOT re-run the tool blindly.]`
+      `Page through it with the read tool (offset/limit) — do NOT re-run the tool blindly.]`
   } catch {
     // 写盘失败不吞报告：>LIMIT 走双端预览 + 原文案；≤LIMIT 正文整段在前（不谎称 truncated）
     const body = overLimit ? buildDualEndPreview(text, TOOL_RESULT_PREVIEW) : text

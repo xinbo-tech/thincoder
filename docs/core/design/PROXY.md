@@ -23,6 +23,8 @@ proxyFetch(url,opts,proxyUri)：
 
 坏代理 URI 给可读错误。CONNECT/TLS、响应头、body 按当前分阶段超时。
 
+**请求体分帧**：带体请求（`opts.body` 在场）由 `streamHttpResponse` 补分帧——**长度可算的体**（string ∥ Buffer ∥ TypedArray ∥ DataView ∥ ArrayBuffer，判据 `Buffer.byteLength` 能算）补 `Content-Length`（UTF-8 字节数，不是 `String.length`），其余（异步可迭代）补 `Transfer-Encoding: chunked` 并按块分帧（每块先归一为 Buffer，块头写字节数）；调用方已自带这两个头之一时不覆盖。缺分帧声明的带体请求在 HTTP/1.1 下等于**没有体**：Google 回 411 Length Required、OpenAI 回 400 could-not-parse-JSON-body（2026-12-01 实测，两径共用本函数故经代理的一切带体 POST 同病）。
+
 ## 3. 响应体
 
 streamHttpResponse 统一处理流式 body：
@@ -41,6 +43,18 @@ CONNECT 内 TLS 默认 rejectUnauthorized=true。只有 opts.insecureTls===true 
 
 core 提供注入与传输，CLI/VSC/Desktop 在各自 provider 装配点调用。server 网关的对应实现由 server 设计档负责。
 
+**逐渠开关的写面（三端同判据）**：`true` 写 `providers[].proxy`、`false` **删键**（不落 `proxy: false`）。
+
+| 端 | 入口 | 实现 |
+|---|---|---|
+| CLI | `/model` → 渠道行 → `Set provider proxy…`（渠道菜单的 `Settings` 组） | `provider-admin.mjs` 的 `setProviderProxyFlow` |
+| VSC | 设置面板渠道行 | `settings.mjs` 的 `handleSetProviderProxy` |
+| 桌面 | `provider:setProxy` IPC | `providers.mjs`（沿 VSC 同判据） |
+
+CLI 此前只有 `addProviderFlow` 在**加渠道时**问一次，加完无入口改——2026-12-01 补 `setProviderProxyFlow` 填上这个缺口（入口在 `/model` 的渠道菜单，见 `PROVIDER.md` §7.2）。
+
+**只开旗不开 uri 是静默直连**：`providers[].proxy: true` 生效还要求 `proxy.uri` 在案（§1）。CLI 的回显因此分两支——uri 在案报「via `<uri>`」，不在案报警示并指向 `/config → proxy`。别让用户以为开了旗就生效了。
+
 ## 6. 验证
 
-验证逐渠开关、env 不隐式代理模型、loopback、坏 URI、CONNECT/转发、chunked 边界、解压失败、背压、断流和 TLS 默认拒绝。
+验证逐渠开关、env 不隐式代理模型、loopback、坏 URI、CONNECT/转发、请求体分帧（多字节字符按字节数、调用方自带分帧不覆盖、无体请求不加体头）、chunked 边界、解压失败、背压、断流和 TLS 默认拒绝。

@@ -17,7 +17,7 @@
 ## CLI 6. 设计评审的文档范围按项目根受理
 
 > 目的：仓内文档都能被设计评审读到，写错的路径当场说清怎么写。
-> 节注：回指 = docs/core/requirements/ADVISOR-CONVERGENCE.md 条目 F18（判据 = docs/core/design/ADVISOR-GUARDS.md「评审文档路径与受理」）；三态（行序）= 6-1 正常 · 6-2 错误 · 6-3 错误 · 6-4 错误 · 6-5 错误。
+> 节注：回指 = docs/core/requirements/ADVISOR-CONVERGENCE.md 条目 F18（判据 = docs/core/design/ADVISOR-GUARDS.md「评审文档路径与受理」）；三态（行序）= 6-1 正常 · 6-2 错误 · 6-3 错误 · 6-4 错误 · 6-6 边界 · 6-5 错误。
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
@@ -26,6 +26,7 @@
 | 6-3 | `documents` 传绝对路径指到项目外（工作区下无项目归属的 `.md`） | 当场拒发：`criterion=scope-not-doc` + `outside-project` 拒因 + 期望形；零评审实例 | — | `test/integration/review-doc-scope.test.mjs` |
 | 6-4 | 会话锚 = 工作区根（下辖两项目、根无 `PROJECT-MANIFEST.json`），`documents` 传项目根相对的 `.md` | 当场拒发：`criterion=scope-not-doc` + 拒因 `ambiguous-path`，文案报锚态、候选全列与期望形（项目根相对例 / 绝对路径）；零评审实例、零 token。反证格：`cwd` 换成下辖项目 ⇒ 同调用改判 `not-doc-file`（不再拒于基根） | — | `test/integration/review-doc-scope.test.mjs` |
 | 6-5 | 会话锚 = 非项目目录（根无 `PROJECT-MANIFEST.json`、下辖 1 个项目），`documents` 传项目根相对的 `.md` | 当场拒发：`criterion=scope-not-doc` + 拒因 `ambiguous-path`，不把唯一下辖项目当根（该目录只作候选出现）；文案报期望形（项目根相对例 / 绝对路径）；零评审实例、零 token | — | `test/integration/review-doc-scope.test.mjs` |
+| 6-6 | 同 6-4 的 workspace 锚，另给会话挂运行期改动记录（`agent._touchedFiles`）四格：①只在 p1 下碰过 ∥ ②碰在候选之外 ∥ ③两个候选都碰过 ∥ ④零记录 | 拒发判定四格均不变（`criterion=scope-not-doc` + `ambiguous-path` 照报）；①的拒文多一行 `This session has touched files under …p1` 且不误报 p2、候选全列仍在；②③④均**不**出该行（零推断——零命中 ∥ 多命中 ∥ 无记录一律不加，宁缺勿错）；四格均零 LLM、零实例、零 token | — | `test/integration/review-doc-scope.test.mjs` |
 
 ## CLI 8. 批次档建在项目里（工作区锚报明、不落锚目录）
 
@@ -114,7 +115,7 @@
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 21-1 | 夹具项目 A ∥ B 各在台账建行；`process.chdir(A)`，再跑 `ledger list --json --cwd <B>` | 退出码 0 · 单段 JSON · `projects.length === 1` · `projects[0].root` = B · 行 id 集 = B 的行 · 零 A 行 · `schemaVersion` = 3（现行结构的载荷值） | 缺口来源 = 修前 `{"projects":[]}` → 修后 1 项 / 1 行 | `test/integration/ledger-read-cross-project.test.mjs` |
+| 21-1 | 夹具项目 A ∥ B 各在台账建行；`process.chdir(A)`，再跑 `ledger list --json --cwd <B>` | 退出码 0 · 单段 JSON · `projects.length === 1` · `projects[0].root` = B · 行 id 集 = B 的行 · 零 A 行 · `schemaVersion` = 4（现行结构的载荷值） | 缺口来源 = 修前 `{"projects":[]}` → 修后 1 项 / 1 行 | `test/integration/ledger-read-cross-project.test.mjs` |
 | 21-2 | 同一 A 锚，`--cwd <带档但无台账库的项目>` | 退出码 0 · `projects` = `[]` · stderr 零行——空账不改成抛 | 回指 = `docs/cli/requirements/READ-DATA-INTERFACE.md`「CLI」的「无台账返回空 projects 和 exit 0」；夹具两项 = 目标带 `PROJECT-MANIFEST.json`、键控库不在盘 | `test/integration/ledger-read-cross-project.test.mjs` |
 | 21-3 | 同 21-1 的进程锚与目标，走 ACP `ledger/list`（`params.cwd` = B） | 回包与 CLI 载荷深等：1 项 · 根 = B · 行集 = B 的行 · 零 A 行 | 业务入口 = 扩展拉取选中项目的台账；缺口来源 = 同一缺陷的第二出口（ACP 读账） | `test/integration/ledger-read-cross-project.test.mjs` |
 | 21-4 | 同 21-1 的进程锚与目标，走 ACP `ledger/count`（`params.cwd` = B，会话锚 = A） | `count` = B 的未决四态行数（≠ 0）· `overdue` ∥ `evidenceTooLong` 与 B 的读数一致 | 缺口来源 = 用户 2026-10-28 13:06 裁定 A（`count` 的界跟 `list`）；现行 `thincoder-cli/src/acp/read-data.mjs` 走 `ctx.getCwd()` ⇒ 修前回 0 | `test/integration/ledger-read-cross-project.test.mjs` |
@@ -126,13 +127,13 @@
 
 | 编号 | 怎么做 | 怎么算通过 | 异常 | 证据 |
 |---|---|---|---|---|
-| 24-1 | 夹具项目声明 `docRoot.standards` = 一个在盘目录（层内一份标准档），在该项目里发起一次设计评审 | 评审消息组装面含 `## Project Standards` + 用途句 + 该档定位注（绝对路径）+ 该档正文首行；返该档绝对路径 | — | `test/integration/review-standards-injection.test.mjs` |
+| 24-1 | 夹具项目声明 `docRoot.standards` = 一个在盘目录（层内一份标准档），在该项目里发起一次设计评审 | 评审消息组装面含 `## Project Standards` + 读指令句 + 该档绝对路径（逐档一行）；**该档正文不在场**；返该档绝对路径 | — | `test/integration/review-standards-injection.test.mjs` |
 | 24-2 | 同一夹具把声明值改成不存在的路径，再发起一次设计评审 | 注入面出现态 2 句（含该声明路径字面 + `no such directory`），**且与 24-3 的句子不等**；零正文注入 | — | `test/integration/review-standards-injection.test.mjs` |
 | 24-3 | 同一夹具删掉该键（或整档），再发起一次设计评审 | 注入面出现 `NO_STANDARDS_NOTICE`；零正文、零路径字面、零 `declared` | — | `test/integration/review-standards-injection.test.mjs` |
-| 24-4 | 同一夹具层内放两份档（`b.md` · `a.md`），再发起一次设计评审 | 两份正文都在，且注入序 = `a.md` 在前（层根相对路径码点序——同目录即名序） | — | `test/integration/review-standards-injection.test.mjs` |
+| 24-4 | 同一夹具层内放两份档（`b.md` · `a.md`），再发起一次设计评审 | 两份绝对路径都在，且注入序 = `a.md` 在前（层根相对路径码点序——同目录即名序）；两份正文都不在场 | — | `test/integration/review-standards-injection.test.mjs` |
 | 24-5 | 把声明值改成一个文件路径（旧值形），再发起一次设计评审 | 出现态 2 句含 `not a directory`；零正文；评审照常收尾（不抛） | — | `test/integration/review-standards-injection.test.mjs` |
-| 24-6 | 夹具层内建一个子目录，把一份标准档放进该子目录，再发起一次设计评审 | 该档正文与绝对路径定位注都在评审消息里（层内成员递归）；注入序按层根相对路径码点序 | — | `test/integration/review-standards-injection.test.mjs` |
-| 24-7 | 夹具 = 工作区锚（无数据档、有 AGENTS.md）+ 其下子项目（数据档声明 docRoot.standards，子项目内有 docs/README.md），设计档在子项目内；agent.cwd = 锚，发起一次设计评审 | 评审消息 `## Project Standards` 段含该标准档正文与绝对路径定位注、不含 NO_STANDARDS_NOTICE，**且** `## Document Map` 段含子项目 docs/README.md 正文、不含 NO_DOC_MAP_NOTICE | — | `test/integration/review-standards-injection.test.mjs` |
+| 24-6 | 夹具层内建一个子目录，把一份标准档放进该子目录，再发起一次设计评审 | 该档的绝对路径在评审消息里（层内成员递归）；注入序按层根相对路径码点序；两份正文都不在场 | — | `test/integration/review-standards-injection.test.mjs` |
+| 24-7 | 夹具 = 工作区锚（无数据档、有 AGENTS.md）+ 其下子项目（数据档声明 docRoot.standards，子项目内有 docs/README.md），设计档在子项目内；agent.cwd = 锚，发起一次设计评审 | 评审消息 `## Project Standards` 段含该标准档绝对路径、不含该档正文、不含 NO_STANDARDS_NOTICE，**且** `## Document Map` 段含子项目 docs/README.md 正文、不含 NO_DOC_MAP_NOTICE | — | `test/integration/review-standards-injection.test.mjs` |
 
 ## CLI 27. 状态行由工具置位，不另调 status
 

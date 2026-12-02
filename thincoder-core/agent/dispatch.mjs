@@ -41,27 +41,28 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
   // that REACH the permission stage are collected into one batch — a single merged
   // ask covers the whole toolCalls array (D-B1, "approve all / one by one /
   // deny"). Tools stopped by a pre-gate never join the batch (review #7).
-  const prepared = []
-  const permPending = [] // { toolCall, tool, args } — reached the permission stage
-  for (const toolCall of toolCalls) {
+  const prepared = new Array(toolCalls.length)
+  const permPending = [] // { index, toolCall, tool, args } — reached the permission stage
+  for (let i = 0; i < toolCalls.length; i++) {
+    const toolCall = toolCalls[i]
     const tool = toolByName.get(toolCall.name)
     let args
     try {
       args = JSON.parse(toolCall.arguments || "{}")
     } catch {
       logToolError(toolCall.name, { arguments: toolCall.arguments }, new Error("Invalid JSON arguments"))
-      prepared.push({ toolCall, tool: null, error: `Invalid tool arguments JSON: ${toolCall.arguments}` })
+      prepared[i] = { toolCall, tool: null, error: `Invalid tool arguments JSON: ${toolCall.arguments}` }
       continue
     }
 
     if (!tool) {
       logToolError(toolCall.name, {}, new Error(`Unknown tool: ${toolCall.name}`))
-      prepared.push({ toolCall, tool: null, error: `Unknown tool: ${toolCall.name}` })
+      prepared[i] = { toolCall, tool: null, error: `Unknown tool: ${toolCall.name}` }
       continue
     }
 
     if (agent.planMode && !tool.readonly && !readonlyActionOf(tool, toolCall.name, args) && !controlActionOf(tool, toolCall.name, args)) {
-      prepared.push({ toolCall, tool, denied: true, reason: "plan mode" })
+      prepared[i] = { toolCall, tool, denied: true, reason: "plan mode" }
       continue
     }
 
@@ -70,11 +71,11 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // must run (and be accepted) before the first write/edit/apply_patch/hashline_edit/insert_after/delete.
     if (agent._role === "eng-coder" && agent.config?.agent?.engineering
         && !agent._engDesignReviewed && FILE_MUTATORS.has(toolCall.name)) {
-      prepared.push({
+      prepared[i] = {
         toolCall, tool, denied: true,
         reason: "engineering design gate",
         hint: "Call advisor with type='design' to review the design document before any file modification. If the review found issues, report them to the parent agent.",
-      })
+      }
       continue
     }
 
@@ -120,11 +121,11 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
         const convNote = noteConv
           ? ` — this path fell through to product code (no code segment is declared: code paths are empty); declare project conventions in ${manifestFilePath(noteConv.root)} to adjust.`
           : ""
-        prepared.push({
+        prepared[i] = {
           toolCall, tool, denied: true,
           reason: "engineering design gate",
           hint: `Engineering mode: write the design document first（location per your project's document conventions）, then call advisor with type='design' to review it, and wait for user approval. Implementation is done by eng-coder subagents.${convNote}`,
-        })
+        }
         continue
       }
     }
@@ -147,17 +148,17 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
       if (FILE_MUTATORS.has(toolCall.name)) {
         const crossBatch = batchRecordWriteConflict(agent, depth, absPaths)
         if (crossBatch) {
-          prepared.push({ toolCall, tool, denied: true, reason: "cross-batch record write", hint: crossBatch.message })
+          prepared[i] = { toolCall, tool, denied: true, reason: "cross-batch record write", hint: crossBatch.message }
           continue
         }
       }
       const conflict = freezeWindowConflict(agent, absPaths)
       if (conflict) {
-        prepared.push({
+        prepared[i] = {
           toolCall, tool, denied: true,
           reason: "d5 freeze window",
           hint: `write refused — design review #${conflict.id} is in flight over ${relative(agent.cwd, conflict.path)} (D5 freeze window). A write now would settle it stale — no token for a pass (the round is lost). Wait for the report, or cancel the review first (subagent action:'cancel' id:'${conflict.id}') and re-launch after the change.`,
-        })
+        }
         continue
       }
     }
@@ -173,7 +174,7 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // 路径集与 `args.ledger` 由判据函数自己取（调形只传 tool + toolName + args）。
     const ledgerConflict = await ledgerBindWriteConflict(agent, depth, tool, toolCall.name, args)
     if (ledgerConflict) {
-      prepared.push({ toolCall, tool, denied: true, reason: "ledger binding", hint: ledgerConflict.message })
+      prepared[i] = { toolCall, tool, denied: true, reason: "ledger binding", hint: ledgerConflict.message }
       continue
     }
 
@@ -189,15 +190,15 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // parent ask (human in the loop).
     if (tool.readonly || readonlyActionOf(tool, toolCall.name, args) || controlActionOf(tool, toolCall.name, args) || isSubagentConsumeDesignAction(toolCall.name, args) || agent.autoApprove || agent._engTaskAuthorized) {
       if (!(await runHooks("PreToolUse", { agent, toolName: toolCall.name, toolArgs: args }))) {
-        prepared.push({ toolCall, tool, denied: true, reason: "blocked by PreToolUse hook" })
+        prepared[i] = { toolCall, tool, denied: true, reason: "blocked by PreToolUse hook" }
         continue
       }
       // Panel area abolished — all tools now stream inline via onToolOutput.
       callbacks.onToolCall?.(toolCall.name, args, toolCall.id)
-      prepared.push({ toolCall, tool, args })
+      prepared[i] = { toolCall, tool, args }
       continue
     }
-    permPending.push({ toolCall, tool, args })
+    permPending.push({ index: i, toolCall, tool, args })
   }
 
   // ---- Permission stage: one merged ask for the whole batch (D-B1) ----
@@ -236,22 +237,22 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
         })()
       } else allowed = false
       if (!allowed) {
-        prepared.push({
+        prepared[p.index] = {
           toolCall: p.toolCall, tool: p.tool, denied: true,
           reason: (callbacks.onPermissionRequest || batchAllowed === false) ? "denied by user" : "no permission handler",
-        })
+        }
         continue
       }
 
       // PreToolUse hooks: allow user scripts to gate tool execution
       if (!(await runHooks("PreToolUse", { agent, toolName: p.toolCall.name, toolArgs: p.args }))) {
-        prepared.push({ toolCall: p.toolCall, tool: p.tool, denied: true, reason: "blocked by PreToolUse hook" })
+        prepared[p.index] = { toolCall: p.toolCall, tool: p.tool, denied: true, reason: "blocked by PreToolUse hook" }
         continue
       }
 
       // Panel area abolished — all tools now stream inline via onToolOutput.
       callbacks.onToolCall?.(p.toolCall.name, p.args, p.toolCall.id)
-      prepared.push({ toolCall: p.toolCall, tool: p.tool, args: p.args })
+      prepared[p.index] = { toolCall: p.toolCall, tool: p.tool, args: p.args }
     }
   }
 
@@ -276,7 +277,7 @@ export async function executeToolCalls(agent, toolByName, toolCalls, callbacks, 
     // escalate action keeps the retired escalate tool's serial placement (no
     // parallel flag): it flushes the batch and runs alone in call order (AGENT-LOOP-SUBAGENT.md §6.7 —
     // spawn stays parallel; status classifies as readonly and batch freely).
-    if (item.tool && !item.tool.readonly
+    if (!item.error && !item.denied && item.tool && !item.tool.readonly
         && (!(item.tool.parallel || item.tool.isParallelAction?.(item.args)) || isSubagentEscalateAction(item.tool.name, item.args))) {
       await flush()
       results.push(await runPreparedItem(item, agent, depth, signal, callbacks))

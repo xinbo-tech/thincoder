@@ -31,8 +31,7 @@
  * **#880（选定写回径回执）**：`session:prefs` 成功回执另携条件性 `providerState`（第四刷新点）⇒ `writePrefs`
  * 同规则切片写（键缺席 ⇒ 零写——`setProviderState` 负向锁；提示带 `paintNotices` 重派生）。
  * **#1121 修③（写失败零乐观写）**：`session:prefs` 失败 ⇒ B21 行（`source` 分量携来源通道——渲染面按
- * 来源分「切换未生效」行）+ **回滚钩** `rollbackPrefs(key)`（挂载面注入；缺省 ⇒ 零动作）；写成功而配置面
- * 写回失败（回执 `carryover:{ ok:false, reason }`）⇒ 同一条失败行（槽写不反扑）。
+ * 来源分「切换未生效」行）+ **回滚钩** `rollbackPrefs(key)`（挂载面注入；缺省 ⇒ 零动作）。
  * **模式位写失败可见与回滚（状态一致性批）**：`session:flags` 失败 ⇒ B21 行 + `rollbackFlags(key)`（以当前
  * `sessionFlags` 切片重推核件控件行 —— 核件乐观态回退；零取数）。
  */
@@ -212,8 +211,7 @@ export function createComposerWire(deps = {}) {
   /** 会话级偏好写（D3 —— 输入区控件行 = 三值唯一居所）：回执 `ok` 真 ∧ `meta` 面 ⇒
    *  `sessionMeta[key]` 写（本档候选面读面随动）；失败 ⇒ 记错零写（零乐观写）。
    *  **#1121 修③**：失败径 ⇒ B21 行（来源 = 本通道）+ 回滚钩 `rollbackPrefs(key)`（钮 ∥ 本地选中态由槽现值
-   *  重派生——本键切片未写 ⇒ 乐观态零留影）；写成功后**配置面**写回失败（回执 `carryover:{ ok:false }`）
-   *  ⇒ 同一条失败行（槽写照旧**不反扑**）。
+   *  重派生——本键切片未写 ⇒ 乐观态零留影）。
    *  **#880**：选定写回径成功回执另携条件性 `providerState`（第四刷新点）⇒ 同规则切片写
    *  （键缺席 ⇒ 零写——`setProviderState` 负向锁）⇒ 提示带明示行重派生。 */
   async function writePrefs(key, patch) {
@@ -232,9 +230,6 @@ export function createComposerWire(deps = {}) {
     // #1189（成功径清点）：本通道（session:prefs）写成功 ⇒ 失败行退场（行语义 = 当前态陈述——滞留即失实）；
     // source 门 = 仅清本通道行（发送径失败行不误清——与 #1121 修③「来源分家」同义）。
     if (failed?.source === "session:prefs") { failed = null; repaint() }
-    const carried = receipt.carryover
-    // #1121 修③：槽写已受理（回执 `ok:true`——本会话已生效，不反扑），配置面写回失败码仍须可见：同一条失败行。
-    if (carried !== null && typeof carried === "object" && carried.ok === false) recordFailure("session:prefs", { reason: carried.reason })
   }
 
   /** 模式位写失败回滚（零乐观写）：以**当前 store** 重推核件控件行（`autoApprove` ∕ `planMode` ∕
@@ -264,7 +259,9 @@ export function createComposerWire(deps = {}) {
     if (receipt.flags !== undefined) store.set(applyFlags(store.get(), key, receipt.flags))
   }
 
-  /** 面板出站归一（核件 `post(type, payload)` 全类型 ⇒ 桌面通道；表外类型记错不静默）。 */
+  /** 面板出站归一（核件 `post(type, payload)` 全类型 ⇒ 桌面通道；表外类型记错不静默）。
+   *  **`selectModel` 返回写面 promise**（2026-11-30）：`session:prefs` 是 IPC 往返，核件把它交回
+   *  拾取回调（`onPicked(m, pending)`）——「换模型后重试」须等槽写落定，否则重发用旧模型。 */
   function post(type, payload = {}) {
     const key = activeKey()
     const flag = (name) => (payload.value === true ? { [name]: true } : { [name]: false })
@@ -274,7 +271,7 @@ export function createComposerWire(deps = {}) {
       case "abort": return void abortTurn(key)
       case "interrupt": return void abortTurn(key, typeof payload.message === "string" ? payload.message : "")
       case "atComplete": return void askAtComplete(payload)
-      case "selectModel": return void writePrefs(key, { model: String(payload.model ?? ""), provider: String(payload.provider ?? "") })
+      case "selectModel": return writePrefs(key, { model: String(payload.model ?? ""), provider: String(payload.provider ?? "") })
       case "selectReasoning": return void writePrefs(key, { effort: effortOf(payload.reasoning) })
       case "setAutoApprove": return void writeFlags(key, flag("autoApprove"))
       case "setPlanMode": return void writeFlags(key, flag("planMode"))

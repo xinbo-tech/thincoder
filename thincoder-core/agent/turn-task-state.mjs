@@ -99,7 +99,7 @@ export function createTurnLedger({ input, autoTurn = false, goal = null } = {}) 
   return {
     userRequest: autoTurn === true ? null : request,
     autoTurn: autoTurn === true,
-    objective: request || capText(goal?.objective) || null,
+    objective: request || capText(goal?.condition) || null,
     verification: [],
     toolCalls: 0,
     /** 本轮内被观察到的异常原因（续跑链保留；异常轮不登记，故只作 blockedBy 的次选来源）。 */
@@ -186,8 +186,8 @@ function remainingOf(tasks, goal) {
     if (title) out.push(`${title} (${status})`)
     if (out.length >= MAX_REMAINING) break
   }
-  if (goal && goal.status === "active" && str(goal.objective)) {
-    const objective = line(goal.objective, 120)
+  if (goal && goal.status === "active" && str(goal.condition)) {
+    const objective = line(goal.condition, 120)
     if (objective && !out.includes(objective)) out.push(`goal (active): ${objective}`)
   }
   return out.slice(0, MAX_REMAINING)
@@ -195,7 +195,7 @@ function remainingOf(tasks, goal) {
 
 function blockedOf(goal, ledger) {
   if (goal && goal.status === "blocked") {
-    const reason = line(goal._blockTally?.reason ?? goal.blockedReason ?? "", SUMMARY_CAP)
+    const reason = line(goal.lastReason ?? "", SUMMARY_CAP)
     return reason ? `goal blocked: ${reason}` : "goal marked blocked"
   }
   // 异常轮不登记（设计 §2）——账本里的异常只在同一链后续正常收尾时充作阻塞来源。

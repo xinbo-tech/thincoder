@@ -6,10 +6,9 @@
  * ENGINEERING-MODE.md §2.26.3); the pre-split surface is re-exported below.
  */
 import { join, relative, sep } from "node:path"
-import { findReviewRepos, collectRepoSnapshots, collectChangedFiles } from "./repos.mjs"
 import { buildConvergenceBody, buildConvergenceInstructions, buildPriorReviewBlock } from "./convergence.mjs"
 import { loadAdvisorMd, extractConversationBackground, extractAgentResponseTable } from "./history.mjs"
-import { injectProjectGuide, injectDocumentMap, injectProjectStandards, NO_GIT_NOTICE } from "./project-context.mjs"
+import { injectProjectGuide, injectDocumentMap, injectProjectStandards } from "./project-context.mjs"
 // 拍平投影：背景段收拍平视图（响应表由 `extractAgentResponseTable` 自己拍平）。
 import { flattenHistory } from "../context-push.mjs"
 
@@ -183,13 +182,7 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
   // round re-reads the whole scope against the complete criteria). Round 2+ adds
   // the prior review output as a REFERENCE block below.
   if (reviewType === "design") {
-    const repos = findReviewRepos(agent)
     parts.push("## Design Review")
-    // FR15/P8: no git → change-set context is unavailable. Say it (never silent).
-    if (repos.length === 0) {
-      parts.push(NO_GIT_NOTICE)
-      parts.push("")
-    }
     if (docList.length > 0) {
       // Explicit review scope (engineering mode, FR2): the caller hands over the
       // doc list — the advisor reviews ONLY these. No git-diff change-set
@@ -201,39 +194,35 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
       parts.push(docList.map((d) => `- ${d} — Read this file in full`).join("\n"))
       parts.push("")
     } else {
-      // Backward-compatible fallback (no documents): discover docs via git status/diff.
-      parts.push("The following changes are a design document. Review it against the project's methodology.")
+      // 工具面已拒发（`agent-tools/advisor.mjs` 的文档范围门）——直接调用方仍可能走到这里：
+      // 可见降级，不猜 git diff（F36/N2）。评审席据此报「范围未给出」而不是去扫变更集。
+      parts.push("No review scope was given — the caller supplied no `documents`. Do not scan git diff or guess a scope; state in your findings that the review scope is missing.")
       parts.push("")
-
-      // List changed file paths explicitly — new design docs are untracked,
-      // so git diff HEAD won't show their content; the advisor must read the file itself
-      const changedFiles = collectChangedFiles(repos, agent.cwd)
-      if (changedFiles.length > 0) {
-        parts.push("## Changed Files")
-        parts.push(changedFiles.map((f) => `- ${f}`).join("\n"))
-        parts.push("")
-        parts.push("Read each changed file in full — untracked files are not shown in the diff below.")
-        parts.push("")
-      }
-
-      // Pre-collected changes — the design doc diff.
-      const snapshots = collectRepoSnapshots(repos, agent.cwd)
-      if (snapshots.length > 0) {
-        parts.push("## Design Document (git diff)")
-        parts.push(...snapshots)
-        parts.push("")
-      }
     }
 
-    // Engineering mode: the project standards section — read from the project's own
-    // declaration (`docRoot.standards`); three states, each machine-distinguishable:
-    // undeclared / declared-but-unreadable / injected. Never a probed convention name (PO-2).
+    // The project standards section — read from the project's own declaration
+    // (`docRoot.standards`); three states, each machine-distinguishable:
+    // undeclared / declared-but-unreadable / listed-for-reading. Never a probed convention name (PO-2).
+    // **Unconditional**: the standards layer is a PROJECT DOCUMENT face, not a mode feature — a
+    // normal-mode review needs it exactly as much as an engineering-mode one. The mode gate that
+    // used to sit here made ordinary reviews judge methodology compliance blind.
     // The base is derived inside the injector from this review's scope (the owning project of
     // those paths) — NOT from `guideRoot`: the guide's root is the nearest AGENTS.md, which is a
     // different question, and under a workspace anchor it is the anchor (no manifest ⇒ state 1).
-    if (agent.config?.agent?.engineering) {
-      injectProjectStandards(agent, parts, scopeFiles)
+    // P1-4：对话背景与项目评审准则——设计评审判「需求覆盖」必须看到用户原话，
+    // 判「方法论合规」必须看到项目自己的准则（`.thincoder/advisor.md`）。与 code 分支同源同序。
+    const background = extractConversationBackground(flattenHistory(agent.history))
+    if (background) {
+      parts.push("## Conversation Background (recent turns)")
+      parts.push(background)
+      parts.push("")
     }
+    const criteria = loadAdvisorMd(agent.cwd)
+    parts.push("## Review Criteria")
+    parts.push(criteria)
+    parts.push("")
+
+    injectProjectStandards(agent, parts, scopeFiles)
 
     // Document map: derived from the manifest `docRoot` (declared roots' README, then their common
     // ancestor); neither → explicit degradation sentence (never a silent skip). Same base as the
@@ -244,11 +233,11 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
     if (docList.length > 0) {
       parts.push("1. Read every document in the Documents to Review list in full — review ONLY those files.")
     } else {
-      parts.push("1. Read the design document fully.")
+      parts.push("1. No review scope was given — state that in your findings instead of reading a guessed scope.")
     }
-    parts.push("2. Review against: completeness (all requirements covered?), feasibility (can this be built?), methodology compliance (does it follow the project's standards as provided?), clarity (specific enough?), acceptance criteria (verifiable?), scope (appropriate?).")
+    parts.push("2. Review against: completeness (all requirements covered?), feasibility (can this be built?), methodology compliance (read the files listed under `## Project Standards` first, then judge against them?), clarity (specific enough?), acceptance criteria (verifiable?).")
     parts.push("3. If the ## Project Guide (AGENTS.md) section above is present, also check requirement fit: does the design match what the requirements documents it points to actually ask for?")
-    parts.push("4. Do NOT run git diff or look for code changes — there are none at this stage.")
+    parts.push("4. Do NOT run git diff or hunt for code changes — there are none at this stage. Reading code is allowed where a criterion needs it (feasibility, affected-file size).")
     parts.push("5. If you find issues, produce your review table with the format: | # | Category | Severity | Issue | Suggestion |. If the design passes, no table is needed.")
     // Round 2+: the prior review output and the agent's fix claims travel as
     // REFERENCE — they keep the reviewer from re-reporting what is already fixed,
@@ -329,12 +318,11 @@ function buildAdvisorUserMessageInner(agent, prior, reviewType, designToken = nu
   }
   parts.push("")
 
-  // Engineering mode: project standards (declaration-only, same helper as the
-  // design path) — undeclared degrades visibly (PO-2). Base = this review's scope's owning
-  // project (same derivation as the document map), not `guideRoot`.
-  if (agent.config?.agent?.engineering) {
-    injectProjectStandards(agent, parts, scopeFiles)
-  }
+  // Project standards (declaration-only, same helper as the design path) — undeclared degrades
+  // visibly (PO-2). **Unconditional**, for the same reason as the design path: the standards layer
+  // is a project-document face, not a mode feature. Base = this review's scope's owning project
+  // (same derivation as the document map), not `guideRoot`.
+  injectProjectStandards(agent, parts, scopeFiles)
 
   // Instructions — round-aware: re-reviews skip convention discovery entirely.
   // These are SUPPLEMENTARY reminders to the system prompt's numbered workflow —

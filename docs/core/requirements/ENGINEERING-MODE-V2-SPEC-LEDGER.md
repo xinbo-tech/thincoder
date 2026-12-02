@@ -8,7 +8,7 @@
 
 ## ② 功能点
 
-1. **items 单表**：保存 id、kind、status、title、board、req_doc、task_book、evidence、trigger、executor、resume_when 和时间戳。
+1. **items 单表**：保存 id、uid、kind、status、title、board、req_doc、task_book、evidence、trigger、executor、resume_when 和时间戳。`uid` = 跨机唯一行身份（UUIDv7），整数 `id` 原样保留。
 2. **六态**：待讨论、待设计、在途、待核销、已核销、已废弃；归档是状态值，不物理删除。
 3. **迁移表**：待讨论→待设计/在途，待设计→在途，在途→待核销/待讨论，待核销→已核销/在途/待讨论；未归档态可撤回已废弃。
 4. **核销唯一来源**：已核销只能从待核销进入，不能从在途跳过。
@@ -60,6 +60,7 @@
 | AC-M2-37 | 同面开批可接手、可说明新债；重复预定被识别 |
 | AC-M2-41 | 分页保留过滤，非法游标不会静默回首页 |
 | AC-M2-42 | 装配档不存在「未获用户指令即自行新增台账行」的条款；工作中发现、这轮能改的不写成入账出口；这轮做不了的才报用户裁定 |
+| AC-M2-43 | 每行有跨机唯一 `uid`（UUIDv7）；老库写面开库回填、读面零 ALTER；迁移时 `uid` 逐行保形 |
 
 ## ⑤ 依赖
 

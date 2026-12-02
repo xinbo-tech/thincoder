@@ -87,7 +87,7 @@ test("CLI 13-1 不传 ledger 建一档 ⇒ 台账 +1 行 在途 · task_book = �
   assert.equal(rows[0].status, "在途")
   assert.equal(rows[0].task_book, "docs/batches/t.md")
   assert.equal(rows[0].trigger, "归批")
-  assert.match(headerOf(root, "docs/batches/t.md"), new RegExp(`^> 台账 = #${rows[0].id}（`))
+  assert.match(headerOf(root, "docs/batches/t.md"), new RegExp(`^> 台账 = #${rows[0].id}「t」（`), "档头 = 号 + 标题（跨机双认）")
   assert.doesNotMatch(headerOf(root, "docs/batches/t.md"), /#<编号>/, "没有占位残留")
 })
 
@@ -183,7 +183,7 @@ test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去�
   assert.equal(mine.length, 1, "只有认领的那一行，没有新开行")
   assert.equal(mine[0].id, id)
   assert.equal(mine[0].status, "在途")
-  assert.match(headerOf(root, "docs/batches/w.md"), new RegExp(`^> 台账 = #${id}（`), "档头写的就是认领到的号")
+  assert.match(headerOf(root, "docs/batches/w.md"), new RegExp(`^> 台账 = #${id}(?:「[^」]*」)?（`), "档头写的就是认领到的号")
   // ⑥ 在途行、指针正确而档不在盘 ⇒ 带 ledger:"#N" 接手成功，标记同笔变普通形（③）
   const root3 = makeProject("13-5c")
   const liveId = ledgerAdd({ cwd: root3, row: { kind: "tech_todo", title: "在途的活", task_book: `docs/batches/live.md${MARK}`, trigger: "归批" }, boundary: root3 })
@@ -195,7 +195,7 @@ test("CLI 13-5 预定批指针：标记值可登记；标记指在盘档 / 去�
   const liveRow = rowsOf(root3).find((r) => r.id === liveId)
   assert.equal(liveRow.status, "在途", "状态不动")
   assert.equal(liveRow.task_book, "docs/batches/live.md", "标记同笔变普通形")
-  assert.match(headerOf(root3, "docs/batches/live.md"), new RegExp(`^> 台账 = #${liveId}（`), "档头写接手到的号")
+  assert.match(headerOf(root3, "docs/batches/live.md"), new RegExp(`^> 台账 = #${liveId}(?:「[^」]*」)?（`), "档头写接手到的号")
   // ⑦ 两条预定行指同一档 ⇒ create 拒并逐行点名（另起一本夹具：与上一步的认领无关，无需清理）
   const root2 = makeProject("13-5b")
   const a = ledgerAdd({ cwd: root2, row: { kind: "tech_todo", title: "甲", task_book: `docs/batches/z.md${MARK}`, trigger: "归批" }, boundary: root2 })

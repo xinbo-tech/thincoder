@@ -1,7 +1,7 @@
 /**
  * tools/browser.mjs — 浏览器工具面：schema ∥ 参数校验 ∥ `isReadonlyAction` ∥ 回执/错误形（§2.1/§2.2/§3.1）。
  *
- * 设计权威 = `docs/core/design/BROWSER-TOOL.md`（工具系统档 §6.7 只留指针）。
+ * 设计权威 = `docs/core/design/BROWSER-TOOL.md`（工具级 `description` 母版由 `thincoder-core/tool-docs/browser.md` 提供）。
  * 分类钩子（KD-2 ∥ KD-11 ∥ N-BT7）：过门 = `click` ∥ `evaluate` + `press` ∥ `mouse` ∥ `drag` ∥ `touch` 点按 ∥
  * `clipboard` 全量；免审 = `navigate` ∥ `type` ∥ `snapshot` ∥ `screenshot` ∥ `wait` ∥ `close` +
  * `hover` ∥ `wheel` ∥ `insert` ∥ `touch` 手势（swipe / pinch）+ `cookies` ∥ `storage` 六形
@@ -30,15 +30,15 @@ const GATED_ACTIONS = new Set(["click", "evaluate", "press", "mouse", "drag", "c
 const nonEmpty = (v) => typeof v === "string" && v !== ""
 const coord = (v) => v !== undefined && v !== null && String(v) !== "" && Number.isFinite(Number(v))
 const hasTarget = (args) => nonEmpty(args.ref) || (coord(args.x) && coord(args.y))
-/** 互斥面（§2.2 :101「互斥项冲突 ⇒ `Error`」）：落点 ref 与 x,y 同时给 —— 不静默取一。 */
+/** 互斥面（§2.2「参数校验」· 互斥项冲突 ⇒ `Error`）：落点 ref 与 x,y 同时给 —— 不静默取一。 */
 const targetConflict = (args) => nonEmpty(args.ref) && coord(args.x) && coord(args.y)
 
-/** 目标形检（`from` / `to`——§2.2 :103 句）。 */
+/** 目标形检（`from` / `to`——§2.2 的 from/to 形句）。 */
 function specError(action, param, value) {
   return parseTargetSpec(value) ? null : `Error: ${action} ${param} must be an element ref (e<N>) or "x,y"`
 }
 
-/** 参数校验（缺必填 / 互斥项冲突 ⇒ `Error: …`——不执行，§2.2；扩展动作校验句逐字 = §2.2 :102-103）。 */
+/** 参数校验（缺必填 / 互斥项冲突 ⇒ `Error: …`——不执行，§2.2；扩展动作校验句逐字同 §2.2）。 */
 export function validateArgs(args) {
   const action = args?.action
   if (!BROWSER_ACTIONS.includes(action)) {

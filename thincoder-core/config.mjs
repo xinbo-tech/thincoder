@@ -16,6 +16,13 @@ import { parseModelRef, resolveChannelModel, resolveProviderPlan, resolveRuntime
 // 老形态迁移核（M7 v2——纯函数零依赖——本文件超 500 行硬限拆分，VSC 同构文件）
 import { migrateLegacyModelFields, resolveWorkMode, WORK_MODES } from "./config-migrate.mjs"
 import { expandHome } from "./expand-home.mjs"
+// stream 规则合并 = 装载期归一（B7 3a）：`.thincoder/rules/*.md` 文件规则并入 `agent.streamRules`。
+// 2026-11-30 从 `agent/assemble.mjs` 移入本档——住在 `assembleAgent` 里时只有 CLI/桌面拿得到，
+// VSC 端只能自己再合一遍（端差）。
+// 2026-12-01：合并实体住**叶档** `./rules-file.mjs`，不经 `rules.mjs` —— 后者 import
+// `agent/helpers.mjs`，而 `helpers` 再出口 `offload.mjs`（`configDir` 来自本档）⇒ 直连
+// `rules.mjs` 会成环 `config → rules → helpers → offload → config`（实测 TDZ，5 个集成用例连带红）。
+import { mergeFileRules } from "./rules-file.mjs"
 // 核内单一读写面 + 预设表（§2.5 #129 / #131——拆档以容纳 500 行硬限）
 import {
   PROVIDER_PRESETS, presetToEntry, configDir, configPath, _setConfigPathForTest, _resetConfigPathForTest,
@@ -74,14 +81,16 @@ export function isBailianHost(baseURL) {
  * qwen3.x on Bailian defaults to thinking ON, so an explicit off must send enable_thinking:false
  * or the server silently keeps thinking. Whitelist: model name starts with "qwen" (excluding the
  * non-thinking qwen3-coder line) AND the provider points at a Bailian host.
- *   provider.thinking === null → false     (explicit off: /think off, panel off — NF1 convention)
- *   provider.reasoningEffort   → true      (effort tier implies thinking on; rides with reasoning_effort)
+ *   modelParams.thinking === null → false (explicit off: /think off, panel off — NF1 convention)
+ *   modelParams.reasoningEffort → true     (effort tier implies thinking on; rides with reasoning_effort)
  *   otherwise                  → undefined (field omitted — server default stays, no behavior change)
  * NOTE: spec carries no model field today — the name comes from provider.model (spec?.model is
  * a forward-compatible fallback). 非串 model（脏载 / 手工档）归一等价空串（未登记 ⇒ undefined）——
  * 本函数恒 total、不因类型脏载抛（#638 查表族同归一）。
+ * `modelParams` = 本调用的模型语义参数（`chat()` 的 `opts.modelParams`；2026-12-03 批起模型参数
+ * 不再是 provider 条目属性——provider 只回答「哪条渠道」，模型参数由调用方逐调用下发）。
  */
-export function resolveEnableThinking(provider, spec) {
+export function resolveEnableThinking(provider, spec, modelParams) {
   const raw = provider?.model ?? spec?.model ?? ""
   const model = (typeof raw === "string" ? raw : "").toLowerCase()
   if (!model.startsWith("qwen") || model.startsWith("qwen3-coder")) return undefined
@@ -90,9 +99,9 @@ export function resolveEnableThinking(provider, spec) {
   // 百炼约束：enable_thinking:false 时 reasoning_effort 必须为 "none"，互斥即 400。
   // 压缩下行（context.mjs 的 compressIfNeeded）显式 thinking:null 但继承 effort（v3 同源裁定）——
   // 无此分支则发出 {enable_thinking:false, reasoning_effort:"medium"} ⇒ 400 ⇒ 压缩三连败。
-  if (provider.reasoningEffort && provider.reasoningEffort !== "none") return true
-  if (provider.thinking === null) return false
-  if (provider.reasoningEffort) return true
+  if (modelParams?.reasoningEffort && modelParams?.reasoningEffort !== "none") return true
+  if (modelParams?.thinking === null) return false
+  if (modelParams?.reasoningEffort) return true
   return undefined
 }
 
@@ -103,8 +112,9 @@ export function resolveEnableThinking(provider, spec) {
 import {
   sanitizeConsultModels, warnConsultModelsFiltered, sanitizeSubagentModel, sanitizeSubagentModels,
   warnSubagentModelsFiltered, sanitizeProviderHeaders, normalizeProxy, normalizeTeamSection, isUsableProviderEntry, providerDropReason,
+  normalizePlanningNextMoves,
 } from "./config-normalize.mjs"
-export { sanitizeSubagentModel, sanitizeSubagentModels, normalizeProxy, normalizeTeamSection }
+export { sanitizeSubagentModel, sanitizeSubagentModels, normalizeProxy, normalizeTeamSection, normalizePlanningNextMoves }
 
 /**
  * 计数值配置键的装载期一次性告警（§1「保留窗与跨轮清理」∥ §2.2）：去重键 = 键名，一个进程内同一个键只响一条。
@@ -132,6 +142,30 @@ function warnConfigCountOnce(key, raw) {
     ? "留空或 0 = 按当前窗口派生压缩线"
     : "留空或 0 = 全部轮次保留"
   warnConfig(`[config] agent.${key} must be a non-negative integer — got ${JSON.stringify(raw)} — ignored: ${semantics}`)
+}
+
+/**
+ * 模型上下文声明（`config.modelContext`——2026-12-03 批从 `providers[].modelContext` 搬到设置层顶层）的装载期归一。
+ * 键 = 模型 ID（末段归一等价——`qwen/ZHIPU/GLM-5.3` ≡ `glm-5.3`），值 = 正整数 K（`128` = 128K）。
+ * 形状不符 ⇒ 整表丢弃 + 告警一次；逐键值非法（0 / 负 / 非数 / 非整 / 布尔 / **数字字符串**）⇒ 该键视为未声明 + 告警一条。
+ * 数字字符串**不归一**：写面先 parse 再落盘，文件里的字符串是手改/笔误，静默转数会把「想写哪个单位」藏起来。
+ * 读面（`manualContextK`）仍逐次防御——归一不产新键，只清内存镜像（磁盘原文零变）。
+ */
+function normalizeModelContext(raw) {
+  if (raw === undefined) return {}
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    warnContextOnce("modelContext-shape",
+      `[config] modelContext must be an object of model ID → positive integer K (e.g. 128 = 128K) — got ${JSON.stringify(raw)} — ignored`)
+    return {}
+  }
+  const table = { ...raw }
+  for (const [key, value] of Object.entries(table)) {
+    if (positiveInt(value) !== null) continue
+    warnContextOnce(`modelContext-invalid\0${key}`,
+      `[config] modelContext["${key}"] must be a positive integer in K units (e.g. 128 = 128K) — got ${JSON.stringify(value)} — ignored, falling through to the list / model spec value`)
+    delete table[key]
+  }
+  return table
 }
 
 /**
@@ -166,8 +200,10 @@ export function promoteAgentViews(config) {
 /**
  * 派生运行视图（CONFIG.md §2.3 · CONTEXT-COMPACTION.md §2.1「档位上限」）：运行时 provider 带会话档位与档位上限表。
  *
- * 磁盘原文不带这两个键——`providers[]` 一条是一张渠道，不是一份会话，档位随会话槽而不是随渠道。写链
+ * 磁盘原文不带 `mode`——`providers[]` 一条是一张渠道，不是一份会话，档位随会话槽而不是随渠道。写链
  * （`writeConfigAtomic`）只从磁盘 fresh raw 起算，派生键因此到不了盘上，`settings list` 里看到的值是运行面而不是用户原文。
+ * 档位上限表与模型窗口声明不再落 provider（2026-12-03 批）：它们在设置层为 `config.agent.contextCaps` ∥ `config.modelContext`，
+ * 由各读面经 `settings` 尾参取——provider 形状的对象上不得再有这两个键。
  *
  * 调用点（闭集，新开一条重建 provider 的路径必须同调，否则封顶回落 normal 档缺省表——那是 512，tiny 会话会少封一半）：
  * `loadConfig`（运行面 provider）· `createAgent`（直接建 agent 的调用方与用例）· `applySession`（槽 provider 的拷贝）·
@@ -176,7 +212,6 @@ export function promoteAgentViews(config) {
 export function bindProviderContextPolicy(provider, config) {
   if (!provider || typeof provider !== "object") return provider
   provider.mode = resolveWorkMode(config?.agent)
-  provider.contextCaps = resolveContextCaps(config)
   return provider
 }
 
@@ -198,7 +233,7 @@ function providerDropLine(index, reason) {
  * loadConfig 内联迁移核已迁 config-migrate.mjs（500 行硬限拆分——VSC 同构）——
  * migrateLegacyModelFields 纯函数 + 本文件 import/写回编排（折中 C 见其头注释）。
  */
-export function loadConfig() {
+export function loadConfig(cwd) {
   let config = {}
   const path = cfgPath()
   if (existsSync(path)) {
@@ -249,17 +284,29 @@ export function loadConfig() {
     diagnostics: { ...DEFAULTS.diagnostics },
   }
 
+  // 模型语义参数（temperature ∥ thinking ∥ reasoningEffort）归一（2026-12-03 批）：`config.modelParams`
+  // 是设置层（不再是 provider 条目属性），缺键回落 `DEFAULTS.modelParams`（空对象 = 三键都不设）。
+  // 这里只做合并——值域（温度钳制、effort 枚举）归发送点（`provider/core.mjs` 与四条 transport），
+  // 装载期不重复一遍判据。非对象形（手改 config.json 的畸形值）不展开（字符串 spread 会产出垃圾键）。
+  merged.modelParams = {
+    ...DEFAULTS.modelParams,
+    ...(config.modelParams && typeof config.modelParams === "object" && !Array.isArray(config.modelParams) ? config.modelParams : {}),
+  }
+
+  // 模型上下文声明（2026-12-03 批）：住**设置层顶层 `config.modelContext`**，不再是 provider 条目的属性
+  // （用户裁定：「我他妈的自己部署的服务器我也不会写在provider上！」）。键 = 模型 ID，值 = 正整数 K。
+  // 值只收正整数，非法（0 / 负 / 非数 / 非整 / 布尔 / 数字字符串）⇒ 该键视为未声明（落下一层）+ 装载期告警一次。
+  // 数字字符串**不归一**（写面先 parse 再落盘，文件里的字符串是手改/笔误，静默转数会把「想写哪个单位」藏起来）。
+  // 读面（`manualContextK`）仍逐次防御——归一不产新键，只清内存镜像（磁盘原文零变）。
+  merged.modelContext = normalizeModelContext(config.modelContext)
+
   // Work mode is normalized from the raw input: a valid mode wins; legacy engineering is read
   // only when mode is absent. The old boolean remains a derived runtime view, never a second authority.
   merged.agent.mode = resolveWorkMode(config.agent)
   merged.agent.engineering = merged.agent.mode === "engineering"
   // 独立「Planning next moves」规划步配置归一：支持布尔 false 简写或局部字段覆写（未写字段继承 DEFAULTS）。
-  const rawPlan = config.agent?.planningNextMoves
-  merged.agent.planningNextMoves = rawPlan === false
-    ? { ...DEFAULTS.agent.planningNextMoves, enabled: false }
-    : rawPlan && typeof rawPlan === "object" && !Array.isArray(rawPlan)
-      ? { ...DEFAULTS.agent.planningNextMoves, ...rawPlan }
-      : { ...DEFAULTS.agent.planningNextMoves }
+  // 规则单源 = `normalizePlanningNextMoves`（VSC `hydrateRun` 共用——端差修复 2026-11-30）。
+  merged.agent.planningNextMoves = normalizePlanningNextMoves(config.agent?.planningNextMoves)
 
   // 丢弃要看得见（同节「丢弃要看得见 · 数据面载体」）：载体只在有丢弃时有值（无丢弃 ⇒ undefined，
   // 与 `[]` 同义）。一条一句挂数据层；出词归消费面——本批唯一消费方 = `/model` L1 列表首行
@@ -289,29 +336,9 @@ export function loadConfig() {
   // 旧键 `providers[].context`（渠道级 K 覆盖）已于 2026-11-29 退役（用户裁定）：它不是窗口解析链的一层，
   // 本档不再归一 ∥ 告警 ∥ 读取它。仍写在配置文件里的该键不参与任何计算——要声明窗口请用 `modelContext`。
 
-  // providers[].modelContext（按模型的人工声明，K 单位——PROVIDER.md §6.15）：值只收正整数，
-  // 非法（0 / 负 / 非数 / 非整 / 布尔 / 数字字符串）⇒ 该键视为未声明（落 L2）+ 装载期告警一次
-  // （P-13）。数字字符串**不归一**（不同于旧键 context）：写面先 parse 再落盘，文件里的字符串是
-  // 手改/笔误，静默转数会把「想写哪个单位」藏起来（旧键两起 ×1024 事故的根因）。
-  // 读面（manualContextK）仍逐次防御——装载归一不产新键，只清内存镜像（磁盘原文零变）。
-  for (const p of merged.providers) {
-    if (p.modelContext === undefined) continue
-    const rawMC = p.modelContext
-    if (!rawMC || typeof rawMC !== "object" || Array.isArray(rawMC)) {
-      warnContextOnce(`modelContext-shape\0${p.name ?? ""}`,
-        `[config] provider "${p.name}" modelContext must be an object of model ID → positive integer K (e.g. 128 = 128K) — got ${JSON.stringify(rawMC)} — ignored`)
-      delete p.modelContext
-      continue
-    }
-    p.modelContext = { ...rawMC }
-    for (const [key, value] of Object.entries(p.modelContext)) {
-      if (positiveInt(value) !== null) continue
-      warnContextOnce(`modelContext-invalid\0${p.name ?? ""}\0${key}`,
-        `[config] provider "${p.name}" modelContext["${key}"] must be a positive integer in K units (e.g. 128 = 128K) — got ${JSON.stringify(value)} — ignored, falling through to the provider context / list / model spec value`)
-      delete p.modelContext[key]
-    }
-    if (Object.keys(p.modelContext).length === 0) delete p.modelContext // 不留空对象
-  }
+  // 旧键 `providers[].modelContext`（渠道级模型窗口声明）已于 2026-12-03 退役（用户裁定）：模型窗口声明
+  // 不属于渠道，已搬设置层顶层 `config.modelContext`。仍写在 provider 条目上的该键不再参与任何计算
+  // （只停读、不归一、不剥键、不告警）；要声明窗口请写顶层 `config.modelContext`。
 
   // F-4 (IKCDMR) consultModels 软失败化——D-S1 范式（defaultModel 无效同族）：非法条目
   // 过滤不 throw（去 startup brick——无修复入口的硬崩消）；一次性启动警告内嵌修复指引
@@ -366,9 +393,9 @@ export function loadConfig() {
   const rawThreshold = config.agent?.compactThreshold
   const thresholdValue = nonNegativeIntValue(rawThreshold)
   // ⑥ 越界判据按**会话档位**取上限：此刻 `merged.provider` 还没绑派生视图（`bindProviderContextPolicy` 在函数尾），
-  // 直接传档位与上限表——否则回落到 normal 缺省，tiny 档的越界值会静默放行（那正是这道门要接住的一格）。
-  const thresholdScope = { ...merged.provider, mode: resolveWorkMode(merged.agent), contextCaps: resolveContextCaps(merged) }
-  const thresholdResolved = resolveCompactThreshold(thresholdValue, thresholdScope)
+  // 直接传档位与设置层（上限表 ∥ 模型窗口声明）——否则回落到 normal 缺省，tiny 档的越界值会静默放行（那正是这道门要接住的一格）。
+  const thresholdScope = { ...merged.provider, mode: resolveWorkMode(merged.agent) }
+  const thresholdResolved = resolveCompactThreshold(thresholdValue, thresholdScope, merged)
   if (thresholdResolved.overLimit) warnThresholdOverLimit(thresholdResolved, thresholdValue)
   if (thresholdResolved.auto) delete merged.agent.compactThreshold
   else merged.agent.compactThreshold = thresholdResolved.value
@@ -378,7 +405,7 @@ export function loadConfig() {
   if (rawThreshold != null && rawThreshold !== "" && thresholdValue === null) warnConfigCountOnce("compactThreshold", rawThreshold)
 
   // 档位上下文上限（CONTEXT-COMPACTION.md §2.1，2026-11-28 用户裁决）：三键只认正整数 K。
-  // 数字串（"256"）归一为数字——与 `providers[].modelContext` 的 K 值同口径，是手改文件的容错而不是写面；其余值（0 / 负数 / 小数 / 布尔 / 对象）清出内存镜像、回落 DEFAULTS 的同键，并告警一条点名键与取值。
+  // 数字串（"256"）归一为数字——与 `config.modelContext` 的 K 值同口径，是手改文件的容错而不是写面；其余值（0 / 负数 / 小数 / 布尔 / 对象）清出内存镜像、回落 DEFAULTS 的同键，并告警一条点名键与取值。
   // 空串与缺键同义（未配置），不告警。
   const rawCaps = config.agent?.contextCaps
   const rawCapsTable = rawCaps && typeof rawCaps === "object" && ! Array.isArray(rawCaps) ? rawCaps : null
@@ -421,6 +448,10 @@ export function loadConfig() {
   merged.provider.bodyIdleTimeoutMs = Number.isFinite(merged.agent?.bodyIdleTimeoutMs) && merged.agent.bodyIdleTimeoutMs > 0
     ? merged.agent.bodyIdleTimeoutMs : undefined
   merged.providersList = merged.providers
+  // stream 规则装配合并（B7 3a）：`.thincoder/rules/*.md` 文件规则置前、config 规则按 `pattern` 去重。
+  // 只在给了 `cwd` 时合——没给 `cwd` 的调用面（设置面板、重读、测试）不碰文件系统，
+  // `agent.streamRules` 保持盘上数组原样。
+  if (typeof cwd === "string" && cwd) merged.agent.streamRules = mergeFileRules(merged.agent?.streamRules, cwd)
   promoteAgentViews(merged)  // agent.advisor → advisor promote for consistent access (decoupled copy)
   // 运行时 provider 的派生视图（档位 + 档位上限表）：新建会话起点那份与 `merged.provider` 是同一个渠道对象，绑一次即可。
   bindProviderContextPolicy(merged.provider, merged)

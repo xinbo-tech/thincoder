@@ -7,8 +7,7 @@
  *    （规划步全程禁止调用任何工具；清单非空时由模型按需在规划文本末尾附 `<task_sync>{...}</task_sync>`，
  *    流式渲染与注入均自动剥离该标签并静默调用 `task` 更新内存态与四端 UI，跨多轮任务可视情况保留或继续，绝不机械清空）；
  * 3. 完工自动清理：`clearCompletedTasks`（全员 `done` 时于正常收尾或新用户回合起点清空 `agent.tasks` 并经 `_onTaskUpdate([])` 同步四端）；
- * 4. 收尾自检：`buildTaskSweepReminder`（清单还有未闭项时构造一次提醒，交 `turn-loop.mjs` 收尾段注入并多给一轮，
- *    由模型自己判断「真没干完」还是「干完了状态没跟上」——上一条只盖得住「已全员 done」，这一条盖「状态没跟上」）。
+ * 4. 正常收尾：未闭项按实际状态保留，不构造 sweep 提醒或额外模型轮。
  */
 
 export const MAX_PLANNING_TASK_CALLS = 3
@@ -105,7 +104,7 @@ export function buildPlanningTaskHint(tasks, turnsSinceTaskUpdate = 0, { trigger
     return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 请结合本轮用户输入视情况决定：若是跨多轮继续推进同一任务，可保持不动或在规划笔记末尾另起一行附 \`<task_sync>{"complete":["1"],"start":"2"}</task_sync>\` 同步进度；若旧清单已完结或本轮切换为无关新任务，可附 \`<task_sync>{"clear":true}</task_sync>\` 清空或 \`{"items":[...]}\` 重建（切勿机械清空未完成的跨轮任务，且严禁调用任何工具）。`
   }
 
-  return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 若某步已完成、状态落后于实际进展或全部完工，可在规划笔记末尾另起一行附 \`<task_sync>{"complete":["1"],"start":"2"}</task_sync>\` 或 \`<task_sync>{"clear":true}</task_sync>\` 静默同步（支持 \`complete\`/\`start\`/\`items\`/\`clear\`/\`result\`，严禁调用任何工具）；若任务尚在进行且状态准确，则不输出该标签。`
+  return `\n当前任务清单（${info.done}/${info.total} done${staleNote}）：${info.summary} —— 若某步已完成、状态落后于实际进展或全部完工，可在规划笔记末尾另起一行附 \`<task_sync>{"complete":["1"],"start":"2"}</task_sync>\` 或 \`<task_sync>{"clear":true}</task_sync>\` 静默同步（支持 \`complete\`/\`start\`/\`items\`/\`clear\`，严禁调用任何工具）；若任务尚在进行且状态准确，则不输出该标签。`
 }
 
 /**
@@ -183,7 +182,7 @@ export function createTaskSyncStreamFilter(emit) {
 
 /**
  * 从规划步文本中剥离 `<task_sync>...</task_sync>` 标签，并在主会话普通模式下静默调用 `taskTool.execute` 同步状态。
- * - 不写入 `agent.history`，传 `fromPlanning: true` 跳过 `pushContextNudge`；
+ * - 不写入 `agent.history`，以 `fromPlanning: true` 标记规划步内部更新；
  * - 工程模式、子代理或无 `taskTool` 时仍剥离标签但不执行任何状态变更；
  * - 解析失败或执行异常优雅降级，不阻断规划步与主循环。
  * @returns {Promise<{ cleanedText: string, synced: boolean, applied: number, ignored: number, receipt: string }>}
@@ -245,28 +244,6 @@ export async function extractAndApplyPlanningTaskSync(agent, text, { taskTool = 
   return { cleanedText: cleaned, synced: applied > 0, applied, ignored, receipt: lastReceipt }
 }
 
-/**
- * 收尾自检提醒：清单还有未闭项时构造一次，交给收尾段注入。
- * 判据不是「谁做完了」而是「清单状态跟没跟上」——只有模型答得了，本函数只把问题摆清楚。
- * 三条出口都给：状态落后 ⇒ `complete` 结清；全部做完 ⇒ `clear` 清表；确实没做完 ⇒ 不动清单、在交付里说明。
- * 空清单与全员 `done` 都返回空串：前者无事可做，后者该走 `clearCompletedTasks` 的自动清表，不该拿它去问模型。
- * 末行是诚实边界：留着陈旧清单可以补救，标错状态会把没做的活记成做完。
- * @param {Array<{title?:string, status?:string}>} tasks
- * @returns {string}
- */
-export function buildTaskSweepReminder(tasks) {
-  const info = summarizeTaskList(tasks)
-  if (info.total === 0 || info.open === 0) return ""
-  return [
-    "[Task list sweep: 任务清单还有未闭项]",
-    `当前清单 ${info.done}/${info.total} done，未闭：${info.summary}。`,
-    "本回合即将收尾，请对照上面每一行判断它到底做完没有：",
-    "① 已经做完、只是状态没跟上 ⇒ 用 `task({ complete: [\"N\"] })` 结清（可同时带 `start` / `result`）；",
-    "② 全部做完 ⇒ `task({ clear: true })` 清掉整张表；",
-    "③ 确实没做完、要跨轮继续 ⇒ 不要动清单，在交付回复里说明剩余项与下一步。",
-    "不要为了清表把没做的项标成 done —— 留着一张陈旧清单可以补救，标错状态会把没做的活记成做完。",
-  ].join("\n")
-}
 
 /**
  * 若任务清单全部为 `done`，清空 `agent.tasks` 并经 `_onTaskUpdate([])` 同步四端面板与徽标。

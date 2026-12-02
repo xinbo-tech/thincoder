@@ -156,6 +156,17 @@ function retryLastUser() {
   if (composer.submit(text) !== true) console.error("[renderer] retry skipped: composer send face unavailable")
 }
 
+/** 错误横幅换模型出口（2026-11-30 用户要求）：开 `/model` 同一菜单（锚 = 本钮 —— 缺 ⇒ 回退模型钮），
+ *  选定后重发末 `user` 块（错误恢复的目的就是把这一回合跑完）。换模型只写会话槽，**不写回默认模型**。 */
+function switchModel(anchorEl) {
+  // 等槽写回执再重发（2026-11-30）：`session:prefs` 是 IPC 往返，不等它落定就重发会用旧模型。
+  // 写失败也照重发（回滚只改钮面）——失败本身已由提示带明示。
+  const retryAfter = (pending) => { Promise.resolve(pending).then(retryLastUser, retryLastUser) }
+  if (composer.openModelMenu(anchorEl, (_m, pending) => retryAfter(pending)) !== true) {
+    console.error("[renderer] switch model skipped: composer model menu unavailable")
+  }
+}
+
 /** 文件链接出口（相抵② —— 委托单点 = 本档；通道 `file:open` `{ path, line? }`）：`ok` 假 ∥ 抛 ⇒ `console.error`（渲染面零静默）；行定位不在本批（`line` 携行备用 —— 端差登记）。 */
 function openFile(path, line) {
   const payload = line === undefined ? { path } : { path, line }
@@ -190,6 +201,7 @@ function paintChat(state = store.get()) {
     onOpenDir: () => openDir(), // 引导面（批 B 追加轮）：与会话控制条项目钮同出口（`project:open` 单一实现）
     onNewSession: createSession, // 引导面：与会话控制条新建钮同出口（`session:create` 单一实现 —— 零第二路）
     onRetry: retryLastUser, // 错误横幅重试（「对齐第三批」项 9：重发末 `user` 块 —— 经输入区既有直发径）
+    onSwitchModel: (event) => switchModel(event?.currentTarget ?? null), // 错误横幅换模型（2026-11-30：开 `/model` 同菜单，选定后重试）
     onOpenFile: openFile, // R1：核卡「大 diff」钮单径在场径（端壳适配 f —— 与文件链接委托同出口 `file:open`）
     onCardRefresh: () => { cardsDrawn = false; paintChat() }, // R1：审批卡回执失败径的**一次卡面重挂**（端壳适配 d —— 卡复现在场可重试；帧外直呼 ⇒ 门前置复位）
   }

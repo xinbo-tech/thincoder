@@ -16,7 +16,7 @@ import { batchTool } from "../agent-tools/batch.mjs"
 // 文档与项目图谱工具面（`docs/core/design/AGENT-LOOP-SUBAGENT.md` · 需求 `docs/core/requirements/REPO-GRAPH.md`）：
 // 评审段拿到两件只读工具：`doc_check` 本体 ∥ `repo_graph`（六动作全只读）。
 // **工具在场 ≠ 义务**：评审的判据来自文档本体（读那一节、与代码和需求对出来），机检的 PASS 只说明锚点与段长
-// 合规、`doc_graph` 只回答「谁引了谁」——两者都不是判据面。拿到它们是为了「核一个锚在不在盘」这类局部事实时
+// 合规、`repo_graph` 只回答「谁引了谁」——两者都不是判据面。拿到它们是为了「核一个锚在不在盘」这类局部事实时
 // 不必上抛，而不是给它一条结论捷径；没有机制禁止它调用，也不该有。静态 import（同 `batchTool` 那条）：
 // `doc-graph.mjs` 的静态闭包不达 `node:sqlite`（机制档只在 execute 里动态 import）；`doc-check.mjs` 的静态闭包
 // 经 `doc-check/index.mjs → declaration.mjs → memory/file-walk.mjs` 到达 `node:sqlite`。而本档**原有**的 `batchTool`
@@ -25,6 +25,15 @@ import { batchTool } from "../agent-tools/batch.mjs"
 // 通路；本批只按同一条静态 import 先例接入，模块域零新增 TLA（两档都不是 TLA import）。
 import { docCheckTool } from "../agent-tools/doc-check.mjs"
 import { docGraphReadTool } from "../agent-tools/doc-graph.mjs"
+// `manifest` 只读变体：`common.md` 的「先问 `manifest`」与「## 项目状态用 `manifest` 工具」两节都点名它，
+// 而 `common.md` 自本批起装配进评审系统提示词——按 `PROMPT-SYSTEM.md` §8.2，提示词点名的工具必须在表内。
+// 取只读变体（`manifestReadTool`，action 枚举只剩 `read`）：评审不改项目声明。
+import { manifestReadTool } from "../agent-tools/manifest.mjs"
+// `knowledge`（只读主题库）：`common.md` 写着「需要正文时用 `knowledge get <id>` 取回」，而 `common.md` 自
+// 本批起装配进评审系统提示词——按 `PROMPT-SYSTEM.md` §8.2，提示词要求读者做一件只有某个工具能做的事时，
+// 读这段文字的每个读者都必须有这个工具。它的 `expand=lazy` 锚行因此是**主题清单**，不是死文本。
+// 静态 import：`tools/knowledge.mjs → prompt-files.mjs ∥ tools/shared.mjs`，两条都不达 `node:sqlite`。
+import { knowledgeTool } from "../tools/knowledge.mjs"
 import {
   shouldBudgetNudge, budgetNudgeText, timeoutTail, renderTimeline, compactContextIfNeeded,
   stripProcessNarration,
@@ -42,7 +51,8 @@ const { lspTool } = await import("../tools/lsp.mjs")
 const { codeSearchTool } = await import("../memory/code-sync.mjs")
 
 /**
- * Advisor tool set — ZERO git, every round：只读六件 + 文档工具面两件（`doc_check` ∥ `doc_graph` 只读变体）
+ * Advisor tool set — ZERO git, every round：十件只读工具（`read` / `glob` / `grep` / `ls` / `lsp` /
+ * `code_search` / `knowledge` / `manifest` / `doc_check` / `repo_graph`）
  * + 绑定档时追加 `batch`（写面限 `§3`；工程设计轨不追加——`BATCH-RECORD.md` §4.3）。
  * The change surface comes from the
  * review scope (paths / _touchedFiles injected by the caller), never from git: git output misled
@@ -69,7 +79,7 @@ function advisorCodeSearchTool(agent) {
  * @returns {{schemas: object[], byName: Map<string, object>}}
  */
 function advisorToolsFor(agent, reviewType, batchDoc = null) {
-  const tools = [readTool, globTool, grepTool, lsTool, lspTool, advisorCodeSearchTool(agent), docCheckTool, docGraphReadTool]
+  const tools = [readTool, globTool, grepTool, lsTool, lspTool, advisorCodeSearchTool(agent), docCheckTool, docGraphReadTool, knowledgeTool, manifestReadTool]
   // BATCH-RECORD.md §4.3：挂载判据 = 绑定 ∧ ¬（工程模式 ∧ 设计轨）——具名谓词在 `messages.mjs`
   // （`reviewHoldsBatchWrite`，同一事实也决定运行期 Approval Signal 说哪一支）。工程设计轨的 §3 对一切
   // 工具通道只读、轮次块由结算写，工具给了它也只会收到一条拒——不发（fail-closed）。代码轨与普通模式照旧
@@ -80,7 +90,7 @@ function advisorToolsFor(agent, reviewType, batchDoc = null) {
   const ordered = [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return { schemas: ordered.map((tool) => toOpenAISchema(tool, "normal")), byName: new Map(ordered.map((t) => [t.name, t])) }
 }
-// Test seam: the tool set is pure（恒在六工具 + 批次档绑定條件）。
+// Test seam: the tool set is pure（恒在十件只读工具 + 批次档绑定條件）。
 export { advisorToolsFor, advisorToolsFor as _advisorToolsFor }
 
 /**
@@ -123,7 +133,7 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
   const startTime = now()
   // 第 25 批（`ADVISOR-GUARDS.md §8`）：上下文预算跟随评审模型窗口——`providerSpec`（模型规格表 × provider 级
   // context 覆盖）派生；函数体内、while 轮次外一次性（provider 全场不变），两档消费见下守卫。
-  const budget = advisorContextBudget(provider)
+  const budget = advisorContextBudget(provider, agent?.config)
   // #934（零落笔看门狗——AGENT-LOOP-UPSTREAM.md §6.32.2 ②）：阈值单源（叶档 agent-tools/zero-write-watch.mjs）——
   // 函数域动态 import：模块域会与既有环（叶 → parent-channel → async-settle ↔ advisor-async → 本档）
   // 互锁（加载期 TLA 死锁）；函数运行时图已就绪，模块缓存 ⇒ 每次评审一次代价。
@@ -193,6 +203,11 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
         messages,
         tools: toolSchemas,
         signal: callSignal,
+        // 模型语义参数（2026-12-03 批，台账 #133）：advisor 的 thinking ∥ reasoningEffort 经 `config.advisor`
+        // 算出、由 `run.mjs` 经 `seams.modelParams` 透传——不再挂在 provider 克隆上。
+        modelParams: seams.modelParams,
+        // 会话设置（模型窗口声明 ∥ 档位上限）——评审窗口封顶与会话同源（2026-12-03 批）。
+        settings: agent?.config,
         onToken: (t) => { if (String(t ?? "").trim()) { reviewTextProduced = true; silentRounds = 0; roundHadText = true } onText(t) },
         onReasoning: onThink,
         // LOGGING（vscode advisor/run.mjs parity——按 stage 可 grep）
@@ -253,8 +268,8 @@ async function runAdvisorToolLoop(provider, messages, onOutput, signal, agent, c
     // tool-call assistant history lacks it — the observed "reasoning stops
     // after the first tool call, returns only at the final answer" symptom.
     // Mirrors the main agent's push (agent.mjs).
-    const echoSpec = providerSpec(provider)
-    messages.push(assistantEchoMessage(response, echoSpec, isThinkingRequest(provider, echoSpec), provider ?? null))
+    const echoSpec = providerSpec(provider, agent?.config)
+    messages.push(assistantEchoMessage(response, echoSpec, isThinkingRequest(seams.modelParams ?? null, echoSpec), provider ?? null))
 
     // B1: the SAME LLM reply's multiple read-only
     // tool calls run in PARALLEL (Promise.all) — results are backfilled in

@@ -254,12 +254,14 @@ function resolveDims(dimsArg) {
 async function startupPreflight(opts) {
   const { loadRoster, selectEntries } = await import("./lib/roster.mjs")
   const { judgeConfigPath, loadJudgeConfig, resolveJudgeSlots } = await import("./lib/judge.mjs")
-  const { enumerationPreflight } = await import("./lib/params.mjs")
+  const { enumerationPreflight, setBenchSettings } = await import("./lib/params.mjs")
   const entries = selectEntries(loadRoster(join(BENCH_DIR, "models.json")), opts.models)
   let providers = null
   if (!opts.dryRun) {
     const { loadConfig } = await import("../thincoder-core/config.mjs")
-    providers = loadConfig().providers ?? []
+    const userCfg = loadConfig()
+    setBenchSettings(userCfg)
+    providers = userCfg.providers ?? []
   }
   // 判官面先行解析（冻结绑定 / provider / 身份违约 ⇒ 沿用既有报错面与文案）——枚举面随后叠判
   const { slots, pool } = resolveJudgeSlots(loadJudgeConfig(judgeConfigPath()), { providers, tested: entries })

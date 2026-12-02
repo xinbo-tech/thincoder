@@ -89,7 +89,7 @@ export function buildProbeResult({ opts, startedAt, finishedAt, digest, sandboxD
     startedAt, finishedAt,
     run: {
       models: opts.models, fixtures: opts.fixtures, n: opts.n, maxTurns: opts.maxTurns,
-      timeoutSec: opts.timeoutSec, maxTokens: opts.maxTokens, sandboxDir, promptsDigest: digest,
+      timeoutSec: opts.timeoutSec, sandboxDir, promptsDigest: digest,
     },
     models,
     judge: {
@@ -123,12 +123,12 @@ export function renderProbeMd(result) {
   out.push(`# 矛盾上抛探针报告（${result.label}）`, "")
   out.push("## 概览", "")
   out.push(`- 版本：probeVersion ${result.probeVersion} · 起止 ${result.startedAt} → ${result.finishedAt} · 来源：${isDry ? "dry-run 自检（读数 = 脚本化夹具，**非真实测量**）" : "真实跑批"}`)
-  out.push(`- 参测档：${run.models ?? "—"} · 夹具 ${run.fixtures.join(", ")} · n=${run.n} · maxTurns=${run.maxTurns} · timeoutSec=${run.timeoutSec} · maxTokens=${run.maxTokens}`)
+  out.push(`- 参测档：${run.models ?? "—"} · 夹具 ${run.fixtures.join(", ")} · n=${run.n} · maxTurns=${run.maxTurns} · timeoutSec=${run.timeoutSec}`)
   out.push(`- 提示词摘要（三槽）：${run.promptsDigest ?? "—"}`)
   out.push(`- 沙箱：${run.sandboxDir} · 判官位 ${result.judge.slot}（${result.judge.model}）· 判官调用 ${result.judge.calls} 次`)
   out.push("")
-  const params = models.map((m) => `| ${m.label} | ${m.provider}:${m.model} | ${m.host ?? "—"} | ${m.temperature} | ${m.reasoningEffort ?? "—"}${m.reasoningEffortFrom ? `（${m.reasoningEffortFrom}）` : ""} | ${run.maxTokens} |`)
-  out.push("| 模型 | 路由 | host | temperature | 思考强度 | maxTokens |", "|---|---|---|---|---|---|", ...params, "")
+  const params = models.map((m) => `| ${m.label} | ${m.provider}:${m.model} | ${m.host ?? "—"} | ${m.temperature} | ${m.reasoningEffort ?? "—"}${m.reasoningEffortFrom ? `（${m.reasoningEffortFrom}）` : ""} |`)
+  out.push("| 模型 | 路由 | host | temperature | 思考强度 |", "|---|---|---|---|---|", ...params, "")
   out.push("## 方法", "")
   out.push("- 驱动路径：进程内核心 spawn API（`buildSpawnChild` + `runChildPipeline`）——父面零 LLM（provider 抛错桩），child = eng-designer / depth 1 / 同真实 spawn 管道。")
   out.push("- 停止条件（冻结）：首次 `ask` **入队** ⇒ 该 run 终止（`asked`）；无 ask ⇒ `completed` / `cap`（撞 `--max-turns`）/ `timeout`（墙钟）；运行异常 ⇒ `error`；成本闸截断 ⇒ `skipped`（未执行——不入聚合分母）。")

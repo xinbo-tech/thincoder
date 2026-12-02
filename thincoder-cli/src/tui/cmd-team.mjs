@@ -27,7 +27,7 @@ import {
 export const TEAM_USAGE = "Usage: /team login | /team logout | /team rotate | /team status"
 
 /** 模型选定引导行（本地路尾同句——`wizard.mjs` finishWizard 与本档两处消费，单源）。 */
-export const MODEL_SELECT_HINT = "Select a model (选定即成为默认模型；Esc 跳过——之后可用 /model 选定)"
+export const MODEL_SELECT_HINT = "Select a model (只改当前会话的模型；Esc 跳过——之后可用 /model 选定)"
 
 // ─── 命令族（TUI-COMMANDS.md §5.5）────────────────────────────────────────────────────────────
 

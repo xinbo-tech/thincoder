@@ -120,7 +120,10 @@ async function distillExplorations(history, start, provider, signal, agent, dept
   let summary
   try {
     const spec = specForModel(provider?.model)
-    const distillerProvider = { ...provider, thinking: null }
+    // 模型语义参数逐调用下发（2026-12-03 批，台账 #133）：蒸馏要关思考（`thinking: null`，族别 off 标记）
+    // 且继承会话其余设置——它们不再是 provider 克隆上的字段（`distillerModelParams` 同时供
+    // `isThinkingRequest` 判据与 `opts.modelParams` 一个对象）。
+    const distillerModelParams = { ...(agent?.modelParams ?? {}), thinking: null }
     // Silent by design (D11): thinking:null and no onToken/onReasoning — this internal
     // distillation must not stream to the frontend. signal propagates user cancellation.
     // 会话续写形态（§6.15 / D-CC21）：messages 由单源构造器 buildCompressMessages 产出（不设第二构造
@@ -128,8 +131,12 @@ async function distillExplorations(history, start, provider, signal, agent, dept
     // 不覆盖 reasoningEffort ⇒ 与回合侧同源（v3 形态）。extras 缺省 ⇒ 退化面 1（无 system / 无 tools）。
     // 前缀缓存对齐：已压缩会话的回合请求在 `system` 之后紧跟 `compaction-summary` 格，蒸馏透传同一条
     // 生效摘要（未压缩会话为 `null`），避免从第 1 条消息起击穿 KV Prefix Cache（摘要本身不参与累积）。
-    const resp = await chat(distillerProvider, {
+    const resp = await chat({ ...provider }, {
+      // 会话设置（模型窗口声明 ∥ 档位上限）——蒸馏调用的窗口封顶与会话同源（2026-12-03 批）。
+      settings: agent?.config,
       // 来源面（AGENT-LOOP.md §5.5.4）：当前 provider 名与当下 spec 由本调用点显式传入，构造器不补默认。
+      // 模型语义参数同处下发：与 `isThinkingRequest` 判据同一个对象（不另算一份）。
+      modelParams: distillerModelParams,
       messages: buildCompressMessages(
         history,
         cut,
@@ -138,7 +145,7 @@ async function distillExplorations(history, start, provider, signal, agent, dept
         activeCompactionSummaryOf(agent),
         provider?.name,
         spec,
-        isThinkingRequest(distillerProvider, spec),
+        isThinkingRequest(distillerModelParams, spec),
         Array.isArray(extras?.tools) && extras.tools.length > 0,
         { sessionHead: agent?._sessionHead, retained: agent?._retained, turnBlock: turnBlockOf(agent) },
       ),

@@ -9,17 +9,18 @@
  * 切换成功回显规格来源（M6）；渠道条目不携模型（单值 `providers[].model` 退场——2026-10-09 清除批；
  * 渠道行显示回退 = 渠道 note 的 `baseURL`）。
  * 配置写入面（加渠道 / 设 key）探一次 `/models`（M9——探不通标「不可用」+ 明示原因，不阻断保存）。
- * 渠道管理流（add/remove/key/model-context）是 provider 级 config 写——语义不变；2026-09-29 结构拆分起
+ * 渠道管理流（add/remove/key/proxy/grounding）是 provider 级 config 写——语义不变；2026-09-29 结构拆分起
  * 各流居 provider-admin.mjs（本档装配 ∥ 尾同名再出口）。F-4 (ISSUE-FIX-BATCH)：removeProviderFlow
  * 级联清理悬挂引用（cascadeRemoveProvider——定义同在 provider-admin.mjs）。
- * 2026-10-23（PROVIDER.md §6.15 写面）：**渠道菜单**项 = `Set context window (K)…` → `action:"model-context"`
- * ——写面 `setModelContextFlow`（按模型写 `modelContext`，单位 K）；旧键 `providers[].context` 的
- * K 编辑项退役。
+ * 2026-10-23（PROVIDER.md §6.15 写面）：渠道菜单项曾为 `Set context window (K)…` → `action:"model-context"`
+ * ——2026-12-03 批（用户裁定）随 `providers[].modelContext` 退役：模型窗口声明搬设置层顶层
+ * `config.modelContext`，渠道菜单不再有该项（渠道粒度本来就没有模型窗口）；旧键 `providers[].context`
+ * 的 K 编辑项更早已退役。
  * 2026-12-01（`PROXY.md` §5 三端写面）：**渠道菜单**项 = `Set provider proxy…` → `action:"proxy"`——
  * 写面 `setProviderProxyFlow`（`true` 写 `providers[].proxy` ∥ `false` 删键，与 VSC `handleSetProviderProxy`
  * ∥ 桌面 `provider:setProxy` 同判据）。此前只有 `addProviderFlow` 在加渠道时问一次，加完无入口改。
  * 2026-12-01（`PROVIDER.md` §7.2 名词优先）：**两级面** = L1（渠道行 + 增删）→ 渠道菜单（设置项 + 模型表就地展开）。
- * 三个写面从 L1 移进渠道菜单，并带可选 `providerName`——选完渠道直接作用于它，不再重问；模型候选不再单占一级（同日第二次裁定：多一跳不直观）。渠道行的窗口回显统一取已声明值（`declaredContextText`——与写面行、VSC / 桌面同串）；
+ * 三个写面从 L1 移进渠道菜单，并带可选 `providerName`——选完渠道直接作用于它，不再重问；模型候选不再单占一级（同日第二次裁定：多一跳不直观）。（2026-12-03：渠道行的窗口回显 `ctx …` 随 `providers[].modelContext` 退役，行面不再有该栏。）
  * `formatContextK` 仍用于 token 值面（切模型的规格回显）；那两栏各读自己的单一出口——`ctx` ←
  * `policyBudget().window`（有效窗口）、`out` ← `requestBudget().maxTokens`（实发预留），口径单源 =
  * `docs/core/design/PROVIDER.md` §7「回显基准」。
@@ -30,7 +31,7 @@ import { sliceByWidth } from "./render.mjs"
 import { bindProviderContextPolicy, providerSpec, specMatch, formatContextK, reloadProviders, configPath, requestBudget, policyBudget } from "@thincoder/core/config.mjs"
 import { saveSession } from "@thincoder/core/session.mjs"
 import { getProviderModels, modelListFailureText, dedupeModels } from "./model-catalog.mjs"
-import { createProviderAdmin, isDerivedProviderHidden, declaredContextText, supportsGrounding } from "./provider-admin.mjs"
+import { createProviderAdmin, isDerivedProviderHidden, supportsGrounding } from "./provider-admin.mjs"
 // L1 列表行构建（崩溃点所在——从本档闭包搬出成可 import 的纯函数；`docs/core/design/PROVIDER.md` §6.29）
 import { buildProviderEntries } from "./provider-entries.mjs"
 
@@ -45,11 +46,11 @@ import { buildProviderEntries } from "./provider-entries.mjs"
  *  「封顶前」那一栅也走单一出口：`providerSpec(provider).context`（与两个 budget 同一份解析链），
  *  不从入参 `spec` 取——调用方漏传会让箭头静默消失，退化成「只报封顶后那个数」的原缺陷。
  *  导出 = 用例可直测（先例 `provider-entries.mjs` 的 `buildProviderEntries`：口径点搬出闭包）。 */
-export function modelEchoText({ providerName, modelName, matched, provider, spec }) {
-  const policy = policyBudget(provider, spec)
-  const outBudget = requestBudget(provider, spec)
+export function modelEchoText({ providerName, modelName, matched, provider, spec, settings }) {
+  const policy = policyBudget(provider, spec, undefined, settings)
+  const outBudget = requestBudget(provider, spec, undefined, settings)
   const outRequested = outBudget.requested
-  const modelWindow = providerSpec(provider).context
+  const modelWindow = providerSpec(provider, settings).context
   const ctxText = policy.window < modelWindow
     ? `${formatContextK(modelWindow)}→${formatContextK(policy.window)}`
     : formatContextK(policy.window)
@@ -68,7 +69,7 @@ export function modelEchoText({ providerName, modelName, matched, provider, spec
       + (policy.windowSource === "default" ? "; set context in /config to override" : "")
 }
 
-/** createModelPicker(ctx) → { openModelPicker, selectModel, setProviderKey, setModelContextFlow, setProviderProxyFlow, pickModelForSlot } */
+/** createModelPicker(ctx) → { openModelPicker, selectModel, setProviderKey, setProviderGroundingFlow, setProviderProxyFlow, pickModelForSlot } */
 export function createModelPicker(ctx) {
   const { agent, state, pushLine, persistRaw, askQuestion, maskKey, showPicker, closePicker, renderPickerLines, confirmDelete = () => { throw new Error("ctx.confirmDelete missing — deletion refused (fail-closed)") } } = ctx
   const { ansi, C } = ctx
@@ -112,7 +113,6 @@ export function createModelPicker(ctx) {
         activeModel: agent.activeModel,
         dropped: agent.config?.providersDropped,
         isHidden: isDerivedProviderHidden,
-        ctxText: declaredContextText,
       })
       const items = entries.filter((e) => e.type === "item")
       const current = items.findIndex(
@@ -150,7 +150,6 @@ export function createModelPicker(ctx) {
       const entries = [
         { type: "header", text: "Settings" },
         { type: "item", text: p.apiKey ? `Set / change API key… (has key: ${maskKey(p.apiKey)})` : "Set / change API key… (no key)", action: "key" },
-        { type: "item", text: `Set context window (K)… (ctx ${declaredContextText(p)})`, action: "model-context" },
         { type: "item", text: `Set provider proxy… (${proxyState})`, action: "proxy" },
         // 接地行只在 Google 格式渠道出现：`google_search` 是 Gemini 服务端内置工具，其它格式存了也不发
         // （判据单源 = `supportsGrounding`，与核发送条件同源）。现况串同其它三行在循环内现算。
@@ -172,7 +171,6 @@ export function createModelPicker(ctx) {
         return true // 选定模型 ⇒ 关整个 picker
       }
       if (e.action === "key") await admin.setKeyFlow(providerName)
-      else if (e.action === "model-context") await admin.setModelContextFlow(providerName)
       else if (e.action === "proxy") await admin.setProviderProxyFlow(providerName)
       else if (e.action === "grounding") await admin.setProviderGroundingFlow(providerName)
       // 其余（拉取占位 ∥ 不可选行 `action:"none"`）⇒ 重开本菜单
@@ -276,9 +274,9 @@ export function createModelPicker(ctx) {
     saveSession(agent)
     // M6 切换回显：规格来源一行（DEFAULT 兜底 → 警示色 + /config 提示）
     const { matched } = specMatch(agent.provider.model)
-    const spec = providerSpec(agent.provider)
+    const spec = providerSpec(agent.provider, agent.config)
     pushLine(
-      modelEchoText({ providerName: item.provider, modelName: item.model, matched, provider: agent.provider, spec }),
+      modelEchoText({ providerName: item.provider, modelName: item.model, matched, provider: agent.provider, spec, settings: agent.config }),
       matched ? C.tool : C.error,
     )
     if (!agent.provider.apiKey) {
@@ -344,7 +342,7 @@ export function createModelPicker(ctx) {
     renderPickerLines()
   }
 
-  return { openModelPicker, selectModel, setProviderKey: admin.setProviderKey, setModelContextFlow: admin.setModelContextFlow, setProviderProxyFlow: admin.setProviderProxyFlow, setProviderGroundingFlow: admin.setProviderGroundingFlow, pickModelForSlot }
+  return { openModelPicker, selectModel, setProviderKey: admin.setProviderKey, setProviderProxyFlow: admin.setProviderProxyFlow, setProviderGroundingFlow: admin.setProviderGroundingFlow, pickModelForSlot }
 }
 
 export { cascadeRemoveProvider, isDerivedProviderHidden } from "./provider-admin.mjs"

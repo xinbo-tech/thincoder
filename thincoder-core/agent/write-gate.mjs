@@ -103,22 +103,25 @@ export function resolveReviewTargetPaths(agent) {
 export function freezeWindowConflict(agent, absPaths) {
   const declared = inflightDesignReviewConflict(agent, absPaths)
   if (declared) return declared
-  const pool = agent?._asyncAdvisors
-  if (!(pool instanceof Map) || pool.size === 0) return null
+  // P0-2：批次档分支同样两池都扫（同步设计评审的绑定档也要护）。
+  const pools = [agent?._asyncAdvisors, agent?._syncAdvisors]
   const wanted = (absPaths ?? [])
     .filter((p) => typeof p === "string" && p.length > 0)
     .map((p) => normAbs(p, agent?.cwd))
   if (wanted.length === 0) return null
   const wantedSet = new Set(wanted)
-  for (const entry of pool.values()) {
-    if (!entry || entry.reviewType !== "design") continue
-    if (entry.status !== "running" || entry.cancelled || entry.done) continue
-    // 逐笔绑定快照（发起时点）：同实例的后一笔发起会覆盖 `run.batchDoc`，冻结窗要护的是
-    // **本条目被指派的那本档**（判据单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.15）。
-    const batchDoc = entry.batchDoc ?? entry.run?.batchDoc
-    if (typeof batchDoc !== "string" || batchDoc.length === 0) continue
-    const batchAbs = normAbs(batchDoc, agent?.cwd)
-    if (wantedSet.has(batchAbs)) return { id: String(entry.id), path: batchAbs }
+  for (const pool of pools) {
+    if (!(pool instanceof Map) || pool.size === 0) continue
+    for (const entry of pool.values()) {
+      if (!entry || entry.reviewType !== "design") continue
+      if (entry.status !== "running" || entry.cancelled || entry.done) continue
+      // 逐笔绑定快照（发起时点）：同实例的后一笔发起会覆盖 `run.batchDoc`，冻结窗要护的是
+      // **本条目被指派的那本档**（判据单源 = `docs/core/design/BATCH-LEDGER-REVIEW-UNIFY.md` §2.15）。
+      const batchDoc = entry.batchDoc ?? entry.run?.batchDoc
+      if (typeof batchDoc !== "string" || batchDoc.length === 0) continue
+      const batchAbs = normAbs(batchDoc, agent?.cwd)
+      if (wantedSet.has(batchAbs)) return { id: String(entry.id), path: batchAbs }
+    }
   }
   return null
 }

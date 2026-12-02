@@ -1,5 +1,3 @@
-// F-CC4（CONTEXT-COMPACTION.md §6.16.5）：task 列表变更 ⇒ 方向转换轻推（本档只调用；文案/去重单源 = agent-tools/context.mjs）
-import { pushContextNudge } from "./context.mjs"
 import { DESC } from "../tools/shared.mjs"
 import { summarizeTaskList } from "../agent/task-lifecycle.mjs"
 
@@ -26,9 +24,18 @@ function normalizeStatus(raw) {
   return STATUS_ALIASES[key] ?? STATUS_ALIASES[raw] ?? null
 }
 
-function normalizeTargets(raw) {
-  if (!Array.isArray(raw)) return []
-  return raw.map((t) => String(t ?? "").trim()).filter(Boolean).slice(0, 12)
+function queryTasks(agent, action, ref) {
+  const list = Array.isArray(agent?.tasks) ? agent.tasks : []
+  const view = (it, index) => ({
+    index: index + 1,
+    title: String(it?.title ?? ""),
+    status: it?.status ?? "pending",
+  })
+  if (action === "list") return JSON.stringify({ items: list.map(view) })
+  if (!String(ref ?? "").trim()) return "Error: action:'get' requires ref (1-based number or title substring)."
+  const index = resolveTaskMatchIndex(list, ref)
+  if (index === -1) return `Error: no task matched "${String(ref ?? "").trim()}"`
+  return JSON.stringify(view(list[index], index))
 }
 
 function normalizeCompleteRefs(raw) {
@@ -76,8 +83,7 @@ function resolveTaskMatchIndex(list, rawRef) {
   return list.findIndex((it) => String(it?.title ?? "").toLowerCase().includes(needle))
 }
 
-function applyIncrementalUpdates(list, { complete, start, result, warnings }) {
-  const cleanResult = typeof result === "string" ? result.trim().slice(0, 240) : ""
+function applyIncrementalUpdates(list, { complete, start, warnings }) {
   if (Array.isArray(complete) && complete.length > 0) {
     const markAll = complete.some((r) => {
       const s = String(r ?? "").trim().toLowerCase()
@@ -85,10 +91,7 @@ function applyIncrementalUpdates(list, { complete, start, result, warnings }) {
     })
     if (markAll) {
       for (const it of list) {
-        if (it.status !== "done") {
-          it.status = "done"
-          if (cleanResult) it.result = cleanResult
-        }
+        if (it.status !== "done") it.status = "done"
       }
     } else {
       for (const ref of complete) {
@@ -98,7 +101,6 @@ function applyIncrementalUpdates(list, { complete, start, result, warnings }) {
           continue
         }
         list[idx].status = "done"
-        if (cleanResult) list[idx].result = cleanResult
       }
     }
   }
@@ -123,6 +125,15 @@ export const taskTool = {
   parameters: {
     type: "object",
     properties: {
+      action: {
+        type: "string",
+        enum: ["list", "get"],
+        description: "Read current tasks without changing state. Use get with ref.",
+      },
+      ref: {
+        type: "string",
+        description: "1-based task number or title substring for action:'get'.",
+      },
       items: {
         type: "array",
         description: "Full replacement list of tasks; pass [] to clear. Omit when using clear, complete, or start.",
@@ -131,23 +142,6 @@ export const taskTool = {
           properties: {
             title: { type: "string", description: "Short summary of this micro-step." },
             status: { type: "string", enum: ["pending", "in_progress", "done"] },
-            targets: {
-              type: "array",
-              items: { type: "string" },
-              description: "Optional file paths touched in this micro-step slice (ideally 1-3).",
-            },
-            evidence: {
-              type: "string",
-              description: "Optional verified facts or anchors read before editing this step.",
-            },
-            verify: {
-              type: "string",
-              description: "Optional targeted check to run right after completing this step.",
-            },
-            result: {
-              type: "string",
-              description: "Optional observed verification reading recorded when marking this step done.",
-            },
           },
           required: ["title", "status"],
         },
@@ -165,14 +159,19 @@ export const taskTool = {
         type: "string",
         description: "1-based task number (e.g. \"2\") or title substring to mark in_progress without resending items.",
       },
-      result: {
-        type: "string",
-        description: "Optional observed verification reading attached to items completed via complete.",
-      },
     },
   },
   readonly: true,
   async execute(args = {}, ctx) {
+    const action = typeof args.action === "string" ? args.action.trim().toLowerCase() : ""
+    if (action) {
+      if (action !== "list" && action !== "get") return `Error: unsupported action "${action}"`
+      if (["items", "clear", "complete", "start"].some((key) => args[key] !== undefined)) {
+        return "Error: action:'list'/'get' cannot be combined with task updates."
+      }
+      return queryTasks(ctx.agent, action, args.ref)
+    }
+
     const parsedItems = normalizeItemsArg(args.items)
     const completeRefs = normalizeCompleteRefs(args.complete)
     const hasItems = Array.isArray(parsedItems)
@@ -188,7 +187,6 @@ export const taskTool = {
       ctx.agent.tasks = []
       ctx.agent._turnsSinceTaskUpdate = 0
       ctx.agent._onTaskUpdate?.([])
-      if (ctx.depth === 0 && !ctx.fromPlanning) pushContextNudge(ctx.agent)
       return "Task list cleared."
     }
 
@@ -207,24 +205,15 @@ export const taskTool = {
         if (!title) {
           warnings.push(`empty title skipped (item was: ${JSON.stringify(it).slice(0, 100)})`)
         }
-        const entry = {
+        return {
           title,
           status: normalized ?? "pending",
         }
-        const targets = normalizeTargets(it.targets)
-        if (targets.length > 0) entry.targets = targets
-        const evidence = typeof it.evidence === "string" ? it.evidence.trim() : ""
-        if (evidence) entry.evidence = evidence.slice(0, 300)
-        const verify = typeof it.verify === "string" ? it.verify.trim() : ""
-        if (verify) entry.verify = verify.slice(0, 240)
-        const result = typeof it.result === "string" ? it.result.trim() : ""
-        if (result) entry.result = result.slice(0, 240)
-        return entry
       }).filter((t) => t.title.length > 0)
     } else {
       working = (Array.isArray(ctx.agent.tasks) ? ctx.agent.tasks : []).map((it) => ({
-        ...it,
-        ...(Array.isArray(it?.targets) ? { targets: [...it.targets] } : {}),
+        title: it?.title,
+        status: it?.status,
       }))
     }
 
@@ -232,7 +221,6 @@ export const taskTool = {
       applyIncrementalUpdates(working, {
         complete: completeRefs,
         start: args.start,
-        result: args.result,
         warnings,
       })
     }
@@ -243,24 +231,14 @@ export const taskTool = {
     ctx.agent.tasks = items
     ctx.agent._turnsSinceTaskUpdate = 0
     ctx.agent._onTaskUpdate?.(items)
-    if (ctx.depth === 0 && !ctx.fromPlanning) pushContextNudge(ctx.agent) // F-CC4 轻推（§6.16.5——depth-0 门：子代理拿不到 context 工具；规划步静默同步不附额外 context 提醒）
     const info = summarizeTaskList(items, { maxOpen: 6 })
     const active = items.filter((i) => i.status === "in_progress")
     if (active.length > 1) {
       warnings.push(`${active.length} items are in_progress — prefer 1 micro-step slice at a time`)
     }
-    const activeLine = active.length === 1
-      ? (() => {
-          const cur = active[0]
-          const parts = [`Active step: ${cur.title}`]
-          if (cur.targets?.length) parts.push(`targets: ${cur.targets.join(", ")}`)
-          if (cur.verify) parts.push(`verify: ${cur.verify}`)
-          return `\n${parts.join(" | ")}`
-        })()
-      : ""
     const openLine = info.open > 0 ? `\nOpen: ${info.summary}` : ""
     const warningText = warnings.length > 0 ? ` ⚠️ ${warnings.join("; ")}` : ""
     return `Task list updated: ${info.done}/${items.length} done` +
-      (info.open > 0 ? ` — ${info.open} item(s) still open.` : " — all done.") + warningText + activeLine + openLine
+      (info.open > 0 ? ` — ${info.open} item(s) still open.` : " — all done.") + warningText + openLine
   },
 }

@@ -35,25 +35,25 @@ export function registerLedgerRoutes(routes, { db } = {}) {
     const { member } = requireSession(db, req)
     const body = await readJsonBody(req)
     const row = createItem(db, { member, input: body })
-    recordLedgerEvent(db, { member, kind: "create", id: row.id, repo: row.repo, surface: "console" })
+    recordLedgerEvent(db, { member, kind: "create", uid: row.uid, repo: row.repo, surface: "console" })
     sendJson(res, 200, { item: itemViewOf(db, member, row) })
   })
 
   // 编辑（title ∥ detail ∥ owner ∥ status——迁移表合法后继；仓不可改；归档行 ⇒ 400）
-  routes.add("PATCH", "/api/ledger/:id", async (req, res, ctx) => {
+  routes.add("PATCH", "/api/ledger/:uid", async (req, res, ctx) => {
     const { member } = requireSession(db, req)
     const body = await readJsonBody(req)
-    const row = updateItem(db, { member, id: ctx.params.id, input: body })
-    recordLedgerEvent(db, { member, kind: "edit", id: row.id, repo: row.repo, surface: "console" })
+    const row = updateItem(db, { member, uid: ctx.params.uid, input: body })
+    recordLedgerEvent(db, { member, kind: "edit", uid: row.uid, repo: row.repo, surface: "console" })
     sendJson(res, 200, { item: itemViewOf(db, member, row) })
   })
 
   // 收口 / 撤回（`{ status ∈ 已核销 ∥ 已废弃 }`——核销只自 待核销（源态判在域模块）；审计 kind = close / withdraw）
-  routes.add("POST", "/api/ledger/:id/close", async (req, res, ctx) => {
+  routes.add("POST", "/api/ledger/:uid/close", async (req, res, ctx) => {
     const { member } = requireSession(db, req)
     const body = await readJsonBody(req)
-    const row = closeItem(db, { member, id: ctx.params.id, input: body })
-    recordLedgerEvent(db, { member, kind: row.status === "已核销" ? "close" : "withdraw", id: row.id, repo: row.repo, surface: "console" })
+    const row = closeItem(db, { member, uid: ctx.params.uid, input: body })
+    recordLedgerEvent(db, { member, kind: row.status === "已核销" ? "close" : "withdraw", uid: row.uid, repo: row.repo, surface: "console" })
     sendJson(res, 200, { item: itemViewOf(db, member, row) })
   })
 }

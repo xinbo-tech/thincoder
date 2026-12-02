@@ -264,18 +264,22 @@ export function applySession(agent, data, opts = {}) {
     if (data.effort != null) {
       // 非串 model（外端脏载 / 手工档）按未登记归一——本块不因类型脏载抛（同 `resolveEffortPatch` 口径）
       const spec = specForModel(typeof agent.provider.model === "string" ? agent.provider.model : "")
+      // 2026-12-03 批（台账 #133）：槽的 effort 恢复写**设置层会话视图**（`agent.modelParams`）——
+      // 不再是 `agent.provider` 上的字段（用户裁定「不应该有任何 provider 级别的模型参数」）。
+      agent.modelParams ??= {}
       if (data.effort === "off") {
         if (thinkOffPath(spec)) {
           const shape = thinkOffShape(spec)
-          agent.provider.thinking = shape
-          if (shape === null) agent.provider.reasoningEffort = "none"
+          agent.modelParams.thinking = shape
+          if (shape === null) agent.modelParams.reasoningEffort = "none"
         }
       } else if (spec?.reasoningEffortEnum?.includes(data.effort)) {
-        agent.provider.reasoningEffort = data.effort
+        agent.modelParams.reasoningEffort = data.effort
       }
     }
     // §6.17.1 链二读面：估算校准样本随槽恢复——上行刚把 `provider` 按槽值落定，key 同源校验才有意义
-    // （四条校验在 `restoreTokenSample`：形状 / est 版本 / key 同源 / 下界 1；不合格 ⇒ 未校准档）。
+    // （四条校验在 `restoreTokenSample`：形状 / est 版本 / key 同源 / 比值下界；不合格 ⇒ 未校准档）。比值下界
+    // 取 `token-window.mjs` 的 `TOKEN_RATIO_MIN`——不在这里写死数值（2026-12-03 由 1 放开，见 §3）。
     restoreTokenSample(agent, data.estimateSample, agent.provider)
     // 旧线补来源（AGENT-LOOP.md §5.5.4 补行 · 槽渠道解析之后、机读线装回之后）：槽 `activeProvider` 是非空字符串且与运行态
     // `agent.provider.name` 不同时，给无标记的 assistant 消息补会话级来源；空串与缺键（无会话级证据）一律不补。补来源是尽力而为，
@@ -496,10 +500,11 @@ export function slotOccupancy(cwd, slot) {
  *     上限表取 `caps`（缺参 ⇒ DEFAULTS 那张表）。打开态分母与恢复后的状态行因此是同一个有效窗口
  *     `min(模型窗口, 槽档上限)`（§2.1，2026-11-28 用户裁决）；
  *  ⑤ 公式 = 核 `historyPercent`（= `historyReading` 的 `pct` 薄转口；与 CLI ∥ VSC 同一实现点的投影）；
- *     第三参 = 槽样本经 `sampleRatio` 取的校准比。
- *  **零副作用**：`data` / `providers` / `fallback` / `defaultModel` / `caps` 皆入参（不读盘、不写盘、不改任何进程态）；
+ *     第三参 = 槽样本经 `sampleRatio` 取的校准比；第四参 `settings` = `{ agent: { contextCaps: caps }, modelContext }`
+ *     （模型窗口声明住设置层顶层——2026-12-03 批，不挂 provider）。
+ *  **零副作用**：`data` / `providers` / `fallback` / `defaultModel` / `caps` / `modelContext` 皆入参（不读盘、不写盘、不改任何进程态）；
  *  `data` 非对象 ⇒ `0`（与空历史同值——「非正 ⇒ 零节点」显示门归端侧，沿 `historyPercent` 空历史口径）。 */
-export function sessionReading(data, { providers, fallback, defaultModel, caps } = {}) {
+export function sessionReading(data, { providers, fallback, defaultModel, caps, modelContext } = {}) {
   if (data === null || typeof data !== "object") return 0
   const full = Array.isArray(data.history) ? data.history : []
   const ch = normalizeContextHistory(data.contextHistory)
@@ -519,5 +524,5 @@ export function sessionReading(data, { providers, fallback, defaultModel, caps }
   const provider = base && typeof base === "object"
     ? bindProviderContextPolicy({ ...base }, { agent: { mode: resolveSessionWorkMode(data), contextCaps: caps } })
     : base
-  return historyPercent(line, provider, sampleRatio(data.estimateSample, provider))
+  return historyPercent(line, provider, sampleRatio(data.estimateSample, provider), { agent: { contextCaps: caps }, modelContext })
 }

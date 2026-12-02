@@ -153,9 +153,15 @@ export function normalizeUsage(usage) {
 
 /**
  * 组装请求体 + 链状态机决策。
- * @returns {{ body, previousResponseId, warnings, newChain: {id,key}|null }}
+ * `opts.reserveTokens` = 本次调用的显式输出预留（`chat()` 的参数，不是 provider 字段）——
+ * 预算只在本函数算一次，随 `budget` 回传给调用方，体与守卫共用同一个对象（§2.2）。
+ * `opts.modelParams` = 本次调用的模型语义参数（`{ temperature, thinking, reasoningEffort }`，`chat()` 的参数，
+ * 不是 provider 字段）——模型参数不再是渠道属性（用户裁定「不应该有任何 provider 级别的模型参数」）。
+ * `opts.settings` = 整份 config（会话源，读 `modelContext` ∥ `agent.contextCaps`）——2026-12-03 批：窗口声明与档位上限不挂 provider。
+ * @returns {{ body, previousResponseId, warnings, newChain: {id,key}|null, budget }}
  */
 export function buildBody(provider, messages, tools, opts = {}) {
+  const { modelParams } = opts
   const { instructions: extracted, items } = toItems(messages)
   const toolsFlat = tools?.length ? toTools(tools) : undefined
   const spec = specForModel(provider.model)
@@ -186,6 +192,7 @@ export function buildBody(provider, messages, tools, opts = {}) {
     warnings.push({ name: "responses-store-retention", message: "链生效需要 store:true——对话将在云端留存 7 天（provider.stateful=false 可退出）" })
   }
 
+  const budget = requestBudget(provider, undefined, opts.reserveTokens, opts.settings)
   const body = {
     model: provider.model,
     input: items, // 占位：chain 有效时下方替换为增量
@@ -196,23 +203,22 @@ export function buildBody(provider, messages, tools, opts = {}) {
     store: wantStateful && hostStateful && isStoreRequiredHost(provider.baseURL),
     ...(extracted ? { instructions: extracted } : {}),
     ...(toolsFlat ? { tools: toolsFlat } : {}),
-    // 显式才发（#907-D5）：仅 provider.maxTokens 显式设定时发送——spec.maxOutput 是规格侧
-    // 保守猜测非渠道合同值，恒发 = 渠道口径漂移 400 风险；无显式值 ⇒ 服务端默认（模型上限兜底）。
-    // §6.17 发送面同源：requestBudget().maxTokens 未发 ⇒ undefined ⇒ 字段不落。
-    ...(requestBudget(provider).maxTokens !== undefined ? { max_output_tokens: requestBudget(provider).maxTokens } : {}),
+    // §2.2 发送面同源：max_output_tokens = reserve（**恒有值**——输出预留三档都发它；用户侧已无渠道级
+    // 历史上「显式才发」（#907-D5）已不成立；这里也只用上面那一个 `budget`（原来调了两次，一次还在条件里）。
+    ...(budget.maxTokens !== undefined ? { max_output_tokens: budget.maxTokens } : {}),
   }
   // 内置工具声明追加（2026-08-31 用户拍板）：web_search 与本地 function 工具共存
   const builtin = builtinToolsFor(provider.baseURL, provider.builtinTools)
   if (builtin.length) body.tools = [...(toolsFlat ?? []), ...builtin]
-  if (provider.temperature != null) {
-    let t = provider.temperature
+  if (modelParams?.temperature != null) {
+    let t = modelParams?.temperature
     if (spec.tempRange) {
       t = Math.min(spec.tempRange[1], Math.max(spec.tempRange[0], t))
       t = Math.round(t * 100) / 100 // 与 core.mjs 同语义（round3 #7）
     }
     body.temperature = t
   }
-  if (provider.reasoningEffort) body.reasoning = { effort: provider.reasoningEffort }
+  if (modelParams?.reasoningEffort) body.reasoning = { effort: modelParams?.reasoningEffort }
   if (opts.toolChoice !== undefined) body.tool_choice = opts.toolChoice
 
   // 链模式：turn 内增量 = 上一链轮未发送的 function_call_output（工具结果）。
@@ -236,5 +242,5 @@ export function buildBody(provider, messages, tools, opts = {}) {
     ? { ...chain, key, outputSent: outputs.length }
     : (wantStateful && (hostStateful || opts.forceStateful) ? { id: null, key, outputSent: outputs.length } : null)
 
-  return { body, previousResponseId, warnings, newChain }
+  return { body, previousResponseId, warnings, newChain, budget }
 }

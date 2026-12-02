@@ -60,7 +60,7 @@ function boot(raw) {
 }
 
 /** showPicker 捕获的条目里，用户能选的渠道行。 */
-const channelRows = (screen) => screen.entries.filter((e) => e.action === "open-models").map((e) => e.provider)
+const channelRows = (screen) => screen.entries.filter((e) => e.action === "open-provider").map((e) => e.provider)
 
 test('CLI 39-1 盘上有一条无名渠道条目时，/model 照常打开：首行是告警（指向 providers[]），其余渠道照常列出，无 padEnd 崩溃', async (t) => {
   t.after(() => _resetConfigPathForTest())

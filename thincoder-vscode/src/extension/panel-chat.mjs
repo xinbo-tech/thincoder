@@ -178,6 +178,9 @@ async function runPanelChatImpl(panel, opts = {}) {
   const p = stage.p
   slotStamp = stage.slotStamp
   const slotData = stage.slotData
+  // 2026-12-03 批（台账 #133）：推理选择器解出的**本回合模型语义参数**——与 `p` 并列的独立面，
+  // 逐回合经 `runTurnLoop` → `hydrateCtx.modelParams` → `agent.modelParams` 下发（不再并进 `p`）。
+  const turnModelParams = stage.modelParams ?? null
 
   const cwd = _cwd()
 
@@ -242,7 +245,7 @@ async function runPanelChatImpl(panel, opts = {}) {
   const tLog = opts._logOutcome ?? {}
   tLog.started = true
   logEvent("turn:start", { kind: autoTurn ? "auto" : "user" })
-  await runTurnLoop(panel, { text, cwd, p, callbacks, images, history, fullHistory, autoTurn, upstreamTurn, susp, timerTurn, turnSlot, tLog, askInPanel, slotStamp })
+  await runTurnLoop(panel, { text, cwd, p, callbacks, images, history, fullHistory, autoTurn, upstreamTurn, susp, timerTurn, turnSlot, tLog, askInPanel, slotStamp, modelParams: turnModelParams })
   } finally {
     // 收尾段（迁出至 panel-turn-stages.mjs——捕获变量参数化；纪律 = §12.2.1 第 4 步附加纪律）。
     await finalizeTurn(panel, { history, fullHistory, slotStamp, turnSlot, susp, skipSession })

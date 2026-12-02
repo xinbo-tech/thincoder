@@ -15,6 +15,7 @@
 import { recordAudit } from "../accounts/audit.mjs"
 import { capabilitiesOf, listVisibleProjects, normalizeAddress, normalizeUsername } from "../project/projects.mjs"
 import { HttpError } from "../gateway/errors.mjs"
+import { newUid } from "../store/uuid.mjs"
 
 /** 六态（§3——沿本机台账语汇；`已核销` / `已废弃` = 归档态）。 */
 export const STATUSES = Object.freeze(["待讨论", "待设计", "在途", "待核销", "已核销", "已废弃"])
@@ -109,10 +110,11 @@ export function agedOf(status, updatedAt, createdAt, now = Date.now()) {
   return Number.isFinite(ms) && (now - ms) / DAY_MS > AGING_DAYS
 }
 
-/** 行形（§2.10——零 `repoName`：显示名 = 控制台 `repos[]` 回填；端侧展示 = 归地址）。 */
+/** 行形（§2.10——零 `repoName`：显示名 = 控制台 `repos[]` 回填；端侧展示 = 归地址）。
+ *  **行身份 = `uid`**（UUIDv7——v28 段把主键从本地自增 `id` 改成跨机唯一 `uid`；与本机台账 `uid` 同形）。 */
 export function itemView(row, { canWrite, now = Date.now() }) {
   return {
-    id: row.id,
+    uid: row.uid,
     repo: row.repo,
     status: row.status,
     title: row.title,
@@ -133,10 +135,11 @@ export function itemViewOf(db, member, row, { now = Date.now() } = {}) {
   return itemView(row, { canWrite: caps.can.write, now })
 }
 
-/** 条目取证 + 可见性门（KD-SV-143 / KD-SV-120）：不存 ∥ 不可见 ⇒ **404 不辨**；出 = `{ row, project, caps }`。 */
-export function itemOr404(db, member, id) {
-  const num = Number(id)
-  const row = Number.isInteger(num) ? db.prepare("SELECT * FROM team_ledger_items WHERE id = ?").get(num) : undefined
+/** 条目取证 + 可见性门（KD-SV-143 / KD-SV-120）：不存 ∥ 不可见 ⇒ **404 不辨**；出 = `{ row, project, caps }`。
+ *  `uid` = 行身份（UUIDv7 文本形）；空串 ∥ 非字符串 ⇒ 同判不存（不探存在性）。 */
+export function itemOr404(db, member, uid) {
+  const key = typeof uid === "string" ? uid.trim() : ""
+  const row = key === "" ? undefined : db.prepare("SELECT * FROM team_ledger_items WHERE uid = ?").get(key)
   if (!row) throw new HttpError("not_found", NOT_FOUND_MESSAGE)
   const { project, caps } = repoCaps(db, member, row.repo)
   if (!caps.can.view) throw new HttpError("not_found", NOT_FOUND_MESSAGE)
@@ -179,7 +182,7 @@ export function listItems(db, { member, repo = null, status = null, owner = null
     args.push(owner)
   }
   const rows = db
-    .prepare(`SELECT * FROM team_ledger_items ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id`)
+    .prepare(`SELECT * FROM team_ledger_items ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY uid`)
     .all(...args)
   const cache = new Map()
   const items = []
@@ -220,11 +223,11 @@ export function createItem(db, { member, input = {}, now = Date.now() } = {}) {
   const detail = normalizeDetail(body.detail)
   const owner = normalizeOwnerOrDefault(body.owner, member)
   const at = new Date(now).toISOString()
-  const info = db
-    .prepare(`INSERT INTO team_ledger_items (repo, status, title, detail, owner, created_by, created_at, updated_at, closed_at)
-      VALUES (?, '待讨论', ?, ?, ?, ?, ?, ?, NULL)`)
-    .run(repo, title, detail, owner, member.username, at, at)
-  return db.prepare("SELECT * FROM team_ledger_items WHERE id = ?").get(Number(info.lastInsertRowid))
+  const uid = newUid()
+  db.prepare(`INSERT INTO team_ledger_items (uid, repo, status, title, detail, owner, created_by, created_at, updated_at, closed_at)
+      VALUES (?, ?, '待讨论', ?, ?, ?, ?, ?, ?, NULL)`)
+    .run(uid, repo, title, detail, owner, member.username, at, at)
+  return db.prepare("SELECT * FROM team_ledger_items WHERE uid = ?").get(uid)
 }
 
 /**
@@ -257,16 +260,16 @@ export function updateItem(db, { member, id, input = {}, now = Date.now() } = {}
   const owner = Object.hasOwn(body, "owner") ? normalizeOwner(body.owner) : row.owner // 改面无「缺省 = 自己」（建面专属）——空 ⇒ 400 人话
   const at = new Date(now).toISOString()
   const closedAt = ARCHIVED_STATUSES.includes(nextStatus) ? row.closed_at ?? at : row.closed_at
-  db.prepare("UPDATE team_ledger_items SET status = ?, title = ?, detail = ?, owner = ?, updated_at = ?, closed_at = ? WHERE id = ?").run(
+  db.prepare("UPDATE team_ledger_items SET status = ?, title = ?, detail = ?, owner = ?, updated_at = ?, closed_at = ? WHERE uid = ?").run(
     nextStatus,
     title,
     detail,
     owner,
     at,
     closedAt,
-    row.id,
+    row.uid,
   )
-  return db.prepare("SELECT * FROM team_ledger_items WHERE id = ?").get(row.id)
+  return db.prepare("SELECT * FROM team_ledger_items WHERE uid = ?").get(row.uid)
 }
 
 /**
@@ -288,18 +291,18 @@ export function closeItem(db, { member, id, input = {}, now = Date.now() } = {})
     throw new HttpError("invalid_request_error", `核销仅限 待核销（现态 ${row.status}）：先 PATCH 推进到 待核销，再收口`)
   }
   const at = new Date(now).toISOString()
-  db.prepare("UPDATE team_ledger_items SET status = ?, updated_at = ?, closed_at = ? WHERE id = ?").run(target, at, at, row.id)
-  return db.prepare("SELECT * FROM team_ledger_items WHERE id = ?").get(row.id)
+  db.prepare("UPDATE team_ledger_items SET status = ?, updated_at = ?, closed_at = ? WHERE uid = ?").run(target, at, at, row.uid)
+  return db.prepare("SELECT * FROM team_ledger_items WHERE uid = ?").get(row.uid)
 }
 
-/** 审计行（§7）：型 = `ledger_event`；四 kind = create ∥ edit ∥ close ∥ withdraw；target = `ledger:<id>`
- *  可读形；detail = `{ kind, id, repo, surface }`（`surface` = console ∥ client——两面写入可辨）。 */
-export function recordLedgerEvent(db, { member, kind, id, repo, surface }) {
+/** 审计行（§7）：型 = `ledger_event`；四 kind = create ∥ edit ∥ close ∥ withdraw；target = `ledger:<uid>`
+ *  可读形；detail = `{ kind, uid, repo, surface }`（`surface` = console ∥ client——两面写入可辨）。 */
+export function recordLedgerEvent(db, { member, kind, uid, repo, surface }) {
   return recordAudit(db, {
     type: "ledger_event",
     actor: member.name,
     actorId: member.id,
-    target: `ledger:${id}`,
-    detail: { kind, id, repo, surface },
+    target: `ledger:${uid}`,
+    detail: { kind, uid, repo, surface },
   })
 }

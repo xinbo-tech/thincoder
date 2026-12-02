@@ -45,7 +45,7 @@ function makeProject(tag) {
 }
 
 function providerOf(port) {
-  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL, modelContext: { [MODEL]: 1000 } }
+  return { name: "fake-anthropic", baseURL: `http://127.0.0.1:${port}/v1`, format: "anthropic", apiKey: "test-key", model: MODEL }
 }
 
 async function agentOf(root, port, { mode = "normal", memory = null } = {}) {
@@ -53,7 +53,7 @@ async function agentOf(root, port, { mode = "normal", memory = null } = {}) {
   const tools = await assembleBuiltinTools({ memory, cwd: root, model: MODEL })
   const agent = createAgent({
     provider, tools, memory, cwd: root,
-    config: { agent: { mode, engineering: mode === "engineering", planningNextMoves: false }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
+    config: { agent: { mode, engineering: mode === "engineering", planningNextMoves: false }, modelContext: { [MODEL]: 2000 }, providersList: [provider], defaultModel: `fake-anthropic:${MODEL}` },
   })
   agent.providers = [provider]
   agent.activeProvider = provider.name
@@ -249,7 +249,7 @@ function windowReadings(stats) {
   }
 }
 
-test("CLI 50-6 三档各有上限：切进 tiny 封 256K、回 normal 封 512K，窗口/分母/压缩线随之变", { timeout: 180_000 }, async (t) => {
+test("CLI 50-6 三档各有上限：切进 tiny 封 512K、回 normal 封 1024K，窗口/分母/压缩线随之变", { timeout: 180_000 }, async (t) => {
   const root = makeProject("50-6")
   // 三发 stats：起会话（normal）· `/tiny` 后 · `/normal` 后——每发工具回合占两次对话请求，故按请求序号派单。
   // 每次调用用**不同**的调用 id：真实上游一次调用一个 id，同 id 重复会让配对面无法区分哪一条结果属于哪次调用
@@ -265,15 +265,15 @@ test("CLI 50-6 三档各有上限：切进 tiny 封 256K、回 normal 封 512K�
     removeTempDirBestEffort(store)
   })
 
-  const modelWindow = 1024 * 1000 // modelContext 1000K = 1_024_000（夹具 = 1M 窗模型）
-  const normalCap = 512 * 1024 // normal 与 engineering 的缺省上限（agent.contextCaps）
-  const tinyCap = 256 * 1024 // tiny 的缺省上限
+  const modelWindow = 2000 * 1000 // modelContext 2000K = 2_048_000（大于三档缺省上限 ⇒ 档位上限是有效窗口；2026-11-30 上限翻倍后夹具同步放大）
+  const normalCap = 1024 * 1024 // normal 与 engineering 的缺省上限（agent.contextCaps）
+  const tinyCap = 512 * 1024 // tiny 的缺省上限
   const agent = await agentOf(root, endpoint.port, { mode: "normal" })
   agent._slot = 1
   saveSlotData(root, 1, newSlotData(root))
   const ctx = { agent, pushLine() {}, pushLabel() {} }
   // 期望值从核的单源算式取（不在此手算第二套）：分母 = `limit`，窗口 = 有效窗口 = min(模型窗口, 档位上限)（设计 §2.1 / §2.2）。
-  const budget = policyBudget(agent.provider)
+  const budget = policyBudget(agent.provider, undefined, undefined, agent.config)
 
   await runAgent(agent, "read the context window", {}, {})
   const before = windowReadings(statsTextOf(endpoint.requests.at(-1)))
@@ -287,10 +287,10 @@ test("CLI 50-6 三档各有上限：切进 tiny 封 256K、回 normal 封 512K�
   const tinyRequest = endpoint.requests.at(-1)
   const tiny = windowReadings(statsTextOf(tinyRequest))
   assert.equal(tiny.missing, false)
-  // tiny 自 2026-11-28 起封 256K（设计 §2.1 用户裁决）：窗口、分母、压缩线三处都换成封顶后的数。
-  assert.equal(tiny.budget, tinyCap, `tiny 档窗口封顶 256K（实得 ${tiny.budget}）`)
-  // 压缩线 = floor(0.8 × 窗口) − 输出预留（设计 §2.2）；期望值也从核的单源出口取，不在此手算第二套。
-  const tinyBudget = policyBudget(agent.provider)
+  // tiny 自 2026-11-28 起按档位封顶（设计 §2.1，2026-11-30 上限翻倍到 512K）：窗口、分母、压缩线三处都换成封顶后的数。
+  assert.equal(tiny.budget, tinyCap, `tiny 档窗口封顶 512K（实得 ${tiny.budget}）`)
+  // 压缩线 = floor(0.9 × 窗口) − 输出预留（设计 §2.2）；期望值也从核的单源出口取，不在此手算第二套。
+  const tinyBudget = policyBudget(agent.provider, undefined, undefined, agent.config)
   assert.equal(tiny.compactionLine, tinyBudget.threshold, `tiny 压缩线读核单源出口（${tinyBudget.threshold}）`)
   assert.ok(tiny.occupancy > 0 && tiny.occupancy <= tiny.budget, "分母 = tiny 档的可填 limit，落在封顶后的窗口之内")
   assert.equal(tiny.statusLine, tiny.occupancy, "两处分母同值")

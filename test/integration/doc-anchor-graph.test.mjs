@@ -14,7 +14,7 @@
  * `repo_graph` 六动作换代退场，无新用例承接该号）。分册重写与这两行登记已在
  * `docs/batches/2026-11-29-rtm-cli43-repo-graph-rewrite.md` 一并完成。
  *
- * 这两条锁的是行为与结构性质，不锁行数；但 43-6 确实钉住了四个子档名（否则探针可在空集上通过），
+ * 这两条锁的是行为与结构性质，不锁行数；但 43-6 确实钉住了五个子档名（否则探针可在空集上通过），
  * 分拆再变一层时请连同本条一起改。
  *
  * 复跑（cwd = 仓根）：`node --test test/integration/doc-anchor-graph.test.mjs`
@@ -147,8 +147,8 @@ test("CLI 43-6 边界 · W8 契约②：doc-graph.mjs 的静态 import 闭包不
   const { seen, hits } = staticClosure(facade)
 
   assert.deepEqual(hits, [], `端壳静态引 doc-graph.mjs 后不得再达 node:sqlite，实际命中：${hits.join(" · ")}`)
-  // 防退化：门面必须真静态引了 §6 点名的四个子档，否则「零命中」可能只是探针没走到东西。
-  for (const sub of ["roots.mjs", "target-resolve.mjs", "context-pack.mjs", "format.mjs"]) {
+  // 防退化：门面必须真静态引了 §6 点名的五个子档，否则「零命中」可能只是探针没走到东西。
+  for (const sub of ["roots.mjs", "target-resolve.mjs", "context-pack.mjs", "format.mjs", "output-annotations.mjs"]) {
     assert.ok(
       seen.has(resolve(REPO, "thincoder-core/doc-graph", sub)),
       `静态闭包缺 ${sub}：门面改成了动态 import，或该子档被拆并——两种情形都要重设计探针，不能让它继续绿`,
